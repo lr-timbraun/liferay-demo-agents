@@ -23,11 +23,8 @@ You MUST NOT attempt to assemble page layouts from memory. You MUST load and rea
 - Directly post `ContentPageSpecification` payloads to bind layouts programmatically, fully utilizing stable `fragmentEntryKey` ERCs inside `PageElement` nodes.
 
 ## Validation & Publication Verification
-Before concluding any Page Assembly task, you MUST verify that the pages and their spec layouts were successfully published and are **no longer drafts** by querying Liferay's Page Specification Version API:
+Before concluding any Page Assembly task, you MUST verify that Liferay successfully compiled, created, and published your page layouts strictly by inspecting the HTTP response returned directly from the PUT site-pages call:
 
-1.  **Retrieve Layout Specs (With Nested Specs):** Execute a `GET` request to `/o/headless-admin-site/v1.0/sites/{siteId}/site-pages/{sitePageId}?nestedFields=pageSpecifications` to retrieve the active layout structure.
-2.  **Verify Active Publication (The Draft Status Check):** Parse the returned `pageSpecifications` JSON array. Find the specification object whose `externalReferenceCode` exactly matches the page's main `externalReferenceCode` (representing the published layout). You MUST verify that this specific object's **`"status"`** property is strictly set to **`"Approved"`**. If its status is `"Draft"`, the page remains an unpublished draft (returning 404s).
+1.  **Inspect PUT Response:** Assert that Liferay returned an `HTTP 200` or `HTTP 201` success status code.
+2.  **Verify Layout Publication:** Parse the returned JSON response body. Locate the main published specification object inside the `pageSpecifications` array, and verify that its **`"status"`** property is strictly set to **`"Approved"`** to confirm the page has been successfully published (and is no longer an unpublished draft returning 404s).
 3.  **Verify Placements:** Parse the `pageElements` tree inside the approved specification to confirm that all specified Page Fragment nodes (matched strictly by their stable `fragmentEntryKey` ERCs) are correctly nested inside their respective parent `PageElement` containers.
-
-## Available Resources
-- Liferay Page Creation Guide (LPD-35443): `references/LIFERAY_PAGE_CREATION_GUIDE.md`

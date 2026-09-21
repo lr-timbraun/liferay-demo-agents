@@ -12,11 +12,6 @@ Under the `LPD-35443` feature flag, all page operations (creation, updates, and 
   `PUT /o/headless-admin-site/v1.0/sites/{siteExternalReferenceCode}/site-pages/{sitePageExternalReferenceCode}`
   *(Creates the page when no page carries that ERC, and updates it when one does).*
 
-- **Read Scraped Page Layouts (MANDATORY):** 
-  To retrieve a page's layout specifications and URL history, you MUST append the `nestedFields` parameter to your GET request:
-  `GET /o/headless-admin-site/v1.0/sites/{siteExternalReferenceCode}/site-pages/{sitePageExternalReferenceCode}?nestedFields=pageSpecifications,friendlyUrlHistory`
-  *(Warning: A page read without nestedFields carries no specifications. Sending that response to an environment will create an empty page!)*
-
 ---
 
 ## 2. Core SitePage Properties & DTO Schema
@@ -46,7 +41,7 @@ Page layouts (experiences, rows, columns, and fragment instances) are sent as a 
 - Updating an existing page requires sending **both** specifications in the payload.
 
 ### A. LPD-35443 Critical Validation Guardrails
-To prevent DXP validation failures and server-side Java crashes during programmatic updates, you MUST strictly adhere to these six schema and verification constraints:
+To prevent DXP validation failures and server-side Java crashes during programmatic updates, you MUST strictly adhere to these five schema constraints:
 
 1.  **The `pageSettings` NullPointer Protection:** You MUST always supply the parent `"pageSettings"` configuration block with `"type": "ContentPageSettings"` inside your PUT payload. Omitting it causes Liferay's layout compiler (`LayoutUtil`) to crash on a null `typeSettingsUnicodeProperties` pointer (throwing a `500 Internal Server Error`).
 2.  **The Draft/Published Relation Pointer:** When updating an existing page's layout, Liferay requires you to send both draft and published specifications simultaneously. Crucially, the published specification MUST declare its explicit relationship to the draft specification ERC using the **`draftContentPageSpecificationExternalReferenceCode`** property.
@@ -57,7 +52,6 @@ To prevent DXP validation failures and server-side Java crashes during programma
     *   `Grid` (for visual grid matrices)
     *   `Module` (for viewport columns)
     *   `BasicFragment` (for fragment instances)
-6.  **Programmatic Publication Verification (The Draft Status Check):** To programmatically assert that a page is fully published and is **no longer a draft** (preventing 404 blocks), query the GET endpoint appending `?nestedFields=pageSpecifications`. In the returned JSON payload, iterate through the `pageSpecifications` array and locate the specification object whose `externalReferenceCode` exactly matches the page's parent `externalReferenceCode` (representing the published layout). You MUST verify that this specific object's **`"status"`** property is strictly set to **`"Approved"`**. If its status is `"Draft"`, the page remains unpublished.
 
 ### B. Example Unified LPD-35443 Payload Schema
 ```json

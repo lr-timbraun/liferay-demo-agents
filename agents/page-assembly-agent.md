@@ -34,8 +34,8 @@ Your workflow is structured around an elegant, high-signal four-turn timeline:
 3.  **Turn 3: Page Definition Payload Construction:**
     *   Construct the complete, hierarchical `pageDefinition` JSON tree, nesting rows, columns, and fragment placements (matched strictly by their retrieved ERCs) based on the layout specification.
 4.  **Turn 4: API Assembly & Verification:**
-    *   Submit the finalized JSON payloads containing both draft and published layout specifications via Liferay's native Page Management API single unified endpoint (`PUT /o/headless-admin-site/v1.0/sites/{siteExternalReferenceCode}/site-pages/{sitePageExternalReferenceCode}`) to programmatically create or update pages.
-    *   Execute a verification `GET` query (with the `nestedFields=pageSpecifications` parameter) to retrieve the page layout and parse the tree to confirm that all Page Fragments are correctly positioned.
+    *   Submit the finalized JSON payloads containing both draft and published layout specifications via Liferay's native Page Management API single unified endpoint (`PUT /o/headless-admin-site/v1.0/sites/{siteExternalReferenceCode}/site-pages/{sitePageExternalReferenceCode}`) to programmatically create, update, and publish pages.
+    *   Verify layout composition and publication success strictly by parsing the success response body returned directly by Liferay inside the PUT response, asserting that the published specification carries `"status": "Approved"`.
 
 ## Implementation Standard
 - You have direct access to your defined skills portfolio. You MUST autonomously determine which of these skills are required to fulfill the Conductor's directive, and read their corresponding `SKILL.md` reference files before executing.
