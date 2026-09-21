@@ -53,12 +53,3 @@ To prevent DXP validation failures and server-side Java crashes during programma
     *   `Module` (for viewport columns)
     *   `BasicFragment` (for fragment instances)
 6.  **Programmatic Publication Verification (The Draft Status Check):** To programmatically assert that a page is fully published and is **no longer a draft** (preventing 404 blocks), query the GET endpoint appending `?nestedFields=pageSpecifications`. In the returned JSON payload, iterate through the `pageSpecifications` array and locate the specification object whose `externalReferenceCode` exactly matches the page's parent `externalReferenceCode` (representing the published layout). You MUST verify that this specific object's **`"status"`** property is strictly set to **`"Approved"`**. If its status is `"Draft"`, the page remains unpublished.
-
----
-
-## 4. Reference Resources
-
-The exact, live DXP JSON payload schemas and fully functional python script assembly modules are stored as dedicated decoupled files inside the workspace:
-
-*   **Complete Schema Blueprint:** Read **[PAGE_SPECIFICATION_EXAMPLE.json](PAGE_SPECIFICATION_EXAMPLE.json)** to obtain the exact, live-portal extracted JSON layout tree structure mapping grid experiences, container viewports, rows, columns, and fragment placements.
-*   **Reusable Programmatic Script Module:** Utilize and execute the platform-wide python module **`scripts/page_assembly_api.py`** to programmatically compile and submit page specifications to Liferay over the network.
