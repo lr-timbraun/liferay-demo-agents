@@ -32,9 +32,9 @@ Every `site-pages` payload requires setting localized maps for names and friendl
 *(Note: A request body without a type defaults to creating a widget page, bypassing the Widget Pages flag check).*
 
 ### B. Localization Schema
-Page titles and URL slugs must be mapped using standard ISO language-locale JSON dictionaries:
-*   `name_i18n`: `{"en_US": "My Page Name"}`
-*   `friendlyUrlPath_i18n`: `{"en_US": "/my-page"}`
+Page titles and URL slugs must be mapped using standard BCP 47 language tags (using hyphens, e.g. `en-US`, NOT underscores `en_US`):
+*   `name_i18n`: `{"en-US": "My Page Name"}`
+*   `friendlyUrlPath_i18n`: `{"en-US": "/my-page"}`
 
 ---
 
@@ -43,42 +43,62 @@ Page titles and URL slugs must be mapped using standard ISO language-locale JSON
 Page layouts (experiences, rows, columns, and fragment instances) are sent as a nested **`pageSpecifications`** array directly inside the main `site-page` payload.
 - A Content Page always has a draft layout and a published layout, each with its own page specification.
 - Creating a page allows sending one (Liferay derives the other).
-- Updating a page requires sending **both** specifications in the payload.
+- Updating an existing page requires sending **both** specifications in the payload.
 
-### A. Example Unified LPD-35443 Payload Schema
+### A. LPD-35443 Critical Validation Guardrails
+To prevent DXP validation failures and server-side Java crashes during programmatic updates, you MUST strictly adhere to these four schema constraints:
+
+1.  **The `pageSettings` NullPointer Protection:** You MUST always supply the parent `"pageSettings"` configuration block with `"type": "ContentPageSettings"` inside your PUT payload. Omitting it causes Liferay's layout compiler (`LayoutUtil`) to crash on a null `typeSettingsUnicodeProperties` pointer (throwing a `500 Internal Server Error`).
+2.  **The Draft/Published Relation Pointer:** When updating an existing page's layout, Liferay requires you to send both draft and published specifications simultaneously. Crucially, the published specification MUST declare its explicit relationship to the draft specification ERC using the **`draftContentPageSpecificationExternalReferenceCode`** property.
+3.  **No `draft` Boolean inside `ContentPageSpecification`:** `draft` is NOT a valid property of the `ContentPageSpecification` object. Sending `"draft": true` or `"draft": false` inside the inner specification will crash Liferay's Jackson deserializer and cause a cascading API failure.
+4.  **No Read-Only / System Fields:** Never send read-only properties like `"status": "Approved"` or `"status": "Draft"` inside your PUT payloads; Liferay's validator will reject them.
+5.  **Title Case Element Types:** Element definitions must use Title Case (Capitalized), NOT uppercase:
+    *   `Container` (for rows/sections)
+    *   `Grid` (for visual grid matrices)
+    *   `Module` (for viewport columns)
+    *   `BasicFragment` (for fragment instances)
+
+### B. Example Unified LPD-35443 Payload Schema
 ```json
 {
   "externalReferenceCode": "partner-storefront-erc",
   "type": "ContentPage",
   "name_i18n": {
-    "en_US": "Partner Storefront"
+    "en-US": "Partner Storefront"
   },
   "friendlyUrlPath_i18n": {
-    "en_US": "/partner-storefront"
+    "en-US": "/partner-storefront"
+  },
+  "pageSettings": {
+    "hiddenFromNavigation": false,
+    "type": "ContentPageSettings"
   },
   "pageSpecifications": [
     {
-      "draft": true,
-      "type": "CONTENT_PAGE_SPECIFICATION",
+      "externalReferenceCode": "partner-storefront-erc",
+      "draftContentPageSpecificationExternalReferenceCode": "partner-storefront-erc-draft",
+      "type": "ContentPageSpecification",
       "pageExperiences": [
         {
           "externalReferenceCode": "experience-default-erc",
+          "key": "DEFAULT",
+          "name_i18n": {
+            "en-US": "Default"
+          },
           "pageElements": [
             {
               "externalReferenceCode": "row-container-erc",
               "position": 1,
               "pageElementDefinition": {
-                "type": "CONTAINER",
-                "layout": {
-                  "contentDisplay": "FLEX_ROW"
-                }
+                "type": "Container",
+                "indexed": true
               },
               "pageElements": [
                 {
                   "externalReferenceCode": "hero-fragment-placement-erc",
                   "position": 1,
                   "pageElementDefinition": {
-                    "type": "FRAGMENT",
+                    "type": "BasicFragment",
                     "fragmentEntryKey": "custom-hero-fragment-erc"
                   },
                   "pageElements": []
@@ -90,27 +110,29 @@ Page layouts (experiences, rows, columns, and fragment instances) are sent as a 
       ]
     },
     {
-      "draft": false,
-      "type": "CONTENT_PAGE_SPECIFICATION",
+      "externalReferenceCode": "partner-storefront-erc-draft",
+      "type": "ContentPageSpecification",
       "pageExperiences": [
         {
           "externalReferenceCode": "experience-default-erc",
+          "key": "DEFAULT",
+          "name_i18n": {
+            "en-US": "Default"
+          },
           "pageElements": [
             {
               "externalReferenceCode": "row-container-erc",
               "position": 1,
               "pageElementDefinition": {
-                "type": "CONTAINER",
-                "layout": {
-                  "contentDisplay": "FLEX_ROW"
-                }
+                "type": "Container",
+                "indexed": true
               },
               "pageElements": [
                 {
                   "externalReferenceCode": "hero-fragment-placement-erc",
                   "position": 1,
                   "pageElementDefinition": {
-                    "type": "FRAGMENT",
+                    "type": "BasicFragment",
                     "fragmentEntryKey": "custom-hero-fragment-erc"
                   },
                   "pageElements": []
@@ -142,29 +164,38 @@ import env_utils
 def put_content_page(site_erc, page_erc, page_name, friendly_url, page_elements):
     """
     Creates or updates a Content Page using Liferay's LPD-35443 single-endpoint
-    PUT API, nesting both draft and published layout specifications.
+    PUT API, nesting both draft and published layout specifications correctly.
     """
     host = env_utils.get_host().rstrip('/')
     auth_headers = env_utils.get_auth_headers()
     
     # Construct draft and published page specifications
     draft_spec = {
-        "draft": True,
-        "type": "CONTENT_PAGE_SPECIFICATION",
+        "externalReferenceCode": page_erc + "-draft",
+        "type": "ContentPageSpecification",
         "pageExperiences": [
             {
                 "externalReferenceCode": "experience-draft-" + page_erc,
+                "key": "DEFAULT",
+                "name_i18n": {
+                    "en-US": "Default"
+                },
                 "pageElements": page_elements
             }
         ]
     }
     
     published_spec = {
-        "draft": False,
-        "type": "CONTENT_PAGE_SPECIFICATION",
+        "draftContentPageSpecificationExternalReferenceCode": page_erc + "-draft",
+        "externalReferenceCode": page_erc,
+        "type": "ContentPageSpecification",
         "pageExperiences": [
             {
                 "externalReferenceCode": "experience-pub-" + page_erc,
+                "key": "DEFAULT",
+                "name_i18n": {
+                    "en-US": "Default"
+                },
                 "pageElements": page_elements
             }
         ]
@@ -175,12 +206,16 @@ def put_content_page(site_erc, page_erc, page_name, friendly_url, page_elements)
         "externalReferenceCode": page_erc,
         "type": "ContentPage",
         "name_i18n": {
-            "en_US": page_name
+            "en-US": page_name
         },
         "friendlyUrlPath_i18n": {
-            "en_US": friendly_url
+            "en-US": friendly_url
         },
-        "pageSpecifications": [draft_spec, published_spec]
+        "pageSettings": {
+            "hiddenFromNavigation": False,
+            "type": "ContentPageSettings"
+        },
+        "pageSpecifications": [published_spec, draft_spec]
     }
     
     # Single LPD-35443 PUT Page creation/update endpoint
