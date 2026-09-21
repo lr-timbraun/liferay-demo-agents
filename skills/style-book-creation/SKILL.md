@@ -16,8 +16,9 @@ You MUST NOT attempt to map Stylebook variables from memory. You MUST read this 
 
 ## Supplemental Guidance
 
-### 1. Token Source Verification
-- Always map brand colors dynamically.
+### 1. Token Source Verification & Maximization
+- **Always map brand colors dynamically.**
+- **Token Maximization Rule:** To ensure Liferay's native widgets, out-of-the-box layout containers, and page editors automatically inherit the corporate brand style, you MUST prioritize and maximize the use of Stylebook variables inside `frontend-tokens-values.json` for all possible color themes, background containers, typography families, border-radii, and standard spacings. Global custom CSS overrides inside stylesheets must be kept to an absolute minimum, reserved only for custom layout rules that cannot be represented by Liferay's standard variable tokens.
 - Refer directly to Liferay's Classic theme token schema (frontend-token-definition.json) to verify valid token names.
 
 ### 2. Implementation: Stylebook Assets
