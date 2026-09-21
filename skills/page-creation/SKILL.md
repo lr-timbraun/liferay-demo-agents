@@ -23,10 +23,11 @@ You MUST NOT attempt to assemble page layouts from memory. You MUST load and rea
 - Directly post `ContentPageSpecification` payloads to bind layouts programmatically, fully utilizing stable `fragmentEntryKey` ERCs inside `PageElement` nodes.
 
 ## Validation & Publication Verification
-Before concluding any Page Assembly task, you MUST verify that the pages and their spec layouts were successfully published by querying Liferay's Page Specification Version API:
+Before concluding any Page Assembly task, you MUST verify that the pages and their spec layouts were successfully published and are **no longer drafts** by querying Liferay's Page Specification Version API:
 
-1.  **Retrieve Layout Specs:** Execute a `GET` request to `/o/headless-admin-site/v1.0/sites/{siteId}/site-pages/{sitePageId}/page-specifications` or listing version histories.
-2.  **Verify Placements:** Parse the returned `ContentPageSpecification` JSON tree to confirm that all specified Page Fragment nodes (matched strictly by their stable `fragmentEntryKey` ERCs) are correctly nested inside their respective parent `PageElement` containers.
+1.  **Retrieve Layout Specs (With Nested Specs):** Execute a `GET` request to `/o/headless-admin-site/v1.0/sites/{siteId}/site-pages/{sitePageId}?nestedFields=pageSpecifications` to retrieve the active layout structure.
+2.  **Verify Active Publication (The Draft Status Check):** Parse the returned `pageSpecifications` JSON array. Find the specification object whose `externalReferenceCode` exactly matches the page's main `externalReferenceCode` (representing the published layout). You MUST verify that this specific object's **`"status"`** property is strictly set to **`"Approved"`**. If its status is `"Draft"`, the page remains an unpublished draft (returning 404s).
+3.  **Verify Placements:** Parse the `pageElements` tree inside the approved specification to confirm that all specified Page Fragment nodes (matched strictly by their stable `fragmentEntryKey` ERCs) are correctly nested inside their respective parent `PageElement` containers.
 
 ## Available Resources
 - Liferay Page Creation Guide (LPD-35443): `references/LIFERAY_PAGE_CREATION_GUIDE.md`
