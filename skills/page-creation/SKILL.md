@@ -22,13 +22,12 @@ You MUST NOT attempt to assemble page layouts from memory. You MUST load and rea
 - Always utilize stable, persistent string-based External Reference Codes (ERCs) for all Sites, Spaces, Master Pages, and Content Pages to ensure container portability.
 - Strictly leverage Liferay's parent-child Master Page inheritance model to pin Global Headers and Global Footers inside the Master template, preventing visual duplication on child content pages.
 
-## Validation & Linting
-Before beginning any browser-driven assembly operations, you MUST run the Page Spec linter on your target specification file to verify Markdown structure, ERC completeness, and human-readable pairing:
+## Validation & Publication Verification
+Before concluding any Page Assembly task, you MUST publish all Content Pages to the live portal and capture visual screenshot receipts to verify layout and dynamic collections rendering correctness:
 
-```bash
-python skills/page-creation/scripts/lint_page_spec.py liferay/specs/pages/{composed_layout_spec_file}
-```
+1.  **Publish Pages:** Ensure all scaffolded Content Pages and Master templates are published to the live Site.
+2.  **Screenshot Receipts:** Navigate headlessly to the live public URLs of the published pages (e.g. `/web/guest/home`) and capture clear, fullscreen screenshots.
+3.  **Storage:** Save these PNG receipts inside `liferay/dist/receipts/` to serve as physical verification proof of successful page assembly.
 
 ## Available Resources
 - Liferay Page Creation Guide: `references/LIFERAY_PAGE_CREATION_GUIDE.md`
-- Code Linter: `scripts/lint_page_spec.py`

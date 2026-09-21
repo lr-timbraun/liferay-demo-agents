@@ -33,9 +33,9 @@ Your workflow is structured around an elegant, high-signal four-turn timeline:
     *   Interact headlessly with Liferay (using the active Skills) to programmatically create the master-level Page Template, pin the global Header/Footer, and scaffold the empty child Content Pages inheriting from this master.
 3.  **Turn 3: Fragment Stacking & Layout Stitching:**
     *   For each Content Page, headlessly open Liferay's visual editor, locate the central Body Drop Zone, and sequentially drag, drop, and stack the specified Page Fragments inside the zone to complete the layout.
-4.  **Turn 4: Validation & Linting:**
-    *   Execute the code linters provided by the active Skills, as defined inside each Skill's respective verification manuals, to verify specification compliance and ERC mappings.
-    *   Wire up any repeating sliders or lists to standard Collection Providers, publish all Content Pages to the live portal, and capture final visual screenshot receipts inside `liferay/dist/receipts/` before yielding control.
+4.  **Turn 4: Collection Wiring & Publication:**
+    *   Wire up any repeating visual grids, sliders, list elements, or carousels to standard Liferay Collection Display or Collection Providers inside the page editor.
+    *   Publish all Content Pages and templates to the live portal, and capture final visual fullscreen screenshot receipts inside `liferay/dist/receipts/` to verify layout correctness before yielding control.
 
 ## Implementation Standard
 - You have direct access to your defined skills portfolio. You MUST autonomously determine which of these skills are required to fulfill the Conductor's directive, and read their corresponding `SKILL.md` reference files before executing.
