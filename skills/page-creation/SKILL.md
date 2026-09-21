@@ -31,3 +31,5 @@ Before concluding any Page Assembly task, you MUST verify that Liferay successfu
 
 ## Available Resources
 - Liferay Page Creation Guide (Page Management API): `references/LIFERAY_PAGE_CREATION_GUIDE.md`
+- Complete Schema Blueprint: `references/PAGE_SPECIFICATION_EXAMPLE.json`
+- Reusable Programmatic Assembly Script: `scripts/page_assembly_api.py`
