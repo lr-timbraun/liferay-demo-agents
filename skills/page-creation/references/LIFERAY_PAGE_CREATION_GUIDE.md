@@ -1,12 +1,12 @@
-# Liferay Page Management API (LPD-35443) Reference Guide
+# Liferay Page Management API Reference Guide
 
-This reference guide provides the exact REST API endpoints, JSON payload structures, and programmatic schemas required to programmatically create, layout, and assemble Liferay pages using the native **Page Management API (Feature Flag LPD-35443)** inside the `headless-admin-site` application.
+This reference guide provides the exact REST API endpoints, JSON payload structures, and programmatic schemas required to programmatically create, layout, and assemble Liferay pages using the native **Page Management API** inside the `headless-admin-site` application.
 
 ---
 
 ## 1. Single Unified REST Endpoint
 
-Under the `LPD-35443` feature flag, all page operations (creation, updates, and layout composition) are consolidated into a single, unified endpoint suffix:
+Under the Page Management API, all page operations (creation, updates, and layout composition) are consolidated into a single, unified endpoint suffix:
 
 - **Create or Update Page:** 
   `PUT /o/headless-admin-site/v1.0/sites/{siteExternalReferenceCode}/site-pages/{sitePageExternalReferenceCode}`
@@ -40,8 +40,8 @@ Page layouts (experiences, rows, columns, and fragment instances) are sent as a 
 - Creating a page allows sending one (Liferay derives the other).
 - Updating an existing page requires sending **both** specifications in the payload.
 
-### A. LPD-35443 Critical Validation Guardrails
-To prevent DXP validation failures and server-side Java crashes during programmatic updates, you MUST strictly adhere to these five schema constraints:
+### A. Page Management API Critical Validation Guardrails
+To prevent DXP validation failures and server-side Java crashes during programmatic updates, you MUST strictly adhere to these six schema and verification constraints:
 
 1.  **The `pageSettings` NullPointer Protection:** You MUST always supply the parent `"pageSettings"` configuration block with `"type": "ContentPageSettings"` inside your PUT payload. Omitting it causes Liferay's layout compiler (`LayoutUtil`) to crash on a null `typeSettingsUnicodeProperties` pointer (throwing a `500 Internal Server Error`).
 2.  **The Draft/Published Relation Pointer:** When updating an existing page's layout, Liferay requires you to send both draft and published specifications simultaneously. Crucially, the published specification MUST declare its explicit relationship to the draft specification ERC using the **`draftContentPageSpecificationExternalReferenceCode`** property.
@@ -52,8 +52,9 @@ To prevent DXP validation failures and server-side Java crashes during programma
     *   `Grid` (for visual grid matrices)
     *   `Module` (for viewport columns)
     *   `BasicFragment` (for fragment instances)
+6.  **Programmatic Publication Verification (The Draft Status Check):** To programmatically assert that a page is fully published and is **no longer a draft** (preventing 404 blocks), query the GET endpoint appending `?nestedFields=pageSpecifications`. In the returned JSON payload, iterate through the `pageSpecifications` array and locate the specification object whose `externalReferenceCode` exactly matches the page's parent `externalReferenceCode` (representing the published layout). You MUST verify that this specific object's **`"status"`** property is strictly set to **`"Approved"`**. If its status is `"Draft"`, the page remains unpublished.
 
-### B. Example Unified LPD-35443 Payload Schema
+### B. Example Unified Page Management API Payload Schema
 ```json
 {
   "externalReferenceCode": "partner-storefront-erc",
@@ -160,7 +161,7 @@ import env_utils
 
 def put_content_page(site_erc, page_erc, page_name, friendly_url, page_elements):
     """
-    Creates or updates a Content Page using Liferay's LPD-35443 single-endpoint
+    Creates or updates a Content Page using Liferay's Page Management single-endpoint
     PUT API, nesting both draft and published layout specifications and setting
     their status strictly to Approved to publish.
     """
@@ -218,7 +219,7 @@ def put_content_page(site_erc, page_erc, page_name, friendly_url, page_elements)
         "pageSpecifications": [published_spec, draft_spec]
     }
     
-    # Single LPD-35443 PUT Page creation/update endpoint
+    # Single PUT Page creation/update endpoint (Page Management API)
     api_url = f"{host}/o/headless-admin-site/v1.0/sites/{site_erc}/site-pages/{page_erc}"
     
     req_headers = {
@@ -236,7 +237,7 @@ def put_content_page(site_erc, page_erc, page_name, friendly_url, page_elements)
     
     try:
         with urllib.request.urlopen(req) as response:
-            print(f"[SUCCESS] Page '{page_name}' created/published programmatically via LPD-35443 REST API.")
+            print(f"[SUCCESS] Page '{page_name}' created/published programmatically via Page Management REST API.")
             return True
     except urllib.error.HTTPError as e:
         print(f"Error: Unified SitePage PUT failed. HTTP {e.code}: {e.read().decode('utf-8')}")
