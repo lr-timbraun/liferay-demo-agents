@@ -1,17 +1,17 @@
 ---
 name: page-creation
-description: Implementation guidance for programmatically creating Liferay Master Pages, Content Page Templates, and regular Content Pages inside a Site.
+description: Implementation guidance for programmatically creating Liferay Master Pages, Content Page Templates, and regular Content Pages inside a Site using Headless REST APIs.
 ---
 
 # Skill: Page Creation (Sub-Agent Assembly)
 
 ## Description
-This skill provides implementation guidance for programmatically creating page hierarchies, Master templates, Content Pages, and assembling Page Fragments using standard browser automation (Playwright).
+This skill provides implementation guidance for programmatically creating page hierarchies, Master templates, Content Pages, and assembling Page Fragments strictly over the network using Liferay's standard Headless REST APIs.
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
 You MUST NOT attempt to assemble page layouts from memory. You MUST load and read these files BEFORE executing page-creation tasks:
-- **Page Assembly Guide**: Read **[references/LIFERAY_PAGE_CREATION_GUIDE.md](references/LIFERAY_PAGE_CREATION_GUIDE.md)** to obtain the exact visual layout schemas, editor selectors, and iframe targets.
+- **Headless Page Assembly Guide**: Read **[references/LIFERAY_PAGE_CREATION_GUIDE.md](references/LIFERAY_PAGE_CREATION_GUIDE.md)** to obtain the exact `pageDefinition` JSON schema, row/column nestings, and API endpoints.
 
 ## Supplemental Guidance
 
@@ -23,11 +23,10 @@ You MUST NOT attempt to assemble page layouts from memory. You MUST load and rea
 - Strictly leverage Liferay's parent-child Master Page inheritance model to pin Global Headers and Global Footers inside the Master template, preventing visual duplication on child content pages.
 
 ## Validation & Publication Verification
-Before concluding any Page Assembly task, you MUST publish all Content Pages to the live portal and capture visual screenshot receipts to verify layout and dynamic collections rendering correctness:
+Before concluding any Page Assembly task, you MUST verify that the pages were successfully created and published by querying Liferay's Headless Delivery API:
 
-1.  **Publish Pages:** Ensure all scaffolded Content Pages and Master templates are published to the live Site.
-2.  **Screenshot Receipts:** Navigate headlessly to the live public URLs of the published pages (e.g. `/web/guest/home`) and capture clear, fullscreen screenshots.
-3.  **Storage:** Save these PNG receipts inside `liferay/dist/receipts/` to serve as physical verification proof of successful page assembly.
+1.  **Retrieve Page Layout:** Execute a `GET` request to `/o/headless-delivery/v1.0/site-pages/{sitePageId}` to retrieve the active structure.
+2.  **Verify Placements:** Parse the returned `pageDefinition` JSON tree to confirm that all specified Page Fragments (matched strictly by their stable `fragmentEntryKey` ERCs) are correctly nested inside their respective row and column children blocks.
 
 ## Available Resources
 - Liferay Page Creation Guide: `references/LIFERAY_PAGE_CREATION_GUIDE.md`

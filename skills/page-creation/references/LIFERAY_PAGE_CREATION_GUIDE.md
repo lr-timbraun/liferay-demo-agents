@@ -1,110 +1,141 @@
-# Liferay Page Creation and Page Templates Guide
+# Liferay Headless Page Creation and Layout Assembly Guide
 
-This guide details the standard paths, locator patterns, and Playwright-based UI automation flows required to programmatically or interactively create Liferay Master Pages, Content Page Templates, and regular Content Pages inside a Site.
+This guide details the standard REST API endpoints, JSON payload schemas, and programmatic workflows required to programmatically create, layout, and assemble Liferay Master Pages, Content Page Templates, and regular Content Pages inside a Site.
 
 ---
 
-## 1. Master Pages Management
+## 1. Native API-Driven Page Assembly Model
 
-Master Pages define the global header, footer, and sidebars that remain consistent across multiple pages.
+In Liferay DXP, page compositions are created and managed over the network via Liferay's native **Headless Delivery API (`/o/headless-delivery/v1.0/`)** endpoints. This completely bypasses any slow, flaky browser-based dragging and dropping inside the visual editor UI.
 
-### A. Navigation URL
-Administer Master Page Templates by navigating to the layout templates portlet under your target site's control panel:
-`{LIFERAY_HOST}/group/{siteFriendlyUrl}/~/control_panel/manage/-/layout_page_template_admin_web/master_layouts`
+### A. Core Page Creation Endpoints
+- **Create Page:** `POST /o/headless-delivery/v1.0/sites/{siteId}/site-pages`
+- **Update Page Layout:** `PUT /o/headless-delivery/v1.0/site-pages/{sitePageId}`
+- **Retrieve Page Structure:** `GET /o/headless-delivery/v1.0/site-pages/{sitePageId}`
 
-### B. Playwright UI Automation Pattern
-```javascript
-// Navigate to Master Pages administration
-const masterPageUrl = `${host}/group/${siteFriendlyUrl}/~/control_panel/manage/-/layout_page_template_admin_web/master_layouts`;
-await page.goto(masterPageUrl);
+---
 
-// Click "Add" button to create a new Master Page Template
-await page.click('button[aria-label="Add"], .btn-add');
-await page.fill('input[name="name"]', 'Brand Master Page');
-await page.click('button[type="submit"], .btn-save');
+## 2. Page Definition JSON Schema
 
-// Wait for the Page Editor iframe/container to load
-await page.waitForSelector('.page-editor-container');
+The visual grid columns, container rows, and sequential fragment placements of a Content Page are defined programmatically inside a unified, hierarchical **`pageDefinition`** JSON tree nested inside your POST/PUT payload.
+
+### A. Mandatory Layout Node Types
+1.  **`root`:** The base layout wrapper of the page.
+2.  **`row`:** Defines a horizontal grid row container.
+3.  **`column`:** Defines a vertical grid column inside a row.
+4.  **`fragment`:** Represents an atomic Liferay Page Fragment. Requires:
+    *   `fragmentEntryKey`: The stable string-based External Reference Code (ERC) of the Page Fragment.
+    *   `configuration`: Map of key-value options defined in the fragment's `configuration.json` schema.
+
+### B. Standard API Payload Schema
+```json
+{
+  "name": "Partner Storefront",
+  "friendlyUrlPath": "/partner-storefront",
+  "pageDefinition": {
+    "pageElement": {
+      "type": "root",
+      "children": [
+        {
+          "type": "row",
+          "children": [
+            {
+              "type": "column",
+              "children": [
+                {
+                  "type": "fragment",
+                  "fragmentEntryKey": "custom-fragment-erc",
+                  "configuration": {
+                    "cardBackground": "light",
+                    "buttonSize": "large"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
 ```
 
 ---
 
-## 2. Content Page Templates
+## 3. Programmatic API Workflows (Python)
 
-Content Page Templates (or Page Templates) define reusable page layout blueprints (with pre-placed fragments and widgets) that editors can select when creating new content pages.
+To assemble and publish a page programmatically inside your scenario, use this standard API layout composition pattern:
 
-### A. Navigation URL
-Administer Content Page Templates by navigating to the layout templates portlet under your target site's control panel:
-`{LIFERAY_HOST}/group/{siteFriendlyUrl}/~/control_panel/manage/-/layout_page_template_admin_web/page_templates`
+```python
+import sys
+import os
+import json
+import urllib.request
 
-### B. Playwright UI Automation Pattern
-```javascript
-// Navigate to Content Page Templates administration
-const pageTemplateUrl = `${host}/group/${siteFriendlyUrl}/~/control_panel/manage/-/layout_page_template_admin_web/page_templates`;
-await page.goto(pageTemplateUrl);
+# Import environment config
+sys.path.append(os.path.abspath(os.path.join(os.getcwd(), 'scripts')))
+import env_utils
 
-// Create a Page Template Collection / Set first (if it doesn't exist)
-await page.click('button[aria-label="Add Collection"], .btn-add-collection');
-await page.fill('input[name="name"]', 'Wholesale Storefront Templates');
-await page.click('button[type="submit"]');
-
-// Open the newly created collection and click "Add" to create a template
-await page.click('.collection-card-title:has-text("Wholesale Storefront Templates")');
-await page.click('button[aria-label="Add Template"], .btn-add-template');
-await page.fill('input[name="name"]', 'Product Detail Template');
-await page.click('button[type="submit"]');
-
-// Wait for the Page Editor workspace to initialize
-await page.waitForSelector('.page-editor-workspace');
+def assemble_content_page(site_id, page_name, friendly_url, fragment_ercs):
+    """
+    Programmatically creates and assemblies a Content Page inside Liferay Site 
+    by submitting a nested pageDefinition JSON payload via Liferay's Headless API.
+    """
+    host = env_utils.get_host().rstrip('/')
+    auth_headers = env_utils.get_auth_headers()
+    
+    # Construct the sequential layout children list
+    layout_children = []
+    for erc in fragment_ercs:
+        layout_children.append({
+            "type": "fragment",
+            "fragmentEntryKey": erc,
+            "configuration": {}
+        })
+        
+    # Construct the complete pageDefinition JSON payload
+    payload = {
+        "name": page_name,
+        "friendlyUrlPath": friendly_url,
+        "pageDefinition": {
+            "pageElement": {
+                "type": "root",
+                "children": [
+                    {
+                        "type": "row",
+                        "children": [
+                            {
+                                "type": "column",
+                                "children": layout_children
+                            }
+                        ]
+                    }
+                ]
+            }
+        }
+    }
+    
+    api_url = f"{host}/o/headless-delivery/v1.0/sites/{site_id}/site-pages"
+    req_headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+    }
+    req_headers.update(auth_headers)
+    
+    req = urllib.request.Request(
+        api_url, 
+        data=json.dumps(payload).encode('utf-8'), 
+        headers=req_headers, 
+        method='POST'
+    )
+    
+    try:
+        with urllib.request.urlopen(req) as response:
+            res_body = response.read().decode('utf-8')
+            res_json = json.loads(res_body) if res_body else {}
+            print(f"[SUCCESS] Page '{page_name}' assembled successfully! ID: {res_json.get('id')}")
+            return res_json.get("id")
+    except urllib.error.HTTPError as e:
+        print(f"Error: Failed to assemble page. HTTP {e.code}: {e.read().decode('utf-8')}")
+        return None
 ```
-
----
-
-## 3. Regular Content Pages
-
-Content Pages are standard, interactive pages inside a Liferay Site. They are built by dragging, dropping, and configuring Page Fragments directly onto the page layout.
-
-### A. Navigation URL
-Administer and create regular Site Pages by navigating to the Page Layout administration portlet:
-`{LIFERAY_HOST}/group/{siteFriendlyUrl}/~/control_panel/manage/-/layout/pages`
-
-### B. Playwright UI Automation Pattern
-```javascript
-// Navigate to Pages administration
-const pagesAdminUrl = `${host}/group/${siteFriendlyUrl}/~/control_panel/manage/-/layout/pages`;
-await page.goto(pagesAdminUrl);
-
-// Click "Add" and select "Public Page" or "Private Page"
-await page.click('button[aria-label="Add Page"], .btn-add-page');
-await page.click('.dropdown-item:has-text("Public Page")');
-
-// Select page type (blank Content Page or select from Page Templates Collection)
-await page.click('.page-type-card:has-text("Content Page")');
-await page.fill('input[name="name"]', 'Partner Storefront');
-await page.click('button[type="submit"]');
-
-// Wait for the newly created page to load in Page Editor mode
-await page.waitForSelector('.page-editor-container');
-```
-
----
-
-## 4. Key Visual Page Editor Controls (Playwright)
-
-When editing Master Pages, Page Templates, or Content Pages, use these standard Liferay editor selectors to interact with fragments, configure editable fields, and publish changes:
-
-1.  **Open Sidebar / Fragments Panel:**
-    `await page.click('button[aria-label="Add Elements"], .sidebar-control-add');`
-2.  **Search and Drag Fragment:**
-    ```javascript
-    // Search for your custom fragment
-    await page.fill('input[placeholder="Search"], .fragments-search-input', 'My Custom Hero');
-    // Locate the draggable fragment card
-    const draggable = page.locator('.fragment-card:has-text("My Custom Hero")');
-    // Locate the drop zone container on the page
-    const dropzone = page.locator('.page-editor-drop-zone, .lfr-layout-structure-item');
-    // Perform the drag and drop operation
-    await draggable.dragTo(dropzone);
-    ```
-3.  **Publish Page Changes:**
-    `await page.click('button:has-text("Publish"), .btn-publish');`
