@@ -3,28 +3,32 @@ name: page-creation
 description: Implementation guidance for programmatically creating Liferay Master Pages, Content Page Templates, and regular Content Pages inside a Site.
 ---
 
-# Skill: Liferay Page Creation and Page Templates (Sub-Agent Implementation)
+# Skill: Page Creation (Sub-Agent Assembly)
 
 ## Description
-This skill provides implementation guidance and standard UI selectors for programmatically or interactively creating Liferay Master Pages, Content Page Templates, and regular Content Pages inside a Site. It is designed to be executed by sub-agents (such as the site-design-agent) to assemble beautiful site layouts.
+This skill provides implementation guidance for programmatically creating page hierarchies, Master templates, Content Pages, and assembling Page Fragments using standard browser automation (Playwright).
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
-You MUST NOT attempt to build Liferay pages or configure templates from memory. You MUST use the `read_file` tool to read the following reference document BEFORE generating any automated browser scripts:
-
-- **Page & Template Creation Guide**: You MUST read **[LIFERAY_PAGE_CREATION_GUIDE.md](references/LIFERAY_PAGE_CREATION_GUIDE.md)** to obtain the verified layout portlet URLs, Playwright browser-interaction selectors, drag-and-drop selectors, and publish commands.
+You MUST NOT attempt to assemble page layouts from memory. You MUST load and read these files BEFORE executing page-creation tasks:
+- **Page Assembly Guide**: Read **[references/LIFERAY_PAGE_CREATION_GUIDE.md](references/LIFERAY_PAGE_CREATION_GUIDE.md)** to obtain the exact visual layout schemas, editor selectors, and iframe targets.
 
 ## Supplemental Guidance
 
-### 1. In-Browser Verification
-- **Headed/Headless Execution:** Run browser interactions strictly using the `browser-use` skill (operating headlessly in the background to ensure reliable execution).
-- **Screenshot Audits:** Capture screenshots during different phases (creation, fragment drag-and-drop, post-publication) to verify the visual layout and document successful rendering.
+### 1. File Location
+- Place all Page Assembly specification files under the `liferay/specs/pages/` directory.
 
-### 2. Page Hierarchy & Scopes
-- **Master Pages First:** Always ensure your target Master Page is created and published before creating regular Content Pages, as those pages will inherit the Master Page's global headers and footers.
-- **Content Page Templates:** When building repeatable layouts (like standard product detail templates or article detail layouts), package them inside a clean Page Template Collection/Set for easy reuse by content editors.
+### 2. DXP ERC Compliance & Inheritance
+- Always utilize stable, persistent string-based External Reference Codes (ERCs) for all Sites, Spaces, Master Pages, and Content Pages to ensure container portability.
+- Strictly leverage Liferay's parent-child Master Page inheritance model to pin Global Headers and Global Footers inside the Master template, preventing visual duplication on child content pages.
+
+## Validation & Linting
+Before beginning any browser-driven assembly operations, you MUST run the Page Spec linter on your target specification file to verify Markdown structure, ERC completeness, and human-readable pairing:
+
+```bash
+python skills/page-creation/scripts/lint_page_spec.py liferay/specs/pages/{composed_layout_spec_file}
+```
 
 ## Available Resources
-- Liferay Learn - Master Pages: https://learn.liferay.com/w/dxp/site-building/developer-guide/layouts/master-pages
-- Liferay Learn - Page Templates: https://learn.liferay.com/w/dxp/site-building/developer-guide/layouts/page-templates
-- Reference: Liferay Page Creation and Page Templates Guide: `references/LIFERAY_PAGE_CREATION_GUIDE.md`
+- Liferay Page Creation Guide: `references/LIFERAY_PAGE_CREATION_GUIDE.md`
+- Code Linter: `scripts/lint_page_spec.py`
