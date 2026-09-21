@@ -1,17 +1,17 @@
 ---
 name: page-creation
-description: Implementation guidance for programmatically creating Liferay Master Pages, Content Page Templates, and regular Content Pages inside a Site using Headless REST APIs.
+description: Implementation guidance for programmatically creating Liferay Master Pages, Content Page Templates, and regular Content Pages inside a Site using Liferay's native Page Management API (Feature Flag LPD-35443).
 ---
 
 # Skill: Page Creation (Sub-Agent Assembly)
 
 ## Description
-This skill provides implementation guidance for programmatically creating page hierarchies, Master templates, Content Pages, and assembling Page Fragments strictly over the network using Liferay's standard Headless REST APIs.
+This skill provides implementation guidance for programmatically creating page hierarchies, Master templates, and assembling Page Fragments strictly over the network using Liferay's standard **Page Management API (Feature Flag LPD-35443)**.
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
 You MUST NOT attempt to assemble page layouts from memory. You MUST load and read these files BEFORE executing page-creation tasks:
-- **Headless Page Assembly Guide**: Read **[references/LIFERAY_PAGE_CREATION_GUIDE.md](references/LIFERAY_PAGE_CREATION_GUIDE.md)** to obtain the exact `pageDefinition` JSON schema, row/column nestings, and API endpoints.
+- **Headless Page Assembly Guide**: Read **[references/LIFERAY_PAGE_CREATION_GUIDE.md](references/LIFERAY_PAGE_CREATION_GUIDE.md)** to obtain the exact `ContentPageSpecification` and `PageElement` JSON schemas, row/column nestings, and LPD-35443 API endpoints.
 
 ## Supplemental Guidance
 
@@ -20,13 +20,13 @@ You MUST NOT attempt to assemble page layouts from memory. You MUST load and rea
 
 ### 2. DXP ERC Compliance & Inheritance
 - Always utilize stable, persistent string-based External Reference Codes (ERCs) for all Sites, Spaces, Master Pages, and Content Pages to ensure container portability.
-- Strictly leverage Liferay's parent-child Master Page inheritance model to pin Global Headers and Global Footers inside the Master template, preventing visual duplication on child content pages.
+- Directly post `ContentPageSpecification` payloads to bind layouts programmatically, fully utilizing stable `fragmentEntryKey` ERCs inside `PageElement` nodes.
 
 ## Validation & Publication Verification
-Before concluding any Page Assembly task, you MUST verify that the pages were successfully created and published by querying Liferay's Headless Delivery API:
+Before concluding any Page Assembly task, you MUST verify that the pages and their spec layouts were successfully published by querying Liferay's Page Specification Version API:
 
-1.  **Retrieve Page Layout:** Execute a `GET` request to `/o/headless-delivery/v1.0/site-pages/{sitePageId}` to retrieve the active structure.
-2.  **Verify Placements:** Parse the returned `pageDefinition` JSON tree to confirm that all specified Page Fragments (matched strictly by their stable `fragmentEntryKey` ERCs) are correctly nested inside their respective row and column children blocks.
+1.  **Retrieve Layout Specs:** Execute a `GET` request to `/o/headless-admin-site/v1.0/sites/{siteId}/site-pages/{sitePageId}/page-specifications` or listing version histories.
+2.  **Verify Placements:** Parse the returned `ContentPageSpecification` JSON tree to confirm that all specified Page Fragment nodes (matched strictly by their stable `fragmentEntryKey` ERCs) are correctly nested inside their respective parent `PageElement` containers.
 
 ## Available Resources
-- Liferay Page Creation Guide: `references/LIFERAY_PAGE_CREATION_GUIDE.md`
+- Liferay Page Creation Guide (LPD-35443): `references/LIFERAY_PAGE_CREATION_GUIDE.md`

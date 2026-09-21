@@ -1,70 +1,86 @@
-# Liferay Headless Page Creation and Layout Assembly Guide
+# Liferay Page Management API (LPD-35443) Reference Guide
 
-This guide details the standard REST API endpoints, JSON payload schemas, and programmatic workflows required to programmatically create, layout, and assemble Liferay Master Pages, Content Page Templates, and regular Content Pages inside a Site.
-
----
-
-## 1. Native API-Driven Page Assembly Model
-
-In Liferay DXP, page compositions are created and managed over the network via Liferay's native **Headless Delivery API (`/o/headless-delivery/v1.0/`)** endpoints. This completely bypasses any slow, flaky browser-based dragging and dropping inside the visual editor UI.
-
-### A. Core Page Creation Endpoints
-- **Create Page:** `POST /o/headless-delivery/v1.0/sites/{siteId}/site-pages`
-- **Update Page Layout:** `PUT /o/headless-delivery/v1.0/site-pages/{sitePageId}`
-- **Retrieve Page Structure:** `GET /o/headless-delivery/v1.0/site-pages/{sitePageId}`
+This reference guide provides the exact REST API endpoints, JSON payload structures, and programmatic schemas required to programmatically create, layout, and assemble Liferay Master Pages, Display Page Templates, and Content Pages over the network using Liferay's native **Page Management API (Feature Flag LPD-35443)**.
 
 ---
 
-## 2. Page Definition JSON Schema
+## 1. Core REST Endpoints (LPD-35443)
 
-The visual grid columns, container rows, and sequential fragment placements of a Content Page are defined programmatically inside a unified, hierarchical **`pageDefinition`** JSON tree nested inside your POST/PUT payload.
+With the `LPD-35443` feature flag active, Liferay DXP exposes standard REST endpoints to post page specifications directly to sites, master layouts, or display page templates.
 
-### A. Mandatory Layout Node Types
-1.  **`root`:** The base layout wrapper of the page.
-2.  **`row`:** Defines a horizontal grid row container.
-3.  **`column`:** Defines a vertical grid column inside a row.
-4.  **`fragment`:** Represents an atomic Liferay Page Fragment. Requires:
-    *   `fragmentEntryKey`: The stable string-based External Reference Code (ERC) of the Page Fragment.
-    *   `configuration`: Map of key-value options defined in the fragment's `configuration.json` schema.
+### A. Master Page Specifications
+- **Post Master Page Specification:** `POST /o/headless-admin-site/v1.0/sites/{siteId}/master-pages/{masterPageId}/page-specifications`
+- **Retrieve Master Page Specs:** `GET /o/headless-admin-site/v1.0/sites/{siteId}/master-pages/{masterPageId}/page-specifications`
 
-### B. Standard API Payload Schema
+### B. Display Page Template Specifications
+- **Post Display Page Specification:** `POST /o/headless-admin-site/v1.0/sites/{siteId}/display-page-templates/{templateId}/page-specifications`
+
+### C. Page Specification Version Management (`PageSpecificationVersion`)
+- **Get Version:** `GET /o/headless-admin-site/v1.0/sites/{siteId}/site-pages/{sitePageId}/page-specification-versions/{versionId}`
+- **Delete Version:** `DELETE /o/headless-admin-site/v1.0/sites/{siteId}/site-pages/{sitePageId}/page-specification-versions/{versionId}`
+- **List Page Versions:** `GET /o/headless-admin-site/v1.0/sites/{siteId}/site-pages/{sitePageId}/page-specification-versions`
+
+---
+
+## 2. Page Specification JSON Schema
+
+A page's complete visual layout is represented programmatically as a **`ContentPageSpecification`** containing a list of **`PageExperience`** objects, which in turn house a hierarchical tree of recursive **`PageElement`** definitions.
+
+### A. DTO Hierarchy Mapping
+1.  **`ContentPageSpecification` (or `PageSpecification`):**
+    *   `type`: Must be set strictly to `"CONTENT_PAGE_SPECIFICATION"`.
+    *   `pageExperiences`: Array of segment or default page experiences.
+2.  **`PageExperience`:**
+    *   `externalReferenceCode`: Stable External Reference Code of the experience.
+    *   `pageElements`: Array of layout elements.
+3.  **`PageElement`:**
+    *   `externalReferenceCode`: Stable External Reference Code of the element node.
+    *   `position`: Relative visual ordering index.
+    *   `pageElementDefinition`: Mapped metadata defining the element type and layout properties:
+        *   `type`: Must be set to `CONTAINER`, `DROP_ZONE`, or `FRAGMENT`.
+        *   `layout`: Map of grid rows or flex alignments (e.g. `FLEX_ROW`).
+    *   `pageElements`: Nested child page elements (for container groupings).
+
+### B. Example LPD-35443 Payload Schema
 ```json
 {
-  "name": "Partner Storefront",
-  "friendlyUrlPath": "/partner-storefront",
-  "pageDefinition": {
-    "pageElement": {
-      "type": "root",
-      "children": [
+  "type": "CONTENT_PAGE_SPECIFICATION",
+  "pageExperiences": [
+    {
+      "externalReferenceCode": "default-experience-erc",
+      "pageElements": [
         {
-          "type": "row",
-          "children": [
+          "externalReferenceCode": "row-container-erc",
+          "position": 1,
+          "pageElementDefinition": {
+            "type": "CONTAINER",
+            "layout": {
+              "contentDisplay": "FLEX_ROW"
+            }
+          },
+          "pageElements": [
             {
-              "type": "column",
-              "children": [
-                {
-                  "type": "fragment",
-                  "fragmentEntryKey": "custom-fragment-erc",
-                  "configuration": {
-                    "cardBackground": "light",
-                    "buttonSize": "large"
-                  }
-                }
-              ]
+              "externalReferenceCode": "hero-fragment-placement-erc",
+              "position": 1,
+              "pageElementDefinition": {
+                "type": "FRAGMENT",
+                "fragmentEntryKey": "custom-hero-fragment-erc"
+              },
+              "pageElements": []
             }
           ]
         }
       ]
     }
-  }
+  ]
 }
 ```
 
 ---
 
-## 3. Programmatic API Workflows (Python)
+## 3. Programmatic Assembly Handshake (Python)
 
-To assemble and publish a page programmatically inside your scenario, use this standard API layout composition pattern:
+To assemble layouts natively over the network inside your scenario without browser dragging, use this standard LPD-35443 Page Specification POST pipeline:
 
 ```python
 import sys
@@ -76,46 +92,28 @@ import urllib.request
 sys.path.append(os.path.abspath(os.path.join(os.getcwd(), 'scripts')))
 import env_utils
 
-def assemble_content_page(site_id, page_name, friendly_url, fragment_ercs):
+def post_page_specification(site_id, page_erc, page_elements):
     """
-    Programmatically creates and assemblies a Content Page inside Liferay Site 
-    by submitting a nested pageDefinition JSON payload via Liferay's Headless API.
+    Submits a pre-authorized ContentPageSpecification payload containing 
+    a hierarchical PageElement layout tree to Liferay's LPD-35443 REST API.
     """
     host = env_utils.get_host().rstrip('/')
     auth_headers = env_utils.get_auth_headers()
     
-    # Construct the sequential layout children list
-    layout_children = []
-    for erc in fragment_ercs:
-        layout_children.append({
-            "type": "fragment",
-            "fragmentEntryKey": erc,
-            "configuration": {}
-        })
-        
-    # Construct the complete pageDefinition JSON payload
+    # Construct the complete ContentPageSpecification
     payload = {
-        "name": page_name,
-        "friendlyUrlPath": friendly_url,
-        "pageDefinition": {
-            "pageElement": {
-                "type": "root",
-                "children": [
-                    {
-                        "type": "row",
-                        "children": [
-                            {
-                                "type": "column",
-                                "children": layout_children
-                            }
-                        ]
-                    }
-                ]
+        "type": "CONTENT_PAGE_SPECIFICATION",
+        "pageExperiences": [
+            {
+                "externalReferenceCode": "experience-" + page_erc,
+                "pageElements": page_elements
             }
-        }
+        ]
     }
     
-    api_url = f"{host}/o/headless-delivery/v1.0/sites/{site_id}/site-pages"
+    # Target LPD-35443 Page Specification POST endpoint
+    api_url = f"{host}/o/headless-admin-site/v1.0/sites/{site_id}/site-pages/{page_erc}/page-specifications"
+    
     req_headers = {
         "Content-Type": "application/json",
         "Accept": "application/json"
@@ -132,10 +130,9 @@ def assemble_content_page(site_id, page_name, friendly_url, fragment_ercs):
     try:
         with urllib.request.urlopen(req) as response:
             res_body = response.read().decode('utf-8')
-            res_json = json.loads(res_body) if res_body else {}
-            print(f"[SUCCESS] Page '{page_name}' assembled successfully! ID: {res_json.get('id')}")
-            return res_json.get("id")
+            print(f"[SUCCESS] Page Specification posted cleanly to page: {page_erc}")
+            return True
     except urllib.error.HTTPError as e:
-        print(f"Error: Failed to assemble page. HTTP {e.code}: {e.read().decode('utf-8')}")
-        return None
+        print(f"Error: LPD-35443 API call failed. HTTP {e.code}: {e.read().decode('utf-8')}")
+        return False
 ```
