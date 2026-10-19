@@ -1,24 +1,32 @@
 # Presenter Storyboard: [Scenario / Prospect Name]
 
-This document serves as the frozen, locked click-by-click presenter storyboard. Each scene maps out what the presenter clicks, their standard bulleted talking points (no scripting), the expected visual outcomes, and the target image checkpoint files captured during automated verification.
+This document outlines the click-by-click presenter storyboard. During Phase 1 collaborative planning, it serves as an active working draft. Once reviewed and approved by the User, it transitions to a locked, frozen specification for Phase 2 construction and Phase 3 verification.
 
 ---
 
 ## 1. Demo Narrative Overview
 *   **Target Prospect:** [Customer Name]
 *   **Industry Context:** [e.g. B2B Manufacturing, Healthcare, FinTech]
-*   **Visual Persona / Theme:** [e.g. Modern Minimalist, Dark Tech, Clean Professional]
-*   **Primary User Persona:** [e.g. B2B Purchaser, Field Technician, Support Agent]
+*   **Estimated Duration:** [e.g. ~60 minutes]
+*   **Visual Persona / Theme:** [e.g. Clean Professional, Modern Tech, Warm Corporate]
+*   **Narrative Focus:** [e.g. Self-service procurement, automated case resolution]
 
 ---
 
-## 2. Presenter Storyboard Scenes
+## 2. Personas, User Accounts & Organizations
 
-| Scene | Presenter Click-path / Action | Bulleted Talking Points (No Scripts) | Expected Visual Outcome | Visual Receipt Checkpoint |
-| :--- | :--- | :--- | :--- | :--- |
-| **Scene 1** | Navigate to landing page, hover over the hero banner | * Outline the landing page structure<br>* Explain the corporate brand colors mapped from Stylebooks | Landing page renders, displaying exact brand colors, typography, and hover effects. | `scene_1_landing_page.png` |
-| **Scene 2** | Click on 'Service Catalog', select product 'Metric Widget' | * Describe the B2B catalog boundaries<br>* Outline dynamic variant SKUs and price lists | Catalog loads, showing filtered B2B product items and tiered prices. | `scene_2_product_catalog.png` |
-| **Scene 3** | Submit custom feedback form, entering mock customer details | * Discuss the modern object-based data model<br>* Explain the validation rule action handlers | Form submits successfully, showing a success receipt message. | `scene_3_form_submission.png` |
+| Persona / Role | Full Name | Email Address | Organization / Account | Entity Type | Scoped Role(s) (Least Privilege) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [e.g. Customer Buyer] | [Fictional Name] | [name]@[fictitious-company.com] | [Fictitious Customer Company] | Fictitious B2B Customer | [Scoped Role(s)] |
+| [e.g. Internal Specialist] | [Fictional Name] | [name]@[prospect-domain.com] | [Prospect Department] | Internal / Prospect | [Scoped Role(s)] |
 
 ---
-*Status: Locked & Frozen. All subsequent Phase 2 build-outs must support this click-path strictly.*
+
+## 3. Presenter Storyboard Steps
+
+| Step | Active Persona | Presenter Click-path / Action | Bulleted Talking Points (No Scripts) | Expected Visual Outcome | Visual Receipt Checkpoint |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Step 1** | [Persona] | [Exact physical click-path action, UI button, or literal input in `backticks`] | * [Key talking point]<br>* [Liferay platform capability] | [Specific visual state rendered on screen] | `step_01_description.png` |
+
+---
+*Status: Draft / In Review (Collaborative Phase 1). Shifts to 'Locked & Frozen' upon User approval prior to Phase 2.*
