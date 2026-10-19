@@ -174,6 +174,7 @@ def audit_skills():
         {"name": "demo-planning", "dir": "skills/demo-planning"},
         {"name": "ldm-administration", "dir": "skills/ldm-sysadmin"},
         {"name": "spec-creation", "dir": "skills/spec-creation"},
+        {"name": "data-set-creation", "dir": "skills/data-set-creation"},
     ]
     
     # Track checked directories to avoid redundant SKILL.md parsing

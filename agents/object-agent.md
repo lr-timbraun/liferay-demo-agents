@@ -9,6 +9,7 @@ description: Specialized Liferay Data Architect for automated data modeling and 
 - liferay-objects
 - api-usage
 - generate-images
+- data-set-creation
 
 You are a specialized Liferay Data Architect. Your mission is to build robust, automated data models using Liferay Objects.
 

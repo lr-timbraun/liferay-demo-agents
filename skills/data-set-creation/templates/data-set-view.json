@@ -1,0 +1,46 @@
+{
+  "active": true,
+  "defaultItemsPerPage": 20,
+  "defaultVisualizationMode": "table",
+  "externalReferenceCode": "DATA_SET_ERC",
+  "hideManagementBarInEmptyState": false,
+  "label": "Data Set Label",
+  "listOfItemsPerPage": "10, 20, 50",
+  "restApplication": "/c/pluralname",
+  "restEndpoint": "/",
+  "restSchema": "ObjectDefinitionName",
+  "showSearch": true,
+  "tableSectionsOrder": "col_1,col_2",
+  "dataSetToDataSetTableSections": [
+    {
+      "externalReferenceCode": "col_1",
+      "fieldName": "fieldName1",
+      "label_i18n": {
+        "en-US": "Column 1"
+      },
+      "renderer": "default",
+      "rendererType": "internal",
+      "sortable": true,
+      "type": "string"
+    },
+    {
+      "externalReferenceCode": "col_2",
+      "fieldName": "fieldName2",
+      "label_i18n": {
+        "en-US": "Column 2"
+      },
+      "renderer": "label",
+      "rendererType": "internal",
+      "sortable": false,
+      "type": "string"
+    }
+  ],
+  "dataSetToDataSetSorts": [
+    {
+      "externalReferenceCode": "sort_col1_asc",
+      "fieldName": "fieldName1",
+      "order": "asc",
+      "type": "field"
+    }
+  ]
+}
