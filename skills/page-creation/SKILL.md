@@ -36,7 +36,7 @@ Never write Page Management API requests by hand, and never place a building blo
    ```
    python <skill_dir>/scripts/page_assembly_api.py liferay/specs/pages/<page>.layout.json
    ```
-   Before sending, the script confirms that the site, master page, Style Book, custom fragments, content structures, objects, items, entries and fields exist. After sending, it reads the page back and checks that both specifications are published with every element. Success ends with `deployed and published` (and the page URL for content pages). Any other outcome is a failure: report the script's message, do not work around it with manual API calls.
+   Before sending, the script confirms that the site, master page, Style Book, custom fragments, content structures, objects, items, entries and fields exist. After sending, it reads the page back and checks that both specifications are published with every element. Success ends with `deployed and published` (followed by the page URL for content pages, or the URL pattern of the displayed items for display page templates). Any other outcome is a failure: report the script's message, do not work around it with manual API calls.
    - `--dry-run` resolves everything against Liferay and prints the request without sending it.
 
 Deploying the same layout file again replaces the page's layout, so redeploying is safe. Redeploy a page after changing a custom fragment it uses: pages keep their own copy of each custom fragment's code.

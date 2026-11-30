@@ -13,7 +13,7 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 | `page` | yes | External reference code of the page: letters, digits, `-`, `_`. Deploying the same code again replaces the page's layout. |
 | `name` | yes | Page name. Text value (see [Text values](#text-values)). |
 | `friendlyUrl` | content pages | URL path starting with `/`. Text value, so it can differ per language. |
-| `displays` | display page templates | ERC of the object or CMS content structure the template displays. Editables show the displayed item's fields with `{"field": ...}` (see [Mapped values](#mapped-values)). |
+| `displays` | display page templates | ERC of the object or CMS content structure the template displays. Editables show the displayed item's fields with `{"field": ...}` (see [Mapped values](#mapped-values)). Items open at `/web/<site>/<separator>/<space friendly URL>/<item URL title>` for CMS content and `/web/<site>/<separator>/<entry URL title>` for site-scoped objects; the separator is the definition's `friendlyURLSeparator`, and the script prints the pattern after deploying. Visitors need view permission on the item (Guest has none on CMS items by default), otherwise the URL returns 404. |
 | `default` | no | Display page templates: `true` makes this template the default for its content type, used whenever an item of that type is opened. Default `false`. |
 | `masterPage` | no | Code of the master page to use (content pages and display page templates). It must already be deployed; the script refuses the page otherwise. Without it, the page uses Liferay's blank master. |
 | `styleBook` | no | Key of a Style Book deployed to the same site (the folder name in `liferay/stylebooks/`). |
