@@ -1,6 +1,6 @@
 ---
 name: spec-creation
-description: Standardizing Markdown specs schemas and templates for Fragments, Objects, Custom Elements, and Workflows.
+description: Standardized, self-contained Markdown spec formats (guides and templates) for every buildable demo item - fragments, objects, CMS content, custom elements, pages, workflows, site design, sites and Spaces, taxonomy, users and accounts, roles, commerce catalogs, backend actions, data sets and navigation menus.
 ---
 
 # Skill: Specification Creation (Sub-Agent Implementation)
@@ -20,7 +20,7 @@ Every spec file MUST start with this exact Front Matter header containing a uniq
 ---
 id: SPEC-[TYPE]-[SLUG]
 title: [Descriptive Specification Title]
-type: [fragment | object | content-structure | custom-element | site-copy | site-design | page-assembly | workflow]
+type: [fragment | object | content-structure | custom-element | site-copy | site-design | page-assembly | workflow | site-space | taxonomy | users-accounts | roles-permissions | commerce-catalog | backend-action | data-set | navigation-menu]
 status: [Planned | Drafted | User-Approved | Completed]
 last_updated: YYYY-MM-DDTHH:MM:SSZ
 ---
@@ -76,6 +76,14 @@ Every specification file created under `liferay/specs/` MUST terminate with thes
 | **Site Design (Styling)** | `liferay/specs/site-design/` | **`references/SITE_DESIGN_SPEC_GUIDE.md`** |
 | **Page Assembly (Layout)**| `liferay/specs/pages/` | **`references/PAGE_ASSEMBLY_SPEC_GUIDE.md`** |
 | **Workflow** | `liferay/specs/workflows/` | **`references/WORKFLOW_SPEC_GUIDE.md`** |
+| **Site & Space** | `liferay/specs/sites/` | **`references/SITE_SPACE_SPEC_GUIDE.md`** |
+| **Taxonomy** | `liferay/specs/taxonomy/` | **`references/TAXONOMY_SPEC_GUIDE.md`** |
+| **Users & Accounts** | `liferay/specs/users/` | **`references/USERS_ACCOUNTS_SPEC_GUIDE.md`** |
+| **Roles & Permissions** | `liferay/specs/roles/` | **`references/ROLES_PERMISSIONS_SPEC_GUIDE.md`** |
+| **Commerce Catalog** | `liferay/specs/commerce/` | **`references/COMMERCE_CATALOG_SPEC_GUIDE.md`** |
+| **Backend Action** | `liferay/specs/backend-actions/` | **`references/BACKEND_ACTION_SPEC_GUIDE.md`** |
+| **Data Set** | `liferay/specs/data-sets/` | **`references/DATA_SET_SPEC_GUIDE.md`** |
+| **Navigation Menu** | `liferay/specs/navigation/` | **`references/NAVIGATION_MENU_SPEC_GUIDE.md`** |
 
 ---
 
@@ -88,3 +96,11 @@ Every specification file created under `liferay/specs/` MUST terminate with thes
 - Site Design Template: `templates/site-design-spec.template.md`
 - Page Assembly Template: `templates/page-assembly-spec.template.md`
 - Workflow Template: `templates/workflow-spec.template.md`
+- Site & Space Template: `templates/site-space-spec.template.md`
+- Taxonomy Template: `templates/taxonomy-spec.template.md`
+- Users & Accounts Template: `templates/users-accounts-spec.template.md`
+- Roles & Permissions Template: `templates/roles-permissions-spec.template.md`
+- Commerce Catalog Template: `templates/commerce-catalog-spec.template.md`
+- Backend Action Template: `templates/backend-action-spec.template.md`
+- Data Set Template: `templates/data-set-spec.template.md`
+- Navigation Menu Template: `templates/navigation-menu-spec.template.md`
