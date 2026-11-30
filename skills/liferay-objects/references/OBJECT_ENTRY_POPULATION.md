@@ -31,10 +31,10 @@ def create_entry(plural_name, entry_data):
 ## Mandatory Standards
 - **Industry Relevance:** Data MUST be directly related to the prospect's industry (e.g., "Healthcare Patient Records" for a hospital).
 - **No Placeholders:** Avoid "test", "lorem ipsum", or "123". Use realistic names, dates, and descriptions.
-- **Narrative Alignment:** Ensure the data supports the story defined in the `DEMO_PLAN.md`.
+- **Spec Alignment:** Create every explicit entry from the spec exactly as listed, then the generated entries following its count and distributions. Check the spec's Demo Requirements against the result.
 - **Relational Integrity:** When linking entries, use the `r_{relationshipName}_{relatedObject}Id` format and provide the exact integer ID of the related entity.
 
 ## Data Generation Tips
 - Use Python's `random` or `faker` (if available) to create variability.
-- Always include a unique `externalReferenceCode` for every entry to allow for idempotent updates.
+- Always include a unique `externalReferenceCode` for every entry to allow for idempotent updates: the spec's entry ERC for explicit entries, a derived one (e.g. `<object-erc>-gen-001`) for generated entries.
 - Format dates according to ISO 8601 (e.g., `2025-12-16T14:30:00Z`).

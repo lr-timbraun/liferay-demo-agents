@@ -20,7 +20,7 @@ You MUST NOT attempt to write Object creation or population scripts from memory.
 
 ### 1. Spec Ingestion
 - **Read the Spec:** Locate and read the provided technical specification (e.g., `specs/objects/support-ticket.md`).
-- **Analyze Schema:** Identify the field names, types, labels, and relationships defined by the Orchestrator.
+- **Analyze Schema:** Identify the definition, field names, types, labels, picklists, relationships, permissions and entries the spec defines. The spec is complete: build from it alone.
 - **Contract Compliance:** You MUST strictly adhere to the field names and data types specified in the spec to ensure interoperability with related Fragments.
 
 ### 2. Implementation Preparation

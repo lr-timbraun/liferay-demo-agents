@@ -6,10 +6,10 @@ This document provides the mandatory field requirements and schema logic for con
 - **`name`**: The internal system name (CamelCase, e.g., `SupportTicket`).
 - **`label`**: A dictionary containing the display name: `{"en_US": "Support Ticket"}`.
 - **`pluralLabel`**: A dictionary for the plural display name.
-- **`scope`**: MUST be set to `company` for global demo availability.
+- **`scope`**: As the spec states: `company` (the default, one set of entries for the whole instance) or `site`.
 - **`active`**: MUST be `true`.
-- **`externalReferenceCode`**: MUST be a unique UUID to ensure demo portability.
-- **`panelCategoryKey`**: Set to `control_panel.users` to make it visible in the Liferay menu.
+- **`externalReferenceCode`**: The object ERC from the spec, unchanged. Pages, data sets and other specs refer to the object by it.
+- **`panelCategoryKey`**: The menu category from the spec's Menu Placement (e.g. `control_panel.users`).
 
 ## Object Field Requirements
 Every field in the `objectFields` array must define the following:
