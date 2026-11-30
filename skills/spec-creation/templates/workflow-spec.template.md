@@ -1,5 +1,5 @@
 ---
-id: SPEC-[UNIQUE_UUID_OR_TASK_ID]
+id: SPEC-WORKFLOW-[SLUG]
 title: [Title]
 type: workflow
 status: Planned
@@ -7,6 +7,10 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ---
 
 # Specification: [Workflow Name]
+
+## Build Target
+*   **Output:** `liferay/workflows/[workflow-name]/`
+*   **Depends on:** [Deployed items this one uses, by identifier (ERC, key, URL), or `None`]
 
 ## 1. State Transitions Mapping
 *   **Start State:** [Start State]
@@ -19,6 +23,9 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 3. Transition Actions
 *   **Hook Type:** [Hook Type]
 
+## Demo Requirements
+*   [Concrete, verifiable outcome the demo depends on, e.g. "at least 3 entries with status Overdue", or `None`]
+
 ---
 
 ## Additional Instructions
@@ -26,4 +33,4 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## History
 | Revision | Date | Author | Description of Changes |
 | :--- | :--- | :--- | :--- |
-| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Conductor | Initial specification draft |
+| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |

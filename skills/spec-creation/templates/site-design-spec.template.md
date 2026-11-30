@@ -1,5 +1,5 @@
 ---
-id: SPEC-[UNIQUE_UUID_OR_TASK_ID]
+id: SPEC-SITE-DESIGN-[SLUG]
 title: [Title]
 type: site-design
 status: Planned
@@ -7,6 +7,10 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ---
 
 # Specification: [Site Design Name]
+
+## Build Target
+*   **Output:** `liferay/stylebooks/[stylebook-key]/` and `liferay/client-extensions/[extension-name]/`
+*   **Depends on:** [Deployed items this one uses, by identifier (ERC, key, URL), or `None`]
 
 ## 1. Environment, Sources & Target Inputs
 *   **Target Portal Site Name:** [Site Name]
@@ -25,6 +29,9 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **User Personas:**
     [User Personas]
 
+## Demo Requirements
+*   [Concrete, verifiable outcome the demo depends on, e.g. "at least 3 entries with status Overdue", or `None`]
+
 ---
 
 ## Additional Instructions
@@ -32,4 +39,4 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## History
 | Revision | Date | Author | Description of Changes |
 | :--- | :--- | :--- | :--- |
-| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Conductor | Initial specification draft |
+| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |

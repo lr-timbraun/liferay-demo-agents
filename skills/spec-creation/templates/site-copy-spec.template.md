@@ -1,5 +1,5 @@
 ---
-id: SPEC-[UNIQUE_UUID_OR_TASK_ID]
+id: SPEC-SITE-COPY-[SLUG]
 title: [Title]
 type: site-copy
 status: Planned
@@ -7,6 +7,10 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ---
 
 # Specification: [Scenario Name]
+
+## Build Target
+*   **Output:** `liferay/specs/site-copy/[scenario-name]/`
+*   **Depends on:** [Deployed items this one uses, by identifier (ERC, key, URL), or `None`]
 
 ## 1. Environment & Target Inputs
 *   **Source Site URL to Clone:** [URL]
@@ -27,9 +31,12 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | `content-item` | Press Release | `liferay/content/items/` | `My Space -> Web Content -> Press Releases/` | `article-press-release-erc` |
 | `file-media` | Hero Background | `liferay/content/files/` | `My Space -> Documents -> Banner_Images/` | `file-hero-background-erc` |
 
+## Demo Requirements
+*   [Concrete, verifiable outcome the demo depends on, e.g. "at least 3 entries with status Overdue", or `None`]
+
 ## Additional Instructions
 
 ## History
 | Revision | Date | Author | Description of Changes |
 | :--- | :--- | :--- | :--- |
-| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Conductor | Initial specification draft |
+| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |

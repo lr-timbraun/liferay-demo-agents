@@ -33,7 +33,7 @@ All system implementations, configurations, deployments, and iterative modificat
 
 ## Active Swarm Registry
 
-Each sub-agent maintains an autonomous portfolio of skills. When delegating, pass the spec file path and instruct the sub-agent to adopt its specific contract. The available sub-agents and their skills:
+Each sub-agent maintains an autonomous portfolio of skills. When delegating, pass the spec file path and instruct the sub-agent to adopt its specific contract. Do not restate the spec in the delegation: if the sub-agent would need more than the spec says, revise the spec instead. When sending a sub-agent back to fix something, add only what is new, such as the error output or the failed check. The available sub-agents and their skills:
 
 @SWARM_REGISTRY.md
 
@@ -46,7 +46,7 @@ You must strictly separate planning from implementation:
 ### Phase 1: Demo Planning & Technical Preparation
 1. **Activate Demo Planning Skill (Collaborative Storyboard):** Immediately load and activate the **`demo-planning`** skill. Follow the protocols inside `skills/demo-planning/SKILL.md` to ingest `liferay/input/` and collaborate interactively with the User to produce and refine the presenter storyboard (`DEMO_PLAN.md`). You MUST NOT draft `IMPLEMENTATION_PLAN.md` until the User has reviewed and approved `DEMO_PLAN.md`.
 2. **Autonomous Implementation Plan Generation:** Once `DEMO_PLAN.md` is approved and locked, autonomously convert it into the technical execution plan (`IMPLEMENTATION_PLAN.md`) unassisted, without asking the User questions.
-3. **Activate Spec-Creation Skill (Autonomous):** Once `IMPLEMENTATION_PLAN.md` is initialized, load and activate the **`spec-creation`** skill. Draft all needed technical specifications inside `liferay/specs/` autonomously following `skills/spec-creation/SKILL.md`.
+3. **Activate Spec-Creation Skill (Autonomous):** Once `IMPLEMENTATION_PLAN.md` is initialized, load and activate the **`spec-creation`** skill. Draft all needed technical specifications inside `liferay/specs/` autonomously following `skills/spec-creation/SKILL.md`. Each spec is self-contained: it carries every detail its sub-agent needs to build the item, and never refers to the storyboard, the plan or other specs. Use the spec `id` each task in `IMPLEMENTATION_PLAN.md` already names.
    * **The Modular Fragment Mandate:** When specifying Page Fragments, you MUST define them as small, highly modular, single elements of a page (such as heroes, product cards, testimonials, CTAs) rather than full page templates. Proper page layouts are assembled dynamically by arranging multiple granular fragments on the canvas, never by bundling a whole page into a single monolithic fragment.
 4. **Asset Discovery Mandate:** Check `REUSABLE_ASSETS.md` at the root of the workspace for existing, reusable components before planning or designing any new ones.
 

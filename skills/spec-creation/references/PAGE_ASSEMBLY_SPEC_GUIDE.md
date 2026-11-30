@@ -8,6 +8,10 @@ Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a sit
 
 ## Mandatory Markdown Structure
 
+### Build Target
+*   **Output:** the layout file the page-assembly-agent writes, `liferay/specs/pages/<page-erc>.layout.json`.
+*   **Depends on:** everything that must be deployed before this page, by identifier: the master page ERC, custom fragment set and fragment keys, client extension ids, the Style Book key, CMS content structure and item ERCs, object ERCs and their entries. The Orchestrator schedules the page after them.
+
 ### 1. Page Identity
 *   **Page Type:** `Master Page` or `Content Page`.
 *   **Site ERC:** External Reference Code of the destination site.
@@ -17,14 +21,11 @@ Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a sit
 *   **Master Page ERC (content pages):** The master page this page uses.
 *   **Style Book Key:** The Style Book the page uses (its folder name in `liferay/stylebooks/`).
 
-### 2. Dependencies
-*   List everything that must be deployed before this page: the master page, custom fragment sets, client extensions, the Style Book, CMS content structures and items, objects and their entries. The Conductor schedules the page after them.
-
-### 3. Page Structure
+### 2. Page Structure
 *   Describe the page top to bottom as sections. For each section, state the building blocks in order: Containers and Grids for layout, built-in fragments and widgets (by catalog key), custom fragments (by key), client extensions (by id), and the texts, links and images they show.
 *   For a master page: the header and navigation above the single content drop zone, and the footer below it.
 
-### 4. Dynamic Content
+### 3. Dynamic Content
 *   Prefer CMS content (content structures in a Space) over objects for anything editors publish; use objects only for business records.
 *   For every list, name the content structure or object (ERC), the fields shown per item, the number of items, and the columns.
 *   For every text taken from one specific item, name the content structure, the Space ERC, the item ERC and the field (for an object entry: the object, the entry ERC and the field).
