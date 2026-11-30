@@ -75,7 +75,7 @@ Every specification file created under `liferay/specs/` MUST terminate with thes
 | **Site Copy Scenario** | `liferay/specs/site-copy/[scenario-name]/` | **`references/SITE_COPY_SPEC_GUIDE.md`** |
 | **Site Design (Styling)** | `liferay/specs/site-design/` | **`references/SITE_DESIGN_SPEC_GUIDE.md`** |
 | **Page Assembly (Layout)**| `liferay/specs/pages/` | **`references/PAGE_ASSEMBLY_SPEC_GUIDE.md`** |
-| **Workflow** | `liferay/specs/workflows/` | No reference guide yet: follow `templates/workflow-spec.template.md` |
+| **Workflow** | `liferay/specs/workflows/` | **`references/WORKFLOW_SPEC_GUIDE.md`** |
 
 ---
 

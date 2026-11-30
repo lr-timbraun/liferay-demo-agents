@@ -15,8 +15,11 @@ You MUST NOT attempt to draft workflows from memory. You MUST load and read thes
 
 ## Supplemental Guidance
 
-### 1. Standard Transitions
-- Every workflow task node MUST define an approval path transitioning to `approved` state, and a rejection path transitioning to `rejected` state.
+### 1. Spec Ingestion
+- **Build From the Spec Alone:** The workflow spec lists every node, assignment, transition, action, notification and timer. Model exactly those, with the names, role names and message texts it gives.
+
+### 2. Standard Transitions
+- Unless the spec says otherwise, every workflow task node MUST define an approval path transitioning to `approved` state, and a rejection path transitioning to `rejected` state.
 
 ## Available Resources
 - Standard Workflow Template: `templates/standard-approval.xml`
