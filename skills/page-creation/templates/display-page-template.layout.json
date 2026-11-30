@@ -1,0 +1,15 @@
+{
+  "type": "DisplayPageTemplate",
+  "site": "L_GUEST",
+  "page": "acme-news-article-display",
+  "name": {"en-US": "News Article", "de-DE": "Nachrichtenartikel"},
+  "displays": "ACME_NEWS_ARTICLE",
+  "default": true,
+  "masterPage": "acme-master",
+  "elements": [
+    {"id": "article", "type": "Container", "tag": "Article", "width": "Fixed", "elements": [
+      {"id": "headline", "fragment": "BASIC_COMPONENT-heading", "editables": {"element-text": {"field": "headline"}}, "config": {"headingLevel": "h1"}},
+      {"id": "body", "fragment": "BASIC_COMPONENT-paragraph", "editables": {"element-text": {"field": "body"}}}
+    ]}
+  ]
+}

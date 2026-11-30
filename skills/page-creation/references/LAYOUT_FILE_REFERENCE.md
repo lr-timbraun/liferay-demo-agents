@@ -1,19 +1,21 @@
 # Layout File Reference
 
-A layout file describes exactly one page: a content page or a master page. `scripts/page_assembly_api.py` turns it into a Page Management API request, deploys it, and reads it back to verify it. Every rule Liferay imposes on that request (both page specifications, element positions and parents, experience codes, publication status, fragment code copies) is handled by the script; the layout file holds only design decisions.
+A layout file describes exactly one page: a content page, a master page, or a display page template. `scripts/page_assembly_api.py` turns it into a Page Management API request, deploys it, and reads it back to verify it. Every rule Liferay imposes on that request (both page specifications, element positions and parents, experience codes, publication status, fragment code copies) is handled by the script; the layout file holds only design decisions.
 
-Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples: `templates/content-page.layout.json` and `templates/master-page.layout.json`.
+Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples: `templates/content-page.layout.json`, `templates/master-page.layout.json` and `templates/display-page-template.layout.json`.
 
 ## Page
 
 | Property | Required | Description |
 | --- | --- | --- |
-| `type` | no | `ContentPage` (default) or `MasterPage`. |
+| `type` | no | `ContentPage` (default), `MasterPage` or `DisplayPageTemplate`. |
 | `site` | yes | External reference code of the site (e.g. `L_GUEST`). |
 | `page` | yes | External reference code of the page: letters, digits, `-`, `_`. Deploying the same code again replaces the page's layout. |
 | `name` | yes | Page name. Text value (see [Text values](#text-values)). |
 | `friendlyUrl` | content pages | URL path starting with `/`. Text value, so it can differ per language. |
-| `masterPage` | no | Code of the master page to use. It must already be deployed; the script refuses the page otherwise. Without it, the page uses Liferay's blank master. |
+| `displays` | display page templates | ERC of the object or CMS content structure the template displays. Editables show the displayed item's fields with `{"field": ...}` (see [Mapped values](#mapped-values)). |
+| `default` | no | Display page templates: `true` makes this template the default for its content type, used whenever an item of that type is opened. Default `false`. |
+| `masterPage` | no | Code of the master page to use (content pages and display page templates). It must already be deployed; the script refuses the page otherwise. Without it, the page uses Liferay's blank master. |
 | `styleBook` | no | Key of a Style Book deployed to the same site (the folder name in `liferay/stylebooks/`). |
 | `parentPage` | no | Code of an existing parent content page. |
 | `hiddenFromNavigation` | no | `true` keeps the page out of navigation menus. Default `false`. |
@@ -110,6 +112,7 @@ Exception: for a site that inherits its languages from the instance (often the G
 Text, rich text and HTML editables can show a field of a CMS content item or object entry instead of fixed text:
 
 - Inside a Collection Display `item`: `{"field": "partnerName"}` shows the field of the current entry.
+- On a display page template (outside a Collection Display): `{"field": "headline"}` shows the field of the item the page displays, from the content type named in `displays`.
 - Anywhere: `{"object": "<ERC>", "space": "<Space ERC>", "entry": "<item ERC>", "field": "headline"}` shows the field of one CMS content item. For a custom object entry, leave out `space`. System objects such as users cannot be mapped this way.
 
 Field names are the structure's or object's field names and are case-sensitive. Translated fields follow the page language.

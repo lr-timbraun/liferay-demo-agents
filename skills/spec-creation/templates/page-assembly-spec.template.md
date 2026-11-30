@@ -13,12 +13,13 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Depends on:** [Master page / fragment set / client extension / Style Book / content structure / object that must be deployed first, by identifier]
 
 ## 1. Page Identity
-*   **Page Type:** [Master Page | Content Page]
+*   **Page Type:** [Master Page | Content Page | Display Page Template]
 *   **Site ERC:** [Site ERC]
 *   **Page ERC:** [Page ERC]
 *   **Page Name:** [Name, per language if needed]
 *   **Friendly URL:** [/url, per language if needed; content pages only]
-*   **Master Page ERC:** [Master Page ERC; content pages only]
+*   **Master Page ERC:** [Master Page ERC; content pages and display page templates]
+*   **Displays:** [Object or content structure ERC; default template: yes | no; display page templates only]
 *   **Style Book Key:** [Style Book key]
 *   **Navigation:** [parent page ERC or top level; shown in | hidden from navigation; content pages only]
 *   **View Permissions:** [everyone | signed-in users | role names]

@@ -1,6 +1,6 @@
 # Specification Guide: Page Assembly (`liferay/specs/pages/`)
 
-A Page Assembly specification describes exactly one page: either a **master page** (the shared shell around all content pages) or a **content page**. Each specification goes to its own page-assembly-agent task. Master pages are built first; a content page task may only start once its master page is deployed.
+A Page Assembly specification describes exactly one page: a **master page** (the shared shell around all content pages), a **content page**, or a **display page template** (the page design Liferay renders for every item of one content type). Each specification goes to its own page-assembly-agent task. Master pages are built first; a content page task may only start once its master page is deployed.
 
 Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a site copy scenario, page specifications go to `liferay/specs/site-copy/[scenario-name]/pages/<page-erc>-spec.md` instead.
 
@@ -13,12 +13,13 @@ Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a sit
 *   **Depends on:** everything that must be deployed before this page, by identifier: the master page ERC, custom fragment set and fragment keys, client extension ids, the Style Book key, CMS content structure and item ERCs, object ERCs and their entries. The Orchestrator schedules the page after them.
 
 ### 1. Page Identity
-*   **Page Type:** `Master Page` or `Content Page`.
+*   **Page Type:** `Master Page`, `Content Page` or `Display Page Template`.
 *   **Site ERC:** External Reference Code of the destination site.
 *   **Page ERC:** Stable External Reference Code of this page (letters, digits, `-`, `_`).
 *   **Page Name:** Name per language, when the demo uses more than one.
 *   **Friendly URL (content pages):** URL path per language, starting with `/`.
-*   **Master Page ERC (content pages):** The master page this page uses.
+*   **Master Page ERC (content pages and display page templates):** The master page this page uses.
+*   **Displays (display page templates):** the object or CMS content structure (by ERC) whose items the template shows, and whether it is the default template for that type.
 *   **Style Book Key:** The Style Book the page uses (its folder name in `liferay/stylebooks/`).
 *   **Navigation (content pages):** the parent page ERC if the page sits below another one, and whether it is hidden from navigation menus.
 *   **View Permissions:** who may see the page (e.g. everyone, signed-in users only, a role), when it is not public.
@@ -26,6 +27,7 @@ Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a sit
 ### 2. Page Structure
 *   Describe the page top to bottom as sections. For each section, state the building blocks in order: Containers and Grids for layout, built-in fragments and widgets (by catalog key), custom fragments (by key), client extensions (by id), and the texts, links and images they show.
 *   For a master page: the header and navigation above the single content drop zone, and the footer below it.
+*   For a display page template: for every editable that shows the displayed item, name the field it shows (e.g. headline: `headline`, body: `body`, hero image: `image`).
 
 ### 3. Dynamic Content
 *   Prefer CMS content (content structures in a Space) over objects for anything editors publish; use objects only for business records.

@@ -1,6 +1,6 @@
 ---
 name: page-creation
-description: Builds one Liferay content page or master page from a layout file (containers, grids, built-in and custom fragments, widgets, client extensions, collection displays, mapped fields, translations) and deploys it with the Page Management API.
+description: Builds one Liferay content page, master page or display page template from a layout file (containers, grids, built-in and custom fragments, widgets, client extensions, collection displays, mapped fields, translations) and deploys it with the Page Management API.
 ---
 
 # Skill: Page Creation
@@ -8,14 +8,14 @@ description: Builds one Liferay content page or master page from a layout file (
 ## Description
 A page is described in a **layout file** (`liferay/specs/pages/<page>.layout.json`) and deployed by `scripts/page_assembly_api.py`. The layout file holds the design decisions: structure, building blocks, texts, styles. The script handles everything Liferay's Page Management API requires on top of that, resolves every reference against Liferay, and verifies the published result.
 
-One run deploys one page. Master pages are separate pages, deployed before the content pages that use them.
+One run deploys one page. Master pages are separate pages, deployed before the content pages that use them. A display page template is a page design for one content type (an object or CMS content structure): Liferay renders it whenever an item of that type is opened, filling its mapped editables with the item's fields. It is deployed like a content page, after its master page and its content type.
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
 Before writing a layout file, read:
 - **[references/LAYOUT_FILE_REFERENCE.md](references/LAYOUT_FILE_REFERENCE.md)**: the layout file format.
 - **[references/BUILTIN_CATALOG.md](references/BUILTIN_CATALOG.md)**: the built-in fragments (keys, editable ids, configuration options, drop zones) and widgets you may use.
-- The matching example: **[templates/content-page.layout.json](templates/content-page.layout.json)** or **[templates/master-page.layout.json](templates/master-page.layout.json)**.
+- The matching example: **[templates/content-page.layout.json](templates/content-page.layout.json)**, **[templates/master-page.layout.json](templates/master-page.layout.json)** or **[templates/display-page-template.layout.json](templates/display-page-template.layout.json)**.
 
 Never write Page Management API requests by hand, and never place a building block that is not in the catalog or the workspace: Liferay accepts unknown references without an error and renders an empty block.
 
@@ -54,4 +54,4 @@ Deploying the same layout file again replaces the page's layout, so redeploying 
 - Deployment script: `scripts/page_assembly_api.py`
 - Layout file format: `references/LAYOUT_FILE_REFERENCE.md`
 - Built-in fragments and widgets: `references/BUILTIN_CATALOG.md` (generated from `data/builtin-fragments.json` and `data/builtin-widgets.json`)
-- Examples: `templates/content-page.layout.json`, `templates/master-page.layout.json`
+- Examples: `templates/content-page.layout.json`, `templates/master-page.layout.json`, `templates/display-page-template.layout.json`

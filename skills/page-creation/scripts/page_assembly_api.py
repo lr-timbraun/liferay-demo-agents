@@ -200,6 +200,7 @@ class Assembler:
         self.inherits_locales = False
         self.site = None
         self.widget_configs = {}          # widget instance id -> (where, expected widgetConfig)
+        self.display_type = None          # object definition a DisplayPageTemplate displays
 
     def error(self, where, message):
         self.errors.append(f"{where}: {message}")
@@ -264,7 +265,7 @@ class Assembler:
     # ---- editables -------------------------------------------------------------------------------
 
     def mapped(self, where, value, context):
-        """{"field": f} inside a collection item, or {"object": ERC, ["space": ERC,] "entry": ERC, "field": f}."""
+        """{"field": f} inside a collection item or on a display page template, or {"object": ERC, ["space": ERC,] "entry": ERC, "field": f}."""
         field = value.get("field")
         if not isinstance(field, str):
             self.error(where, "a mapped value needs a 'field'")
@@ -301,11 +302,16 @@ class Assembler:
                 self.error(where, f"object '{value['object']}' has no entry '{entry}'{where_text}")
         else:
             self.check_keys(where, value, {"field"})
-            if context is None:
-                self.error(where, "{'field': ...} only works inside a CollectionDisplay 'item'; outside, add 'object' and 'entry'")
+            if context is not None:
+                self.check_field(where, context, field)
+                reference = {"type": "ContextReference", "contextSource": "CollectionItem"}
+            elif self.display_type is not None:
+                # On a display page template, the field belongs to the item the page displays
+                self.check_field(where, self.display_type, field)
+                reference = {"type": "ContextReference", "contextSource": "DisplayPageItem"}
+            else:
+                self.error(where, "{'field': ...} only works inside a CollectionDisplay 'item' or on a DisplayPageTemplate; elsewhere, add 'object' and 'entry'")
                 return None
-            self.check_field(where, context, field)
-            reference = {"type": "ContextReference", "contextSource": "CollectionItem"}
         return {"type": "Mapped", "fragmentMappedValue": {"mapping": {"fieldKey": field, "itemReference": reference}}}
 
     def text_value(self, where, value, context):
@@ -667,8 +673,12 @@ class Assembler:
         allowed = {"site", "type", "page", "name", "elements", "styleBook"}
         if page_type == "ContentPage":
             allowed |= {"friendlyUrl", "parentPage", "hiddenFromNavigation", "masterPage"}
+        elif page_type == "DisplayPageTemplate":
+            allowed |= {"displays", "default", "masterPage"}
+            if "displays" not in layout:
+                self.error("layout", "a DisplayPageTemplate needs 'displays': the ERC of the object or CMS content structure it displays")
         elif page_type != "MasterPage":
-            self.error("layout", "'type' must be 'ContentPage' or 'MasterPage'")
+            self.error("layout", "'type' must be 'ContentPage', 'MasterPage' or 'DisplayPageTemplate'")
         self.check_keys("layout", layout, allowed)
         for key in ("site", "page", "name", "elements"):
             if key not in layout:
@@ -704,6 +714,11 @@ class Assembler:
         if layout.get("masterPage"):
             settings["masterPageItemExternalReference"] = {"externalReferenceCode": layout["masterPage"]}
 
+        if page_type == "DisplayPageTemplate" and "displays" in layout:
+            self.display_type = self.object("displays", layout["displays"])
+            if "default" in layout and not isinstance(layout["default"], bool):
+                self.error("default", "must be true or false")
+
         self.drop_zones = 0
         elements = self.elements(layout.get("elements", []), None, None, "elements")
         if page_type == "MasterPage" and self.drop_zones != 1:
@@ -711,8 +726,15 @@ class Assembler:
 
         name = self.i18n("name", layout.get("name", ""))
         specifications = specifications_for(page, elements, settings, self.languages)
+        plain_name = name[self.language] if self.language in name else next(iter(name.values()), "")
         if page_type == "MasterPage":
-            return {"externalReferenceCode": page, "name": name[self.language] if self.language in name else next(iter(name.values())),
+            return {"externalReferenceCode": page, "name": plain_name, "pageSpecifications": specifications}
+        if page_type == "DisplayPageTemplate":
+            if self.display_type is None:
+                return None
+            return {"externalReferenceCode": page, "name": plain_name,
+                    "contentTypeReference": {"className": self.display_type["className"]},
+                    "markedAsDefault": bool(layout.get("default", False)),
                     "pageSpecifications": specifications}
         body = {
             "externalReferenceCode": page,
@@ -822,11 +844,11 @@ def main():
         sys.exit(1)
 
     page_type = layout.get("type", "ContentPage")
-    kind = "Master page" if page_type == "MasterPage" else "Page"
+    kind = {"MasterPage": "Master page", "DisplayPageTemplate": "Display page template"}.get(page_type, "Page")
     if args.check:
         print(f"OK: {args.layout} is a valid {page_type} layout ({assembler.element_count} elements). References to Liferay were not checked.")
         return
-    endpoint = "master-pages" if page_type == "MasterPage" else "site-pages"
+    endpoint = {"MasterPage": "master-pages", "DisplayPageTemplate": "display-page-templates"}.get(page_type, "site-pages")
     path = f"{API}/sites/{urllib.parse.quote(layout['site'])}/{endpoint}/{urllib.parse.quote(layout['page'])}"
     if args.dry_run:
         print(json.dumps(body, indent=2, ensure_ascii=False))
