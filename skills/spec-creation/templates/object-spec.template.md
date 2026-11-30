@@ -18,6 +18,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Label / Plural Label:** [en-US: Label / Labels; de-DE: ...]
 *   **REST Path:** [/o/c/pluralname]
 *   **Scope:** [company | site]
+*   **URL Separator:** [tickets | None] (entries open at `/web/[site]/[tickets]/[entry URL title]`)
 *   **Account Restricted:** [no | relationship field]
 *   **Menu Placement:** [Menu category | hidden]
 *   **Title Field:** [fieldName]

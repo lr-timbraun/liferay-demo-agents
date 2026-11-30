@@ -10,6 +10,7 @@ This document provides the mandatory field requirements and schema logic for con
 - **`active`**: MUST be `true`.
 - **`externalReferenceCode`**: The object ERC from the spec, unchanged. Pages, data sets and other specs refer to the object by it.
 - **`panelCategoryKey`**: The menu category from the spec's Menu Placement (e.g. `control_panel.users`).
+- **`friendlyURLSeparator`**: The spec's URL Separator (e.g. `tickets`), when it names one; leave it out for `None`. Set it in the creation payload: Liferay lowercases it silently, and changing it later breaks existing entry URLs without a redirect.
 
 ## Object Field Requirements
 Every field in the `objectFields` array must define the following:

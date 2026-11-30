@@ -18,6 +18,7 @@ Name the file after the object: `liferay/specs/objects/<object-erc>-spec.md`. Th
 *   **Label / Plural Label:** per language the demo uses, e.g. `Support Ticket` / `Support Tickets`.
 *   **REST Path:** the plural path the API serves, e.g. `/o/c/supporttickets`.
 *   **Scope:** `company` (one set of entries for the whole instance) or `site`.
+*   **URL Separator:** when entries are shown on a display page template, the path segment in their URL, set as the object's `friendlyURLSeparator` when it is created. Entries of a site-scoped object open at `/web/<site>/<separator>/<entry URL title>`, e.g. `tickets` gives `/web/acme/tickets/broken-conveyor-belt`. Use a short, readable word in the demo's language: lowercase letters, digits and `-`. It must be unique among all objects and content structures: Liferay accepts a duplicate without an error. Without it, Liferay generates `c_<objectname>`. Set it at creation: changing it later breaks every existing entry URL, without a redirect. `None` when entries have no display page.
 *   **Account Restricted:** `no`, or the relationship field that ties each entry to an account (entries are then visible only to members of that account).
 *   **Menu Placement:** the Control Panel or Applications menu category, or `hidden`.
 *   **Title Field:** the field shown as the entry's title.
