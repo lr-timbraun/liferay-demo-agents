@@ -16,7 +16,7 @@ Execute this protocol to convert an existing plain LDM project in the current di
 
 1. Verify Core Tooling & Check Updates
    - **Blade CLI:** Run `blade version` to get the current version. If the output indicates a newer version is available, you MUST explicitly ask the user for permission before running `blade update`.
-   - **Liferay Docker Manager (LDM):** Run `ldm --version` to get the current version. If LDM is out of date, you MUST explicitly ask the user for permission before running `ldm upgrade`.
+   - **Liferay Docker Manager (LDM):** Run `ldm upgrade --check` (`ldm --version` alone does not say whether an update exists). If it reports a new version, ask the user right away whether to install it and run `ldm upgrade -y` before any other LDM command. Run this check in parallel with the other version checks.
    - **Python Availability:** Run `python --version`. Ensure the active version is **Python 3.10 or higher** to support LDM's internal handlers, Playwright testing, and automated Python helpers.
 
 2. Project Audit & URL Extraction:

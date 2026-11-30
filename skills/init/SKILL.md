@@ -12,13 +12,15 @@ Execute this protocol for a fresh project in the current directory. If the user 
 
 **Asking the user:** Whenever this protocol says to ask the user, use your structured question tool and group the questions exactly as described, one tool call per prompt group. Where a free-text answer is needed, offer sensible suggested values as options and let the user type their own value as a custom answer.
 
-1. Verify Core Tooling & Check Updates
-   - **Blade CLI:** Run `blade version` to get the current version. If the output indicates a newer version is available, you MUST explicitly ask the user for permission before running `blade update`.
-   - **Liferay Docker Manager (LDM):** Run `ldm --version` to get the current version. If LDM is out of date, you MUST explicitly ask the user for permission before running `ldm upgrade`.
-   - **Python Availability:** Run `python --version`. Ensure the active version is **Python 3.10 or higher** to support LDM's internal handlers, Playwright testing, and automated Python helpers.
+1. Verify Core Tooling & Check Updates (before anything else, all checks in parallel)
+   - Run these checks at the same time (parallel tool calls in one turn): `blade version`, `ldm upgrade --check`, `python --version`, and `blade init --list` (needed in step 2).
+   - **Liferay Docker Manager (LDM):** `ldm --version` alone does not say whether an update exists; `ldm upgrade --check` does ("A new version of LDM is available: vX.Y.Z") without installing anything. If an update is available, ask the user right away whether to install it, and run `ldm upgrade -y` before continuing. Every later step runs on the version the user chose.
+   - **Blade CLI:** If the `blade version` output indicates a newer version is available, ask the user for permission before running `blade update`.
+   - **Python Availability:** Ensure the active version is **Python 3.10 or higher** to support LDM's internal handlers, Playwright testing, and automated Python helpers.
+   - Ask about both updates in the same prompt as one group, before the setup questions of step 2.
 
 2. Version Retrieval & Sequential User Prompts:
-   - Run `blade init --list` to fetch the available Liferay release tags (e.g., `dxp-2026.q2.4`, `dxp-2026.q1.9-lts`). Identify which corresponds to the latest Quarterly release and which to the LTS (newest Q1 release).
+   - From the `blade init --list` output of step 1, read the available Liferay release tags (e.g., `dxp-2026.q2.4`, `dxp-2026.q1.9-lts`). Identify which corresponds to the latest Quarterly release and which to the LTS (newest Q1 release).
    - **First Prompt (Core Setup):** Ask the user the following questions together:
      * **Local URL:** The preferred local URL for the Liferay instance. Offer suggestions such as `https://localhost` and `https://<project-name>.demo` (derived from the current directory name) and let the user enter their own.
      * **Liferay Version:** Present a multiple-choice list containing:
@@ -39,6 +41,8 @@ Execute this protocol for a fresh project in the current directory. If the user 
      * Note on host-name: Derive the clean local domain from the Local URL provided by the user (e.g., `321test.demo` if URL is `https://321test.demo`). This is critical to configure Traefik host routing and prevent 404 errors.
      * Note on non-interactivity: You MUST pass the `-y` / `--non-interactive` flag so that LDM initializes headlessly.
    - Run Blade Workspace initialization: `blade init -v <version-tag> liferay` directly inside the current directory to bootstrap a standard Liferay Workspace in a `./liferay/` subdirectory.
+   - **Run `ldm init` and `blade init` in parallel** (two tool calls in the same turn): they do not depend on each other. `ldm init` takes about 1–2 minutes, `blade init` about 15 seconds, so give the `ldm init` call a timeout of at least 5 minutes.
+   - **Then, once both have finished, run the scaffolding script** (it takes seconds). It cannot run in parallel with them: it reads the admin login from LDM's metadata, adds a flag to the `files/portal-ext.properties` that `ldm init` writes, and writes into `./liferay/`, which `blade init` refuses to use once it contains files.
    - **Unified Workspace Scaffolding Script:** Run the unified python scaffolding script from the extension's `scripts/` directory to automatically verify portal-ext properties, configure Liferay MCP Server activation flags, create specs folders, generate the workspace orchestrator context file with the "Zero-Direct-Code" mandate, setup `.gitignore` exclusions (including `.env` exclusions), and generate the pre-boot `.env` file:
      `python "<extension_root>/scripts/scaffold-workspace.py" --mode init --host <user-provided-url>`
 
