@@ -5,7 +5,7 @@ This document serves as the active, dynamic status tracking ledger for the swarm
 ---
 
 ## Swarm Execution HUD
-```text
+```
 Progress Gauge: [----------------------------------------] 0%
 Task Metrics:   0 / 0 Completed | 0 Active | 0 Pending
 Active Nodes:   None

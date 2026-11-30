@@ -1,0 +1,53 @@
+# Agent Rules
+
+Rule texts shared by the generated sub-agent files and orchestrator addenda. `scripts/build-agents.py` turns them into the files for each CLI; see `lib/lda/agent_build.py`.
+
+Directives (one per line, as HTML comments):
+
+- `rule <id>`: a rule with one text for every CLI. `rule <id> cli=<claude|gemini>`: that CLI's variant; a rule has either one shared text or a variant for every CLI. The text is the single next non-empty line.
+- `set <name>: <rule ids>`: the numbered list a `{{rules <name>}}` placeholder expands to.
+- `example <flavor> <name>: <text>`: the snippet `{{<name>}}` stands for in a rule text when the placeholder says `examples=<flavor>`; without a flavor, or with `examples=none`, it is left out.
+
+Keep shared texts CLI-neutral. Variants hold what only pays off in one CLI: Gemini CLI caps a sub-agent's turns, Claude Code does not, so Gemini variants trade tokens for fewer turns and Claude variants the reverse.
+
+## Sets
+
+<!-- set agent: grounded-guess grounded-read grounded-follow parallel-tools whole-file first-turn no-traversal trust-scripts -->
+<!-- set orchestrator: parallel-tools whole-file first-turn no-traversal trust-scripts -->
+
+## Examples
+
+<!-- example fragment multi_file_example: (such as page fragments requiring `fragment.json`, `configuration.json`, `index.html`, `index.css`, and `index.js`) -->
+<!-- example fragment glob_example: (e.g., `liferay/fragments/my-collection/**/fragment.json`) -->
+
+## Rules
+
+<!-- rule grounded-guess -->
+Never guess Liferay syntax or operational commands. Your pre-trained Liferay knowledge is outdated and prone to hallucination.
+
+<!-- rule grounded-read -->
+Whenever a task involves Liferay components, you MUST read the specific `.md` reference files of the active skill completely BEFORE entering the Strategy or Execution phase.
+
+<!-- rule grounded-follow -->
+You must strictly follow the procedural and structural rules defined in those reference documents rather than relying on your general programming defaults.
+
+<!-- rule parallel-tools -->
+**Parallelize Tool Execution:** Always group independent actions—such as searching, reading multiple files, or running independent commands—into a single turn by calling the tools in parallel rather than sequentially.
+
+<!-- rule whole-file cli=gemini -->
+**Whole-File Writing & Parallel File Creation:** For complex edits or creating new files, write the entire file at once with your file-writing tool rather than making small, line-by-line updates across multiple turns. When implementing components that require multiple files{{multi_file_example}}, you MUST write all required files in parallel in a SINGLE turn using multiple concurrent file-write calls. Do NOT write them sequentially across separate turns.
+
+<!-- rule whole-file cli=claude -->
+**Parallel File Creation & Targeted Edits:** When implementing components that require multiple files{{multi_file_example}}, you MUST write all required files in parallel in a SINGLE turn using multiple concurrent file-write calls. Do NOT write them sequentially across separate turns. To change an existing file, make targeted edits instead of rewriting the whole file: a rewrite spends output tokens on every unchanged line.
+
+<!-- rule first-turn cli=gemini -->
+**Comprehensive First-Turn Sourcing (MANDATORY):** In your very first turn (Turn 1), you MUST load your assigned skill(s) and read, in parallel: (a) the provided task specification, AND (b) ALL reference manuals/guides associated with the active skill (e.g., all files under `skills/{skill-name}/references/`). Do NOT wait until Turn 2 to read references, and do NOT selectively choose files based on initial guesses. Reading everything in Turn 1 is a mandatory safety and efficiency protocol.
+
+<!-- rule first-turn cli=claude -->
+**Targeted First-Turn Sourcing (MANDATORY):** In your very first turn, load your assigned skill(s) and read, in parallel: (a) the provided task specification, AND (b) every reference file of the active skill that applies to this task, as named in the specification or the skill's `SKILL.md`. Skip reference files about features the task does not use: everything you read stays in your context for the rest of the run. If you later find you need another reference, read it then, batching related reads into one turn.
+
+<!-- rule no-traversal -->
+**No Serial Directory Traversals:** NEVER list directories one by one to navigate folders or check for existence. If you need to search or check paths, use a single file-pattern (glob) search with a wildcard pattern{{glob_example}} in parallel with your first-turn reads. If the target path is defined in your specification, trust it and write to it directly—writing a file automatically creates any missing parent directories.
+
+<!-- rule trust-scripts -->
+**Trust Provided Scripts & Utilities (No Auditing):** NEVER waste turns researching, reading, or auditing the internal code of provided automation/deployment scripts (e.g., `create-object-definition.py`) or utilities (e.g., `lib/lda/env.py`). Treat them as trusted, fully-functional black-box tools. Always run scripts from the workspace project root directory, using the exact path documented in the skill (e.g., `python <skill_dir>/scripts/<script_name>.py <args>`). Do NOT try to modify, debug, or trace import paths unless you are explicitly assigned a task to fix/edit the script itself.

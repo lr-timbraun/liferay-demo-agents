@@ -1,0 +1,13 @@
+{
+  "name": "liferay-demo-agents",
+  "owner": {
+    "name": "Tim Braun"
+  },
+  "plugins": [
+    {
+      "name": "lda",
+      "source": "./",
+      "description": "Liferay Demo Builder & Orchestrator with Blade CLI and Liferay Docker Manager (LDM)."
+    }
+  ]
+}

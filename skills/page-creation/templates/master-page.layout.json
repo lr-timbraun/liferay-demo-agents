@@ -1,0 +1,28 @@
+{
+  "type": "MasterPage",
+  "site": "L_GUEST",
+  "page": "acme-master",
+  "name": "Acme Master",
+  "styleBook": "acme-style",
+  "elements": [
+    {
+      "id": "header",
+      "type": "Container",
+      "tag": "Header",
+      "style": {"paddingTop": "3", "paddingBottom": "3", "backgroundColor": "brandColor1"},
+      "elements": [
+        {
+          "id": "header-bar",
+          "fragment": "NAVIGATION_BARS-header-dark",
+          "editables": {"01-logo": {"url": "/image/company_logo", "alt": "Acme"}}
+        }
+      ]
+    },
+    {"id": "content", "type": "DropZone"},
+    {
+      "id": "footer",
+      "fragment": "FOOTERS-footer-nav-dark",
+      "editables": {"02-copy": {"en-US": "(c) Acme Corporation", "de-DE": "(c) Acme GmbH"}}
+    }
+  ]
+}

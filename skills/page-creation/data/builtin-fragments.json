@@ -1,0 +1,192 @@
+{
+  "source": {
+    "repository": "liferay/liferay-portal",
+    "ref": "master",
+    "fetched": "2026-11-20"
+  },
+  "fragments": {
+    "BASIC_COMPONENT-accordion": {
+      "editables": {
+        "accordion-title": "text"
+      },
+      "backgroundImages": [],
+      "dropZones": [
+        "1"
+      ],
+      "configuration": null
+    },
+    "BASIC_COMPONENT-button": {
+      "editables": {
+        "action": "action",
+        "link": "link"
+      },
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": "{\n\t\"fieldSets\": [\n\t\t{\n\t\t\t\"fields\": [\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"string\",\n\t\t\t\t\t\"defaultValue\": \"link\",\n\t\t\t\t\t\"label\": \"type\",\n\t\t\t\t\t\"name\": \"type\",\n\t\t\t\t\t\"type\": \"select\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validValues\": [\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"link\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"action\"\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t]\n\t\t\t\t\t}\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"string\",\n\t\t\t\t\t\"defaultValue\": \"primary\",\n\t\t\t\t\t\"label\": \"style\",\n\t\t\t\t\t\"name\": \"buttonType\",\n\t\t\t\t\t\"type\": \"select\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validValues\": [\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"primary\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"secondary\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"link\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"outline-primary\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"outline-secondary\"\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t]\n\t\t\t\t\t}\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"string\",\n\t\t\t\t\t\"defaultValue\": \"nm\",\n\t\t\t\t\t\"label\": \"size\",\n\t\t\t\t\t\"name\": \"buttonSize\",\n\t\t\t\t\t\"type\": \"select\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validValues\": [\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"small\",\n\t\t\t\t\t\t\t\t\"value\": \"sm\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"normal\",\n\t\t\t\t\t\t\t\t\"value\": \"nm\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"large\",\n\t\t\t\t\t\t\t\t\"value\": \"lg\"\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t]\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t],\n\t\t\t\"label\": \"button-options\"\n\t\t}\n\t]\n}"
+    },
+    "BASIC_COMPONENT-card": {
+      "editables": {
+        "01-img": "image",
+        "02-title": "rich-text",
+        "03-content": "rich-text",
+        "04-link": "link"
+      },
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": "{\n\t\"fieldSets\": [\n\t\t{\n\t\t\t\"fields\": [\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"string\",\n\t\t\t\t\t\"defaultValue\": \"w-100\",\n\t\t\t\t\t\"label\": \"image-size\",\n\t\t\t\t\t\"name\": \"imageSize\",\n\t\t\t\t\t\"type\": \"select\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validValues\": [\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"fit\",\n\t\t\t\t\t\t\t\t\"value\": \"w-100\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"original-size\",\n\t\t\t\t\t\t\t\t\"value\": \"w-0\"\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t]\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t],\n\t\t\t\"label\": \"card-options\"\n\t\t}\n\t]\n}"
+    },
+    "BASIC_COMPONENT-date": {
+      "editables": {
+        "element-date": "date-time"
+      },
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": null
+    },
+    "BASIC_COMPONENT-dropdown": {
+      "editables": {
+        "dropdown-text": "text"
+      },
+      "backgroundImages": [],
+      "dropZones": [
+        "1"
+      ],
+      "configuration": "{\n\t\"fieldSets\": [\n\t\t{\n\t\t\t\"fields\": [\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"string\",\n\t\t\t\t\t\"defaultValue\": \"primary\",\n\t\t\t\t\t\"label\": \"type\",\n\t\t\t\t\t\"name\": \"buttonType\",\n\t\t\t\t\t\"type\": \"select\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validValues\": [\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"primary\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"secondary\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"link\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"outline-primary\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"outline-secondary\"\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t]\n\t\t\t\t\t}\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"string\",\n\t\t\t\t\t\"defaultValue\": \"nm\",\n\t\t\t\t\t\"label\": \"size\",\n\t\t\t\t\t\"name\": \"buttonSize\",\n\t\t\t\t\t\"type\": \"select\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validValues\": [\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"small\",\n\t\t\t\t\t\t\t\t\"value\": \"sm\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"normal\",\n\t\t\t\t\t\t\t\t\"value\": \"nm\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"large\",\n\t\t\t\t\t\t\t\t\"value\": \"lg\"\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t]\n\t\t\t\t\t}\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"string\",\n\t\t\t\t\t\"defaultValue\": \"regular\",\n\t\t\t\t\t\"label\": \"panel-type\",\n\t\t\t\t\t\"name\": \"panelType\",\n\t\t\t\t\t\"type\": \"select\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validValues\": [\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"regular\",\n\t\t\t\t\t\t\t\t\"value\": \"regular\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"full-width\",\n\t\t\t\t\t\t\t\t\"value\": \"full-width\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"mega-menu\",\n\t\t\t\t\t\t\t\t\"value\": \"mega-menu\"\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t]\n\t\t\t\t\t}\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"defaultValue\": false,\n\t\t\t\t\t\"label\": \"display-on-hover\",\n\t\t\t\t\t\"name\": \"displayOnHover\",\n\t\t\t\t\t\"type\": \"checkbox\"\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"defaultValue\": false,\n\t\t\t\t\t\"label\": \"keep-panel-open-in-edit-mode\",\n\t\t\t\t\t\"name\": \"keepOpen\",\n\t\t\t\t\t\"type\": \"checkbox\"\n\t\t\t\t}\n\t\t\t],\n\t\t\t\"label\": \"dropdown-options\"\n\t\t}\n\t]\n}"
+    },
+    "BASIC_COMPONENT-external-video": {
+      "editables": {},
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": "{\n\t\"fieldSets\": [\n\t\t{\n\t\t\t\"fields\": [\n\t\t\t\t{\n\t\t\t\t\t\"label\": \"video\",\n\t\t\t\t\t\"name\": \"video\",\n\t\t\t\t\t\"type\": \"videoSelector\"\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"defaultValue\": \"\",\n\t\t\t\t\t\"label\": \"width\",\n\t\t\t\t\t\"name\": \"videoWidth\",\n\t\t\t\t\t\"type\": \"text\"\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"defaultValue\": \"\",\n\t\t\t\t\t\"label\": \"height\",\n\t\t\t\t\t\"name\": \"videoHeight\",\n\t\t\t\t\t\"type\": \"text\"\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"string\",\n\t\t\t\t\t\"defaultValue\": \"flex-start\",\n\t\t\t\t\t\"label\": \"align\",\n\t\t\t\t\t\"name\": \"align\",\n\t\t\t\t\t\"type\": \"select\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validValues\": [\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"left\",\n\t\t\t\t\t\t\t\t\"value\": \"flex-start\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"center\",\n\t\t\t\t\t\t\t\t\"value\": \"center\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"right\",\n\t\t\t\t\t\t\t\t\"value\": \"flex-end\"\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t]\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t],\n\t\t\t\"label\": \"external-video-options\"\n\t\t}\n\t]\n}"
+    },
+    "BASIC_COMPONENT-heading": {
+      "editables": {
+        "element-text": "text"
+      },
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": "{\n\t\"fieldSets\": [\n\t\t{\n\t\t\t\"fields\": [\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"string\",\n\t\t\t\t\t\"defaultValue\": \"h1\",\n\t\t\t\t\t\"label\": \"heading-level\",\n\t\t\t\t\t\"name\": \"headingLevel\",\n\t\t\t\t\t\"type\": \"select\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validValues\": [\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"h1\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"h2\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"h3\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"h4\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"h5\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"h6\"\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t]\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t],\n\t\t\t\"label\": \"heading-options\"\n\t\t}\n\t]\n}"
+    },
+    "BASIC_COMPONENT-html": {
+      "editables": {
+        "element-html": "html"
+      },
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": null
+    },
+    "BASIC_COMPONENT-image": {
+      "editables": {
+        "image-square": "image"
+      },
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": "{\n\t\"fieldSets\": [\n\t\t{\n\t\t\t\"fields\": [\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"string\",\n\t\t\t\t\t\"defaultValue\": \"w-100\",\n\t\t\t\t\t\"label\": \"image-size\",\n\t\t\t\t\t\"name\": \"imageSize\",\n\t\t\t\t\t\"type\": \"select\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validValues\": [\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"fit\",\n\t\t\t\t\t\t\t\t\"value\": \"w-100\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"original-size\",\n\t\t\t\t\t\t\t\t\"value\": \"w-0\"\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t]\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t],\n\t\t\t\"label\": \"image-options\"\n\t\t}\n\t]\n}"
+    },
+    "BASIC_COMPONENT-paragraph": {
+      "editables": {
+        "element-text": "rich-text"
+      },
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": null
+    },
+    "BASIC_COMPONENT-separator": {
+      "editables": {},
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": "{\n\t\"fieldSets\": [\n\t\t{\n\t\t\t\"configurationRole\": \"style\",\n\t\t\t\"fields\": [\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"string\",\n\t\t\t\t\t\"defaultValue\": \"3\",\n\t\t\t\t\t\"label\": \"bottom-spacing\",\n\t\t\t\t\t\"name\": \"bottomSpacing\",\n\t\t\t\t\t\"type\": \"select\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validValues\": [\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"1\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"2\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"3\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"4\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"value\": \"5\"\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t]\n\t\t\t\t\t}\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"object\",\n\t\t\t\t\t\"label\": \"separator-color\",\n\t\t\t\t\t\"name\": \"separatorColor\",\n\t\t\t\t\t\"type\": \"colorPalette\"\n\t\t\t\t}\n\t\t\t],\n\t\t\t\"label\": \"separator-options\"\n\t\t}\n\t]\n}"
+    },
+    "BASIC_COMPONENT-slider": {
+      "editables": {
+        "${index}-01-image": "image",
+        "${index}-02-title": "rich-text",
+        "${index}-03-subtitle": "rich-text"
+      },
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": "{\n\t\"fieldSets\": [\n\t\t{\n\t\t\t\"fields\": [\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"int\",\n\t\t\t\t\t\"defaultValue\": \"3\",\n\t\t\t\t\t\"label\": \"number-of-slides\",\n\t\t\t\t\t\"name\": \"numberOfSlides\",\n\t\t\t\t\t\"type\": \"text\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validation\": {\n\t\t\t\t\t\t\t\"min\": 1,\n\t\t\t\t\t\t\t\"type\": \"number\"\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"defaultValue\": \"true\",\n\t\t\t\t\t\"label\": \"auto-hide-play-button\",\n\t\t\t\t\t\"name\": \"autoHidePlayButton\",\n\t\t\t\t\t\"type\": \"checkbox\"\n\t\t\t\t}\n\t\t\t],\n\t\t\t\"label\": \"slider-options\"\n\t\t}\n\t]\n}"
+    },
+    "BASIC_COMPONENT-social": {
+      "editables": {
+        "01-img": "image",
+        "02-img": "image",
+        "03-img": "image"
+      },
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": null
+    },
+    "BASIC_COMPONENT-spacer": {
+      "editables": {},
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": "{\n\t\"fieldSets\": [\n\t\t{\n\t\t\t\"fields\": [\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"string\",\n\t\t\t\t\t\"defaultValue\": \"py-3\",\n\t\t\t\t\t\"label\": \"height\",\n\t\t\t\t\t\"name\": \"height\",\n\t\t\t\t\t\"type\": \"select\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validValues\": [\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"1\",\n\t\t\t\t\t\t\t\t\"value\": \"py-1\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"2\",\n\t\t\t\t\t\t\t\t\"value\": \"py-2\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"3\",\n\t\t\t\t\t\t\t\t\"value\": \"py-3\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"4\",\n\t\t\t\t\t\t\t\t\"value\": \"py-4\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"5\",\n\t\t\t\t\t\t\t\t\"value\": \"py-5\"\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t]\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t],\n\t\t\t\"label\": \"spacer-options\"\n\t\t}\n\t]\n}"
+    },
+    "BASIC_COMPONENT-tabs": {
+      "editables": {
+        "title${i+1}": "text"
+      },
+      "backgroundImages": [],
+      "dropZones": [
+        "${i+1}"
+      ],
+      "configuration": "{\n\t\"fieldSets\": [\n\t\t{\n\t\t\t\"fields\": [\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"int\",\n\t\t\t\t\t\"defaultValue\": \"4\",\n\t\t\t\t\t\"label\": \"number-of-tabs\",\n\t\t\t\t\t\"name\": \"numberOfTabs\",\n\t\t\t\t\t\"type\": \"text\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validation\": {\n\t\t\t\t\t\t\t\"min\": 1,\n\t\t\t\t\t\t\t\"type\": \"number\"\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"defaultValue\": \"true\",\n\t\t\t\t\t\"description\": \"selected-tab-will-be-persisted-when-users-reload-the-page-or-navigate-through-the-site\",\n\t\t\t\t\t\"label\": \"persist-selected-tab\",\n\t\t\t\t\t\"name\": \"persistSelectedTab\",\n\t\t\t\t\t\"type\": \"checkbox\"\n\t\t\t\t}\n\t\t\t],\n\t\t\t\"label\": \"tabs-options\"\n\t\t}\n\t]\n}"
+    },
+    "BASIC_COMPONENT-video": {
+      "editables": {},
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": "{\n\t\"fieldSets\": [\n\t\t{\n\t\t\t\"fields\": [\n\t\t\t\t{\n\t\t\t\t\t\"defaultValue\": \"\",\n\t\t\t\t\t\"label\": \"url\",\n\t\t\t\t\t\"name\": \"url\",\n\t\t\t\t\t\"type\": \"text\"\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"defaultValue\": false,\n\t\t\t\t\t\"label\": \"autoplay\",\n\t\t\t\t\t\"name\": \"autoPlay\",\n\t\t\t\t\t\"type\": \"checkbox\"\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"defaultValue\": false,\n\t\t\t\t\t\"label\": \"loop\",\n\t\t\t\t\t\"name\": \"loop\",\n\t\t\t\t\t\"type\": \"checkbox\"\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"defaultValue\": true,\n\t\t\t\t\t\"label\": \"mute\",\n\t\t\t\t\t\"name\": \"mute\",\n\t\t\t\t\t\"type\": \"checkbox\"\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"defaultValue\": false,\n\t\t\t\t\t\"label\": \"hide-controls\",\n\t\t\t\t\t\"name\": \"hideControls\",\n\t\t\t\t\t\"type\": \"checkbox\"\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"defaultValue\": \"\",\n\t\t\t\t\t\"label\": \"width\",\n\t\t\t\t\t\"name\": \"videoWidth\",\n\t\t\t\t\t\"type\": \"text\"\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"defaultValue\": \"\",\n\t\t\t\t\t\"label\": \"height\",\n\t\t\t\t\t\"name\": \"videoHeight\",\n\t\t\t\t\t\"type\": \"text\"\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"string\",\n\t\t\t\t\t\"defaultValue\": \"flex-start\",\n\t\t\t\t\t\"label\": \"align\",\n\t\t\t\t\t\"name\": \"align\",\n\t\t\t\t\t\"type\": \"select\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validValues\": [\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"left\",\n\t\t\t\t\t\t\t\t\"value\": \"flex-start\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"center\",\n\t\t\t\t\t\t\t\t\"value\": \"center\"\n\t\t\t\t\t\t\t},\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\t\"label\": \"right\",\n\t\t\t\t\t\t\t\t\"value\": \"flex-end\"\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t]\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t],\n\t\t\t\"label\": \"video-options\"\n\t\t}\n\t]\n}"
+    },
+    "FEATURED_CONTENT-banner-slider": {
+      "editables": {
+        "${index}-01-image": "image",
+        "${index}-02-title": "rich-text",
+        "${index}-03-subtitle": "rich-text",
+        "${index}-04-link": "link"
+      },
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": "{\n\t\"fieldSets\": [\n\t\t{\n\t\t\t\"fields\": [\n\t\t\t\t{\n\t\t\t\t\t\"dataType\": \"int\",\n\t\t\t\t\t\"defaultValue\": \"3\",\n\t\t\t\t\t\"label\": \"number-of-slides\",\n\t\t\t\t\t\"name\": \"numberOfSlides\",\n\t\t\t\t\t\"type\": \"text\",\n\t\t\t\t\t\"typeOptions\": {\n\t\t\t\t\t\t\"validation\": {\n\t\t\t\t\t\t\t\"min\": 1,\n\t\t\t\t\t\t\t\"type\": \"number\"\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t]\n\t\t}\n\t]\n}"
+    },
+    "NAVIGATION_BARS-header-dark": {
+      "editables": {
+        "01-logo": "image",
+        "03-link": "link"
+      },
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": null
+    },
+    "NAVIGATION_BARS-header-light": {
+      "editables": {
+        "01-logo": "image",
+        "03-link": "link"
+      },
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": null
+    },
+    "FOOTERS-footer-nav-dark": {
+      "editables": {
+        "01-logo": "image",
+        "02-copy": "text",
+        "03-link": "link"
+      },
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": null
+    },
+    "FOOTERS-footer-nav-light": {
+      "editables": {
+        "01-logo": "image",
+        "02-copy": "text",
+        "03-link": "link"
+      },
+      "backgroundImages": [],
+      "dropZones": [],
+      "configuration": null
+    }
+  }
+}

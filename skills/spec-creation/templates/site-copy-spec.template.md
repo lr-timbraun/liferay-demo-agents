@@ -21,7 +21,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | :--- | :--- | :--- | :--- | :--- |
 | `stylebook` | Acme Stylebook | `liferay/stylebooks/my-stylebook/` | `Design Library -> Stylebooks` | `yarefil-stylebook-erc` |
 | `global-css` | Theme Overrides | `liferay/client-extensions/my-css/` | `Client Extensions -> globalCSS` | `yarefil-css-erc` |
-| `page-master` | Home Page Master | `liferay/pages/master/` | `Acme Site -> Page Templates -> Masters` | `master-page-erc` |
+| `master-page` | Acme Master | `liferay/specs/pages/acme-master.layout.json` | `Acme Site -> Masters` | `acme-master` |
 | `fragment` | Product Card | `liferay/fragments/my-set/my-card/` | `Design Library -> Fragment Sets -> My Set` | `fragment-my-card-erc` |
 | `content-structure`| News Article | `liferay/content/structures/` | `My Space -> Web Content Structures` | `C_NewsArticleStructure` |
 | `content-item` | Press Release | `liferay/content/items/` | `My Space -> Web Content -> Press Releases/` | `article-press-release-erc` |

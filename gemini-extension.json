@@ -11,9 +11,7 @@
       "args": [
         "${extensionPath}${/}index.js"
       ],
-      "cwd": "${extensionPath}",
       "env": {
-        "WORKSPACE_PATH": "${workspacePath}",
         "NODE_TLS_REJECT_UNAUTHORIZED": "0"
       },
       "timeout": 60000

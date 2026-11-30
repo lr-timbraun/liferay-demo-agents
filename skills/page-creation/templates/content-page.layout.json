@@ -1,0 +1,84 @@
+{
+  "site": "L_GUEST",
+  "page": "acme-partners",
+  "name": {"en-US": "Partners", "de-DE": "Partner"},
+  "friendlyUrl": {"en-US": "/partners", "de-DE": "/partner"},
+  "masterPage": "acme-master",
+  "styleBook": "acme-style",
+  "elements": [
+    {
+      "id": "intro",
+      "type": "Container",
+      "tag": "Section",
+      "width": "Fixed",
+      "style": {"paddingTop": "6", "paddingBottom": "4"},
+      "elements": [
+        {
+          "id": "intro-title",
+          "fragment": "BASIC_COMPONENT-heading",
+          "editables": {"element-text": {"en-US": "Our partners", "de-DE": "Unsere Partner"}},
+          "config": {"headingLevel": "h1"},
+          "style": {"textAlign": "center", "marginBottom": "3"}
+        },
+        {
+          "id": "intro-text",
+          "fragment": "BASIC_COMPONENT-paragraph",
+          "editables": {"element-text": "<p>Certified partners deliver Acme solutions in 40 countries.</p>"},
+          "style": {"textAlign": "center"}
+        }
+      ]
+    },
+    {
+      "id": "benefits",
+      "type": "Container",
+      "tag": "Section",
+      "width": "Fixed",
+      "style": {"paddingBottom": "6"},
+      "elements": [
+        {
+          "id": "benefits-grid",
+          "type": "Grid",
+          "columnsPerRow": {"Desktop": 3, "Tablet": 2, "PortraitMobile": 1},
+          "modules": [
+            {"elements": [{"id": "benefit-1", "fragment": "BASIC_COMPONENT-card", "editables": {
+              "01-img": {"url": "/image/company_logo", "alt": "Training"},
+              "02-title": "Training",
+              "03-content": "<p>Free certification for every partner.</p>",
+              "04-link": {"text": "Learn more", "href": "/web/guest/training"}}}]},
+            {"elements": [{"id": "benefit-2", "fragment": "BASIC_COMPONENT-card", "editables": {
+              "02-title": "Leads",
+              "03-content": "<p>Qualified leads from our marketing team.</p>"}}]},
+            {"elements": [{"id": "benefit-3", "fragment": "BASIC_COMPONENT-button",
+              "editables": {"link": {"text": "Become a partner", "href": "https://www.example.com/apply", "target": "Blank"}},
+              "config": {"buttonType": "primary", "buttonSize": "lg"}}]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "news-list",
+      "type": "CollectionDisplay",
+      "collection": {"object": "ACME_NEWS_ARTICLE"},
+      "listStyle": "Grid",
+      "columns": {"Desktop": 3, "PortraitMobile": 1},
+      "maxItems": 12,
+      "emptyMessage": "No news yet",
+      "item": [
+        {"id": "news-headline", "fragment": "BASIC_COMPONENT-heading",
+         "editables": {"element-text": {"field": "headline"}}, "config": {"headingLevel": "h3"}},
+        {"id": "news-summary", "fragment": "BASIC_COMPONENT-paragraph",
+         "editables": {"element-text": {"field": "summary"}}}
+      ]
+    },
+    {
+      "id": "faq",
+      "fragment": "BASIC_COMPONENT-tabs",
+      "editables": {"title1": "Requirements", "title2": "Support"},
+      "config": {"numberOfTabs": "2"},
+      "dropZones": {
+        "1": [{"id": "faq-requirements", "fragment": "BASIC_COMPONENT-paragraph", "editables": {"element-text": "<p>Two certified consultants.</p>"}}],
+        "2": [{"id": "faq-support", "fragment": "BASIC_COMPONENT-paragraph", "editables": {"element-text": "<p>Partner support answers within one business day.</p>"}}]
+      }
+    }
+  ]
+}

@@ -93,6 +93,7 @@ Triggers an object action, such as downloading a file or initiating a workflow.
 <button data-lfr-editable-id="my-action-button" data-lfr-editable-type="action">
   Download Report
 </button>
+```
 
 ## 7. `lfr-drop-zone`
 

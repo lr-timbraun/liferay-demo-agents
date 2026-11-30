@@ -32,7 +32,7 @@ The custom element block defines the front-end widget that Liferay will register
 | `friendlyURLMapping` | string | | **Yes** | Unique URL route mapper used by Liferay (typically matches the element ID, e.g. `react-user-profile`). |
 | `instanceable` | boolean | | **Yes** | Set to `true` to allow multiple instances of this custom element to be placed on a single page. |
 | `urls` | array | | **Yes** | List of JavaScript bundle relative paths (relative to `static/` mapping). Supports glob hashing: `js/main.*.js`. |
-| `cssUrls` | array | | No | List of CSS relative paths. Supports glob hashing: `css/main.*.css`. |
+| `cssURLs` | array | | No | List of CSS relative paths. Supports glob hashing: `css/main.*.css`. Keys are case-sensitive: Liferay silently ignores `cssUrls`, and the widget then loads no CSS. |
 | `useESM` | boolean | | No | Set to `true` if compiling the React elements to support ES modules (Modern DXP recommendation). |
 | `oAuth2ApplicationExternalReferenceCode` | string | | No | The External Reference Code (ERC) of the OAuth2 User Agent application defined in the YAML. Required if making authenticated API calls. |
 | `portletCategoryName` | string | `category.client-extensions` | No | Sets where the element appears in Liferay's Page Widget sidebar. |
@@ -61,7 +61,7 @@ react-user-profile:
     description: A secure React-based User Profile dashboard with dynamic OAuth2 authentication.
     urls:
         - js/main.*.js
-    cssUrls:
+    cssURLs:
         - css/main.*.css
     useESM: true
 ```

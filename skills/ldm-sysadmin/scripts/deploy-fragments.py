@@ -5,9 +5,14 @@ import zipfile
 import datetime
 from playwright.sync_api import sync_playwright
 
-# Import standard credentials
-sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), 'scripts'))
-import env_utils
+# Locate the extension's shared library (lib/lda) from wherever this script lives
+from pathlib import Path
+sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import env
+
+# Print safely on consoles that cannot encode every character (e.g. emoji on a Windows cp1252 console)
+sys.stdout.reconfigure(errors="replace")
+sys.stderr.reconfigure(errors="replace")
 
 def get_fragments_dir():
     """Locates the liferay/fragments folder in the workspace."""
@@ -210,8 +215,6 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description="Liferay Page Fragments Deployer Script")
     parser.add_argument('--host', help="Liferay DXP host URL")
-    parser.add_argument('--email', help="Admin email prefix/address")
-    parser.add_argument('--password', help="Admin password")
     parser.add_argument('--dry-run', action='store_true', help="Package and validate collections but skip browser deployment")
     args = parser.parse_args()
     
@@ -248,10 +251,10 @@ def main():
         print("\n[DRY RUN] Packaging and validation completed successfully. Skipping live deployment.")
         sys.exit(0)
         
-    # Fall back to env_utils if not passed via CLI
-    host = args.host or env_utils.get_host()
-    email = args.email or env_utils.get_admin_email()
-    password = args.password or env_utils.get_admin_password()
+    # Fall back to lda.env if not passed via CLI
+    host = args.host or env.get_host()
+    email = env.get_admin_email()
+    password = env.get_admin_password()
         
     try:
         import_ok = automate_ui_import(host, email, password, zipped_files)

@@ -20,7 +20,7 @@ All deployment scripts are bundled directly within this skill.
 
 ## Workflows
 
-Always execute these workflows from the active project root workspace directory. To run any script, resolve the skill's root directory path (`<skill_dir>`) from the `<location>` of this skill (`ldm-sysadmin`) in your system prompt.
+Always execute these workflows from the active project root workspace directory. To run any script, use this skill's own directory (`<skill_dir>`), i.e. the directory this `SKILL.md` was loaded from.
 
 ### 1. Page Fragments Deployment
 *   **Action:** Package local page fragments into ZIP archives and import them globally.
@@ -30,8 +30,6 @@ Always execute these workflows from the active project root workspace directory.
     ```
 *   **Arguments:**
     *   `--host <host_url>` — Override Liferay host URL (defaults to env-resolved URL).
-    *   `--email <email>` — Override admin email (defaults to env-resolved email).
-    *   `--password <password>` — Override admin password (defaults to env-resolved password).
     *   `--dry-run` — Package collections and validate configurations without executing live browser deployment.
 *   **Verification:** Confirm that a green `[SUCCESS]` block is printed to `stdout` with the list of successfully imported elements.
 
@@ -44,8 +42,6 @@ Always execute these workflows from the active project root workspace directory.
 *   **Arguments:**
     *   `--site <friendly_url>` — Friendly URL path of target site (default: `'guest'`).
     *   `--host <host_url>` — Override Liferay host URL (defaults to env-resolved URL).
-    *   `--email <email>` — Override admin email (defaults to env-resolved email).
-    *   `--password <password>` — Override admin password (defaults to env-resolved password).
     *   `--dry-run` — Package Style Books and validate configurations without executing live browser deployment.
 *   **Verification:** Confirm that a clean success or non-blocking warning block is printed to `stdout`.
 

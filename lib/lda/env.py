@@ -55,6 +55,14 @@ def get_admin_password():
     """
     return read_env_variable("LIFERAY_ADMIN_PASSWORD", required=True)
 
+def get_auth_headers():
+    """
+    Returns an HTTP Basic Authorization header dict for the active admin account in .env.
+    """
+    import base64
+    token = base64.b64encode(f"{get_admin_email()}:{get_admin_password()}".encode('utf-8')).decode('utf-8')
+    return {"Authorization": f"Basic {token}"}
+
 if __name__ == "__main__":
     # Test output (safe keys only)
     host = get_host()

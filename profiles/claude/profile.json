@@ -1,0 +1,9 @@
+{
+  "cli": "Claude Code",
+  "agentsDir": "build/claude/agents",
+  "orchestrator": "templates/ORCHESTRATOR.claude.md",
+  "frontmatter": {
+    "defaults": {},
+    "agents": {}
+  }
+}

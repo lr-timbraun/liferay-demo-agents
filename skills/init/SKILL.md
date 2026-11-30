@@ -1,0 +1,65 @@
+---
+name: init
+description: Initialize and scaffold a brand new Liferay LDM project and workspace in the current directory. Only run when the user explicitly invokes /lda:init.
+disable-model-invocation: true
+---
+
+# Liferay Demo Agents Initialization Protocol
+
+Execute this protocol for a fresh project in the current directory. If the user supplied arguments with the command, take them into account throughout.
+
+**Extension root:** `<extension_root>` below refers to the root folder of the Liferay Demo Agents extension, which is two levels above this skill's directory (this skill lives in `<extension_root>/skills/init/`).
+
+**Asking the user:** Whenever this protocol says to ask the user, use your structured question tool and group the questions exactly as described, one tool call per prompt group. Where a free-text answer is needed, offer sensible suggested values as options and let the user type their own value as a custom answer.
+
+1. Verify Core Tooling & Check Updates
+   - **Blade CLI:** Run `blade version` to get the current version. If the output indicates a newer version is available, you MUST explicitly ask the user for permission before running `blade update`.
+   - **Liferay Docker Manager (LDM):** Run `ldm --version` to get the current version. If LDM is out of date, you MUST explicitly ask the user for permission before running `ldm upgrade`.
+   - **Python Availability:** Run `python --version`. Ensure the active version is **Python 3.10 or higher** to support LDM's internal handlers, Playwright testing, and automated Python helpers.
+
+2. Version Retrieval & Sequential User Prompts:
+   - Run `blade init --list` to fetch the available Liferay release tags (e.g., `dxp-2026.q2.4`, `dxp-2026.q1.9-lts`). Identify which corresponds to the latest Quarterly release and which to the LTS (newest Q1 release).
+   - **First Prompt (Core Setup):** Ask the user the following questions together:
+     * **Local URL:** The preferred local URL for the Liferay instance. Offer suggestions such as `https://localhost` and `https://<project-name>.demo` (derived from the current directory name) and let the user enter their own.
+     * **Liferay Version:** Present a multiple-choice list containing:
+       - Latest (display the actual version tag found above, e.g., `Latest (dxp-2026.q2.4)`)
+       - LTS (display the actual version tag found above, e.g., `LTS (dxp-2026.q1.9-lts)`)
+       - A custom answer lets the user input a specific version tag directly (e.g., `dxp-2024.q1.27`).
+     * **GitHub Tracking:** A Yes/No choice asking if they want to create a remote GitHub repository to track their workspace source code.
+   - **Second Prompt (GitHub Details - Conditional):** If and only if the user answered "Yes" to GitHub Tracking, resolve the active user's GitHub username by running `gh api user --jq .login` (defaulting to "github-username" if not present or authenticated).
+     * Resolve the `<project-name>` (derived directly from the current working directory name).
+     * Ask a second, separate prompt with the remaining 2 questions (keeping them fully separate so the user can configure either one individually):
+       - **Repo Visibility:** A multiple-choice option for `Private` (default) or `Public`.
+       - **Repo Path:** The organization/repo path, defaulting exactly to `{github_username}/{project-name}` (e.g., `github-username/test-demo`).
+   - **CRITICAL TAG RESOLUTION:** Resolve and translate any choice selected to the **exact raw version tag** (e.g. `dxp-2026.q2.4` or `dxp-2026.q1.9-lts`). Under no circumstances should the literal words "latest" or "lts" (or labels containing descriptive text like "Latest (dxp-2026.q2.4)") be passed as the `<version-tag>` to Blade or LDM.
+
+3. Scaffolding (In-Place & Automated):
+   - Run in-place LDM initialization: `ldm init . --tag <version-tag> --host-name <clean-local-domain> -y`
+     * Note on directory: You MUST pass `.` as the target directory to initialize in-place and prevent creating a nested folder.
+     * Note on host-name: Derive the clean local domain from the Local URL provided by the user (e.g., `321test.demo` if URL is `https://321test.demo`). This is critical to configure Traefik host routing and prevent 404 errors.
+     * Note on non-interactivity: You MUST pass the `-y` / `--non-interactive` flag so that LDM initializes headlessly.
+   - Run Blade Workspace initialization: `blade init -v <version-tag> liferay` directly inside the current directory to bootstrap a standard Liferay Workspace in a `./liferay/` subdirectory.
+   - **Unified Workspace Scaffolding Script:** Run the unified python scaffolding script from the extension's `scripts/` directory to automatically verify portal-ext properties, configure Liferay MCP Server activation flags, create specs folders, generate the workspace orchestrator context file with the "Zero-Direct-Code" mandate, setup `.gitignore` exclusions (including `.env` exclusions), and generate the pre-boot `.env` file:
+     `python "<extension_root>/scripts/scaffold-workspace.py" --mode init --host <user-provided-url>`
+
+4. Optional GitHub Repository Provisioning:
+   - If the user chose to create a GitHub repository, you MUST track *only* the `./liferay/` workspace subdirectory (all AI/IDE config directories and `.env` have already been securely excluded in `./liferay/.gitignore` by the scaffolding script):
+     * Change directories into the `./liferay/` folder.
+     * Initialize Git locally: `git init`.
+     * Add and commit the initial workspace: `git add .` and `git commit -m "Initial commit of Liferay Workspace"`.
+     * Create the remote GitHub repository using GitHub CLI:
+       `gh repo create <repo-path-or-name> --private` (or `--public` based on input) `--source=. --remote=origin --push`.
+     * Ensure default branch is pushed (e.g., `git push -u origin master` or `git push -u origin main`).
+     * Return to the main project directory.
+
+5. Boot & Health Verification (Synchronous):
+   - Run `ldm run` inside the current directory to launch the containers and boot Liferay.
+   - **CRITICAL:** You MUST run this command in the foreground and wait for it to exit. Do NOT background the process or use background execution constructs. The command takes 2-5 minutes as LDM blocks until Liferay's health checks pass, so allow it a timeout of at least 10 minutes (if your shell tool accepts a timeout, set it explicitly; short default timeouts will kill the boot).
+   - Once LDM completes and exits successfully, verify that Liferay is accessible at the configured URL.
+
+6. Agent Admin Account Provisioning (Automated Helper):
+   - Run the automated Python provisioning helper script from the extension root:
+     `python "<extension_root>/scripts/provision-agent-admin.py"`
+   - **Unified Proxy Accessibility:** Once the Shirley Temple account is successfully provisioned, the extension's statically loaded Liferay API Proxy tools (`liferay_get_openapis`, `liferay_get_openapi`, `liferay_call_http_endpoint`) are already active and will automatically connect and route requests to your local container using the updated credentials in `.env` with no restarts or manual MCP registration required!
+
+7. Plan: Transition directly into Centralized Planning (Phase 1) to begin demo building.

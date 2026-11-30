@@ -10,7 +10,7 @@ This skill provides implementation guidance for creating high-impact Liferay UI 
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
-You MUST NOT attempt to build fragments from memory. You MUST use the `read_file` tool to read the following reference documents BEFORE generating any code:
+You MUST NOT attempt to build fragments from memory. You MUST read the following reference documents BEFORE generating any code:
 
 - **Fragment Development Guide**: Read **[FRAGMENT_REFERENCE_GUIDE.md](references/FRAGMENT_REFERENCE_GUIDE.md)** for best practices and common import error solutions.
 - **Configuration Types**: Read **[FRAGMENT_LFR_CONFIGURATION_TYPES.md](references/FRAGMENT_LFR_CONFIGURATION_TYPES.md)** to verify valid field types for `configuration.json`.
@@ -27,18 +27,17 @@ You MUST NOT attempt to build fragments from memory. You MUST use the `read_file
 ### 2. Implementation: Fragment Structure
 - **Root Location:** `liferay/fragments/{collection-name}/`
 - **Collection Metadata:** Every collection folder MUST contain a `collection.json` file defining the set's name and description.
-- **Fragments Subdirectory:** All individual fragments MUST be stored within a `fragments/` subfolder of the collection folder.
+- **Fragment Folders:** Each fragment is a folder directly inside the collection folder, next to `collection.json`. A fragment set has NO `fragments/` subfolder; never create one. The fragment's folder name is its fragment key.
 - **Mandatory Hierarchy Pattern:**
   ```
   {collection-name}/
   ├── collection.json
-  └── fragments/
-      ├── {fragment-name}/
-      │   ├── fragment.json      (Defines metadata and file paths)
-      │   ├── configuration.json (MANDATORY: Defines configurable fields)
-      │   ├── index.html         (MANDATORY: Markup - may be empty)
-      │   ├── index.css          (MANDATORY: Styling - may be empty)
-      │   └── index.js           (MANDATORY: Interactivity - may be empty)
+  └── {fragment-name}/
+      ├── fragment.json      (Defines metadata and file paths)
+      ├── configuration.json (MANDATORY: Defines configurable fields)
+      ├── index.html         (MANDATORY: Markup - may be empty)
+      ├── index.css          (MANDATORY: Styling - may be empty)
+      └── index.js           (MANDATORY: Interactivity - may be empty)
   ```
 
 ### 3. Styling & Polish
@@ -53,7 +52,7 @@ You MUST NOT attempt to build fragments from memory. You MUST use the `read_file
 - **Server-Side Data:** Use the `restClient` object for all server-side API calls within the fragment template.
 
 ### 5. Validation Phase
-- **Structural Integrity:** Verify the fragment is in the correct `liferay/fragments/` directory and contains all mandatory files (including `configuration.json`).
+- **Structural Integrity:** Verify the fragment is at `liferay/fragments/{collection-name}/{fragment-name}/` (no `fragments/` subfolder) and contains all mandatory files (including `configuration.json`).
 - **File References:** Ensure `fragment.json` contains the correct `configurationPath: "configuration.json"` key.
 - **Styling Check:** Ensure NO hardcoded colors or spacing exist in `index.css`.
 - **Form Mapping:** For form fragments, confirm that `name="\${input.name}"` is correctly implemented.

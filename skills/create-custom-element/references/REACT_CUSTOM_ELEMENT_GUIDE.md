@@ -57,7 +57,7 @@ my-react-form:
     portletCategoryName: category.client-extensions
     urls:
         - js/main.*.js
-    cssUrls:
+    cssURLs:
         - css/main.*.css
     useESM: true
 

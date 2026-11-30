@@ -10,7 +10,7 @@ This skill provides implementation guidance for generating high-quality product 
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
-You MUST NOT attempt to write API calls to the model from memory. You MUST use the `read_file` tool to read the following reference document BEFORE generating images:
+You MUST NOT attempt to write API calls to the model from memory. You MUST read the following reference document BEFORE generating images:
 
 - **Gemini Flash Image API Usage**: You MUST read **[GEMINI_3_1_FLASH_IMAGE_GUIDE.md](references/GEMINI_3_1_FLASH_IMAGE_GUIDE.md)** to obtain the correct Python script templates, endpoint URLs, and valid parameter configurations (e.g., `aspectRatio`, `sampleImageSize`).
 

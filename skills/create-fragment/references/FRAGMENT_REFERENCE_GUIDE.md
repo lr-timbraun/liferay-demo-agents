@@ -9,7 +9,7 @@ This comprehensive guide provides best practices, architectural patterns, and op
 **CRITICAL:** All fragment files (HTML, CSS, JS, JSON) must be encoded in **UTF-8 without BOM**.
 
 - **The Problem:** PowerShell's `echo` or `>` redirection often defaults to UTF-16, which introduces null bytes (`0x00`). This causes `SqlExceptionHelper` errors during database insertion in Liferay.
-- **The Fix:** ALWAYS use internal agent tools (`write_file`) or verified Python scripts to generate files. Never trust shell-level file creation for JSON or HTML assets.
+- **The Fix:** ALWAYS use your built-in file-writing tool or verified Python scripts to generate files. Never trust shell-level file creation for JSON or HTML assets.
 
 ## Common Fragment Import Errors
 

@@ -48,4 +48,4 @@ To link an entry during population, the sub-agent MUST use the following naming 
 ## Implementation Workflow
 1.  Analyze the Orchestrator's spec for the required schema.
 2.  Construct a JSON payload following this schema and the `templates/object-definition.json` structure.
-3.  Execute the payload using: `python scripts/create-object-definition.py <path_to_json>`
+3.  Execute the payload using: `python <skill_dir>/scripts/create-object-definition.py <path_to_json>` (`<skill_dir>` is the `liferay-objects` skill directory)

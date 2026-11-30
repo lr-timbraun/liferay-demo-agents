@@ -4,7 +4,7 @@ This guide provides the implementation patterns for programmatically generating 
 
 ## Core API Details
 - **Endpoint:** `POST /o/c/{objectPluralName}/`
-- **Auth:** Basic Auth (using credentials resolved securely via `env_utils`).
+- **Auth:** Basic Auth (using credentials resolved securely via the shared `lda.env` library).
 
 ## Implementation Pattern (Python)
 
@@ -14,14 +14,13 @@ import os
 import requests
 import json
 
-# Add scripts directory to path and import env_utils
-sys.path.append(os.path.abspath(os.path.join(os.getcwd(), 'scripts')))
-import env_utils
+# This script lives in the demo workspace, so point at the extension's shared library explicitly
+sys.path.insert(0, r"<extension_root>/lib")
+from lda import env
 
-# Setup from env_utils
-email = env_utils.get_admin_email()
-password = env_utils.get_admin_password()
-host = env_utils.get_host()
+email = env.get_admin_email()
+password = env.get_admin_password()
+host = env.get_host()
 
 def create_entry(plural_name, entry_data):
     url = f"{host}/o/c/{plural_name}/"

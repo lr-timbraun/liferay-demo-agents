@@ -1,342 +1,605 @@
 #!/usr/bin/env python3
-import os
-import sys
-import re
-import py_compile
+"""
+LDA structural audit.
 
-# Regex pattern matching graphical emojis/pictographs
-emoji_pattern = re.compile(
-    "["
-    "\U0001f600-\U0001f64f"  # emoticons
-    "\U0001f300-\U0001f5ff"  # symbols & pictographs
-    "\U0001f680-\U0001f6ff"  # transport & map
-    "\U0001f1e0-\U0001f1ff"  # flags
-    "\U00002700-\U000027bf"  # dingbats
-    "\U00002600-\U000026ff"  # misc symbols
-    "\u2934-\u2935"          # arrows
-    "\u2b05-\u2b07"
-    "\u2b1b-\u2b1c"
-    "\u2b50"
-    "\u3297"
-    "\u3299"
-    "\u303d"
-    "\u3030"
-    "\u2b55"
-    "\u2194-\u2199"
-    "\u21a9-\u21aa"
-    "]+", 
-    flags=re.UNICODE
+Checks that the extension is internally consistent and that its scripts can actually run:
+manifests, skill/agent definitions, the orchestrator's agent registry, file references in
+Markdown, CLI neutrality, Python import health, and linters against their own templates.
+
+Usage:
+    python tests/dry_run_audit.py            # exit 1 if any ERROR
+    python tests/dry_run_audit.py --strict   # exit 1 if any ERROR or WARN
+"""
+import argparse
+import ast
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from collections import defaultdict
+from pathlib import Path
+
+# Locate the extension's shared library (lib/lda) from wherever this script lives
+sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import agent_build, page_catalog, registry
+
+ROOT = Path(__file__).resolve().parent.parent
+SKILLS_DIR = ROOT / "skills"
+AGENTS_DIR = ROOT / "agents-src"  # the generated per-CLI agent files are checked by check_generated_agents
+PROFILES_DIR = ROOT / "profiles"
+ORCHESTRATOR = ROOT / "templates" / "ORCHESTRATOR.template.md"
+REGISTRY = ROOT / "templates" / "SWARM_REGISTRY.md"
+EXCLUDED_DIRS = {".git", "__pycache__", "node_modules", "test-projects", "plan", ".gemini", ".claude"}
+
+# Agent sections that every sub-agent definition is expected to contain.
+AGENT_SECTIONS = ["Skills Portfolio", "Core Mindset", "Isolation Mandate", "Delivery Mandate", "Responsibilities"]
+
+# Tool names specific to one CLI. Shared agent/skill/orchestrator text must not use them.
+CLI_SPECIFIC_TERMS = [
+    # Gemini CLI
+    "read_file", "write_file", "list_directory", "activate_skill", "invoke_agent", "ask_user",
+    "run_shell_command", "read_many_files", "search_file_content", "save_memory", "google_web_search",
+    "web_fetch", "${extensionPath}", "is_background",
+    # Claude Code
+    "AskUserQuestion", "TodoWrite", "WebFetch", "WebSearch", "NotebookEdit", "${CLAUDE_PLUGIN_ROOT}",
+]
+
+EMOJI_RE = re.compile(
+    "[\U0001f600-\U0001f64f\U0001f300-\U0001f5ff\U0001f680-\U0001f6ff\U0001f1e0-\U0001f1ff"
+    "\U00002700-\U000027bf\U00002600-\U000026ff⤴-⤵⬅-⬇⬛-⬜"
+    "⭐㊗㊙〽〰⭕↔-↙↩-↪]+"
 )
 
-def check_for_emojis(content, file_path):
-    """Verifies that no graphical emojis or pictographs are present in the file."""
-    matches = emoji_pattern.findall(content)
-    if matches:
-        print(f"[✗] {file_path}: Found prohibited emoji(s) {set(matches)}")
-        return False
-    return True
+# Paths into a skill or the extension, e.g. `references/GUIDE.md`, `<skill_dir>/scripts/x.py`,
+# `skills/demo-planning/templates/DEMO_PLAN.template.md`. The lookbehind skips workspace paths
+# such as `liferay/client-extensions/foo/scripts/x`.
+PATH_RE = re.compile(
+    r"(?<![\w/.-])(<skill_dir>/|<extension_root>/)?"
+    r"((?:skills/[\w.-]+/)?(?:references|templates|scripts|assets|lib)/[\w./{}\[\]*<>-]*[\w}\]*>]"
+    r"|skills/[\w.-]+/SKILL\.md)"
+)
+MD_LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
 
-def check_markdown_code_blocks(content, file_path):
-    """Ensures that no Markdown file contains prohibited ```markdown or ```text code block highlights, as they cause previewer rendering bugs."""
-    if "```markdown" in content:
-        print(f"[✗] {file_path}: Found prohibited '```markdown' nested highlight tag (use plain empty '```' block instead to prevent previewer styling failures)")
-        return False
-    if "```text" in content:
-        print(f"[✗] {file_path}: Found prohibited '```text' nested highlight tag (use plain empty '```' block instead to prevent previewer styling failures)")
-        return False
-    return True
+# Every script that uses the shared library must locate it with this exact line (see lib/lda/__init__.py).
+LDA_HEADER = 'sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))'
+# Ad-hoc ways of finding shared code that the standard header replaces.
+LEGACY_IMPORT_RE = re.compile(r"import env_utils|from scripts import|sys\.path\.(append|insert)\(")
+PYTHON_CMD_RE = re.compile(r"\bpython3?\s+(?:-\w+\s+)*\"?([^\s\"`]+\.py)")
+PLACEHOLDER_CHARS = set("{}[]*<>")
 
-def log_header(title):
-    print("\n" + "="*80)
-    print(f" {title.upper()} ")
-    print("="*80)
 
-def parse_front_matter(content):
-    """Simple parser for YAML front matter without external yaml library dependency."""
-    parts = content.split("---")
-    if len(parts) < 3:
+class Report:
+    def __init__(self):
+        self.findings = defaultdict(list)
+        self.passes = defaultdict(int)
+
+    def _add(self, check, finding):
+        if finding not in self.findings[check]:
+            self.findings[check].append(finding)
+
+    def error(self, check, where, msg):
+        self._add(check, ("ERROR", where, msg))
+
+    def warn(self, check, where, msg):
+        self._add(check, ("WARN", where, msg))
+
+    def ok(self, check):
+        self.passes[check] += 1
+
+    def count(self, level):
+        return sum(1 for items in self.findings.values() for lvl, _, _ in items if lvl == level)
+
+    def print(self, checks):
+        for check in checks:
+            items = self.findings.get(check, [])
+            errors = sum(1 for lvl, _, _ in items if lvl == "ERROR")
+            warns = len(items) - errors
+            print(f"\n=== {check}: {errors} error(s), {warns} warning(s), {self.passes.get(check, 0)} ok")
+            for lvl, where, msg in sorted(items, key=lambda i: (i[0] != "ERROR", str(i[1]))):
+                print(f"  [{lvl}] {where}: {msg}")
+
+
+def rel(path):
+    return Path(path).resolve().relative_to(ROOT).as_posix()
+
+
+def read(path):
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+def parse_frontmatter(text):
+    """Parses simple YAML frontmatter (scalars and lists). Returns None if absent."""
+    lines = text.lstrip("﻿").splitlines()
+    if not lines or lines[0].strip() != "---":
         return None
-    meta = {}
-    for line in parts[1].splitlines():
-        line = line.strip()
-        if line and ":" in line:
-            key, val = line.split(":", 1)
-            meta[key.strip()] = val.strip().strip('"').strip("'")
-    return meta
-
-def audit_agents():
-    log_header("Auditing Agent Definitions")
-    agents = [
-        {"name": "Conductor", "file": "templates/GEMINI.template.md", "is_orchestrator": True},
-        {"name": "Site Copy", "file": "agents/site-copy-agent.md"},
-        {"name": "Site Design", "file": "agents/site-design-agent.md"},
-        {"name": "Page Assembly", "file": "agents/page-assembly-agent.md"},
-        {"name": "Fragment", "file": "agents/fragment-agent.md"},
-        {"name": "Object", "file": "agents/object-agent.md"},
-        {"name": "Custom Element", "file": "agents/custom-element-agent.md"},
-        {"name": "Commerce", "file": "agents/commerce-agent.md"},
-        {"name": "Microservice", "file": "agents/microservice-agent.md"},
-        {"name": "Content", "file": "agents/content-agent.md"},
-        {"name": "Workflow", "file": "agents/workflow-agent.md"},
-        {"name": "Administration", "file": "agents/administration-agent.md"},
-    ]
-    
-    passed = 0
-    failed = 0
-    
-    for agent in agents:
-        fpath = agent["file"]
-        if not os.path.exists(fpath):
-            print(f"[✗] {agent['name']}: File missing ({fpath})")
-            failed += 1
+    meta, key = {}, None
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return meta
+        item = re.match(r"^\s+-\s+(.*)$", line)
+        if item and key:
+            if not isinstance(meta[key], list):
+                meta[key] = []
+            meta[key].append(item.group(1).strip().strip("'\""))
             continue
-            
-        with open(fpath, "r", encoding="utf-8") as f:
-            content = f.read()
-            
-        # Prohibit Emojis Check
-        if not check_for_emojis(content, fpath):
-            failed += 1
-            continue
-            
-        # Prohibit Nested Markdown Code Block Highlight Checks
-        if not check_markdown_code_blocks(content, fpath):
-            failed += 1
-            continue
-            
-        # Parse front matter for sub-agents
-        if not agent.get("is_orchestrator"):
-            meta = parse_front_matter(content)
-            if meta is None:
-                print(f"[✗] {agent['name']}: Missing YAML front matter boundaries")
-                failed += 1
-                continue
-            if "name" not in meta or "description" not in meta:
-                print(f"[✗] {agent['name']}: Front matter must contain 'name' and 'description'")
-                failed += 1
-                continue
-                
-        # Structural Section Checks (only for sub-agents)
-        if not agent.get("is_orchestrator"):
-            required_headers = [
-                "Core Mindset",
-                "Isolation Mandate",
-                "Delivery Mandate",
-                "Responsibilities",
-                "Implementation Standard",
-                "Strict Grounded Execution"
-            ]
-            
-            missing_headers = []
-            for header in required_headers:
-                if header not in content:
-                    missing_headers.append(header)
-                    
-            if missing_headers:
-                print(f"[✗] {agent['name']}: Missing sections: {', '.join(missing_headers)}")
-                failed += 1
+        kv = re.match(r"^([\w-]+):\s*(.*)$", line)
+        if kv:
+            key, val = kv.group(1), kv.group(2).strip()
+            if val.startswith("[") and val.endswith("]"):
+                meta[key] = [v.strip().strip("'\"") for v in val[1:-1].split(",") if v.strip()]
             else:
-                print(f"[✓] {agent['name']}: Validated successfully")
-                passed += 1
-        else:
-            print(f"[✓] {agent['name']}: Validated successfully (Orchestrator)")
-            passed += 1
-            
-    print(f"\nAgents Validation Results: {passed} Passed, {failed} Failed")
-    return failed == 0
+                meta[key] = val.strip("'\"")
+    return None
 
-def audit_skills():
-    log_header("Auditing Skill Declarations")
-    skills = [
-        # Group A
-        {"name": "browser-use", "dir": "skills/browser-use"},
-        {"name": "image-generation", "dir": "skills/generate-images"},
-        {"name": "content-generation", "dir": "skills/content-generation"},
-        # Group B
-        {"name": "style-book-creation", "dir": "skills/style-book-creation"},
-        {"name": "global-css-creation", "dir": "skills/global-css-creation"},
-        {"name": "global-js-creation", "dir": "skills/global-js-creation"},
-        {"name": "page-creation", "dir": "skills/page-creation"},
-        {"name": "fragment-creation", "dir": "skills/create-fragment"},
-        {"name": "custom-element-creation", "dir": "skills/create-custom-element"},
-        {"name": "content-structure-creation", "dir": "skills/liferay-content"},
-        {"name": "object-creation", "dir": "skills/liferay-objects"},
-        {"name": "object-action-creation", "dir": "skills/liferay-microservices"},
-        {"name": "workflow-action-creation", "dir": "skills/liferay-microservices"},
-        {"name": "workflow-creation", "dir": "skills/liferay-workflows"},
-        # Group C
-        {"name": "api-usage", "dir": "skills/api-usage"},
-        {"name": "catalog-management", "dir": "skills/catalog-management"},
-        {"name": "product-creation", "dir": "skills/product-creation"},
-        {"name": "space-site-management", "dir": "skills/space-site-management"},
-        {"name": "user-permission-management", "dir": "skills/user-permission-management"},
-        # Group D
-        {"name": "demo-planning", "dir": "skills/demo-planning"},
-        {"name": "ldm-administration", "dir": "skills/ldm-sysadmin"},
-        {"name": "spec-creation", "dir": "skills/spec-creation"},
-        {"name": "data-set-creation", "dir": "skills/data-set-creation"},
-    ]
-    
-    # Track checked directories to avoid redundant SKILL.md parsing
-    checked_dirs = {}
-    passed = 0
-    failed = 0
-    
-    for skill in skills:
-        sdir = skill["dir"]
-        if not os.path.exists(sdir):
-            print(f"[✗] Skill '{skill['name']}': Directory missing ({sdir})")
-            failed += 1
-            continue
-            
-        skill_md_path = os.path.join(sdir, "SKILL.md")
-        if not os.path.exists(skill_md_path):
-            print(f"[✗] Skill '{skill['name']}': SKILL.md missing in {sdir}")
-            failed += 1
-            continue
-            
-        if sdir in checked_dirs:
-            print(f"[✓] Skill '{skill['name']}': Validated successfully (Shared Skill Bundle: {sdir})")
-            passed += 1
-            continue
-            
-        # Parse SKILL.md
-        with open(skill_md_path, "r", encoding="utf-8") as f:
-            content = f.read()
-            
-        # Prohibit Emojis Check
-        if not check_for_emojis(content, skill_md_path):
-            failed += 1
-            continue
-            
-        # Prohibit Nested Markdown Code Block Highlight Checks
-        if not check_markdown_code_blocks(content, skill_md_path):
-            failed += 1
-            continue
-            
-        meta = parse_front_matter(content)
-        if meta is None:
-            print(f"[✗] Skill '{skill['name']}': SKILL.md in {sdir} lacks YAML boundaries")
-            failed += 1
-            continue
-            
-        if "name" not in meta or "description" not in meta:
-            print(f"[✗] Skill '{skill['name']}': SKILL.md lacks 'name' or 'description' meta")
-            failed += 1
-            continue
-            
-        # Verify references mentioned inside STRICT EXECUTION PROTOCOL or available resources actually exist
-        lines = content.splitlines()
-        ref_fpath_checked = 0
-        ref_fpath_errors = []
-        for line in lines:
-            # Skip lines talking about mock populator script generation
-            if any(term in line for term in ["e.g. ", "Place any generated", "Place your generated", "Placeholder", "example"]):
-                continue
-                
-            if "references/" in line or "scripts/" in line or "skills/" in line:
-                # Extract file path
-                start_idx = line.find("references/")
-                if start_idx == -1:
-                    start_idx = line.find("skills/")
-                if start_idx == -1:
-                    start_idx = line.find("scripts/")
-                if start_idx != -1:
-                    end_idx = len(line)
-                    for term in [")", "]", " ", "`", "*", "\"", "'", "<", ">"]:
-                        idx = line.find(term, start_idx)
-                        if idx != -1 and idx < end_idx:
-                            end_idx = idx
-                    rel_path = line[start_idx:end_idx].strip()
-                    
-                    # Resolve checked path using multi-level search:
-                    # 1. Workspace root path
-                    # 2. Skill folder relative path
-                    # 3. If rel_path starts with skills/
-                    workspace_path = os.path.join(os.getcwd(), rel_path)
-                    skill_rel_path = os.path.join(sdir, rel_path)
-                    
-                    exists_on_disk = False
-                    if os.path.exists(workspace_path):
-                        exists_on_disk = True
-                    elif os.path.exists(skill_rel_path):
-                        exists_on_disk = True
-                    elif rel_path.startswith("<skill_dir>/"):
-                        # Resolve by stripping <skill_dir>/
-                        stripped = rel_path.replace("<skill_dir>/", "")
-                        if os.path.exists(os.path.join(sdir, stripped)):
-                            exists_on_disk = True
-                            
-                    ref_fpath_checked += 1
-                    if not exists_on_disk:
-                        ref_fpath_errors.append(f"Missing referenced asset: {rel_path} (Unresolved in workspace/skill context)")
-                    elif rel_path.endswith(".md"):
-                        # Ensure referenced guide is emoji-free and nested-markdown-free
-                        target_ref_path = workspace_path if os.path.exists(workspace_path) else skill_rel_path
-                        with open(target_ref_path, "r", encoding="utf-8") as rf:
-                            ref_content = rf.read()
-                        if not check_for_emojis(ref_content, rel_path):
-                            ref_fpath_errors.append(f"Found prohibited emojis inside reference guide: {rel_path}")
-                        if not check_markdown_code_blocks(ref_content, rel_path):
-                            ref_fpath_errors.append(f"Found prohibited nested markdown code blocks inside reference guide: {rel_path}")
-                        
-        if ref_fpath_errors:
-            print(f"[✗] Skill '{skill['name']}': Asset Reference Failures in SKILL.md:")
-            for err in ref_fpath_errors:
-                print(f"    - {err}")
-            failed += 1
-        else:
-            print(f"[✓] Skill '{skill['name']}': Validated successfully ({ref_fpath_checked} references verified)")
-            passed += 1
-            checked_dirs[sdir] = True
-            
-    print(f"\nSkills Validation Results: {passed} Passed, {failed} Failed")
-    return failed == 0
 
-def compile_python_scripts():
-    log_header("Compiling System Scripts")
-    scripts = [
-        "scripts/env_utils.py",
-        "scripts/provision-agent-admin.py",
-        "scripts/scaffold-workspace.py",
-        "skills/browser-use/scripts/get_dom.py",
-        "skills/liferay-objects/scripts/create-object-definition.py",
-    ]
-    
-    passed = 0
-    failed = 0
-    
-    for script in scripts:
-        if not os.path.exists(script):
-            print(f"[✗] Script '{script}': File missing")
-            failed += 1
+def skill_names():
+    return {p.name for p in SKILLS_DIR.iterdir() if p.is_dir()}
+
+
+def markdown_files():
+    files = [ORCHESTRATOR] + sorted(AGENTS_DIR.glob("*.md")) + sorted(PROFILES_DIR.rglob("*.md")) + sorted(SKILLS_DIR.rglob("*.md"))
+    return [f for f in files if f.exists()]
+
+
+def owning_skill_dir(path):
+    """Returns the skills/<name> folder a file belongs to, or None."""
+    parts = Path(path).resolve().relative_to(ROOT).parts
+    if len(parts) >= 2 and parts[0] == "skills":
+        return SKILLS_DIR / parts[1]
+    return None
+
+
+def agent_portfolio(path):
+    """Skills an agent declares in its 'Skills Portfolio' section (parsed the same way as for the registry)."""
+    return registry.read_agent(path)[2]
+
+
+# --------------------------------------------------------------------------------------------
+# Checks
+# --------------------------------------------------------------------------------------------
+
+def check_manifests(r):
+    check = "Manifests"
+    manifests = {}
+    for name in ["gemini-extension.json", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"]:
+        path = ROOT / name
+        if not path.exists():
+            r.error(check, name, "file missing")
             continue
-            
         try:
-            py_compile.compile(script, doraise=True)
-            print(f"[✓] Script '{script}': Syntactically correct")
-            passed += 1
-        except py_compile.PyCompileError as e:
-            print(f"[✗] Script '{script}': Compilation failed:")
-            print(e)
-            failed += 1
-            
-    print(f"\nScripts Compilation Results: {passed} Passed, {failed} Failed")
-    return failed == 0
+            manifests[name] = json.loads(read(path))
+            r.ok(check)
+        except json.JSONDecodeError as e:
+            r.error(check, name, f"invalid JSON: {e}")
+
+    gemini = manifests.get("gemini-extension.json", {})
+    plugin = manifests.get(".claude-plugin/plugin.json", {})
+    market = manifests.get(".claude-plugin/marketplace.json", {})
+
+    if gemini and plugin:
+        if gemini.get("version") != plugin.get("version"):
+            r.error(check, ".claude-plugin/plugin.json",
+                    f"version {plugin.get('version')!r} differs from gemini-extension.json {gemini.get('version')!r}")
+        else:
+            r.ok(check)
+    if plugin and market:
+        listed = [p.get("name") for p in market.get("plugins", [])]
+        if plugin.get("name") not in listed:
+            r.error(check, ".claude-plugin/marketplace.json", f"does not list plugin {plugin.get('name')!r}")
+        else:
+            r.ok(check)
+
+    # Claude also loads a root .mcp.json as this repo's own project config, where ${CLAUDE_PLUGIN_ROOT}
+    # is unset and the server fails to start. Plugin servers belong in plugin.json instead.
+    if (ROOT / ".mcp.json").exists():
+        r.error(check, ".mcp.json", "define the plugin's MCP servers in .claude-plugin/plugin.json instead")
+
+    # MCP server parity: identical apart from each CLI's extension-root placeholder.
+    def normalize(value):
+        if isinstance(value, dict):
+            return {k: normalize(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [normalize(v) for v in value]
+        if isinstance(value, str):
+            return value.replace("${extensionPath}${/}", "<root>/").replace("${CLAUDE_PLUGIN_ROOT}/", "<root>/")
+        return value
+
+    g = normalize(gemini.get("mcpServers", {}))
+    c = normalize(plugin.get("mcpServers", {}))
+    for name in sorted(set(g) | set(c)):
+        if name not in g or name not in c:
+            r.error(check, "MCP servers", f"'{name}' only defined for {'Claude' if name in c else 'Gemini'}")
+            continue
+        diffs = [k for k in sorted(set(g[name]) | set(c[name])) if g[name].get(k) != c[name].get(k)]
+        if diffs:
+            r.error(check, "MCP servers", f"'{name}' differs between Gemini and Claude in: {', '.join(diffs)}")
+        else:
+            r.ok(check)
+
+
+def check_skills(r):
+    check = "Skills"
+    for d in sorted(p for p in SKILLS_DIR.iterdir() if p.is_dir()):
+        skill_md = d / "SKILL.md"
+        if not skill_md.exists():
+            r.error(check, rel(d), "missing SKILL.md")
+            continue
+        meta = parse_frontmatter(read(skill_md))
+        if meta is None:
+            r.error(check, rel(skill_md), "missing or unterminated YAML frontmatter")
+            continue
+        if meta.get("name") != d.name:
+            r.error(check, rel(skill_md), f"frontmatter name {meta.get('name')!r} does not match folder '{d.name}'")
+        elif not meta.get("description"):
+            r.error(check, rel(skill_md), "frontmatter has no description")
+        else:
+            r.ok(check)
+
+
+def check_agents(r):
+    check = "Agents"
+    skills = skill_names()
+    for path in sorted(AGENTS_DIR.glob("*.md")):
+        text = read(path)
+        meta = parse_frontmatter(text)
+        if meta is None:
+            r.error(check, rel(path), "missing or unterminated YAML frontmatter")
+            continue
+        if meta.get("name") != path.stem:
+            r.error(check, rel(path), f"frontmatter name {meta.get('name')!r} does not match file name '{path.stem}'")
+        if not meta.get("description"):
+            r.error(check, rel(path), "frontmatter has no description")
+        portfolio = agent_portfolio(path)
+        if not portfolio:
+            r.error(check, rel(path), "declares no skills (no 'Skills Portfolio' list or frontmatter 'skills:')")
+        for skill in portfolio:
+            if skill not in skills:
+                r.error(check, rel(path), f"declares skill '{skill}' which does not exist under skills/")
+        for section in AGENT_SECTIONS:
+            if not re.search(rf"^#+\s+.*{re.escape(section)}", text, re.MULTILINE):
+                r.warn(check, rel(path), f"missing section '{section}'")
+        r.ok(check)
+
+
+def check_registry(r):
+    """templates/SWARM_REGISTRY.md must match the agent definitions, and the orchestrator must import it."""
+    check = "Swarm registry"
+    where = rel(REGISTRY)
+    if not REGISTRY.exists():
+        r.error(check, where, "file missing; run python scripts/build-registry.py")
+    elif read(REGISTRY) != registry.render():
+        r.error(check, where, "out of date with agents-src/*.md; run python scripts/build-registry.py")
+    else:
+        r.ok(check)
+    if ORCHESTRATOR.exists() and "@SWARM_REGISTRY.md" in read(ORCHESTRATOR):
+        r.ok(check)
+    else:
+        r.error(check, rel(ORCHESTRATOR), "does not import @SWARM_REGISTRY.md")
+
+
+def check_generated_agents(r):
+    """The per-CLI agent files, orchestrator addenda and plugin.json agent list must match agents-src/ and profiles/."""
+    check = "Generated agents"
+    try:
+        stale = agent_build.stale_outputs()
+    except agent_build.BuildError as error:
+        r.error(check, "profiles/", str(error))
+        return
+    for path in stale:
+        r.error(check, rel(path), "out of date with agents-src/ and profiles/; run python scripts/build-agents.py")
+    if not stale:
+        r.ok(check)
+
+
+def check_page_layouts(r):
+    """The built-in catalog must be rendered from its data files, and the page-creation examples must validate."""
+    check = "Page layouts"
+    where = rel(page_catalog.MARKDOWN_PATH)
+    if not page_catalog.MARKDOWN_PATH.exists() or read(page_catalog.MARKDOWN_PATH) != page_catalog.render_markdown():
+        r.error(check, where, "out of date with the catalog data files; run python scripts/build-page-catalog.py")
+    else:
+        r.ok(check)
+    script = page_catalog.SKILL_DIR / "scripts" / "page_assembly_api.py"
+    for layout in sorted((page_catalog.SKILL_DIR / "templates").glob("*.layout.json")):
+        result = subprocess.run([sys.executable, str(script), str(layout), "--check"], cwd=ROOT,
+                                capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        if result.returncode == 0:
+            r.ok(check)
+        else:
+            r.error(check, rel(layout), " ".join((result.stdout + result.stderr).split()))
+
+
+def check_skill_usage(r):
+    """Every skill must be reachable: assigned to an agent, or named by the orchestrator, a command or another skill."""
+    check = "Skill usage"
+    skills = skill_names()
+    used = set()
+    for path in AGENTS_DIR.glob("*.md"):
+        used.update(agent_portfolio(path))
+    sources = [ORCHESTRATOR] + list((ROOT / "commands").rglob("*.toml")) + list(SKILLS_DIR.glob("*/SKILL.md"))
+    for path in sources:
+        if not path.exists():
+            continue
+        own = path.parent.name if path.name == "SKILL.md" else None
+        for name in re.findall(r"`([\w-]+)`", read(path)):
+            if name in skills and name != own:
+                used.add(name)
+    for skill in sorted(skills):
+        if skill in used:
+            r.ok(check)
+        else:
+            r.warn(check, f"skills/{skill}", "not used by any agent, the orchestrator, a command or another skill")
+
+
+def check_commands(r):
+    check = "Commands"
+    skills = skill_names()
+    for path in sorted((ROOT / "commands").rglob("*.toml")):
+        named = [n for n in re.findall(r"`([\w-]+)`\s+skill", read(path))]
+        if not named:
+            r.warn(check, rel(path), "does not delegate to a skill (the protocol may be duplicated in the command)")
+        for name in named:
+            if name in skills:
+                r.ok(check)
+            else:
+                r.error(check, rel(path), f"delegates to skill '{name}' which does not exist")
+
+
+def check_references(r):
+    """File references in Markdown must exist, and script commands must be runnable from the demo workspace."""
+    check = "File references"
+    for path in markdown_files():
+        skill_dir = owning_skill_dir(path)
+        in_fence = False
+        for lineno, line in enumerate(read(path).splitlines(), 1):
+            where = f"{rel(path)}:{lineno}"
+            if line.lstrip().startswith("```"):
+                in_fence = not in_fence
+
+            links = MD_LINK_RE.findall(line)
+            for target in links:
+                if re.match(r"^(https?:|mailto:|#)", target):
+                    continue
+                target = target.split("#")[0]
+                if target and not (path.parent / target).exists():
+                    r.error(check, where, f"broken link '{target}'")
+                else:
+                    r.ok(check)
+
+            unrunnable = set(links)  # links were checked above
+            for script in PYTHON_CMD_RE.findall(line):
+                if "/" not in script:
+                    continue  # a file the agent writes itself, e.g. `python app.py`
+                if not script.lstrip('"').startswith(("<skill_dir>/", "<extension_root>/")):
+                    unrunnable.add(script)
+                    r.error(check, where, f"`python {script}` is run from the demo workspace, where this path does "
+                                          f"not exist; prefix it with <skill_dir>/ or <extension_root>/")
+
+            for prefix, target in PATH_RE.findall(line):
+                target = target.rstrip(".")
+                if PLACEHOLDER_CHARS & set(target) or target.endswith("/") or target in unrunnable:
+                    continue
+                if prefix == "<skill_dir>/":
+                    if skill_dir is None:
+                        r.warn(check, where, f"'<skill_dir>/{target}' used outside a skill")
+                        continue
+                    candidates = [skill_dir / target]
+                elif prefix == "<extension_root>/" or target.startswith("skills/"):
+                    candidates = [ROOT / target]
+                elif skill_dir is not None:
+                    candidates = [skill_dir / target, ROOT / target]
+                else:
+                    candidates = [ROOT / target]
+                if any(c.exists() for c in candidates):
+                    r.ok(check)
+                else:
+                    r.error(check, where, f"references '{prefix}{target}' which does not exist")
+
+
+def check_markdown_hygiene(r):
+    check = "Markdown hygiene"
+    for path in markdown_files():
+        text = read(path)
+        fences = [i for i, l in enumerate(text.splitlines(), 1) if l.lstrip().startswith("```")]
+        if len(fences) % 2:
+            r.error(check, f"{rel(path)}:{fences[-1]}", "unclosed code fence")
+        for tag in ("```markdown", "```text"):
+            if tag in text:
+                r.warn(check, rel(path), f"uses '{tag}' fence (use a plain ``` fence)")
+        emojis = set(EMOJI_RE.findall(text))
+        if emojis:
+            r.warn(check, rel(path), f"contains emoji {sorted(emojis)}")
+        r.ok(check)
+
+
+def check_cli_neutrality(r):
+    check = "CLI neutrality"
+    for path in markdown_files():
+        for lineno, line in enumerate(read(path).splitlines(), 1):
+            for term in CLI_SPECIFIC_TERMS:
+                if re.search(rf"(?<![\w$]){re.escape(term)}(?!\w)", line):
+                    r.error(check, f"{rel(path)}:{lineno}", f"CLI-specific term '{term}'")
+        r.ok(check)
+
+
+def check_credentials(r):
+    """Agents and skills must never be told to read .env directly; lda.env or the proxy tools do that."""
+    check = "Credentials"
+    allowed = re.compile(r"NOT|never|Never|forbidden|FORBIDDEN|exclu|gitignore|lda\.env|proxy|\.env\.example", re.I)
+    reading = re.compile(r"(read|load|pars|open|recover|defined in|from (the|your) )[^.]{0,60}`?\.env\b"
+                         r"|`?\.env`?\s+(file\s+)?to\s+(get|obtain|recover|read)", re.I)
+    for path in markdown_files():
+        for lineno, line in enumerate(read(path).splitlines(), 1):
+            if reading.search(line) and not allowed.search(line):
+                r.error(check, f"{rel(path)}:{lineno}", "instructs reading .env directly; use lda.env or the proxy tools")
+        r.ok(check)
+
+
+def python_files():
+    for path in sorted(ROOT.rglob("*.py")):
+        if not EXCLUDED_DIRS & set(path.relative_to(ROOT).parts):
+            yield path
+
+
+def check_python(r):
+    """Every script compiles, imports cleanly, finds lib/lda the standard way, and only calls lda.env functions that exist."""
+    check = "Python scripts"
+    env_lib = ROOT / "lib" / "lda" / "env.py"
+    env_api = set()
+    if env_lib.exists():
+        env_api = {n.name for n in ast.walk(ast.parse(read(env_lib)))
+                   if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
+    else:
+        r.error(check, rel(env_lib) if env_lib.parent.exists() else "lib/lda/env.py", "shared library missing")
+
+    importer = ("import importlib.util, os, sys\n"
+                "p = sys.argv[1]\n"
+                "sys.path.insert(0, os.path.dirname(p))\n"
+                "spec = importlib.util.spec_from_file_location('_audit_target', p)\n"
+                "spec.loader.exec_module(importlib.util.module_from_spec(spec))\n")
+    local_modules = {p.stem for p in python_files()} | {p.name for p in ROOT.iterdir() if p.is_dir()}
+
+    with tempfile.TemporaryDirectory() as scratch:
+        for path in python_files():
+            where = rel(path)
+            try:
+                tree = ast.parse(read(path), filename=where)
+            except SyntaxError as e:
+                r.error(check, f"{where}:{e.lineno}", f"syntax error: {e.msg}")
+                continue
+
+            source = read(path)
+            in_lib = path.relative_to(ROOT).parts[0] in ("lib", "tests")
+            if not in_lib:
+                for lineno, line in enumerate(source.splitlines(), 1):
+                    if LEGACY_IMPORT_RE.search(line) and line.strip() != LDA_HEADER:
+                        r.error(check, f"{where}:{lineno}", "locates shared code by hand; use the standard lib/lda header")
+                if "from lda import" in source and LDA_HEADER not in source:
+                    r.error(check, where, "imports lda without the standard header line (see lib/lda/__init__.py)")
+
+            uses_env = re.search(r"^\s*from lda import .*\benv\b", source, re.MULTILINE)
+            for node in ast.walk(tree):
+                if (uses_env and isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+                        and node.value.id == "env" and env_api and node.attr not in env_api):
+                    r.error(check, f"{where}:{node.lineno}", f"calls env.{node.attr}(), which does not exist in lda.env")
+
+            # Only import-check runnable scripts; templates are copied into projects, not executed here.
+            if "scripts" not in path.relative_to(ROOT).parts or path.name == "dry_run_audit.py":
+                r.ok(check)
+                continue
+            try:
+                result = subprocess.run([sys.executable, "-c", importer, str(path)], cwd=scratch,
+                                        capture_output=True, text=True, timeout=30)
+            except subprocess.TimeoutExpired:
+                r.error(check, where, "import timed out (module-level code may be doing real work)")
+                continue
+            if result.returncode == 0:
+                r.ok(check)
+                continue
+            missing = re.search(r"ModuleNotFoundError: No module named '([\w.]+)'", result.stderr)
+            if missing and missing.group(1).split(".")[0] not in local_modules:
+                r.warn(check, where, f"dependency '{missing.group(1)}' is not installed in this Python")
+            else:
+                last = result.stderr.strip().splitlines()[-1] if result.stderr.strip() else "unknown error"
+                r.error(check, where, f"fails on import: {last}")
+
+
+def is_placeholder(script):
+    """Planned scripts that are not implemented yet carry LDA_PLACEHOLDER = True."""
+    return re.search(r"^LDA_PLACEHOLDER\s*=\s*True", read(script), re.M) is not None
+
+
+def check_linters(r):
+    """Each skill linter must pass the skill's own templates, and be documented somewhere."""
+    check = "Linters vs templates"
+    docs = "\n".join(read(p) for p in markdown_files())
+    for linter in sorted(SKILLS_DIR.glob("*/scripts/lint_*.py")):
+        skill_dir = linter.parent.parent
+        if is_placeholder(linter):
+            if linter.name in docs:
+                r.error(check, rel(linter), "is a placeholder but is referenced from the docs; agents would run a no-op")
+            else:
+                r.ok(check)
+            continue
+        if linter.name not in docs:
+            r.warn(check, rel(linter), "not referenced by any skill, agent or the orchestrator")
+        templates = skill_dir / "templates"
+        if not templates.is_dir():
+            r.warn(check, rel(linter), "skill has no templates/ folder to verify the linter against")
+            continue
+        result = subprocess.run([sys.executable, str(linter), str(templates)], cwd=ROOT,
+                                capture_output=True, text=True, timeout=60)
+        if result.returncode == 0:
+            r.ok(check)
+        else:
+            out = (result.stdout + result.stderr).strip().splitlines()
+            r.error(check, rel(linter), f"rejects its own skill's templates: {out[-1] if out else 'no output'}")
+
+
+def check_unreferenced_scripts(r):
+    check = "Script discoverability"
+    docs = "\n".join(read(p) for p in markdown_files())
+    for script in sorted(SKILLS_DIR.glob("*/scripts/*.py")):
+        if script.name.startswith("lint_"):
+            continue  # covered by the linter check
+        if script.name in docs:
+            r.ok(check)
+        else:
+            r.warn(check, rel(script), "not referenced by any skill, agent or the orchestrator")
+
+
+def check_scaffold_paths(r):
+    """Files the root scripts read from the extension must exist."""
+    check = "Scaffold paths"
+    for script in sorted((ROOT / "scripts").glob("*.py")):
+        for lineno, line in enumerate(read(script).splitlines(), 1):
+            m = re.search(r"os\.path\.join\(\s*extension_dir\s*,((?:\s*'[^']+'\s*,?)+)\)", line)
+            if not m:
+                continue
+            target = ROOT.joinpath(*re.findall(r"'([^']+)'", m.group(1)))
+            if target.exists():
+                r.ok(check)
+            else:
+                r.error(check, f"{rel(script)}:{lineno}", f"reads '{rel(target)}' which does not exist")
+
+
+CHECKS = [
+    ("Manifests", check_manifests),
+    ("Skills", check_skills),
+    ("Agents", check_agents),
+    ("Swarm registry", check_registry),
+    ("Generated agents", check_generated_agents),
+    ("Page layouts", check_page_layouts),
+    ("Skill usage", check_skill_usage),
+    ("Commands", check_commands),
+    ("File references", check_references),
+    ("Markdown hygiene", check_markdown_hygiene),
+    ("CLI neutrality", check_cli_neutrality),
+    ("Credentials", check_credentials),
+    ("Python scripts", check_python),
+    ("Linters vs templates", check_linters),
+    ("Script discoverability", check_unreferenced_scripts),
+    ("Scaffold paths", check_scaffold_paths),
+]
+
 
 def main():
-    success = True
-    success &= audit_agents()
-    success &= audit_skills()
-    success &= compile_python_scripts()
-    
-    log_header("Verification Summary")
-    if success:
-        print("ALL DRY-RUN VERIFICATION TASKS COMPLETED SUCCESSFULLY!")
-        sys.exit(0)
-    else:
-        print("ERRORS DETECTED DURING THE VERIFICATION PROCESS. PLEASE RE-EXAMINE THE FAILING ENTRIES.")
-        sys.exit(1)
+    parser = argparse.ArgumentParser(description="Structural audit of the Liferay Demo Agents extension.")
+    parser.add_argument("--strict", action="store_true", help="also fail on warnings")
+    args = parser.parse_args()
+
+    r = Report()
+    for _, fn in CHECKS:
+        fn(r)
+    r.print([name for name, _ in CHECKS])
+
+    errors, warns = r.count("ERROR"), r.count("WARN")
+    print(f"\nSUMMARY: {errors} error(s), {warns} warning(s)")
+    sys.exit(1 if errors or (args.strict and warns) else 0)
+
 
 if __name__ == "__main__":
     main()

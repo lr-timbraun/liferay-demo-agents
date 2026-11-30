@@ -6,7 +6,7 @@ This reference guide provides deep, real-world domain knowledge and feedback int
 
 ## Execution & Command Reference
 
-To run these deployment scripts from your project workspace root, resolve the skill's directory path (`<skill_dir>`) from the `<location>` of this skill (`ldm-sysadmin`) in your system prompt.
+To run these deployment scripts from your project workspace root, use the `ldm-sysadmin` skill's own directory (`<skill_dir>`), i.e. the directory its `SKILL.md` was loaded from.
 
 ### 1. Page Fragments Deployer (`deploy-fragments.py`)
 This script automates compiling, packaging, and importing Page Fragment collections into the Global Site using Playwright RPA.

@@ -6,7 +6,7 @@ This reference guide provides standard Playwright locator schemas and timing seq
 
 ## 1. DXP Administrative Login Sequence
 
-Always log in using standard credentials loaded securely via the `env_utils` library:
+Always log in using standard credentials loaded securely via the shared `lda.env` library:
 
 ```python
 from playwright.sync_api import sync_playwright

@@ -4,6 +4,10 @@ import sys
 import subprocess
 import shutil
 
+# Print safely on consoles that cannot encode every character (e.g. emoji on a Windows cp1252 console)
+sys.stdout.reconfigure(errors="replace")
+sys.stderr.reconfigure(errors="replace")
+
 def get_workspace_dir():
     """Returns the main project root directory."""
     return os.getcwd()
@@ -59,10 +63,10 @@ def main():
     # 2. Trigger Gradle clean build inside the Liferay Workspace
     print("\n--- Triggering Liferay Workspace Gradle Build ---")
     liferay_dir = os.path.join(workspace_dir, 'liferay')
-    gradle_cmd = 'gradlew.bat' if sys.platform == 'win32' else './gradlew'
-    
-    if not os.path.exists(os.path.join(liferay_dir, gradle_cmd)):
-        # Fallback to general gradlew
+    # Call the workspace's Gradle wrapper by its full path: Windows does not search the working directory
+    gradle_cmd = os.path.join(liferay_dir, 'gradlew.bat' if sys.platform == 'win32' else 'gradlew')
+    if not os.path.exists(gradle_cmd):
+        # Fall back to a Gradle wrapper on the PATH
         gradle_cmd = 'gradlew'
         
     try:

@@ -1,24 +1,30 @@
 # Specification Guide: Page Assembly (`liferay/specs/pages/`)
 
-This reference document defines the mandatory sections and layout schemas for authoring Master Templates and Content Page assembly specifications.
+A Page Assembly specification describes exactly one page: either a **master page** (the shared shell around all content pages) or a **content page**. Each specification goes to its own page-assembly-agent task. Master pages are built first; a content page task may only start once its master page is deployed.
+
+Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a site copy scenario, page specifications go to `liferay/specs/site-copy/[scenario-name]/pages/<page-erc>-spec.md` instead.
 
 ---
 
 ## Mandatory Markdown Structure
 
-Every Page Assembly specification file MUST implement the following sections:
+### 1. Page Identity
+*   **Page Type:** `Master Page` or `Content Page`.
+*   **Site ERC:** External Reference Code of the destination site.
+*   **Page ERC:** Stable External Reference Code of this page (letters, digits, `-`, `_`).
+*   **Page Name:** Name per language, when the demo uses more than one.
+*   **Friendly URL (content pages):** URL path per language, starting with `/`.
+*   **Master Page ERC (content pages):** The master page this page uses.
+*   **Style Book Key:** The Style Book the page uses (its folder name in `liferay/stylebooks/`).
 
-### 1. Environment & Target Inputs
-*   **Target Portal Site Name:** Friendly, human-readable name of the destination site.
-*   **Target Portal Site ERC:** Stable, persistent External Reference Code of the destination site.
-*   **Target Design Library ERC:** Stable, persistent External Reference Code of the shared Design Library.
-*   **Connected Space ERC:** Stable, persistent External Reference Code of the CMS Asset Space Library.
+### 2. Dependencies
+*   List everything that must be deployed before this page: the master page, custom fragment sets, client extensions, the Style Book, CMS content structures and items, objects and their entries. The Conductor schedules the page after them.
 
-### 2. Master Page Template Layout
-*   Define the Master Page Name, stable ERC, and the exact names/sets of the Global Header and Global Footer fragments to pin, creating the global visual shell of the copy.
+### 3. Page Structure
+*   Describe the page top to bottom as sections. For each section, state the building blocks in order: Containers and Grids for layout, built-in fragments and widgets (by catalog key), custom fragments (by key), client extensions (by id), and the texts, links and images they show.
+*   For a master page: the header and navigation above the single content drop zone, and the footer below it.
 
-### 3. Content Pages Hierarchy & Sequences
-*   Provide a structured markdown table mapping out every target Content Page slug, page title, and the exact ordered sequence of Page Fragments to stack sequentially inside the Master Page's central Body Drop Zone.
-
-### 4. Dynamic B2B Collections Wiring
-*   Provide a structured markdown table detailing which repeating sliders, grids, or carousels must be connected to Liferay standard Collection Display widgets and dynamic Objects/Spaces data sources.
+### 4. Dynamic Content
+*   Prefer CMS content (content structures in a Space) over objects for anything editors publish; use objects only for business records.
+*   For every list, name the content structure or object (ERC), the fields shown per item, the number of items, and the columns.
+*   For every text taken from one specific item, name the content structure, the Space ERC, the item ERC and the field (for an object entry: the object, the entry ERC and the field).
