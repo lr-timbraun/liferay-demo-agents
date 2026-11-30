@@ -20,6 +20,7 @@ You MUST NOT attempt to build React-based client extensions from memory. You MUS
 
 ### 1. Spec Ingestion
 - **Read the Spec:** Locate and read the provided technical specification (e.g., `specs/client-extensions/user-dashboard.md`).
+- **Build From the Spec Alone:** The spec is complete: take the project name, extension id, element name, properties, UI texts and API calls from it exactly, because pages place the element by its id and set its properties by key.
 - **Identify Technology:** Unless otherwise specified, you MUST use **React** for all custom element development.
 
 ### 2. Implementation: Project Structure

@@ -38,7 +38,7 @@ The custom element block defines the front-end widget that Liferay will register
 | `portletCategoryName` | string | `category.client-extensions` | No | Sets where the element appears in Liferay's Page Widget sidebar. |
 | `panelCategoryKey` | string | | No | Key of Liferay's Control Panel or Site Menu category where the custom element appears as an application (e.g., `site_administration.content`). Only takes effect when `panelAppOrder` is also set. |
 | `panelAppOrder` | integer / string | | No | Order position of the custom element among applications inside its panel category (e.g., `700`). Only takes effect when `panelCategoryKey` is also set. |
-| `properties` | string array | `[]` | No | Properties to append as attributes to the custom HTML element. Items are separated by newlines and processed as standard Java properties (e.g. `theme=dark`). |
+| `properties` | map | | No | Properties to append as attributes to the custom HTML element, as a YAML map of `key: value` (e.g. `theme: dark`). A list (`- theme=dark`) breaks the workspace build. |
 | `sourceCodeURL` | URL | `https://www.liferay.com` | No | The address to the client extension's source repository. |
 | `description` | string | | No | A clear description of the custom element client extension. |
 
@@ -55,8 +55,8 @@ react-user-profile:
     panelCategoryKey: site_administration.content
     panelAppOrder: 700
     properties:
-        - theme=dark
-        - view=compact
+        theme: dark
+        view: compact
     sourceCodeURL: https://github.com/lr-timbraun/liferay-demo-agents
     description: A secure React-based User Profile dashboard with dynamic OAuth2 authentication.
     urls:
