@@ -16,6 +16,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Structure Name:** [Display name]
 *   **Structure ERC:** [STRUCTURE_ERC]
 *   **Space ERC:** [Space ERC], connected to [site ERCs]
+*   **URL Separator:** [news] (items open at `/web/[site]/[news]/[space friendly URL]/[item URL title]`)
 
 ## 2. Fields
 | Field Name | Label | Type | Required | Translated | Title |

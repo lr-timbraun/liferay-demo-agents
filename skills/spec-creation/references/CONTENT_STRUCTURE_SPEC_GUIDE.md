@@ -10,10 +10,15 @@ Name the file after the structure: `liferay/specs/content/<structure-erc>-spec.m
 
 ## Mandatory Markdown Structure
 
+### Build Target
+*   **Output:** `liferay/content/<structure-erc>/`.
+*   **Depends on:** everything that must exist first, by identifier: the Space, the sites it connects to, vocabularies and categories the items use, and a workflow when items go through one.
+
 ### 1. Structure Identity
 *   **Structure Name:** Display name, e.g. `News Article`.
 *   **Structure ERC:** Stable External Reference Code (uppercase letters, digits, `_`), e.g. `ACME_NEWS_ARTICLE`. Pages reference the structure by this code.
 *   **Space ERC:** The Space that stores the items, and the sites it must be connected to.
+*   **URL Separator:** The path segment in the URL of every item, set as the structure's `friendlyURLSeparator` when it is created. Items open at `/web/<site>/<separator>/<space friendly URL>/<item URL title>` through the structure's display page template, e.g. `news` gives `/web/acme/news/acme-newsroom/new-plant-opens`. Use a short, readable word in the demo's language: lowercase letters, digits and `-`. It must be unique among all content structures and objects: Liferay accepts a duplicate (e.g. `cmsblog`, used by the Blog structure) without an error. Without it, Liferay generates `c_<structurename>`. Set it at creation: changing it later breaks every existing item URL, without a redirect.
 
 ### 2. Fields
 One row per field: field name (camelCase; pages map editables to it, case-sensitive), label, type (text, long text, rich text, image, date, boolean, number), required, and whether it is translated. Name the field used as the item title.
