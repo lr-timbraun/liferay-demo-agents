@@ -20,6 +20,8 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Friendly URL:** [/url, per language if needed; content pages only]
 *   **Master Page ERC:** [Master Page ERC; content pages only]
 *   **Style Book Key:** [Style Book key]
+*   **Navigation:** [parent page ERC or top level; shown in | hidden from navigation; content pages only]
+*   **View Permissions:** [everyone | signed-in users | role names]
 
 ## 2. Page Structure
 | Section | Building Blocks (top to bottom) | Content & Styling |

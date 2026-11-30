@@ -23,9 +23,12 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | [headline] | [Headline] | [text] | [yes] | [yes] | [yes] |
 
 ## 3. Content Items
-| Item ERC | [field name] (per language if needed) | [field name] |
-| :--- | :--- | :--- |
-| [item-erc] | [value] | [value] |
+| Item ERC | [field name] (per language if needed) | [field name] | Categories / Tags |
+| :--- | :--- | :--- | :--- |
+| [item-erc] | [value] | [value] | [VOCABULARY_ERC/CATEGORY_ERC; tag] |
+
+*   **Image Files:** [image field value: source path or URL, alt text, Space folder, or `None`]
+*   **Publication:** [published directly | workflow name]; [publish dates if they matter]
 
 ## 4. Visibility
 *   [Guest can view all items / restricted to signed-in users]

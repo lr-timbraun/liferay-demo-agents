@@ -20,6 +20,8 @@ Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a sit
 *   **Friendly URL (content pages):** URL path per language, starting with `/`.
 *   **Master Page ERC (content pages):** The master page this page uses.
 *   **Style Book Key:** The Style Book the page uses (its folder name in `liferay/stylebooks/`).
+*   **Navigation (content pages):** the parent page ERC if the page sits below another one, and whether it is hidden from navigation menus.
+*   **View Permissions:** who may see the page (e.g. everyone, signed-in users only, a role), when it is not public.
 
 ### 2. Page Structure
 *   Describe the page top to bottom as sections. For each section, state the building blocks in order: Containers and Grids for layout, built-in fragments and widgets (by catalog key), custom fragments (by key), client extensions (by id), and the texts, links and images they show.

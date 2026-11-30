@@ -20,6 +20,9 @@ One row per field: field name (camelCase; pages map editables to it, case-sensit
 
 ### 3. Content Items
 One row per item: item ERC (pages use it to show one specific item) and the value of every field, per language when the demo uses more than one. Write the real texts; never placeholders.
+*   **Image fields:** the source file (path in `liferay/input/` or URL), its alt text, and the Space folder it is stored in.
+*   **Categories and tags:** per item, the categories (vocabulary and category ERC) and tags it carries, when pages filter or group by them.
+*   **Publication:** whether items are published directly or go through a workflow (by workflow name), and the publish date when it matters for sorting.
 
 ### 4. Visibility
 *   State who must see the items. For public pages, Guest needs view permission on every item; without it, Collection Displays show the empty message and mapped fields stay blank.
