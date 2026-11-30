@@ -872,7 +872,7 @@ def main():
         print(f"URL: {site_url}{url}")
     elif page_type == "DisplayPageTemplate" and assembler.display_type.get("friendlyURLSeparator"):
         # Verified on 2026.Q4 (2026-11-30): CMS items live in their Space's group, so their URL
-        # names the Space; site-scoped object entries are found by URL title alone.
+        # names the Space; object entries (site- or company-scoped) are found by URL title alone.
         separator = assembler.display_type["friendlyURLSeparator"]
         item = "<space friendly URL>/<item URL title>" if assembler.display_type.get("scope") == "depot" else "<entry URL title>"
         print(f"Items open at: {site_url}/{separator}/{item} (visitors need view permission on the item)")
