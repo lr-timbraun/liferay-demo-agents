@@ -10,22 +10,42 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## Build Target
 *   **Output:** `liferay/fragments/[set-key]/[fragment-key]/`
-*   **Depends on:** [Deployed items this one uses, by identifier (ERC, key, URL), or `None`]
+*   **Depends on:** [Objects, content structures, APIs and the Style Book it uses, by identifier, or `None`]
 
-## 1. Visual Layout & HTML Structure
-*   **Visual Grid:** [Visual Grid Layout]
-*   **Typography:** [Typography Classes]
-*   **Styles:** [Hover & Animation Classes]
+## 1. Identity
+*   **Fragment Set:** [set-key] ([Set Display Name]; description if new: [Description])
+*   **Fragment Key:** [fragment-key]
+*   **Display Name:** [en-US: Name; de-DE: ...]
+*   **Fragment Type:** [component | input]
 
-## 2. Configuration Options (configuration.json)
-*   **Fields Checklist:**
-    *   `fieldName`: [Field Name]
-    *   `type`: [Field Type]
-    *   `defaultValue`: [Default Value]
+## 2. Design
+*   **Layout:** [Structure per viewport]
+*   **Styling:** [Style Book tokens for colors, spacing, typography, radius; hover, focus, animation]
+*   **Visual Reference:** [Description, and path in liferay/input/ if any]
 
-## 3. Dynamic FreeMarker Variables (restClient)
-*   **API Path:** [REST API Path]
-*   **Parsing Key:** [looseDeserialize Key]
+## 3. Editables
+| Editable ID | Type | Shows | Default Content (per language) |
+| :--- | :--- | :--- | :--- |
+| [title] | [text] | [Headline] | [en-US: Real text; de-DE: ...] |
+
+*   **Drop Zones:** [drop zone id: what belongs in it, or `None`]
+
+## 4. Configuration
+| Field Name | Label | Type | Options | Default |
+| :--- | :--- | :--- | :--- | :--- |
+| [fieldName] | [Label] | [select] | [option-a, option-b] | [option-a] |
+
+## 5. Data
+*   **Source:** [REST path with filter, sort and page size, or `None`]
+*   **Fields Shown:** [response field: where and how it is formatted]
+*   **Audience:** [signed-in user specific? what guests see]
+*   **Empty and Error States:** [texts]
+
+## 6. Form Input
+*   [Accepted field types, control, label, help text, validation, or `None`]
+
+## 7. Behavior
+*   [Client-side interactions, keyboard and screen-reader behavior, or `None`]
 
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "at least 3 entries with status Overdue", or `None`]

@@ -22,7 +22,7 @@ You MUST NOT attempt to build fragments from memory. You MUST read the following
 
 ### 1. Spec Ingestion
 - **Read the Spec:** Locate and read the provided technical specification (e.g., `specs/fragments/hero-banner.md`).
-- **Analyze Intent:** Identify the required HTML structure, visual style, and the types of content (text, image, etc.) that need to be dynamic.
+- **Analyze Intent:** Identify the fragment set and key, the layout and Style Book tokens, the editables (ids, types and default content), the configuration fields, any data call, and the behavior. The spec is complete: build from it alone, and keep its editable ids and fragment key exactly, because pages refer to them.
 
 ### 2. Implementation: Fragment Structure
 - **Root Location:** `liferay/fragments/{collection-name}/`
