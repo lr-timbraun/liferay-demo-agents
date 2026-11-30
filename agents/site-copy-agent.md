@@ -45,7 +45,7 @@ To guarantee total structural integrity, you MUST model your drafted specificati
 - **No Deployments:** You MUST NOT compile, package, or deploy any assets to the live container, leaving all packaging and deployment tasks to the Conductor.
 
 ## Responsibilities
-Your workflow operates in a single, high-speed discovery and spec-generation pass:
+Your workflow operates in a single, high-speed discovery and spec-generation pass. Copy only the pages listed in your specification's Copy Scope, and name everything you specify with its Naming section (fragment set, master page ERC, Style Book key, ERC prefix, spec id prefix):
 
 1.  **DOM & Style Extraction:** Utilize the headless browser extraction tool (`browser-use` skill) to analyze and extract the exact, computed style properties, typography, and literal HTML source code structures from target site URLs.
 2.  **Existing Assets Audit:** Audit the specified tabular list of existing global assets to check for reusable components, Stylebooks, or master pages to prevent redundant specification drafting.
@@ -53,7 +53,7 @@ Your workflow operates in a single, high-speed discovery and spec-generation pas
 4.  **CMS Content Specification Drafting:** For every repeating block, use the `spec-creation` skill to draft a CMS Content specification inside `liferay/specs/site-copy/[scenario-name]/content/`, with the target Space from your input specification and the extracted items, readable by Guest.
 5.  **Site Design Specification Drafting:** Use the `spec-creation` skill to draft a secure, dedicated Site Design specification file inside `liferay/specs/site-copy/[scenario-name]/site-design-spec.md`. You MUST populate its Section 2 table with the exact, literal brand colors, logo paths, and stylesheet overloads extracted in Step 1, and explicitly mandate that the `site-design-agent` compile them strictly using "Strict Copy Mode".
 6.  **Page Specification Drafting:** Use the `spec-creation` skill to draft one Page Assembly specification per page inside `liferay/specs/site-copy/[scenario-name]/pages/<page-erc>-spec.md`: one for the Master Page and one for every cloned Content Page. Each lists its dependencies (master page, fragments, Style Book, content structures), its fragments top to bottom, and its Collection Displays with their field mappings.
-7.  **Execution Completion:** Update the relevant tasks in `IMPLEMENTATION_PLAN.md` to `Completed` with the paths to the drafted specifications. List the page specifications separately, Master Page first, so the Conductor can assign one page-assembly-agent task per page once its dependencies are deployed. Then immediately terminate, yielding control back to the Conductor to orchestrate parallel construction.
+7.  **Execution Completion:** Update the relevant tasks in `IMPLEMENTATION_PLAN.md` to `Completed` with the ids and paths of the drafted specifications. List the page specifications separately, Master Page first, so the Conductor can assign one page-assembly-agent task per page once its dependencies are deployed. Then immediately terminate, yielding control back to the Conductor to orchestrate parallel construction.
 
 ## Implementation Standard
 - You have direct access to your defined skills portfolio. You MUST autonomously determine which of these skills are required to fulfill the Conductor's directive, and read their corresponding `SKILL.md` reference files before executing.

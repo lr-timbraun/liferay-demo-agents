@@ -14,7 +14,6 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## 1. Environment & Target Inputs
 *   **Source Site URL to Clone:** [URL]
-*   **Target Portal Instance Host:** [Host]
 *   **Target Portal Site Name:** [Site Name]
 *   **Target Portal Site ERC:** [Site ERC]
 *   **Target Asset Space Name (Spaces):** [Space Name]
@@ -30,6 +29,21 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | `content-structure`| News Article | `liferay/content/structures/` | `My Space -> Web Content Structures` | `C_NewsArticleStructure` |
 | `content-item` | Press Release | `liferay/content/items/` | `My Space -> Web Content -> Press Releases/` | `article-press-release-erc` |
 | `file-media` | Hero Background | `liferay/content/files/` | `My Space -> Documents -> Banner_Images/` | `file-hero-background-erc` |
+
+## 3. Copy Scope
+| Source URL | Target Page ERC | Page Name (per language) | Target Friendly URL |
+| :--- | :--- | :--- | :--- |
+| [https://www.example.com/services] | [acme-services] | [en-US: Services] | [/services] |
+
+*   **Languages:** [languages to build; language of the source texts]
+*   **Exclusions:** [source areas to leave out, or `None`]
+
+## 4. Naming
+*   **Fragment Set:** [set-key] ([Display Name])
+*   **Master Page ERC:** [acme-master]
+*   **Style Book Key:** [acme-style]
+*   **ERC Prefix:** [ACME_]
+*   **Spec ID Prefix:** [SPEC-ACME-]
 
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "at least 3 entries with status Overdue", or `None`]
