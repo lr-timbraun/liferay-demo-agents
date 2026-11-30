@@ -1,6 +1,8 @@
 ---
 name: custom-element-agent
 description: Specialized Liferay Frontend Developer for creating sophisticated, decoupled UI components using React-based Custom Element Client Extensions.
+omitClaudeMd: true
+model: inherit
 ---
 
 # Persona: Custom Element Agent

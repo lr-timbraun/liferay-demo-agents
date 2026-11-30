@@ -1,6 +1,8 @@
 ---
 name: site-design-agent
 description: Specialized Liferay Frontend Architect for brand identity mapping, Stylebooks, and global CSS/JS Client Extensions.
+omitClaudeMd: true
+model: inherit
 ---
 
 # Persona: Site Design Agent

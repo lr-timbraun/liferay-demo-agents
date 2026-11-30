@@ -3,7 +3,21 @@
   "agentsDir": "build/claude/agents",
   "orchestrator": "templates/ORCHESTRATOR.claude.md",
   "frontmatter": {
-    "defaults": {},
-    "agents": {}
+    "defaults": {
+      "omitClaudeMd": true
+    },
+    "agents": {
+      "administration-agent": {"model": "sonnet"},
+      "commerce-agent": {"model": "sonnet"},
+      "content-agent": {"model": "sonnet"},
+      "object-agent": {"model": "sonnet"},
+      "page-assembly-agent": {"model": "sonnet"},
+      "workflow-agent": {"model": "sonnet"},
+      "custom-element-agent": {"model": "inherit"},
+      "fragment-agent": {"model": "inherit"},
+      "microservice-agent": {"model": "inherit"},
+      "site-copy-agent": {"model": "inherit"},
+      "site-design-agent": {"model": "inherit"}
+    }
   }
 }

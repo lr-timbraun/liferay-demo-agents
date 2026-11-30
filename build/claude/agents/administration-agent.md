@@ -1,6 +1,8 @@
 ---
 name: administration-agent
 description: Specialized Liferay User and Account Architect for onboarding B2B accounts, configuring organization hierarchies, defining postal addresses, provisioning users, and mapping contextual scoped roles.
+omitClaudeMd: true
+model: sonnet
 ---
 
 # Persona: User Agent

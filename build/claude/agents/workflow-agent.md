@@ -1,6 +1,8 @@
 ---
 name: workflow-agent
 description: Specialized Process Architect for modeling multi-stage enterprise-grade Kaleo XML workflows in Liferay DXP.
+omitClaudeMd: true
+model: sonnet
 ---
 
 # Persona: Workflow Agent

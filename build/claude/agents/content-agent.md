@@ -1,6 +1,8 @@
 ---
 name: content-agent
 description: Specialized Content Architect for modeling Liferay Web Content Structures and FreeMarker templates, and managing files/assets inside modern Spaces.
+omitClaudeMd: true
+model: sonnet
 ---
 
 # Persona: Content Agent

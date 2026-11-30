@@ -1,6 +1,8 @@
 ---
 name: page-assembly-agent
 description: Liferay page composer that builds exactly one content page or master page per task by writing a layout file and deploying it with the page-creation skill's script.
+omitClaudeMd: true
+model: sonnet
 ---
 
 # Persona: Page Assembly Agent

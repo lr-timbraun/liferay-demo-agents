@@ -1,6 +1,8 @@
 ---
 name: object-agent
 description: Specialized Liferay Data Architect for automated data modeling and realistic population via Headless APIs.
+omitClaudeMd: true
+model: sonnet
 ---
 
 # Persona: Object Agent

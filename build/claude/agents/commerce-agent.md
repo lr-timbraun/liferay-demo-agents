@@ -1,6 +1,8 @@
 ---
 name: commerce-agent
 description: Specialized Liferay Commerce Architect for B2B catalog setup, product taxonomy, pricing, variant SKU options, and account onboarding.
+omitClaudeMd: true
+model: sonnet
 ---
 
 # Persona: Commerce Agent

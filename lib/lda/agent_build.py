@@ -127,7 +127,11 @@ def yaml_scalar(value):
         return str(value)
     if isinstance(value, list):
         return "[" + ", ".join(yaml_scalar(v) for v in value) + "]"
-    return json.dumps(str(value))
+    text = str(value)
+    # Plain words stay unquoted (model: sonnet); anything YAML could read differently is quoted
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9._/-]*", text) and text.lower() not in {"true", "false", "yes", "no", "on", "off", "null"}:
+        return text
+    return json.dumps(text)
 
 
 def add_frontmatter(lines, fields, where):
