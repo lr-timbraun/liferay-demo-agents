@@ -24,7 +24,7 @@ Every item may have an `erc` (otherwise it is derived from its target or label) 
 | `page` | `page` (page ERC), `label` (optional; default: the page's own name in each language) | A link to the page. Follows the page's view permissions. |
 | `url` | `url` (`https://...`, a path starting with `/`, `mailto:` or `tel:`), `label`, `newTab` | A link. |
 | `submenu` | `label`, `children` | A heading without a link that groups its children (a dropdown in a horizontal menu). |
-| `content` | `structure` (CMS content structure ERC), `item` (item ERC), `space` (Space ERC), `label` | A link to the item's display page; a display page template for the structure must exist on the site. |
+| `content` | CMS content: `structure` (content structure ERC), `item` (item ERC), `space` (Space ERC). Object entry: `object` (object ERC), `item` (entry ERC), and `site` for a site-scoped object. Both: `label`. | A link to the item's display page; a display page template for the structure or object must exist on the site. |
 
 Vocabulary items (categories as menu entries) are not supported: with taxonomy in Spaces they render nothing.
 

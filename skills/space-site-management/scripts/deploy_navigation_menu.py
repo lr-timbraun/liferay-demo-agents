@@ -26,7 +26,7 @@ ITEM_KEYS = {
     "page": {"type", "erc", "page", "label", "children"},
     "url": {"type", "erc", "url", "label", "newTab", "children"},
     "submenu": {"type", "erc", "label", "children"},
-    "content": {"type", "erc", "structure", "item", "space", "label", "children"},
+    "content": {"type", "erc", "structure", "object", "item", "space", "site", "label", "children"},
 }
 
 
@@ -79,8 +79,12 @@ def validate(data):
                 p.append(f"{w}.page: the page ERC is required")
             if kind == "url" and not (isinstance(item.get("url"), str) and re.match(r"^(https?://|/|mailto:|tel:)", item["url"])):
                 p.append(f"{w}.url: an absolute URL, a path starting with '/', mailto: or tel:")
-            if kind == "content" and not all(isinstance(item.get(k), str) for k in ("structure", "item", "space")):
-                p.append(f"{w}: a content item needs 'structure', 'item' and 'space' ERCs")
+            if kind == "content":
+                cms = all(isinstance(item.get(k), str) for k in ("structure", "item", "space")) and "object" not in item and "site" not in item
+                entry = isinstance(item.get("object"), str) and isinstance(item.get("item"), str) and "structure" not in item and "space" not in item
+                if not (cms or entry):
+                    p.append(f"{w}: a content item needs 'structure', 'item' and 'space' (CMS content) or 'object' and 'item' "
+                             "(an object entry; add 'site' for a site-scoped object)")
             erc = item_erc(data.get("erc", ""), item)
             if erc in ercs:
                 p.append(f"{w}: two items resolve to the ERC '{erc}'; give one an explicit 'erc'")
@@ -134,14 +138,22 @@ class Deployer:
         elif kind == "submenu":
             entry["type"] = "node"
         elif kind == "content":
-            definition = self.require(f"{OBJECTS}/by-external-reference-code/{quote(item['structure'])}", f"content structure '{item['structure']}'")
+            source = item.get("structure") or item["object"]
+            definition = self.require(f"{OBJECTS}/by-external-reference-code/{quote(source)}", f"content structure or object '{source}'")
             rest = definition["restContextPath"]
-            self.require(f"{rest}/scopes/{quote(item['space'])}/by-external-reference-code/{quote(item['item'])}", f"item '{item['item']}' in space '{item['space']}'")
+            scope = item.get("space") or item.get("site")
+            if scope:
+                self.require(f"{rest}/scopes/{quote(scope)}/by-external-reference-code/{quote(item['item'])}", f"item '{item['item']}' in '{scope}'")
+            elif definition.get("scope") != "company":
+                sys.exit(f"Error: '{source}' is {definition.get('scope')}-scoped; name the site (or Space) that holds '{item['item']}'.")
+            else:
+                self.require(f"{rest}/by-external-reference-code/{quote(item['item'])}", f"entry '{item['item']}' of '{source}'")
             label = definition["label"].get(definition.get("defaultLanguageId", "en_US")) or next(iter(definition["label"].values()))
             title = item["label"] if isinstance(item.get("label"), str) else item["item"]
-            entry.update(type=definition["className"], navigationMenuItemSettings={
-                "className": definition["className"], "externalReferenceCode": item["item"], "scopeExternalReferenceCode": item["space"],
-                "title": title, "type": label})
+            settings = {"className": definition["className"], "externalReferenceCode": item["item"], "title": title, "type": label}
+            if scope:
+                settings["scopeExternalReferenceCode"] = scope
+            entry.update(type=definition["className"], navigationMenuItemSettings=settings)
         if item.get("children"):
             entry["navigationMenuItems"] = [self.build(child) for child in item["children"]]
         return entry

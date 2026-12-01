@@ -10,7 +10,7 @@ Name the file after the menu: `liferay/specs/navigation/<slug>-spec.md`. The adm
 
 ### Build Target
 *   **Output:** `liferay/navigation/<slug>/`, where the administration-agent writes the navigation menu file (`navigation-menu.json`) it deploys.
-*   **Depends on:** the site (by ERC), every page the menu links to (by page ERC), every CMS content item it links to (content structure ERC, item ERC and Space ERC), and the display page templates those items open in (by page ERC).
+*   **Depends on:** the site (by ERC), every page the menu links to (by page ERC), every CMS content item or object entry it links to (structure or object ERC, item ERC, Space or site ERC), and the display page templates those items open in (by page ERC).
 
 ### 1. Menu Identity
 *   **Name:** the menu's name as editors see it, e.g. `Main Navigation`. Names are unique within the site.
@@ -26,7 +26,7 @@ One row per item, top to bottom, with its level shown by numbering (`1`, `1.1`, 
     *   **Page:** a site page, by page ERC.
     *   **URL:** an absolute URL (`https://...`) or a site path (`/web/acme/contact`), and whether it opens in a new tab.
     *   **Submenu:** a heading without a link that groups its child items (e.g. a dropdown `Services`).
-    *   **Content item:** one CMS content item, opened in its display page: the content structure ERC, the item ERC and the Space ERC. A display page template for that structure must exist on the site.
+    *   **Content item:** one CMS content item or object entry, opened in its display page: the content structure ERC, the item ERC and the Space ERC, or the object ERC, the entry ERC and (for a site-scoped object) the site ERC. A display page template for that structure or object must exist on the site.
 *   **Label:** per language the demo uses. For a Page item, write `page name` to show the page's own name in each language instead of a custom label.
 *   **Children:** items numbered below this one. Any item type can have children; the menu display decides how many levels are shown.
 
