@@ -9,22 +9,20 @@ Name the file after the data set: `liferay/specs/data-sets/<slug>-spec.md`. The 
 ## Mandatory Markdown Structure
 
 ### Build Target
-*   **Output:** `liferay/data-sets/<slug>/`, where the object-agent keeps the data set payload and its re-runnable deployment script.
-*   **Depends on:** the source the data set reads (object ERC, CMS content structure ERC and Space ERC, or the headless endpoint), the display page templates its item actions open (by page ERC), and client extensions it uses for renderers or filters (by id).
+*   **Output:** `liferay/data-sets/<slug>/`, where the object-agent writes the data set file (`data-set.json`) it deploys.
+*   **Depends on:** the source the data set reads (object ERC, CMS content structure ERC and Space ERC, or the headless endpoint), the display page templates its item actions open (by page ERC), and cell renderer client extensions it uses (by id).
 
 ### 1. Data Set Identity
-*   **Name:** label per language, as editors see it in the data set admin, e.g. `Open Support Tickets`.
+*   **Name:** as editors see it in the data set admin, e.g. `Open Support Tickets` (one name; Liferay stores no translations for it).
 *   **ERC:** stable External Reference Code (uppercase letters, digits, `_`), e.g. `ACME_OPEN_TICKETS`. Pages place the data set by this code.
 *   **Description:** one sentence on what the data set shows.
 
 ### 2. REST Source
-Liferay fetches `/o` + REST application + REST endpoint, so state all three:
-*   **Source Type:** `object`, `CMS content` or `headless endpoint`.
-*   **Source:** the object ERC, the content structure ERC with its Space ERC, or the headless API, e.g. `headless-admin-user`.
-*   **REST Application:** object or content structure: `/c/<plural>`, e.g. `/c/supporttickets`; headless API: its module path, e.g. `/headless-admin-user`.
-*   **REST Endpoint:** company-scoped or site-scoped object: `/`; CMS content: `/scopes/<Space ERC>`; headless API: the versioned collection path, e.g. `/v1.0/accounts`.
-*   **REST Schema:** the item schema name: the object's or structure's CamelCase name (e.g. `SupportTicket`), or the headless schema (e.g. `Account`).
-*   **Fixed Query Parameters:** parameters always added to the request, e.g. `filter=state eq 'open'` to show only open tickets, or `None`.
+*   **Source:** one of
+    *   an object: its ERC, and for a site-scoped object the site whose entries it shows;
+    *   CMS content: the content structure ERC and the Space ERC;
+    *   a headless endpoint: REST application (module path, e.g. `/headless-admin-user`), REST endpoint (versioned collection path, e.g. `/v1.0/accounts`) and REST schema (e.g. `Account`).
+*   **Fixed Query Parameters:** parameters always added to the request, e.g. `filter=state eq 'open'` to show only open tickets, or `None`. They may use the tokens `{siteId}`, `{scopeKey}`, `{userId}` and `{userExternalReferenceCode}`.
 
 ### 3. Visualization Modes
 One row per mode the data set offers: `table`, `list` or `cards`, and which one opens by default. A mode is offered only when it has fields.
@@ -38,9 +36,8 @@ One row per column, in display order: field name (case-sensitive, as the REST so
 
 ### 5. Filters
 One row per filter, in display order:
-*   **Selection:** field name, label per language, values from a picklist (picklist ERC) or from a REST source (REST application, endpoint, schema, and the item key and label fields), single or multiple choice, include or exclude, and preselected values (picklist keys) if any.
-*   **Date range:** date or date-time field, label per language, and an optional preset `from` / `to` (ISO 8601 dates).
-*   **Client extension:** the filter client extension id, the field it filters, label per language.
+*   **Selection:** field name, label per language, values from a picklist (picklist ERC) or from a related object (its ERC and the field shown as the option label; the field is the relationship's `r_<relationship>_c_<object>ERC` field), and single or multiple choice. Visitors can switch a selection to exclude themselves.
+*   **Date range:** date or date-time field and label per language.
 
 ### 6. Sorting, Search and Paging
 *   **Sort Options:** one row per option the user can pick: field name, label per language, direction (`asc` or `desc`), and which one is the default sort.
@@ -50,10 +47,10 @@ One row per filter, in display order:
 
 ### 7. Actions
 *   **Item Actions:** one row per action in the item's action menu, in order: label per language, icon (Lexicon icon name), type, URL, permission key, and messages.
-    *   **Type:** `link` (opens the URL), `modal` or `sidePanel` (opens the URL in a modal with its size `sm`, `lg` or `full-screen`, or in a side panel, with a title per language), `async` (calls the URL with a method, e.g. `DELETE`, and reloads), `headless` (calls the REST action the item itself offers under the permission key).
+    *   **Type:** `link` (opens the URL), `modal` (opens it in a modal) or `sidePanel` (opens it in a side panel).
     *   **URL:** written out in full; `{fieldName}` is replaced with the item's value, e.g. `/web/acme/tickets/{friendlyUrlPath}` opens the item's display page, `/o/c/supporttickets/{id}` deletes it.
     *   **Permission Key:** the item action that must be present for the user (`get`, `update`, `delete`, `permissions`), or `None` to always show it.
-    *   **Messages:** confirmation message per language and its type (`info`, `secondary`, `success`, `danger`, `warning`); success and error messages per language for `async` and `headless` actions.
+    *   **Confirmation:** a confirmation question per language, or `None`.
 *   **Creation Actions:** one row per button in the add menu: label per language, icon, type (`link`, `modal`, `sidePanel`), URL, and permission key (`create` shows it only to users who may add items).
 
 ### 8. Audience

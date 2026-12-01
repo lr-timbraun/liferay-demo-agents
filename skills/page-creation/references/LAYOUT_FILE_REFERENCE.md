@@ -23,7 +23,7 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 
 ## Elements
 
-Every element needs an `id` (letters, digits, `-`, `_`), unique within the file. Elements are one of the kinds below; the kind is decided by the `fragment`, `widget` or `clientExtension` property, or else by `type`.
+Every element needs an `id` (letters, digits, `-`, `_`), unique within the file. Elements are one of the kinds below; the kind is decided by the `fragment`, `widget`, `clientExtension` or `dataSet` property, or else by `type`.
 
 ### Container (`"type": "Container"`)
 
@@ -79,6 +79,10 @@ A built-in widget from the catalog, e.g. `com_liferay_site_navigation_language_w
 ### Client extension widget (`"clientExtension": "<id>"`)
 
 A custom element client extension from `liferay/client-extensions/<project>/client-extension.yaml`, by its id (the top-level key of the extension in that file). It must be deployed before the page. `style` and `cssClasses` apply.
+
+### Data Set (`"dataSet": "<ERC>"`)
+
+An interactive table, list or card view (with filters, sorting, search and actions) defined by a data set file and deployed by the data-set-creation skill, by its ERC. It must be deployed before the page; the script refuses the page otherwise. `style` and `cssClasses` apply. Use it for back-office style lists users search and filter (tickets, orders, applications); use a Collection Display for designed lists of content.
 
 ### Collection Display (`"type": "CollectionDisplay"`)
 

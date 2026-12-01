@@ -10,7 +10,7 @@ Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a sit
 
 ### Build Target
 *   **Output:** the layout file the page-assembly-agent writes, `liferay/specs/pages/<page-erc>.layout.json`.
-*   **Depends on:** everything that must be deployed before this page, by identifier: the master page ERC, custom fragment set and fragment keys, client extension ids, the Style Book key, CMS content structure and item ERCs, object ERCs and their entries. The Orchestrator schedules the page after them.
+*   **Depends on:** everything that must be deployed before this page, by identifier: the master page ERC, custom fragment set and fragment keys, client extension ids, data set ERCs, the Style Book key, CMS content structure and item ERCs, object ERCs and their entries. The Orchestrator schedules the page after them.
 
 ### 1. Page Identity
 *   **Page Type:** `Master Page`, `Content Page` or `Display Page Template`.
@@ -25,7 +25,7 @@ Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a sit
 *   **View Permissions:** who may see the page (e.g. everyone, signed-in users only, a role), when it is not public.
 
 ### 2. Page Structure
-*   Describe the page top to bottom as sections. For each section, state the building blocks in order: Containers and Grids for layout, built-in fragments and widgets (by catalog key), custom fragments (by key), client extensions (by id), and the texts, links and images they show.
+*   Describe the page top to bottom as sections. For each section, state the building blocks in order: Containers and Grids for layout, built-in fragments and widgets (by catalog key), custom fragments (by key), client extensions (by id), data sets (by ERC), and the texts, links and images they show.
 *   For a master page: the header and navigation above the single content drop zone, and the footer below it.
 *   For a display page template: for every editable that shows the displayed item, name the field it shows (e.g. headline: `headline`, body: `body`, hero image: `image`).
 

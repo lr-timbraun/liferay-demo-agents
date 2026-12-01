@@ -1,6 +1,6 @@
 ---
 name: page-creation
-description: Builds one Liferay content page, master page or display page template from a layout file (containers, grids, built-in and custom fragments, widgets, client extensions, collection displays, mapped fields, translations) and deploys it with the Page Management API.
+description: Builds one Liferay content page, master page or display page template from a layout file (containers, grids, built-in and custom fragments, widgets, client extensions, data sets, collection displays, mapped fields, translations) and deploys it with the Page Management API.
 ---
 
 # Skill: Page Creation
@@ -24,6 +24,7 @@ Never write Page Management API requests by hand, and never place a building blo
 1. **Collect references** from the page specification and the workspace:
    - custom fragment keys: the folder names in `liferay/fragments/<set>/<key>/`, with editable ids from each fragment's HTML;
    - client extension ids: the top-level keys in `liferay/client-extensions/*/client-extension.yaml`;
+   - data set ERCs: the `erc` in `liferay/data-sets/*/data-set.json`;
    - Style Book key: the folder name in `liferay/stylebooks/`;
    - content structure, Space and item external reference codes and field names: from the content specifications (object codes and field names from object specifications).
 2. **Write the layout file** to `liferay/specs/pages/<page>.layout.json`.

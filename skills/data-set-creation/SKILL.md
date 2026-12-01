@@ -1,34 +1,33 @@
 ---
 name: data-set-creation
-description: Implementation guidance for creating and configuring Liferay Data Sets (interactive tables, lists, cards, and filters) over Object and Headless REST collections.
+description: Creates or updates one Liferay Data Set (table, list and card views with columns, filters, sorts and actions) over object entries, CMS content or a headless endpoint, from a data set file deployed and verified by a script; pages show it with a dataSet element.
 ---
 
-# Skill: Data Set Creation (Sub-Agent Implementation)
+# Skill: Data Sets
 
 ## Description
-This skill provides implementation guidance for programmatically defining, configuring, and publishing Liferay **Data Sets** via the `data-set-admin` API, mapping columns, renderers, sorts, and filters to display live REST collections in interactive portal tables and cards.
+A data set is described in a **data set file** (`liferay/data-sets/<slug>/data-set.json`) and deployed by `scripts/deploy_data_set.py`, which creates or updates it by external reference code with all its columns, views, filters, sorts and actions, removes children the file no longer lists, and checks that its data source answers. Pages place it with a `{"dataSet": "<ERC>"}` element in their layout file (page-creation skill).
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
-You MUST NOT attempt to configure Data Sets from memory. You MUST load and read these files BEFORE executing Data Set creation tasks:
-- **Data Sets Administration Guide**: Read **[references/DATA_SET_ADMIN_GUIDE.md](references/DATA_SET_ADMIN_GUIDE.md)** to obtain the exact unversioned REST paths, single idempotent PUT payloads, renderer types, and dot-notation rules.
+Before writing a data set file, read:
+- **[references/DATA_SET_FILE_REFERENCE.md](references/DATA_SET_FILE_REFERENCE.md)**: the file format.
+- **[templates/data-set.json](templates/data-set.json)**: the example.
 
-## Supplemental Guidance
+Never create data sets with hand-written API calls: the script handles Liferay's pitfalls (the REST path built from the definition, child ERCs, column order, children that cannot be dropped from an update, labels without which the fragment breaks).
 
-### 1. Unified Idempotent PUT Call
-- Always use the idempotent single-call endpoint: `PUT /o/data-set-admin/data-sets/by-external-reference-code/{ERC}`.
-- Send the Data Set definition and all child elements (table columns, sorts, selection filters) **inline in the single request body** using child arrays (`dataSetToDataSetTableSections`, `dataSetToDataSetSorts`, `dataSetToDataSetSelectionFilters`).
+## Workflow
 
-### 2. REST Path Construction
-- The full fetch URL constructed by Liferay is `"/o" + restApplication + restEndpoint`.
-- For custom Objects: `restApplication: "/c/<plural>"`, `restEndpoint: "/"`.
-- For versioned Headless modules: `restApplication: "/headless-admin-user"`, `restEndpoint: "/v1.0/accounts"`.
+1. **Write the data set file** from the Data Set specification: every field, label, filter, sort and action exactly as the spec states.
+2. **Validate offline:**
+   ```
+   python <skill_dir>/scripts/deploy_data_set.py liferay/data-sets/<slug>/data-set.json --check
+   ```
+3. **Deploy** (from the workspace root), the same command without `--check`. Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message, do not work around it with manual API calls.
 
-### 3. Column Formatters & Sorting
-- Direct fields can be sorted (`sortable: true`).
-- Dotted fields (relationship traversals or picklist names) cannot be sorted by backend APIs; set `sortable: false`.
-- Use `renderer: "label"` for picklist/status pills, `renderer: "dateTime"` for timestamps, and `renderer: "default"` for raw text.
+The object or content structure the data set reads must exist first; the script stops and names it otherwise.
 
 ## Available Resources
-- Data Sets Administration Guide: `references/DATA_SET_ADMIN_GUIDE.md`
-- Data Set View Template: `templates/data-set-view.json`
+- Deployment script: `scripts/deploy_data_set.py`
+- File format: `references/DATA_SET_FILE_REFERENCE.md`
+- Example: `templates/data-set.json`

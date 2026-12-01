@@ -13,16 +13,12 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Depends on:** [Object ERC / content structure ERC and Space ERC / headless endpoint; display page template ERCs; client extension ids; or `None`]
 
 ## 1. Data Set Identity
-*   **Name:** [en-US: Name; de-DE: ...]
+*   **Name:** [Name]
 *   **ERC:** [DATA_SET_ERC]
 *   **Description:** [One sentence]
 
 ## 2. REST Source
-*   **Source Type:** [object | CMS content | headless endpoint]
-*   **Source:** [OBJECT_ERC | STRUCTURE_ERC in SPACE_ERC | headless API name]
-*   **REST Application:** [/c/pluralname | /headless-admin-user]
-*   **REST Endpoint:** [/ | /scopes/SPACE_ERC | /v1.0/accounts]
-*   **REST Schema:** [SchemaName]
+*   **Source:** [object OBJECT_ERC (site SITE_ERC if site-scoped) | structure STRUCTURE_ERC in SPACE_ERC | headless: /headless-admin-user, /v1.0/accounts, Account]
 *   **Fixed Query Parameters:** [filter=... | None]
 
 ## 3. Visualization Modes
@@ -38,10 +34,10 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | 1 | [fieldName] | [Label] | [default] | [yes] |
 
 ## 5. Filters
-| # | Type | Field Name | Label (per language) | Values / Range | Multiple | Include / Exclude | Preselected |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | [selection] | [fieldName] | [Label] | [picklist PICKLIST_ERC] | [yes] | [include] | [key, key or -] |
-| 2 | [date range] | [fieldName] | [Label] | [from YYYY-MM-DD to YYYY-MM-DD or -] | - | - | - |
+| # | Type | Field Name | Label (per language) | Values | Multiple |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | [selection] | [fieldName] | [Label] | [picklist PICKLIST_ERC / object OBJECT_ERC, label field] | [yes] |
+| 2 | [date / date-time] | [fieldName] | [Label] | - | - |
 
 ## 6. Sorting, Search and Paging
 ### Sort Options
@@ -55,10 +51,9 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## 7. Actions
 ### Item Actions
-| # | Label (per language) | Icon | Type | URL | Permission Key | Messages |
+| # | Label (per language) | Icon | Type | URL | Permission Key | Confirmation |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | [View] | [view] | [link] | [/web/site/separator/{friendlyUrlPath}] | [get] | [-] |
-| 2 | [Delete] | [trash] | [async, DELETE] | [/o/c/pluralname/{id}] | [delete] | [confirmation (warning): ...; success: ...; error: ...] |
+| 1 | [View] | [view] | [link | modal | sidePanel] | [/web/site/separator/{friendlyUrlPath}] | [get] | [-] |
 
 ### Creation Actions
 | Label (per language) | Icon | Type | URL | Permission Key |

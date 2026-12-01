@@ -50,6 +50,12 @@ LANGUAGE_PATTERN = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]+)+$")
 OBJECT_CLASS_PREFIX = "com.liferay.object.model.ObjectDefinition#"
 SYSTEM_PROVIDER = "com.liferay.object.internal.system.info.collection.provider.SystemObjectEntrySingleFormVariationInfoCollectionProvider"
 CLIENT_EXTENSION_WIDGET = "com_liferay_client_extension_web_internal_portlet_ClientExtensionEntryPortlet"
+DATA_SET_RENDERER = "com.liferay.frontend.data.set.fragment.web.internal.fragment.renderer.FDSFragmentRenderer"
+# The renderer's own configuration (fds/configuration.json in Liferay). For renderer fragments the Page
+# Management API reads the field definitions from the request; without them it drops every value.
+DATA_SET_CONFIGURATION = json.dumps({"fieldSets": [{"fields": [
+    {"label": "data-set-view", "name": "itemSelector", "type": "itemSelector", "typeOptions": {"itemType": "FDSView"}},
+    {"name": "apiURLTokenMappings", "type": "text"}], "label": "data-set-options"}]})
 
 # --------------------------------------------------------------------------------------------------
 # Liferay access
@@ -436,11 +442,13 @@ class Assembler:
             definition, children = self.fragment(item, erc, context, where)
         elif "widget" in item or "clientExtension" in item:
             definition, children = self.widget(item, erc, where), []
+        elif "dataSet" in item:
+            definition, children = self.data_set(item, where), []
         else:
             kind = item.get("type")
             builders = {"Container": self.container, "Grid": self.grid, "DropZone": self.drop_zone, "CollectionDisplay": self.collection_display}
             if kind not in builders:
-                self.error(where, "an element needs 'fragment', 'widget', 'clientExtension' or a 'type' of Container, Grid, DropZone or CollectionDisplay")
+                self.error(where, "an element needs 'fragment', 'widget', 'clientExtension', 'dataSet' or a 'type' of Container, Grid, DropZone or CollectionDisplay")
                 return None
             definition, children = builders[kind](item, erc, context, where)
         if definition is None:
@@ -664,6 +672,34 @@ class Assembler:
         if item.get("cssClasses"):
             definition["cssClasses"] = list(item["cssClasses"])
         return definition
+
+    def data_set(self, item, where):
+        """The Data Set fragment, showing the data set with the given ERC (data-set-creation skill)."""
+        self.check_keys(where, item, {"id", "dataSet", "style", "cssClasses"})
+        erc = item["dataSet"]
+        if not isinstance(erc, str) or not erc:
+            self.error(where, "'dataSet' must be the data set's external reference code")
+            return None
+        class_name = "CHECK"
+        if self.liferay:
+            definition = self.liferay.object_definition("L_DATA_SET")
+            if definition is None:
+                self.error(where, "Data Sets are not available in this Liferay (object L_DATA_SET is missing)")
+                return None
+            class_name = definition["className"]
+            if not self.liferay.exists(f"/o/data-set-admin/data-sets/by-external-reference-code/{urllib.parse.quote(erc)}"):
+                self.error(where, f"data set '{erc}' does not exist; deploy it first (data-set-creation skill)")
+        instance = {
+            "fragmentReference": {"fragmentReferenceType": "DefaultFragmentReference", "defaultFragmentKey": DATA_SET_RENDERER},
+            "configuration": DATA_SET_CONFIGURATION,
+            "fragmentConfigurationFieldValues": {"itemSelector": {"type": "Item", "value": {"itemExternalReference": {"className": class_name, "externalReferenceCode": erc}}}},
+        }
+        viewports = self.style(where, item.get("style"))
+        if viewports:
+            instance["fragmentViewports"] = viewports
+        if item.get("cssClasses"):
+            instance["cssClasses"] = list(item["cssClasses"])
+        return {"type": "BasicFragment", "fragmentInstance": instance}
 
     # ---- page ------------------------------------------------------------------------------------
 
