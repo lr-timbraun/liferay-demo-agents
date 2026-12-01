@@ -1,0 +1,35 @@
+# Navigation Menu File Reference
+
+A navigation menu file describes one site navigation menu and its item tree. `scripts/deploy_navigation_menu.py` creates or updates the menu by external reference code, replacing its items with the file's tree, and verifies the stored tree. Write the file to `liferay/navigation/<slug>/navigation-menu.json`; the example is `templates/navigation-menu.json`. Pages show the menu with a `{"menu": "<ERC>"}` element (page-creation skill).
+
+Labels are a plain string in the default language or a map per language: `{"en-US": "Services", "de-DE": "Leistungen"}`.
+
+## Properties
+
+| Property | Required | Description |
+| --- | --- | --- |
+| `site` | yes | ERC of the site the menu belongs to. |
+| `erc` | yes | Menu ERC, e.g. `ACME_MAIN_NAVIGATION`. Pages refer to the menu by it. |
+| `name` | yes | Name editors see (a plain string, unique within the site). |
+| `role` | no | `primary`, `secondary`, `social` or `none` (default). At most one menu per role and site. |
+| `addNewPages` | no | `true` adds new top-level pages to this menu automatically. Default `false`. |
+| `items` | yes | The item tree, top to bottom. |
+
+## Items
+
+Every item may have an `erc` (otherwise it is derived from its target or label) and `children` (items nested below it).
+
+| `type` | Properties | Renders as |
+| --- | --- | --- |
+| `page` | `page` (page ERC), `label` (optional; default: the page's own name in each language) | A link to the page. Follows the page's view permissions. |
+| `url` | `url` (`https://...`, a path starting with `/`, `mailto:` or `tel:`), `label`, `newTab` | A link. |
+| `submenu` | `label`, `children` | A heading without a link that groups its children (a dropdown in a horizontal menu). |
+| `content` | `structure` (CMS content structure ERC), `item` (item ERC), `space` (Space ERC), `label` | A link to the item's display page; a display page template for the structure must exist on the site. |
+
+Vocabulary items (categories as menu entries) are not supported: with taxonomy in Spaces they render nothing.
+
+## Behavior
+
+- Running the same file again replaces the menu's items with the file's tree; items removed from the file disappear.
+- Pages, content items and the site must exist; the script stops and names what is missing. Deploy the menu after the pages it links to; a master page may show it before it exists.
+- Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

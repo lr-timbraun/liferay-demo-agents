@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""
+Creates or updates one site navigation menu from a navigation menu file, then verifies it.
+
+  python <skill_dir>/scripts/deploy_navigation_menu.py liferay/navigation/<slug>/navigation-menu.json           Deploy and verify.
+  python <skill_dir>/scripts/deploy_navigation_menu.py liferay/navigation/<slug>/navigation-menu.json --check   Validate offline.
+
+Run it from the workspace root. The file format is documented in references/NAVIGATION_MENU_FILE_REFERENCE.md.
+The menu is matched by external reference code; its item tree is replaced by the file's on every run.
+"""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda.rest import Liferay, error_text, quote
+
+SITE_API = "/o/headless-admin-site/v1.0/sites"
+OBJECTS = "/o/object-admin/v1.0/object-definitions"
+ERC = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
+ROLES = {"primary": "Primary", "secondary": "Secondary", "social": "Social", "none": None}
+ITEM_KEYS = {
+    "page": {"type", "erc", "page", "label", "children"},
+    "url": {"type", "erc", "url", "label", "newTab", "children"},
+    "submenu": {"type", "erc", "label", "children"},
+    "content": {"type", "erc", "structure", "item", "space", "label", "children"},
+}
+
+
+def slug(value):
+    return re.sub(r"[^A-Z0-9]+", "_", str(value).upper()).strip("_")
+
+
+def label_ok(value):
+    if isinstance(value, str):
+        return bool(value.strip())
+    return isinstance(value, dict) and bool(value) and all(isinstance(k, str) and LANGUAGE.match(k) for k in value)
+
+
+def validate(data):
+    p = []
+    if not isinstance(data, dict):
+        return ["file: must be a JSON object"]
+    for key in data:
+        if key not in {"site", "erc", "name", "role", "addNewPages", "items"}:
+            p.append(f"file: unknown property '{key}'")
+    for key in ("site", "erc"):
+        if not isinstance(data.get(key), str) or not ERC.match(data[key]):
+            p.append(f"{key}: an external reference code is required")
+    if not isinstance(data.get("name"), str) or not data["name"].strip():
+        p.append("name: the menu name is required (a plain string)")
+    if data.get("role", "none") not in ROLES:
+        p.append(f"role: must be one of {list(ROLES)}")
+    ercs = set()
+
+    def walk(items, where, depth):
+        if not isinstance(items, list):
+            p.append(f"{where}: must be a list of items")
+            return
+        for index, item in enumerate(items):
+            w = f"{where}[{index}]"
+            if not isinstance(item, dict) or item.get("type") not in ITEM_KEYS:
+                p.append(f"{w}: needs a 'type' of {list(ITEM_KEYS)}")
+                continue
+            kind = item["type"]
+            for key in item:
+                if key not in ITEM_KEYS[kind]:
+                    p.append(f"{w}: unknown property '{key}' for a {kind} item (allowed: {sorted(ITEM_KEYS[kind])})")
+            if "erc" in item and not (isinstance(item["erc"], str) and ERC.match(item["erc"])):
+                p.append(f"{w}.erc: letters, digits, '_' and '-'")
+            if kind != "page" and not label_ok(item.get("label")):
+                p.append(f"{w}.label: required (a string or a map such as {{\"en-US\": \"...\"}})")
+            if "label" in item and not label_ok(item["label"]):
+                p.append(f"{w}.label: must be a string or a map of translations")
+            if kind == "page" and not isinstance(item.get("page"), str):
+                p.append(f"{w}.page: the page ERC is required")
+            if kind == "url" and not (isinstance(item.get("url"), str) and re.match(r"^(https?://|/|mailto:|tel:)", item["url"])):
+                p.append(f"{w}.url: an absolute URL, a path starting with '/', mailto: or tel:")
+            if kind == "content" and not all(isinstance(item.get(k), str) for k in ("structure", "item", "space")):
+                p.append(f"{w}: a content item needs 'structure', 'item' and 'space' ERCs")
+            erc = item_erc(data.get("erc", ""), item)
+            if erc in ercs:
+                p.append(f"{w}: two items resolve to the ERC '{erc}'; give one an explicit 'erc'")
+            ercs.add(erc)
+            if item.get("children"):
+                walk(item["children"], f"{w}.children", depth + 1)
+
+    walk(data.get("items", []), "items", 0)
+    return p
+
+
+def item_erc(menu_erc, item):
+    if item.get("erc"):
+        return item["erc"]
+    name = item.get("page") or item.get("item") or item.get("url") or (
+        item["label"] if isinstance(item.get("label"), str) else next(iter((item.get("label") or {"x": "item"}).values())))
+    return f"{menu_erc}_{slug(name)}"[:75]
+
+
+def i18n(value):
+    if isinstance(value, str):
+        return {"en_US": value}
+    return {k.replace("-", "_"): v for k, v in value.items()}
+
+
+class Deployer:
+    def __init__(self, liferay, data):
+        self.liferay = liferay
+        self.data = data
+        self.cache = {}
+
+    def require(self, path, what):
+        if path not in self.cache:
+            status, body = self.liferay.get(path)
+            if status != 200:
+                sys.exit(f"Error: {what} does not exist; deploy it before this menu.")
+            self.cache[path] = body
+        return self.cache[path]
+
+    def build(self, item):
+        kind = item["type"]
+        entry = {"externalReferenceCode": item_erc(self.data["erc"], item)}
+        if item.get("label"):
+            entry["name_i18n"] = i18n(item["label"])
+            entry["useCustomName"] = True
+        if kind == "page":
+            self.require(f"{SITE_API}/{quote(self.data['site'])}/site-pages/{quote(item['page'])}", f"page '{item['page']}'")
+            entry.update(type="layout", navigationMenuItemSettings={"externalReferenceCode": item["page"], "privatePage": False})
+        elif kind == "url":
+            entry.update(type="url", navigationMenuItemSettings={"url": item["url"], "useNewTab": bool(item.get("newTab"))})
+        elif kind == "submenu":
+            entry["type"] = "node"
+        elif kind == "content":
+            definition = self.require(f"{OBJECTS}/by-external-reference-code/{quote(item['structure'])}", f"content structure '{item['structure']}'")
+            rest = definition["restContextPath"]
+            self.require(f"{rest}/scopes/{quote(item['space'])}/by-external-reference-code/{quote(item['item'])}", f"item '{item['item']}' in space '{item['space']}'")
+            label = definition["label"].get(definition.get("defaultLanguageId", "en_US")) or next(iter(definition["label"].values()))
+            title = item["label"] if isinstance(item.get("label"), str) else item["item"]
+            entry.update(type=definition["className"], navigationMenuItemSettings={
+                "className": definition["className"], "externalReferenceCode": item["item"], "scopeExternalReferenceCode": item["space"],
+                "title": title, "type": label})
+        if item.get("children"):
+            entry["navigationMenuItems"] = [self.build(child) for child in item["children"]]
+        return entry
+
+    def deploy(self):
+        d = self.data
+        self.require(f"{SITE_API}/{quote(d['site'])}", f"site '{d['site']}'")
+        body = {"externalReferenceCode": d["erc"], "name": d["name"], "auto": bool(d.get("addNewPages")),
+                "navigationMenuItems": [self.build(item) for item in d.get("items") or []]}
+        role = ROLES[d.get("role", "none")]
+        if role:
+            body["navigationType"] = role
+        self.path = f"{SITE_API}/{quote(d['site'])}/navigation-menus/{quote(d['erc'])}"
+        status, saved = self.liferay.request("PUT", self.path, body)
+        if status not in (200, 201):
+            sys.exit(f"Error: Liferay rejected navigation menu '{d['erc']}' (HTTP {status}): {error_text(saved)}")
+        self.sent = body
+        print(f"Navigation menu '{d['erc']}' saved on site '{d['site']}'.")
+
+    def verify(self):
+        status, stored = self.liferay.get(self.path)
+        if status != 200:
+            return ["the menu cannot be read back"]
+
+        def tree(items):
+            return [(i.get("externalReferenceCode"), i.get("type"), tree(i.get("navigationMenuItems"))) for i in items or []]
+
+        problems = []
+        if tree(stored.get("navigationMenuItems")) != tree(self.sent["navigationMenuItems"]):
+            problems.append("the stored item tree differs from the file")
+        role = ROLES[self.data.get("role", "none")]
+        if role and stored.get("navigationType") != role:
+            problems.append(f"the menu's role is {stored.get('navigationType')}, expected {role}")
+        return problems
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("file", help="the navigation menu file (liferay/navigation/<slug>/navigation-menu.json)")
+    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    args = parser.parse_args()
+    try:
+        data = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        sys.exit(f"Error: cannot read {args.file}: {error}")
+    problems = validate(data)
+    if problems:
+        print(f"Error: {args.file} has {len(problems)} problem(s):")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    if args.check:
+        print(f"OK: {args.file} is valid (menu '{data['erc']}'). Liferay was not contacted.")
+        return
+    deployer = Deployer(Liferay(), data)
+    deployer.deploy()
+    problems = deployer.verify()
+    if problems:
+        print("Error: the menu was sent but does not match the file:")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    print(f"Navigation menu '{data['erc']}' deployed and verified. Show it on a page with {{\"menu\": \"{data['erc']}\"}} in a layout file.")
+
+
+if __name__ == "__main__":
+    main()

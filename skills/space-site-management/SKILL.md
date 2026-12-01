@@ -1,6 +1,6 @@
 ---
 name: space-site-management
-description: Creates or updates one Liferay site and its Spaces (with their languages and friendly URLs) and connects the Spaces to sites, from a site file deployed and verified by a script.
+description: Creates or updates one Liferay site and its Spaces (languages, friendly URLs, connections), or one site navigation menu (pages, URLs, submenus, CMS items), from a site or navigation menu file deployed and verified by a script.
 ---
 
 # Skill: Sites and Spaces
@@ -14,7 +14,9 @@ Before writing a site file, read:
 - **[references/SITE_FILE_REFERENCE.md](references/SITE_FILE_REFERENCE.md)**: the file format.
 - **[templates/site.json](templates/site.json)**: the example.
 
-Never create sites or Spaces with hand-written API calls: the script handles Liferay's pitfalls (explicit site languages, the `Space` type, upserts by ERC).
+For a Navigation Menu specification, read **[references/NAVIGATION_MENU_FILE_REFERENCE.md](references/NAVIGATION_MENU_FILE_REFERENCE.md)** and **[templates/navigation-menu.json](templates/navigation-menu.json)** instead, and use `scripts/deploy_navigation_menu.py` (same `--check` / deploy steps, file in `liferay/navigation/<slug>/navigation-menu.json`).
+
+Never create sites, Spaces or menus with hand-written API calls: the script handles Liferay's pitfalls (explicit site languages, the `Space` type, upserts by ERC).
 
 ## Workflow
 
@@ -33,6 +35,6 @@ Never create sites or Spaces with hand-written API calls: the script handles Lif
 Running the same file again updates in place, so redeploying is safe.
 
 ## Available Resources
-- Deployment script: `scripts/deploy_site.py`
-- File format: `references/SITE_FILE_REFERENCE.md`
-- Example: `templates/site.json`
+- Deployment scripts: `scripts/deploy_site.py`, `scripts/deploy_navigation_menu.py`
+- File formats: `references/SITE_FILE_REFERENCE.md`, `references/NAVIGATION_MENU_FILE_REFERENCE.md`
+- Examples: `templates/site.json`, `templates/navigation-menu.json`

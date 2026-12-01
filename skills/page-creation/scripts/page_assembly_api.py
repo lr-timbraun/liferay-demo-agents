@@ -56,6 +56,21 @@ DATA_SET_RENDERER = "com.liferay.frontend.data.set.fragment.web.internal.fragmen
 DATA_SET_CONFIGURATION = json.dumps({"fieldSets": [{"fields": [
     {"label": "data-set-view", "name": "itemSelector", "type": "itemSelector", "typeOptions": {"itemType": "FDSView"}},
     {"name": "apiURLTokenMappings", "type": "text"}], "label": "data-set-options"}]})
+MENU_RENDERER = "com.liferay.fragment.renderer.menu.display.internal.MenuDisplayFragmentRenderer"
+MENU_SUBLEVELS = ["-1"] + [str(n) for n in range(0, 21) if n != 16]
+# The Menu Display renderer's configuration (its dependencies/configuration.json in Liferay).
+MENU_CONFIGURATION = json.dumps({"fieldSets": [
+    {"fields": [
+        {"label": "source", "name": "source", "type": "navigationMenuSelector"},
+        {"defaultValue": "horizontal", "label": "display-style", "name": "displayStyle", "type": "select",
+         "typeOptions": {"validValues": [{"value": "horizontal"}, {"value": "stacked"}]}},
+        {"defaultValue": "-1", "label": "sublevels", "name": "sublevels", "type": "select",
+         "typeOptions": {"validValues": [{"value": v} for v in MENU_SUBLEVELS]}}],
+     "label": "menu-display-options"},
+    {"configurationRole": "style", "fields": [
+        {"label": "hovered-item-color", "name": "hoveredItemColor", "type": "colorPicker"},
+        {"label": "selected-item-color", "name": "selectedItemColor", "type": "colorPicker"}],
+     "label": "menu-display-options"}]})
 
 # --------------------------------------------------------------------------------------------------
 # Liferay access
@@ -444,11 +459,13 @@ class Assembler:
             definition, children = self.widget(item, erc, where), []
         elif "dataSet" in item:
             definition, children = self.data_set(item, where), []
+        elif "menu" in item:
+            definition, children = self.menu(item, where), []
         else:
             kind = item.get("type")
             builders = {"Container": self.container, "Grid": self.grid, "DropZone": self.drop_zone, "CollectionDisplay": self.collection_display}
             if kind not in builders:
-                self.error(where, "an element needs 'fragment', 'widget', 'clientExtension', 'dataSet' or a 'type' of Container, Grid, DropZone or CollectionDisplay")
+                self.error(where, "an element needs 'fragment', 'widget', 'clientExtension', 'dataSet', 'menu' or a 'type' of Container, Grid, DropZone or CollectionDisplay")
                 return None
             definition, children = builders[kind](item, erc, context, where)
         if definition is None:
@@ -693,6 +710,39 @@ class Assembler:
             "fragmentReference": {"fragmentReferenceType": "DefaultFragmentReference", "defaultFragmentKey": DATA_SET_RENDERER},
             "configuration": DATA_SET_CONFIGURATION,
             "fragmentConfigurationFieldValues": {"itemSelector": {"type": "Item", "value": {"itemExternalReference": {"className": class_name, "externalReferenceCode": erc}}}},
+        }
+        viewports = self.style(where, item.get("style"))
+        if viewports:
+            instance["fragmentViewports"] = viewports
+        if item.get("cssClasses"):
+            instance["cssClasses"] = list(item["cssClasses"])
+        return {"type": "BasicFragment", "fragmentInstance": instance}
+
+    def menu(self, item, where):
+        """The Menu Display fragment, showing a site navigation menu by its ERC (administration-agent)."""
+        self.check_keys(where, item, {"id", "menu", "displayStyle", "sublevels", "style", "cssClasses"})
+        erc = item["menu"]
+        if not isinstance(erc, str) or not erc:
+            self.error(where, "'menu' must be the navigation menu's external reference code")
+            return None
+        style = item.get("displayStyle", "horizontal")
+        if style not in ("horizontal", "stacked"):
+            self.error(where, "'displayStyle' must be 'horizontal' or 'stacked'")
+        sublevels = str(item.get("sublevels", -1))
+        if sublevels not in MENU_SUBLEVELS:
+            self.error(where, f"'sublevels' must be -1 (all) or 0-20, got {item.get('sublevels')!r}")
+        if self.liferay and not self.liferay.exists(
+                f"{API}/sites/{urllib.parse.quote(self.layout['site'])}/navigation-menus/{urllib.parse.quote(erc)}"):
+            # Liferay resolves the menu by ERC when the page renders, so it may be deployed after the page.
+            self.warnings.append(f"{where}: navigation menu '{erc}' does not exist yet; the page shows it once it is deployed")
+        source = {"navigationMenuType": "SiteMenu", "navigationMenuItemExternalReference": {"externalReferenceCode": erc}}
+        instance = {
+            "fragmentReference": {"fragmentReferenceType": "DefaultFragmentReference", "defaultFragmentKey": MENU_RENDERER},
+            "configuration": MENU_CONFIGURATION,
+            "fragmentConfigurationFieldValues": {
+                "source": {"type": "NavigationMenu", "value": source},
+                "displayStyle": {"type": "Select", "value": style},
+                "sublevels": {"type": "Select", "value": sublevels}},
         }
         viewports = self.style(where, item.get("style"))
         if viewports:

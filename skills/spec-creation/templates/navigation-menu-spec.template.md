@@ -10,7 +10,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## Build Target
 *   **Output:** `liferay/navigation/[slug]/`
-*   **Depends on:** [Site ERC; page ERCs; content structure or object ERCs with item ERCs and Space ERCs; vocabulary ERCs; display page template ERCs]
+*   **Depends on:** [Site ERC; page ERCs; content structure ERCs with item ERCs and Space ERCs; display page template ERCs]
 
 ## 1. Menu Identity
 *   **Name:** [Main Navigation]
@@ -26,13 +26,12 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | 2 | [ITEM_ERC] | [Submenu] | - | [en-US: Services; de-DE: Leistungen] | - |
 | 2.1 | [ITEM_ERC] | [Page] | [page ERC] | [en-US: ...; de-DE: ...] | - |
 | 2.2 | [ITEM_ERC] | [Content item] | [STRUCTURE_ERC / ITEM_ERC in SPACE_ERC] | [en-US: ...] | - |
-| 3 | [ITEM_ERC] | [Vocabulary] | [VOCABULARY_ERC in SPACE_ERC; vocabulary level shown: yes / no] | [en-US: ...] | - |
-| 4 | [ITEM_ERC] | [URL] | [https://...] | [en-US: ...] | [yes] |
+| 3 | [ITEM_ERC] | [URL] | [https://...] | [en-US: ...] | [yes] |
 
 ## 3. Visibility
 | Audience | Items Shown |
 | :--- | :--- |
-| [Guest] | [1, 2, 2.1, 4] |
+| [Guest] | [1, 2, 2.1, 3] |
 | [Signed-in user / role] | [all] |
 
 ## Demo Requirements
