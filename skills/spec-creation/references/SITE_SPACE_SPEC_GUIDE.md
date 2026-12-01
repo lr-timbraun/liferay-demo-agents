@@ -1,6 +1,6 @@
 # Specification Guide: Site & Space (`liferay/specs/sites/`)
 
-A Site & Space specification describes one site and the Spaces it uses: the site's identity, languages and settings, each Space (where CMS content, files and tags live) and the sites it connects to, and who works in each Space. The administration-agent builds everything from this file alone, so write every value out.
+A Site & Space specification describes one site and the Spaces it uses: the site's identity and languages, and each Space (where CMS content, files and tags live) with the sites it connects to. The administration-agent builds everything from this file alone, so write every value out.
 
 Write one spec per site. Every Space is created by exactly one site spec, normally the site it mainly serves. When a site uses a Space that another site spec creates, list that Space as `connect only` and name it under **Depends on** by its ERC.
 
@@ -11,8 +11,8 @@ Name the file after the site: `liferay/specs/sites/<site-slug>-spec.md`.
 ## Mandatory Markdown Structure
 
 ### Build Target
-*   **Output:** `liferay/sites/<site-slug>/`, where the administration-agent keeps the site and Space payloads and its re-runnable provisioning script.
-*   **Depends on:** Spaces this site connects to but does not create (by ERC), and users or user groups added to a Space (by email address or ERC). `None` otherwise.
+*   **Output:** `liferay/sites/<site-slug>/`, where the administration-agent writes the site file (`site.json`) it deploys.
+*   **Depends on:** Spaces this site connects to but does not create (by ERC). `None` otherwise.
 
 ### 1. Site Identity
 *   **Site Name:** per language the demo uses, e.g. `Acme Industries`.
@@ -27,12 +27,7 @@ Name the file after the site: `liferay/specs/sites/<site-slug>-spec.md`.
 
 Always state both. The builder sets them on the site explicitly instead of inheriting them from the instance: a site that inherits its languages can report a wrong default language through the API, and page and content builders read the site's languages from there. Use BCP 47 codes (`en-US`); the builder converts them where an API expects `en_US`.
 
-### 3. Site Settings
-Only what the demo depends on; leave out what keeps Liferay's default.
-*   **Guest Access:** whether visitors who are not signed in can view the site's public pages (`yes` for any public website; the Liferay default). Guest access to CMS items is a separate permission, stated in each content spec.
-*   **Other Settings:** any further setting the demo shows, with its value (e.g. mentions enabled, recycle bin disabled).
-
-### 4. Spaces
+### 3. Spaces
 One block per Space the site uses.
 *   **Space Name:** per language, e.g. `Acme Newsroom`. Editors see it in the CMS.
 *   **Space ERC:** stable External Reference Code, e.g. `ACME_NEWSROOM`. Content structures, items, files, vocabularies and tags refer to the Space by this code.
@@ -43,8 +38,7 @@ One block per Space the site uses.
 *   **Created Here:** `yes` when this spec creates the Space, `connect only` when another site spec creates it.
 *   **Connected Sites:** every site ERC the Space connects to (at least this site), and per site whether the Space's content is searchable there (`yes` when the site's search results must show the Space's items). A site shows a Space's content in Collection Displays, display pages and search only when connected.
 
-### 5. Space Members
-One row per user or user group that works in a Space: Space ERC, the user's email address (or user group ERC), and the Space role: `Space Owner`, `Space Administrator`, `Space Content Reviewer` or `Space Member`. Liferay's administrator and members of connected sites need no row. Write `None` when the demo shows no editors working in the CMS.
+Who works in a Space (Space members and roles) belongs to the Users & Accounts specification, because the users are built after the site.
 
 ### Demo Requirements
 Concrete outcomes the demo relies on, e.g. "`/web/acme/home` opens for a visitor who is not signed in", "the site shows its pages in English and German", "`anna.berger@acme.com` can create News Article items in the Acme Newsroom Space".

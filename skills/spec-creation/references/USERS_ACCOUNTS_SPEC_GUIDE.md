@@ -9,7 +9,7 @@ Name the file after the directory it describes: `liferay/specs/users/<slug>-spec
 ## Mandatory Markdown Structure
 
 ### Build Target
-*   **Output:** `liferay/users/<slug>/`, where the administration-agent keeps the payloads and the re-runnable script that creates or updates everything by ERC.
+*   **Output:** `liferay/users/<slug>/`, where the administration-agent writes the users file (`users.json`) and the profile images it deploys.
 *   **Depends on:** roles by ERC (custom roles from Roles & Permissions specs, built-in roles such as `L_SITE_ADMINISTRATOR`), sites by ERC and spaces by ERC that users join. Custom roles must be built before this spec.
 
 ### 1. Directory Settings

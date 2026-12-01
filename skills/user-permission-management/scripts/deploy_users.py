@@ -1,0 +1,507 @@
+#!/usr/bin/env python3
+"""
+Creates or updates organizations, accounts, user groups and users from a users file, adds every
+membership and role assignment it lists, and verifies the result (including that every user can log in).
+
+  python <skill_dir>/scripts/deploy_users.py liferay/users/<slug>/users.json           Deploy and verify.
+  python <skill_dir>/scripts/deploy_users.py liferay/users/<slug>/users.json --check   Validate the file offline.
+
+Run it from the workspace root. The file format is documented in references/USERS_FILE_REFERENCE.md.
+Everything is matched by external reference code (users also by email), so running the file again
+updates in place. Memberships are only added, never removed.
+"""
+import argparse
+import json
+import mimetypes
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda.rest import Liferay, error_text, quote
+
+USER_API = "/o/headless-admin-user/v1.0"
+ADDRESS_API = "/o/headless-admin-address/v1.0"
+SITES = "/o/headless-admin-site/v1.0/sites"
+SPACES = "/o/headless-asset-library/v1.0/asset-libraries"
+ERC = re.compile(r"^[A-Z0-9][A-Z0-9_]*$")
+LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
+EMAIL = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$")
+SCREEN_NAME = re.compile(r"^[a-z0-9._-]+$")
+ACCOUNT_TYPES = ["business", "person"]
+ADDRESS_TYPES = ["billing", "shipping", "billing-and-shipping"]
+MEMBERSHIP_TYPES = ["regular", "site", "space", "organization", "account", "userGroup"]
+# Domains Liferay rejects for accounts (and that are not real mail domains).
+RESERVED_TLDS = (".example", ".test", ".invalid", ".localhost", ".local")
+DEFAULT_ROLES = {"site": ["L_SITE_MEMBER"], "space": ["L_ASSET_LIBRARY_MEMBER"]}
+
+
+class Problems(list):
+    def add(self, where, message):
+        self.append(f"{where}: {message}")
+
+
+def keys(item, allowed, where, problems):
+    if not isinstance(item, dict):
+        problems.add(where, "must be an object")
+        return False
+    for key in item:
+        if key not in allowed:
+            problems.add(where, f"unknown property '{key}' (allowed: {sorted(allowed)})")
+    return True
+
+
+def erc(value, where, problems, reserved_ok=False):
+    if not isinstance(value, str) or not ERC.match(value) or (value.startswith("L_") and not reserved_ok):
+        problems.add(where, "must be an ERC of uppercase letters, digits and '_'" + ("" if reserved_ok else " ('L_' is reserved for Liferay)"))
+
+
+def required_text(item, field, where, problems):
+    if not isinstance(item.get(field), str) or not item[field].strip():
+        problems.add(f"{where}.{field}", "is required")
+
+
+def validate(data):
+    problems = Problems()
+    if not keys(data, {"password", "defaultLanguage", "organizations", "accounts", "userGroups", "users", "memberships"}, "file", problems):
+        return problems
+    password = data.get("password")
+    if not isinstance(password, str) or len(password) < 8 or not re.search(r"[A-Za-z]", password) or not re.search(r"[0-9]", password):
+        problems.add("password", "the shared demo password must have at least 8 characters with letters and digits")
+    default_language = data.get("defaultLanguage", "en-US")
+    if not isinstance(default_language, str) or not LANGUAGE.match(default_language):
+        problems.add("defaultLanguage", "must be a language code such as 'en-US'")
+
+    seen = {}
+    def unique(kind, value, where):
+        if (kind, value) in seen:
+            problems.add(where, f"{kind} '{value}' is defined twice (also at {seen[(kind, value)]})")
+        seen[(kind, value)] = where
+
+    organizations = data.get("organizations", []) or []
+    org_ercs = []
+    for i, org in enumerate(organizations):
+        where = f"organizations[{i}]"
+        if not keys(org, {"erc", "name", "parent", "country", "region", "description"}, where, problems):
+            continue
+        erc(org.get("erc"), f"{where}.erc", problems)
+        unique("organization", org.get("erc"), where)
+        required_text(org, "name", where, problems)
+        if org.get("parent") is not None and org["parent"] not in org_ercs:
+            problems.add(f"{where}.parent", f"'{org['parent']}' must be an organization listed before this one")
+        if org.get("country") is not None and not re.match(r"^[A-Z]{2}$", str(org["country"])):
+            problems.add(f"{where}.country", "must be an ISO 3166 alpha-2 code such as 'DE'")
+        if org.get("region") is not None and org.get("country") is None:
+            problems.add(f"{where}.region", "needs a country")
+        org_ercs.append(org.get("erc"))
+
+    account_ercs = []
+    for i, account in enumerate(data.get("accounts", []) or []):
+        where = f"accounts[{i}]"
+        if not keys(account, {"erc", "name", "type", "description", "taxId", "domains", "parent", "organizations", "addresses"}, where, problems):
+            continue
+        erc(account.get("erc"), f"{where}.erc", problems)
+        unique("account", account.get("erc"), where)
+        required_text(account, "name", where, problems)
+        if account.get("type", "business") not in ACCOUNT_TYPES:
+            problems.add(f"{where}.type", f"must be one of {ACCOUNT_TYPES}")
+        for domain in account.get("domains", []) or []:
+            if not isinstance(domain, str) or not re.match(r"^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$", domain) or domain.endswith(RESERVED_TLDS):
+                problems.add(f"{where}.domains", f"'{domain}' must be a regular domain such as 'acme-industries.com' (Liferay rejects reserved endings like .example)")
+        if account.get("parent") is not None and account["parent"] not in account_ercs:
+            problems.add(f"{where}.parent", f"'{account['parent']}' must be an account listed before this one")
+        for org in account.get("organizations", []) or []:
+            if org not in org_ercs:
+                problems.add(f"{where}.organizations", f"'{org}' is not an organization in this file")
+        defaults = {"defaultBilling": 0, "defaultShipping": 0}
+        for j, address in enumerate(account.get("addresses", []) or []):
+            a_where = f"{where}.addresses[{j}]"
+            if not keys(address, {"erc", "name", "type", "street", "postalCode", "city", "region", "country", "defaultBilling", "defaultShipping"}, a_where, problems):
+                continue
+            erc(address.get("erc"), f"{a_where}.erc", problems)
+            unique("address", address.get("erc"), a_where)
+            for field in ("name", "street", "postalCode", "city"):
+                required_text(address, field, a_where, problems)
+            if address.get("type") not in ADDRESS_TYPES:
+                problems.add(f"{a_where}.type", f"must be one of {ADDRESS_TYPES}")
+            if not re.match(r"^[A-Z]{2}$", str(address.get("country", ""))):
+                problems.add(f"{a_where}.country", "must be an ISO 3166 alpha-2 code such as 'DE'")
+            for flag in defaults:
+                if address.get(flag):
+                    defaults[flag] += 1
+        for flag, count in defaults.items():
+            if count > 1:
+                problems.add(where, f"only one address can be {flag}")
+        account_ercs.append(account.get("erc"))
+
+    group_ercs = []
+    for i, group in enumerate(data.get("userGroups", []) or []):
+        where = f"userGroups[{i}]"
+        if not keys(group, {"erc", "name", "description"}, where, problems):
+            continue
+        erc(group.get("erc"), f"{where}.erc", problems)
+        unique("user group", group.get("erc"), where)
+        required_text(group, "name", where, problems)
+        group_ercs.append(group.get("erc"))
+
+    emails = []
+    for i, user in enumerate(data.get("users", []) or []):
+        where = f"users[{i}]"
+        if not keys(user, {"erc", "givenName", "familyName", "email", "screenName", "jobTitle", "language", "image"}, where, problems):
+            continue
+        erc(user.get("erc"), f"{where}.erc", problems)
+        unique("user", user.get("erc"), where)
+        for field in ("givenName", "familyName"):
+            required_text(user, field, where, problems)
+        email = user.get("email")
+        if not isinstance(email, str) or not EMAIL.match(email):
+            problems.add(f"{where}.email", "must be a lowercase email address")
+        elif email.endswith(RESERVED_TLDS):
+            problems.add(f"{where}.email", "must use the demo's regular domain, not a reserved ending like .example")
+        unique("email", email, where)
+        if not isinstance(user.get("screenName"), str) or not SCREEN_NAME.match(user["screenName"]):
+            problems.add(f"{where}.screenName", "must be lowercase letters, digits, '.', '_' or '-'")
+        if user.get("language") is not None and not LANGUAGE.match(str(user["language"])):
+            problems.add(f"{where}.language", "must be a language code such as 'en-US'")
+        emails.append(email)
+
+    for i, membership in enumerate(data.get("memberships", []) or []):
+        where = f"memberships[{i}]"
+        if not keys(membership, {"user", "userGroup", "type", "container", "roles"}, where, problems):
+            continue
+        kind = membership.get("type")
+        if kind not in MEMBERSHIP_TYPES:
+            problems.add(f"{where}.type", f"must be one of {MEMBERSHIP_TYPES}")
+            continue
+        if ("user" in membership) == ("userGroup" in membership):
+            problems.add(where, "needs exactly one of 'user' (an email of this file) or 'userGroup' (a user group ERC of this file)")
+        elif "user" in membership and membership["user"] not in emails:
+            problems.add(f"{where}.user", f"'{membership['user']}' is not a user in this file")
+        elif "userGroup" in membership:
+            if membership["userGroup"] not in group_ercs:
+                problems.add(f"{where}.userGroup", f"'{membership['userGroup']}' is not a user group in this file")
+            if kind != "space":
+                problems.add(f"{where}.userGroup", "user groups can only be given Space memberships; list the users for other containers")
+        container = membership.get("container")
+        if kind == "regular":
+            if container is not None:
+                problems.add(f"{where}.container", "regular roles have no container; leave it out")
+        else:
+            erc(container, f"{where}.container", problems, reserved_ok=True)
+            if kind == "organization" and container not in org_ercs:
+                problems.add(f"{where}.container", f"'{container}' is not an organization in this file")
+            if kind == "account" and container not in account_ercs:
+                problems.add(f"{where}.container", f"'{container}' is not an account in this file")
+            if kind == "userGroup" and container not in group_ercs:
+                problems.add(f"{where}.container", f"'{container}' is not a user group in this file")
+        roles = membership.get("roles", [])
+        if not isinstance(roles, list) or not all(isinstance(r, str) and ERC.match(r) for r in roles):
+            problems.add(f"{where}.roles", "must be a list of role ERCs")
+        elif kind == "regular" and not roles:
+            problems.add(f"{where}.roles", "a regular membership needs at least one role")
+        elif kind == "userGroup" and roles:
+            problems.add(f"{where}.roles", "user groups have no roles; leave it out")
+    return problems
+
+
+class Deployer:
+    def __init__(self, liferay, data, base_dir):
+        self.liferay = liferay
+        self.data = data
+        self.base_dir = base_dir
+        self.countries = {}
+        self.ids = {}            # (kind, erc) -> numeric id
+        self.warnings = []
+
+    # ---- helpers ---------------------------------------------------------------------------------
+
+    def call(self, method, path, body=None, ok=(200, 201, 204), what=""):
+        status, data = self.liferay.request(method, path, body)
+        if status not in ok:
+            sys.exit(f"Error: {what} failed (HTTP {status}): {error_text(data)}")
+        return data
+
+    def lookup_id(self, kind, path, what):
+        if (kind, path) not in self.ids:
+            status, data = self.liferay.get(path)
+            if status != 200:
+                sys.exit(f"Error: {what} does not exist; deploy it before these users.")
+            self.ids[(kind, path)] = data.get("siteId") if kind == "space" else data["id"]
+        return self.ids[(kind, path)]
+
+    def country(self, code):
+        if code not in self.countries:
+            status, data = self.liferay.get(f"{ADDRESS_API}/countries/by-a2/{quote(code)}")
+            if status != 200:
+                sys.exit(f"Error: unknown country code '{code}'.")
+            self.countries[code] = data
+        return self.countries[code]
+
+    def region_name(self, country_code, region_code):
+        country = self.country(country_code)
+        status, data = self.liferay.get(f"{ADDRESS_API}/countries/{country['id']}/regions/by-region-code/{quote(region_code)}")
+        if status != 200:
+            sys.exit(f"Error: country '{country_code}' has no region with code '{region_code}'.")
+        return data["name"]
+
+    def put(self, collection, erc_value, body, label):
+        # The ERC must also be in the body: Liferay ignores the one in the path when creating.
+        body = dict(body, externalReferenceCode=erc_value)
+        data = self.call("PUT", f"{USER_API}/{collection}/by-external-reference-code/{quote(erc_value)}", body, what=f"saving {label} '{erc_value}'")
+        print(f"{label.capitalize()} '{erc_value}' saved.")
+        return data
+
+    # ---- deployment ------------------------------------------------------------------------------
+
+    def deploy(self):
+        data = self.data
+        for org in data.get("organizations", []) or []:
+            body = {"name": org["name"], "comment": org.get("description", "")}
+            if org.get("parent"):
+                body["parentOrganization"] = {"externalReferenceCode": org["parent"]}
+            if org.get("country"):
+                location = {"addressCountry": self.country(org["country"])["name"]}
+                if org.get("region"):
+                    location["addressRegion"] = self.region_name(org["country"], org["region"])
+                body["location"] = location
+            self.put("organizations", org["erc"], body, "organization")
+
+        for account in data.get("accounts", []) or []:
+            # PUT replaces the whole account, so every field is sent on every run.
+            addresses = []
+            body = {"name": account["name"], "type": account.get("type", "business"), "description": account.get("description", ""),
+                    "taxId": account.get("taxId", ""), "domains": account.get("domains", []) or [],
+                    "organizationExternalReferenceCodes": account.get("organizations", []) or []}
+            if account.get("parent"):
+                body["parentAccountExternalReferenceCode"] = account["parent"]
+            for address in account.get("addresses", []) or []:
+                entry = {"externalReferenceCode": address["erc"], "name": address["name"], "addressType": address["type"],
+                         "streetAddressLine1": address["street"], "postalCode": address["postalCode"], "addressLocality": address["city"],
+                         "addressCountry": self.country(address["country"])["name"],
+                         "primary": bool(address.get("defaultBilling") or address.get("defaultShipping"))}
+                if address.get("region"):
+                    entry["addressRegion"] = self.region_name(address["country"], address["region"])
+                addresses.append(entry)
+                if address.get("defaultBilling"):
+                    body["defaultBillingAddressExternalReferenceCode"] = address["erc"]
+                if address.get("defaultShipping"):
+                    body["defaultShippingAddressExternalReferenceCode"] = address["erc"]
+            body["postalAddresses"] = addresses
+            self.put("accounts", account["erc"], body, "account")
+
+        for group in data.get("userGroups", []) or []:
+            self.put("user-groups", group["erc"], {"name": group["name"], "description": group.get("description", "")}, "user group")
+
+        user_ids = {}
+        default_language = data.get("defaultLanguage", "en-US")
+        for user in data.get("users", []) or []:
+            body = {"givenName": user["givenName"], "familyName": user["familyName"], "emailAddress": user["email"],
+                    "alternateName": user["screenName"], "jobTitle": user.get("jobTitle", ""),
+                    "languageId": user.get("language", default_language).replace("-", "_")}
+            # Liferay's password policy refuses setting the current password again, so the password
+            # is only sent when the demo login does not work yet (new user, or a changed password).
+            if self.liferay.as_user(user["email"], data["password"]).get(f"{USER_API}/my-user-account")[0] != 200:
+                body["password"] = data["password"]
+            saved = self.put("user-accounts", user["erc"], body, "user")
+            user_ids[user["email"]] = saved["id"]
+            if user.get("image"):
+                self.upload_image(user, saved["id"])
+        self.user_ids = user_ids
+        self.user_ercs = {u["email"]: u["erc"] for u in data.get("users", []) or []}
+
+        for membership in data.get("memberships", []) or []:
+            self.add_membership(membership)
+
+    def upload_image(self, user, user_id):
+        path = (self.base_dir / user["image"]).resolve()
+        if not path.is_file():
+            self.warnings.append(f"user '{user['erc']}': image {user['image']} not found next to the users file; no profile image set")
+            return
+        content_type = mimetypes.guess_type(path.name)[0] or "image/jpeg"
+        status, data = self.liferay.request("POST", f"{USER_API}/user-accounts/{user_id}/image", files={"image": (path.name, path.read_bytes(), content_type)})
+        if status not in (200, 201, 204):
+            self.warnings.append(f"user '{user['erc']}': profile image upload failed (HTTP {status}): {error_text(data)}")
+        else:
+            print(f"Profile image set for '{user['erc']}'.")
+
+    def add_membership(self, m):
+        kind, container = m["type"], m.get("container")
+        roles = m.get("roles") or DEFAULT_ROLES.get(kind, [])
+        if "userGroup" in m:
+            group = m["userGroup"]
+            self.call("PUT", f"{SPACES}/{quote(container)}/user-groups/{quote(group)}", what=f"adding user group '{group}' to space '{container}'")
+            self.call("PUT", f"{SPACES}/{quote(container)}/user-groups/{quote(group)}/roles", self.space_roles(roles),
+                      what=f"setting roles of user group '{group}' in space '{container}'")
+            print(f"User group '{group}' added to space '{container}' ({', '.join(roles)}).")
+            return
+        email = m["user"]
+        user_id, user_erc = self.user_ids[email], self.user_ercs[email]
+        label = f"'{email}'"
+        if kind == "regular":
+            for role in roles:
+                self.associate(f"{USER_API}/roles/by-external-reference-code/{quote(role)}/association/user-account/{user_id}", f"role '{role}' for {label}")
+        elif kind == "site":
+            site_id = self.lookup_id("site", f"{SITES}/{quote(container)}", f"site '{container}'")
+            # A site role also makes the user a member of the site; L_SITE_MEMBER alone is plain membership.
+            for role in roles:
+                self.associate(f"{USER_API}/roles/by-external-reference-code/{quote(role)}/association/user-account/{user_id}/site/{site_id}",
+                               f"site role '{role}' in '{container}' for {label}")
+        elif kind == "space":
+            self.lookup_id("space", f"{SPACES}/{quote(container)}", f"space '{container}'")
+            self.call("PUT", f"{SPACES}/{quote(container)}/user-accounts/{quote(user_erc)}", what=f"adding {label} to space '{container}'")
+            self.call("PUT", f"{SPACES}/{quote(container)}/user-accounts/{quote(user_erc)}/roles", self.space_roles(roles),
+                      what=f"setting roles of {label} in space '{container}'")
+        elif kind == "organization":
+            org_id = self.lookup_id("organization", f"{USER_API}/organizations/by-external-reference-code/{quote(container)}", f"organization '{container}'")
+            self.associate(f"{USER_API}/organizations/by-external-reference-code/{quote(container)}/user-accounts/by-email-address/{quote(email)}",
+                           f"membership of {label} in organization '{container}'")
+            for role in roles:
+                self.associate(f"{USER_API}/roles/by-external-reference-code/{quote(role)}/association/user-account/{user_id}/organization/{org_id}",
+                               f"organization role '{role}' in '{container}' for {label}")
+        elif kind == "account":
+            self.associate(f"{USER_API}/accounts/by-external-reference-code/{quote(container)}/user-accounts/by-email-address/{quote(email)}",
+                           f"membership of {label} in account '{container}'")
+            for role in roles:
+                self.associate(f"{USER_API}/accounts/by-external-reference-code/{quote(container)}/account-roles/by-external-reference-code/{quote(role)}/user-accounts/by-email-address/{quote(email)}",
+                               f"account role '{role}' in '{container}' for {label}")
+        elif kind == "userGroup":
+            self.associate(f"{USER_API}/user-groups/by-external-reference-code/{quote(container)}/user-group-users", f"{label} in user group '{container}'", body=[user_id])
+        print(f"{label} added: {kind}{' ' + container if container else ''}{' (' + ', '.join(roles) + ')' if roles else ''}.")
+
+    def space_roles(self, roles):
+        """The Space role endpoints identify roles by name only (ERC and id return 404), and replace the list."""
+        names = []
+        for role in roles:
+            status, data = self.liferay.get(f"{USER_API}/roles/by-external-reference-code/{quote(role)}")
+            if status != 200:
+                sys.exit(f"Error: role '{role}' does not exist; deploy it before these users.")
+            names.append({"name": data["name"]})
+        return names
+
+    def associate(self, path, what, body=None):
+        """POSTs an association. A repeat on a re-run may be refused; the verification decides."""
+        status, data = self.liferay.request("POST", path, body)
+        if status >= 500 or status in (401, 403, 404):
+            sys.exit(f"Error: {what} failed (HTTP {status}): {error_text(data)}")
+
+    # ---- verification ----------------------------------------------------------------------------
+
+    def verify(self):
+        problems = []
+        data = self.data
+        for org in data.get("organizations", []) or []:
+            status, stored = self.liferay.get(f"{USER_API}/organizations/by-external-reference-code/{quote(org['erc'])}")
+            if status != 200:
+                problems.append(f"organization '{org['erc']}' cannot be read back")
+            elif org.get("parent") and (stored.get("parentOrganization") or {}).get("externalReferenceCode") != org["parent"]:
+                problems.append(f"organization '{org['erc']}' is not below '{org['parent']}'")
+        for account in data.get("accounts", []) or []:
+            status, stored = self.liferay.get(f"{USER_API}/accounts/by-external-reference-code/{quote(account['erc'])}")
+            if status != 200:
+                problems.append(f"account '{account['erc']}' cannot be read back")
+                continue
+            status, addresses = self.liferay.get(f"{USER_API}/accounts/by-external-reference-code/{quote(account['erc'])}/postal-addresses?pageSize=100")
+            stored_addresses = {a.get("externalReferenceCode") for a in (addresses or {}).get("items", [])} if status == 200 else set()
+            for address in account.get("addresses", []) or []:
+                if address["erc"] not in stored_addresses:
+                    problems.append(f"account '{account['erc']}' has no address '{address['erc']}'")
+        for group in data.get("userGroups", []) or []:
+            if self.liferay.get(f"{USER_API}/user-groups/by-external-reference-code/{quote(group['erc'])}")[0] != 200:
+                problems.append(f"user group '{group['erc']}' cannot be read back")
+
+        users = {}
+        for user in data.get("users", []) or []:
+            status, stored = self.liferay.get(f"{USER_API}/user-accounts/by-external-reference-code/{quote(user['erc'])}")
+            if status != 200:
+                problems.append(f"user '{user['erc']}' cannot be read back")
+                continue
+            users[user["email"]] = stored
+            status, _ = self.liferay.as_user(user["email"], data["password"]).get(f"{USER_API}/my-user-account")
+            if status != 200:
+                problems.append(f"user '{user['email']}' cannot log in with the demo password (HTTP {status})")
+
+        def role_ercs(briefs, container):
+            for brief in briefs or []:
+                if brief.get("externalReferenceCode") == container:
+                    return {r.get("externalReferenceCode") for r in brief.get("roleBriefs") or []}
+            return None
+
+        for m in data.get("memberships", []) or []:
+            kind, container = m["type"], m.get("container")
+            roles = set(m.get("roles") or DEFAULT_ROLES.get(kind, []))
+            if "userGroup" in m:
+                status, stored = self.liferay.get(f"{SPACES}/{quote(container)}/user-groups/{quote(m['userGroup'])}/roles")
+                held = {r.get("externalReferenceCode") for r in (stored or {}).get("items", [])} if status == 200 else set()
+                if not roles <= held:
+                    problems.append(f"user group '{m['userGroup']}' lacks {sorted(roles - held)} in space '{container}'")
+                continue
+            stored = users.get(m["user"])
+            if stored is None:
+                continue
+            who = m["user"]
+            if kind == "regular":
+                held = {r.get("externalReferenceCode") for r in stored.get("roleBriefs") or []}
+                missing = roles - held
+            elif kind in ("site", "organization", "account"):
+                field = {"site": "siteBriefs", "organization": "organizationBriefs", "account": "accountBriefs"}[kind]
+                held = role_ercs(stored.get(field), container)
+                if held is None:
+                    problems.append(f"'{who}' is not a member of {kind} '{container}'")
+                    continue
+                if kind == "account":
+                    status, account_roles = self.liferay.get(f"{USER_API}/accounts/by-external-reference-code/{quote(container)}/user-accounts/by-external-reference-code/{quote(stored['externalReferenceCode'])}/account-roles")
+                    held = {r.get("externalReferenceCode") for r in (account_roles or {}).get("items", [])} if status == 200 else held
+                missing = roles - held - {"L_SITE_MEMBER"}
+            elif kind == "space":
+                # The user's assetLibraryBriefs stay empty; the Space's member endpoint is authoritative.
+                if self.liferay.get(f"{SPACES}/{quote(container)}/user-accounts/{quote(stored['externalReferenceCode'])}")[0] != 200:
+                    problems.append(f"'{who}' is not a member of space '{container}'")
+                    continue
+                status, space_roles = self.liferay.get(f"{SPACES}/{quote(container)}/user-accounts/{quote(stored['externalReferenceCode'])}/roles")
+                held = {r.get("externalReferenceCode") for r in (space_roles or {}).get("items", [])} if status == 200 else set()
+                missing = roles - held
+            else:  # userGroup
+                missing = set() if container in {b.get("externalReferenceCode") for b in stored.get("userGroupBriefs") or []} else {"membership"}
+                if missing:
+                    problems.append(f"'{who}' is not in user group '{container}'")
+                continue
+            if missing:
+                problems.append(f"'{who}' lacks {sorted(missing)} in {kind}{' ' + container if container else ''}")
+        return problems
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("file", help="the users file (liferay/users/<slug>/users.json)")
+    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    args = parser.parse_args()
+    path = Path(args.file)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        sys.exit(f"Error: cannot read {args.file}: {error}")
+    problems = validate(data)
+    if problems:
+        print(f"Error: {args.file} has {len(problems)} problem(s):")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    counts = ", ".join(f"{len(data.get(k) or [])} {k}" for k in ("organizations", "accounts", "userGroups", "users", "memberships"))
+    if args.check:
+        print(f"OK: {args.file} is valid ({counts}). Liferay was not contacted.")
+        return
+    deployer = Deployer(Liferay(), data, path.parent)
+    deployer.deploy()
+    problems = deployer.verify()
+    for warning in deployer.warnings:
+        print(f"Warning: {warning}")
+    if problems:
+        print("Error: the users were sent but do not match the file:")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    print(f"Users deployed and verified ({counts}); every user can log in with the demo password.")
+
+
+if __name__ == "__main__":
+    main()

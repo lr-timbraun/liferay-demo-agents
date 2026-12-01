@@ -1,0 +1,12 @@
+{
+  "erc": "ACME_CLAIMS_REVIEWER",
+  "type": "regular",
+  "name": "Claims Reviewer",
+  "title": {"en-US": "Claims Reviewer", "de-DE": "Schadenprüfer"},
+  "description": {"en-US": "Reviews and decides on insurance claims.", "de-DE": "Prüft und entscheidet über Schadenmeldungen."},
+  "permissions": [
+    {"resource": "object:ACME_CLAIM", "actions": ["VIEW", "UPDATE"], "scope": "company"},
+    {"resource": "object:ACME_NEWS_ARTICLE", "actions": ["VIEW", "UPDATE", "ADD_OBJECT_ENTRY"], "scope": "space:ACME_NEWSROOM"},
+    {"resource": "90", "actions": ["VIEW_CONTROL_PANEL"], "scope": "company"}
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "site": {
+    "erc": "ACME_SITE",
+    "name": {"en-US": "Acme Industries", "de-DE": "Acme Industries"},
+    "description": {"en-US": "Customer portal of Acme Industries.", "de-DE": "Kundenportal von Acme Industries."},
+    "friendlyUrl": "/acme",
+    "membershipType": "private",
+    "defaultLanguage": "en-US",
+    "languages": ["en-US", "de-DE"]
+  },
+  "spaces": [
+    {
+      "erc": "ACME_NEWSROOM",
+      "name": {"en-US": "Acme Newsroom", "de-DE": "Acme Pressebereich"},
+      "description": {"en-US": "News and press releases."},
+      "friendlyUrl": "/acme-newsroom",
+      "defaultLanguage": "en-US",
+      "languages": ["en-US", "de-DE"],
+      "connectedSites": [{"site": "ACME_SITE", "searchable": true}]
+    },
+    {
+      "erc": "ACME_BRAND_ASSETS",
+      "create": false,
+      "connectedSites": [{"site": "ACME_SITE", "searchable": false}]
+    }
+  ]
+}

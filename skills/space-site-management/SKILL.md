@@ -1,17 +1,38 @@
 ---
 name: space-site-management
-description: Programmatic creation of Liferay Sites and Asset Libraries (Spaces) and connecting them.
+description: Creates or updates one Liferay site and its Spaces (with their languages and friendly URLs) and connects the Spaces to sites, from a site file deployed and verified by a script.
 ---
 
-# Skill: Space & Site Management (Spaces Provisioning)
+# Skill: Sites and Spaces
 
 ## Description
-This skill provides implementation details and Headless endpoints for programmatically provisioning modern Liferay Spaces/Asset Libraries and connecting them to child sites.
+A site and the Spaces it uses are described in a **site file** (`liferay/sites/<site-slug>/site.json`) and deployed by `scripts/deploy_site.py`. The script creates or updates everything by external reference code, connects each Space to its sites, and reads the result back.
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
-You MUST NOT attempt to provision Spaces from memory. You MUST load and read these files BEFORE executing space site management tasks:
-- **Space & Site Management Guide**: Read **[references/SPACE_SITE_MANAGEMENT_GUIDE.md](references/SPACE_SITE_MANAGEMENT_GUIDE.md)** to obtain the exact provisioning endpoints and JSON payload structures.
+Before writing a site file, read:
+- **[references/SITE_FILE_REFERENCE.md](references/SITE_FILE_REFERENCE.md)**: the file format.
+- **[templates/site.json](templates/site.json)**: the example.
+
+Never create sites or Spaces with hand-written API calls: the script handles Liferay's pitfalls (explicit site languages, the `Space` type, upserts by ERC).
+
+## Workflow
+
+1. **Write the site file** from the Site & Space specification: every name, ERC, friendly URL and language as the spec states.
+2. **Validate offline:**
+   ```
+   python <skill_dir>/scripts/deploy_site.py liferay/sites/<site-slug>/site.json --check
+   ```
+   Fix every reported problem; the script lists them all at once.
+3. **Deploy** (from the workspace root):
+   ```
+   python <skill_dir>/scripts/deploy_site.py liferay/sites/<site-slug>/site.json
+   ```
+   Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message, do not work around it with manual API calls.
+
+Running the same file again updates in place, so redeploying is safe.
 
 ## Available Resources
-- Space & Site Management Guide: `references/SPACE_SITE_MANAGEMENT_GUIDE.md`
+- Deployment script: `scripts/deploy_site.py`
+- File format: `references/SITE_FILE_REFERENCE.md`
+- Example: `templates/site.json`

@@ -9,7 +9,7 @@ Name the file after the role: `liferay/specs/roles/<slug>-spec.md`, e.g. `claims
 ## Mandatory Markdown Structure
 
 ### Build Target
-*   **Output:** `liferay/roles/<slug>/`, where the administration-agent keeps the role payload and its re-runnable script (creates or updates the role by ERC).
+*   **Output:** `liferay/roles/<slug>/`, where the administration-agent writes the role file (`role.json`) it deploys.
 *   **Depends on:** the custom objects and content structures the permissions refer to (by ERC), and the sites or spaces a regular role is limited to (by ERC). `None` when the role only uses built-in resources.
 
 ### 1. Definition
