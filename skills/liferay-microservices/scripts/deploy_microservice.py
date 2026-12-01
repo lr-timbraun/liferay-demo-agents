@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""
+Builds and deploys one microservice client extension (backend actions) to the local LDM stack, wires
+its object actions, and verifies that Liferay can reach it.
+
+  python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project>           Deploy and verify.
+  python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --check   Validate offline.
+
+Run it from the LDM project root (the folder with `meta`). The project layout is documented in
+references/MICROSERVICE_GUIDE.md.
+"""
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import time
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import ldm
+from lda.rest import Liferay, error_text, quote
+
+OBJECTS = "/o/object-admin/v1.0/object-definitions"
+TRIGGERS = ["onAfterAdd", "onAfterUpdate", "onAfterDelete", "standalone"]
+REQUIRED_FILES = ["client-extension.yaml", "Dockerfile", "LCP.json"]
+ERC = re.compile(r"^[A-Z][A-Z0-9_]*$")
+
+
+def fail(message):
+    sys.exit(f"Error: {message}")
+
+
+def validate(project):
+    problems = []
+    for name in REQUIRED_FILES:
+        if not (project / name).is_file():
+            problems.append(f"{name} is missing")
+    if problems:
+        return problems, None, []
+    descriptor = (project / "client-extension.yaml").read_text(encoding="utf-8")
+    if "type: oAuthApplicationUserAgent" not in descriptor:
+        problems.append("client-extension.yaml needs an oAuthApplicationUserAgent (the actions authenticate with it)")
+    if not re.search(r"type: (objectAction|workflowAction|objectValidationRule|notificationType)", descriptor):
+        problems.append("client-extension.yaml declares no objectAction, workflowAction, objectValidationRule or notificationType")
+    if ".serviceAddress:" not in descriptor:
+        problems.append("the oAuthApplicationUserAgent needs a .serviceAddress line")
+    if "curl" not in (project / "Dockerfile").read_text(encoding="utf-8"):
+        problems.append("the Dockerfile must install curl: LDM's health check calls the readiness path with it")
+    try:
+        lcp = json.loads((project / "LCP.json").read_text(encoding="utf-8"))
+    except ValueError as error:
+        return problems + [f"LCP.json is not valid JSON: {error}"], None, []
+    if not re.match(r"^[a-z0-9]+$", str(lcp.get("id", ""))):
+        problems.append("LCP.json 'id' must be lowercase letters and digits")
+    if not isinstance((lcp.get("loadBalancer") or {}).get("targetPort"), int):
+        problems.append("LCP.json needs loadBalancer.targetPort (the port the service listens on)")
+    if not (lcp.get("env") or {}).get("LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES"):
+        problems.append("LCP.json env needs LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES (the OAuth application ERC)")
+    readiness = ((lcp.get("readinessProbe") or {}).get("httpGet") or {}).get("path")
+    if not readiness:
+        problems.append("LCP.json needs readinessProbe.httpGet.path (e.g. /ready)")
+    actions = []
+    actions_file = project / "object-actions.json"
+    if actions_file.is_file():
+        try:
+            actions = json.loads(actions_file.read_text(encoding="utf-8"))
+        except ValueError as error:
+            return problems + [f"object-actions.json is not valid JSON: {error}"], lcp, []
+        executors = set(re.findall(r"^([a-z0-9-]+):\n(?:    .*\n)*?    type: objectAction", descriptor, flags=re.M))
+        for index, action in enumerate(actions if isinstance(actions, list) else []):
+            where = f"object-actions.json[{index}]"
+            if not isinstance(action, dict):
+                problems.append(f"{where}: must be an object")
+                continue
+            if not ERC.match(str(action.get("object", ""))):
+                problems.append(f"{where}.object: the object ERC is required")
+            if not re.match(r"^[a-z][A-Za-z0-9]*$", str(action.get("name", ""))):
+                problems.append(f"{where}.name: a camelCase action name is required")
+            if action.get("trigger") not in TRIGGERS:
+                problems.append(f"{where}.trigger: must be one of {TRIGGERS}")
+            if action.get("action") not in executors:
+                problems.append(f"{where}.action: '{action.get('action')}' is not an objectAction in client-extension.yaml ({sorted(executors)})")
+    return problems, lcp, actions
+
+
+def run(command, cwd, what, timeout=900):
+    result = subprocess.run(command, cwd=cwd, shell=sys.platform == "win32", capture_output=True, text=True, timeout=timeout)
+    if result.returncode != 0:
+        fail(f"{what} failed:\n{(result.stdout + result.stderr)[-2000:]}")
+    return result.stdout
+
+
+def docker(*args):
+    return subprocess.run(["docker", *args], capture_output=True, text=True).stdout.strip()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("project", help="the client extension folder (liferay/client-extensions/<project>)")
+    parser.add_argument("--check", action="store_true", help="validate the project offline")
+    args = parser.parse_args()
+    project = Path(args.project).resolve()
+    name = project.name
+    problems, lcp, actions = validate(project)
+    if problems:
+        print(f"Error: {args.project} has {len(problems)} problem(s):")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    if args.check:
+        print(f"OK: {args.project} is valid ({len(actions)} object action(s) to wire). Nothing was built or deployed.")
+        return
+
+    workspace = Path.cwd()
+    meta = ldm.read_meta()
+    ldm_project = meta.get("project_name") or workspace.name
+    port = lcp["loadBalancer"]["targetPort"]
+    service = f"{ldm_project}-{lcp['id']}"
+    address = f"{service}:{port}"
+    readiness = lcp["readinessProbe"]["httpGet"]["path"]
+
+    # Liferay must call the service on LDM's Docker network: the service's subdomain resolves to the
+    # Liferay container itself inside it, and LDM's rewrite of 'localhost' uses the project name while
+    # the route uses the LCP id. The container name works for both.
+    descriptor_path = project / "client-extension.yaml"
+    descriptor = descriptor_path.read_text(encoding="utf-8")
+    patched = re.sub(r"(\.serviceAddress:\s*)\S+", rf"\g<1>{address}", descriptor)
+    patched = re.sub(r"(\.serviceScheme:\s*)\S+", r"\g<1>http", patched)
+    if patched != descriptor:
+        descriptor_path.write_text(patched, encoding="utf-8")
+        print(f"Service address set to {address}.")
+
+    liferay_dir = workspace / "liferay"
+    gradle = liferay_dir / ("gradlew.bat" if sys.platform == "win32" else "gradlew")
+    print(f"Building {name} ...")
+    run([str(gradle), f":client-extensions:{name}:build", "-q"], liferay_dir, "the Gradle build")
+    built = project / "dist" / f"{name}.zip"
+    if not built.is_file():
+        fail(f"the build produced no {built}")
+    with zipfile.ZipFile(built) as archive:
+        config = json.loads(archive.read(f"{name}.client-extension-config.json"))
+        files = [n for n in archive.namelist() if not n.endswith("/")]
+        # LDM builds the container from this folder; refresh it with the new build.
+        context = workspace / "client-extensions" / name
+        for member in files:
+            target = context / member
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive.read(member))
+    for folder in ("client-extensions", "osgi/client-extensions"):
+        (workspace / folder).mkdir(parents=True, exist_ok=True)
+        shutil.copy2(built, workspace / folder / f"{name}.zip")
+    print(f"Deployed {name}.zip to Liferay.")
+
+    application = next((pid.split("~", 1)[1] for pid, c in config.items() if c.get("type") == "oAuthApplicationUserAgent"), None)
+    workflow_actions = [pid.split("~", 1)[1] for pid, c in config.items() if c.get("type") == "workflowAction"]
+
+    compose = (workspace / "docker-compose.yml").read_text(encoding="utf-8") if (workspace / "docker-compose.yml").is_file() else ""
+    if not re.search(rf"^  {re.escape(service)}:\s*$", compose, flags=re.M):
+        print(f"\nFirst deployment of '{name}': LDM must add its container ({service}) to the stack, which needs a restart.")
+        print(f"Ask the user to run, in {workspace}:  ldm stop  then  ldm run   (approve the administrator prompt for the hosts entry)")
+        print("Then run this script again to finish wiring and verification.")
+        sys.exit(2)
+    print(f"Rebuilding the {service} container ...")
+    run(["ldm", "deploy", "-y", "--rebuild", ldm_project, service], workspace, "ldm deploy")
+
+    deadline = time.time() + 240
+    while time.time() < deadline and "healthy" != docker("inspect", "--format", "{{.State.Health.Status}}", service):
+        time.sleep(5)
+    health = docker("inspect", "--format", "{{.State.Health.Status}}", service)
+    if health != "healthy":
+        fail(f"container {service} is '{health or 'missing'}'. Its log:\n{docker('logs', '--tail', '40', service)}")
+
+    home_page = workspace / "routes" / "default" / name / f"{application}.oauth2.home.page.uri"
+    deadline = time.time() + 240
+    while time.time() < deadline and not (home_page.is_file() and address in home_page.read_text(encoding="utf-8")):
+        time.sleep(5)
+    if not (home_page.is_file() and address in home_page.read_text(encoding="utf-8")):
+        fail(f"Liferay has not registered the OAuth application '{application}' with {address} yet; check the Liferay log.")
+
+    liferay = Liferay()
+    status, data = liferay.get(f"/o/oauth2/application?externalReferenceCode={quote(application)}")
+    if status != 200 or not (data or {}).get("client_id"):
+        fail(f"the OAuth application '{application}' is not registered in Liferay")
+
+    for action in actions:
+        status, definition = liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(action['object'])}")
+        if status != 200:
+            fail(f"object '{action['object']}' does not exist; deploy it before wiring its action.")
+        body = {"active": True, "name": action["name"], "label": {k.replace("-", "_"): v for k, v in (action.get("label") or {"en-US": action["name"]}).items()},
+                "objectActionTriggerKey": action["trigger"], "objectActionExecutorKey": f"function#{action['action']}",
+                "conditionExpression": action.get("condition") or "", "parameters": {}}
+        if action.get("errorMessage"):
+            body["errorMessage"] = {k.replace("-", "_"): v for k, v in action["errorMessage"].items()}
+        status, existing = liferay.get(f"{OBJECTS}/{definition['id']}/object-actions?pageSize=200")
+        match = next((a for a in (existing or {}).get("items", []) if a.get("name") == action["name"]), None)
+        if match:
+            status, saved = liferay.request("PUT", f"/o/object-admin/v1.0/object-actions/{match['id']}", body)
+        else:
+            status, saved = liferay.request("POST", f"{OBJECTS}/{definition['id']}/object-actions", body)
+        if status not in (200, 201):
+            fail(f"saving object action '{action['name']}' on '{action['object']}' failed (HTTP {status}): {error_text(saved)}")
+        print(f"Object action '{action['name']}' on '{action['object']}' ({action['trigger']}) wired to {action['action']}.")
+
+    ready = subprocess.run(["docker", "exec", service, "curl", "-fsS", f"http://localhost:{port}{readiness}"], capture_output=True, text=True)
+    if ready.returncode != 0:
+        fail(f"{service} does not answer {readiness}: {ready.stderr.strip()}")
+    print(f"\nMicroservice '{name}' deployed and verified: container {service} is healthy and registered as {address}.")
+    for erc in workflow_actions:
+        print(f"Workflow action '{erc}': reference it in a workflow task action as <script-language>function#{erc}</script-language>.")
+    print(f"Follow its log with: docker logs -f {service}")
+
+
+if __name__ == "__main__":
+    main()

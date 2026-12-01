@@ -27,7 +27,7 @@ One row per task node: who acts on it, as a role name with its role type (regula
 One row per transition: from node, transition name, label as the user sees it on the button, and target node. Mark each node's default transition.
 
 ### 5. Actions and Notifications
-*   **Actions:** per node, what happens on entry or exit: status updates (e.g. set the item to `approved`), field updates on an object entry, or a call to a workflow action client extension (by its id). State the exact values written.
+*   **Actions:** per node, what happens on entry or exit: status updates (e.g. set the item to `approved`), field updates on an object entry, or a call to a workflow action client extension (by its ERC; the workflow references it as `function#<ERC>`). State the exact values written. When that backend action takes the task's transition itself, the task must be assigned to the user who triggered the workflow (`<user/>`): Liferay refuses the transition for a task assigned to a role.
 *   **Notifications:** per node, who is notified (role, user, creator), through which channel (email, in-app notification), and the full message text per language, including the placeholders it uses (e.g. the item's title).
 
 ### 6. Timers and Escalation

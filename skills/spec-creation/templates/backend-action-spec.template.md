@@ -15,7 +15,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 1. Identity
 *   **Project Name:** [project-name]
 *   **Display Name and Description:** [Display name] / [One-line description]
-*   **Runtime:** [Python 3.12 (FastAPI) | Node.js 20 (Express)]
+*   **Runtime:** Python 3.12 (FastAPI)
 
 ## 2. Triggers
 | Extension ID | Type | Route | Trigger | Condition | Label (per language) | Error Message (per language) |
@@ -24,8 +24,8 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | [project-name-review] | [workflowAction] | [/workflow/review] | [workflow-name, node [review], on entry; then transition [approve / None]] | [-] | [-] | [-] |
 
 ## 3. Authorization
-*   **OAuth2 Application:** [OAUTH_APP_ERC], [user agent | headless server]
-*   **Scopes:** [C_ObjectName.everything, Liferay.Headless.Admin.Workflow.everything, ...]
+*   **OAuth2 Application:** [oauth-app-erc] (user agent)
+*   **Scopes:** [c_objectname.everything, Liferay.Headless.Admin.Workflow.everything, ...]
 *   **External Credentials:** [ENV_VARIABLE_NAME, ... | None]
 
 ## 4. Input

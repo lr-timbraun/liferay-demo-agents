@@ -19,7 +19,7 @@ Two rules apply to every backend action:
 ### 1. Identity
 *   **Project Name:** the folder name under `liferay/client-extensions/` (lowercase, `-`), e.g. `everflow-claim-scoring`.
 *   **Display Name and Description:** as administrators see the extension, one line each.
-*   **Runtime:** `Python` (FastAPI) or `Node.js` (Express), with the language version, e.g. `Python 3.12`.
+*   **Runtime:** `Python 3.12 (FastAPI)`, the runtime the microservice-agent's template and deploy script support.
 
 ### 2. Triggers
 One row per handler:
@@ -27,10 +27,10 @@ One row per handler:
 *   **Type:** `objectAction` or `workflowAction`.
 *   **Route:** the path the service serves for this handler, e.g. `/object/claim-added`.
 *   **Object action trigger:** the object ERC, the event (`onAfterAdd`, `onAfterUpdate`, `onAfterDelete`, or `standalone` for a button in the entry's action menu), the object action name and label per language, an optional condition expression (e.g. `status == "submitted"`), and for `standalone` the error message per language shown when the action fails.
-*   **Workflow action trigger:** the workflow name, the node and whether it runs on entry or exit, and the transition the service takes afterwards (or `None` when the workflow moves on by itself).
+*   **Workflow action trigger:** the workflow name, the node and whether it runs on entry or exit, and the transition the service takes afterwards (or `None` when the workflow moves on by itself). The service can only take a transition on a task assigned to the user who triggered the workflow (`<assignments><user/></assignments>`); state that assignment in the workflow's spec.
 
 ### 3. Authorization
-*   **OAuth2 Application:** the ERC of the OAuth2 application the extension declares, its type (`user agent`: the service acts as the user who triggered the event; `headless server`: the service acts as its own service account), and the exact scopes, e.g. `C_Claim.everything`, `Liferay.Headless.Admin.Workflow.everything`.
+*   **OAuth2 Application:** the ERC of the OAuth2 application the extension declares, always a `user agent` application (the service acts as the user who triggered the event), and the exact scopes: for a custom object its lowercase internal name, e.g. `c_claim.everything` for the object `Claim`; `Liferay.Headless.Admin.Workflow.everything` to take workflow transitions; `Liferay.Headless.<Name>.everything` for other APIs.
 *   **External Credentials:** environment variable names for external systems (never their values), or `None`.
 
 ### 4. Input

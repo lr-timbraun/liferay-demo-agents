@@ -1,61 +1,57 @@
-import os
+"""Backend actions of the ACME claims demo. Replace the example logic with the rules of the spec.
+
+Liferay calls every route below with a JWT; liferay.verify() checks it and returns a client that acts
+as the user who triggered the action. Payloads (verified on Liferay 2026.Q4):
+- object action: objectActionTriggerKey, classPK (entry id), userId, userName, preferredLanguageId,
+  objectEntry.values (field values), objectEntryDTO<ObjectName> (the entry as the REST API returns it).
+- workflow action: entryClassPK, entryClassName, entryType, taskName, nextTransitionNames, userId,
+  entryDTO (the entry), transitionURL (relative path; POST {"transitionName": ...} to it to complete
+  the task - only works when the task is assigned to the triggering user, e.g. <assignments><user/>).
+"""
+import json
+import logging
+
 from fastapi import FastAPI, HTTPException, Request
-from pydantic import BaseModel
-from typing import Dict, Any
 
-app = FastAPI(title="Liferay Demo Agent Microservice REST Provider")
+import liferay
 
-class ObjectActionPayload(BaseModel):
-    companyId: int
-    eventType: str
-    objectDefinitionKey: str
-    objectEntryId: int
-    values: Dict[str, Any]
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("acme-claims-actions")
+app = FastAPI()
 
-class WorkflowActionPayload(BaseModel):
-    companyId: int
-    entryClassName: str
-    entryClassPK: int
-    userId: int
-    workflowContext: Dict[str, Any]
 
-@app.get("/health")
-def health_check():
-    return {"status": "healthy"}
+@app.get("/ready")
+def ready():
+    return {"status": "READY"}
 
-@app.post("/object-action")
-async def handle_object_action(payload: ObjectActionPayload):
-    print(f"Received Object Action [Event: {payload.eventType}] for ID {payload.objectEntryId}")
+
+@app.post("/claims/triage")
+async def triage_claim(request: Request):
+    """Object action (onAfterAdd on ACME_CLAIM): sets the priority from the claimed amount."""
+    token, claims, portal = liferay.verify(request)
+    payload = await request.json()
+    entry_id = payload["classPK"]
+    values = payload["objectEntry"]["values"]
+    log.info("ACTION triage claim %s by %s", entry_id, payload.get("userName"))
+    priority = "high" if float(values.get("claimedAmount") or 0) >= 10000 else "normal"
     try:
-        # IMPLEMENT BUSINESS LOGIC HERE
-        # Example: if payload.eventType == "onAfterAdd": ...
-        
-        return {
-            "status": "success",
-            "message": f"Processed object action {payload.eventType} successfully."
-        }
-    except Exception as e:
-        print(f"Error handling object action: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        portal.patch(f"/o/c/claims/{entry_id}", {"priority": priority})
+    except RuntimeError as error:
+        log.error("ACTION triage claim %s failed: %s", entry_id, error)
+        raise HTTPException(500, str(error))
+    log.info("ACTION triage claim %s done: priority=%s", entry_id, priority)
+    return {"priority": priority}
 
-@app.post("/workflow-action")
-async def handle_workflow_action(payload: WorkflowActionPayload):
-    print(f"Received Workflow Action for entry {payload.entryClassPK} (Class: {payload.entryClassName})")
-    try:
-        transition = payload.workflowContext.get("transitionName", "unknown")
-        print(f"Workflow transitioning via: {transition}")
-        
-        # IMPLEMENT TRANSITION LOGIC HERE
-        
-        return {
-            "status": "success",
-            "message": f"Processed workflow transition '{transition}' successfully."
-        }
-    except Exception as e:
-        print(f"Error handling workflow action: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
 
-if __name__ == "__main__":
-    import uvicorn
-    port = int(os.getenv("PORT", 8080))
-    uvicorn.run(app, host="0.0.0.0", port=port)
+@app.post("/claims/auto-approve")
+async def auto_approve(request: Request):
+    """Workflow action (onEntry of the 'review' task): approves small claims automatically."""
+    token, claims, portal = liferay.verify(request)
+    payload = await request.json()
+    amount = float(((payload.get("entryDTO") or {}).get("properties") or {}).get("claimedAmount") or 0)
+    if amount >= 1000:
+        log.info("WORKFLOW claim %s stays in review (amount %s)", payload["entryClassPK"], amount)
+        return {"transition": None}
+    portal.post(payload["transitionURL"], {"transitionName": "approve"})
+    log.info("WORKFLOW claim %s approved automatically (amount %s)", payload["entryClassPK"], amount)
+    return {"transition": "approve"}

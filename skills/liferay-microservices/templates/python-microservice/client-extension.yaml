@@ -1,20 +1,25 @@
-# Liferay Client Extension Descriptor
-# Defines Object Action and Workflow Action integrations
-
-assembleHeaderLanguageKey: my-microservice-header
-assembleHeaderLanguageValue: My Microservice
-dxp.api.version: "7.4"
-
-# Define REST providers / Object Actions
-my-object-action:
-    name: My Object Action Webhook
+assemble:
+    -   include:
+            -   "*.py"
+            -   requirements.txt
+            -   Dockerfile
+            -   LCP.json
+acme-claims-actions-oaua:
+    # deploy_microservice.py sets the address: the service's container on LDM's network.
+    .serviceAddress: localhost:8000
+    .serviceScheme: http
+    name: ACME Claims Actions
+    scopes:
+        -   c_claim.everything
+        -   Liferay.Headless.Admin.Workflow.everything
+    type: oAuthApplicationUserAgent
+acme-claims-triage:
+    name: ACME Claim Triage
+    oAuth2ApplicationExternalReferenceCode: acme-claims-actions-oaua
+    resourcePath: /claims/triage
     type: objectAction
-    url: /object-action
-    # Map to the target Object
-    objectDefinitionKey: C_MyObject
-
-# Define REST providers / Workflow Actions
-my-workflow-action:
-    name: My Workflow Action Webhook
+acme-claims-auto-approve:
+    name: ACME Claim Auto Approval
+    oAuth2ApplicationExternalReferenceCode: acme-claims-actions-oaua
+    resourcePath: /claims/auto-approve
     type: workflowAction
-    url: /workflow-action

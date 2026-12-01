@@ -21,5 +21,18 @@ You MUST NOT attempt to draft workflows from memory. You MUST load and read thes
 ### 2. Standard Transitions
 - Unless the spec says otherwise, every workflow task node MUST define an approval path transitioning to `approved` state, and a rejection path transitioning to `rejected` state.
 
+### 3. Calling a Backend Action (Workflow Action Client Extension)
+When the spec has a node call a backend action, add a task action whose script language names the client extension's `workflowAction` ERC (verified on 2026.Q4):
+```xml
+<action>
+    <name>auto-approve</name>
+    <script><![CDATA[]]></script>
+    <script-language>function#acme-claims-auto-approve</script-language>
+    <priority>1</priority>
+    <execution-type>onEntry</execution-type>
+</action>
+```
+If the backend action takes the task's transition itself, assign that task to the user who triggered the workflow (`<assignments><user/></assignments>`): Liferay refuses the transition for a task assigned to a role. A terminal state can set the approved status with `<action><name>approve</name><status>0</status><priority>1</priority><execution-type>onEntry</execution-type></action>`.
+
 ## Available Resources
 - Standard Workflow Template: `templates/standard-approval.xml`
