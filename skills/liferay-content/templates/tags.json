@@ -1,10 +1,8 @@
 {
-  "tags": {
-    "space": "ACME_NEWSROOM",
-    "names": [
-      "solar",
-      "augsburg",
-      "grid storage"
-    ]
-  }
+  "space": "ACME_NEWSROOM",
+  "tags": [
+    "solar",
+    "augsburg",
+    "grid storage"
+  ]
 }

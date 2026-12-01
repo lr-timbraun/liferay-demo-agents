@@ -10,22 +10,22 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## Build Target
 *   **Output:** `liferay/taxonomy/[vocabulary-slug]/`
-*   **Depends on:** [Site ERC (if not Global), Space or site ERC holding the tags, structure or object ERCs it is limited to, or `None`]
+*   **Depends on:** [Space ERC, and the structure ERCs it is limited to]
 
 ## 1. Vocabulary
+*   **Space ERC:** [SPACE_ERC]
 *   **Name:** [en-US: Industry; de-DE: Branche]
 *   **ERC:** [VOCABULARY_ERC]
 *   **Description:** [en-US: ...; de-DE: ...]
-*   **Location:** [Global | SITE_ERC]
 *   **Visibility:** [public | internal]
-*   **Facet Reference:** [L_GLOBAL&&VOCABULARY_ERC]
+*   **Facet Reference:** [SPACE_ERC&&VOCABULARY_ERC]
 
 ## 2. Usage
 *   **Multiple Categories:** [yes | no]
 
-| Content Type ERC | Kind | Required |
-| :--- | :--- | :--- |
-| [STRUCTURE_OR_OBJECT_ERC, or All content types] | [CMS structure | object | file] | [no] |
+| Content Structure ERC | Required |
+| :--- | :--- |
+| [STRUCTURE_ERC, or All content types] | [no] |
 
 ## 3. Categories
 | Category ERC | Parent Category ERC | Name (per language) | Description (per language) |
@@ -34,8 +34,6 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | [CHILD_CATEGORY_ERC] | [CATEGORY_ERC] | [en-US: ...; de-DE: ...] | [-] |
 
 ## 4. Tags
-*   **Location:** [SPACE_ERC | SITE_ERC, or `None`]
-
 | Tag Name |
 | :--- |
 | [lowercase name] |

@@ -259,13 +259,11 @@ class Deployer:
     # ---- items -----------------------------------------------------------------------------------
 
     def find_category(self, erc):
-        """Looks a category up by ERC in Global and in every site connected to the Space."""
+        """Looks a category up by ERC in the items' Space: taxonomy lives only in Spaces."""
         if erc not in self.category_ids:
-            for group in ["L_GLOBAL"] + self.connected_sites:
-                status, data = self.liferay.get(f"{TAXONOMY}/sites/{quote(group)}/taxonomy-categories/by-external-reference-code/{quote(erc)}")
-                if status == 200:
-                    self.category_ids[erc] = data["id"]
-                    break
+            status, data = self.liferay.get(f"{TAXONOMY}/sites/{quote(self.data['space'])}/taxonomy-categories/by-external-reference-code/{quote(erc)}")
+            if status == 200:
+                self.category_ids[erc] = data["id"]
         return self.category_ids.get(erc)
 
     def category_id(self, erc):
@@ -276,14 +274,12 @@ class Deployer:
         status, _ = self.liferay.get(f"{SPACES}/{quote(space)}")
         if status != 200:
             sys.exit(f"Error: space '{space}' does not exist; deploy its site file first.")
-        status, sites = self.liferay.get(f"{SPACES}/{quote(space)}/connected-sites?pageSize=100")
-        self.connected_sites = [s["externalReferenceCode"] for s in (sites or {}).get("items", []) if s.get("externalReferenceCode")]
         # Resolve every category before saving anything, so a missing vocabulary stops cleanly after the
         # structure exists (a vocabulary limited to this structure can only be created once it does).
         missing = [c for item in self.data.get("items") or [] for c in item.get("categories") or [] if not self.find_category(c)]
         if missing:
-            sys.exit(f"Error: structure '{self.structure['erc']}' is deployed, but categories {sorted(set(missing))} do not exist. "
-                     "Deploy their taxonomy, then run this file again to save the items.")
+            sys.exit(f"Error: structure '{self.structure['erc']}' is deployed, but categories {sorted(set(missing))} do not exist in space '{space}'. "
+                     "Deploy the Space's taxonomy, then run this file again to save the items.")
         for item in self.data.get("items") or []:
             path = f"{self.rest}/scopes/{quote(space)}/by-external-reference-code/{quote(item['erc'])}"
             status, existing = self.liferay.get(path)

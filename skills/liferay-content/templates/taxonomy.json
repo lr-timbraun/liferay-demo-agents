@@ -1,4 +1,5 @@
 {
+  "space": "ACME_NEWSROOM",
   "defaultLanguage": "en-US",
   "vocabulary": {
     "erc": "ACME_INDUSTRY",
@@ -9,7 +10,6 @@
     "description": {
       "en-US": "Industries Acme serves."
     },
-    "location": "Global",
     "visibility": "public",
     "multiValued": true,
     "contentTypes": [

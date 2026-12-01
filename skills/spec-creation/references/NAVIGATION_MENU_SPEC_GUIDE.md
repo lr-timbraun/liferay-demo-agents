@@ -27,7 +27,7 @@ One row per item, top to bottom, with its level shown by numbering (`1`, `1.1`, 
     *   **URL:** an absolute URL (`https://...`) or a site path (`/web/acme/contact`), and whether it opens in a new tab.
     *   **Submenu:** a heading without a link that groups its child items (e.g. a dropdown `Services`).
     *   **Content item:** one CMS content item or object entry, opened in its display page: the content structure or object ERC, the item ERC, and the Space ERC (CMS content) or site ERC (site-scoped object). A display page template for that type must exist.
-    *   **Vocabulary:** lists the categories of one vocabulary as menu entries, each opening the category's display page: vocabulary ERC, the ERC of the site or Space that owns it (`L_GLOBAL` for global vocabularies), and whether the vocabulary name appears as its own level above the categories.
+    *   **Vocabulary:** lists the categories of one vocabulary as menu entries, each opening the category's display page: vocabulary ERC, the ERC of the Space that owns it, and whether the vocabulary name appears as its own level above the categories.
 *   **Label:** per language the demo uses. For a Page item, write `page name` to show the page's own name in each language instead of a custom label.
 *   **Children:** items numbered below this one. Any item type can have children; the menu display decides how many levels are shown.
 

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-Creates or updates one vocabulary with its category tree, and/or the tags of a Space or site, from a
-taxonomy file, then verifies the result.
+Creates or updates the taxonomy of one Space from a taxonomy file: one vocabulary with its category tree,
+and/or the Space's tags. Then verifies the result.
 
   python <skill_dir>/scripts/deploy_taxonomy.py liferay/taxonomy/<slug>/taxonomy.json           Deploy and verify.
   python <skill_dir>/scripts/deploy_taxonomy.py liferay/taxonomy/<slug>/taxonomy.json --check   Validate offline.
 
 Run it from the workspace root. The file format is documented in references/TAXONOMY_FILE_REFERENCE.md.
 Everything is matched by external reference code, so running the file again updates in place.
+Taxonomy lives only in Spaces: vocabularies and tags are created in the Space the file names.
 """
 import argparse
 import json
@@ -21,22 +22,21 @@ from lda.rest import Liferay, error_text, quote
 TAXONOMY = "/o/headless-admin-taxonomy/v1.0"
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
 SPACES = "/o/headless-asset-library/v1.0/asset-libraries"
-SITES = "/o/headless-admin-site/v1.0/sites"
 ERC = re.compile(r"^[A-Z][A-Z0-9_]*$")
 LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
 
 
-def text_map(value, where, problems, required=True):
+def text_map(value, where, problems, default, required=True):
     if value is None:
         if required:
             problems.append(f"{where}: is required")
-        return {}
+        return
     if isinstance(value, str) and value.strip():
-        return {"en-US": value}
+        return
     if not isinstance(value, dict) or not value or not all(isinstance(k, str) and LANGUAGE.match(k) for k in value):
         problems.append(f"{where}: must be a string or a map of translations such as {{\"en-US\": \"...\"}}")
-        return {}
-    return value
+    elif default not in value:
+        problems.append(f"{where}: needs a value in the default language '{default}'")
 
 
 def validate(data):
@@ -44,8 +44,10 @@ def validate(data):
     if not isinstance(data, dict):
         return ["file: must be a JSON object"]
     for key in data:
-        if key not in {"defaultLanguage", "vocabulary", "categories", "tags"}:
+        if key not in {"space", "defaultLanguage", "vocabulary", "categories", "tags"}:
             problems.append(f"file: unknown property '{key}'")
+    if not isinstance(data.get("space"), str) or not ERC.match(data["space"]):
+        problems.append("space: the ERC of the Space that holds the vocabulary and tags is required")
     if "vocabulary" not in data and "tags" not in data:
         problems.append("file: needs a 'vocabulary', 'tags', or both")
     default = data.get("defaultLanguage", "en-US")
@@ -57,17 +59,12 @@ def validate(data):
             problems.append("vocabulary: must be an object")
             vocabulary = {}
         for key in vocabulary:
-            if key not in {"erc", "name", "description", "location", "visibility", "multiValued", "contentTypes"}:
+            if key not in {"erc", "name", "description", "visibility", "multiValued", "contentTypes"}:
                 problems.append(f"vocabulary: unknown property '{key}'")
         if not isinstance(vocabulary.get("erc"), str) or not ERC.match(vocabulary["erc"]) or vocabulary["erc"].startswith("L_"):
             problems.append("vocabulary.erc: must be uppercase letters, digits and '_' ('L_' is reserved)")
-        names = text_map(vocabulary.get("name"), "vocabulary.name", problems)
-        if names and isinstance(vocabulary.get("name"), dict) and default not in names:
-            problems.append(f"vocabulary.name: needs a value in the default language '{default}'")
-        text_map(vocabulary.get("description"), "vocabulary.description", problems, required=False)
-        location = vocabulary.get("location", "Global")
-        if location != "Global" and not (isinstance(location, str) and ERC.match(location)):
-            problems.append("vocabulary.location: must be 'Global' or a site ERC")
+        text_map(vocabulary.get("name"), "vocabulary.name", problems, default)
+        text_map(vocabulary.get("description"), "vocabulary.description", problems, default, required=False)
         if vocabulary.get("visibility", "public") not in ("public", "internal"):
             problems.append("vocabulary.visibility: must be 'public' or 'internal'")
         if not isinstance(vocabulary.get("multiValued", True), bool):
@@ -93,20 +90,12 @@ def validate(data):
             problems.append(f"{where}.erc: '{category['erc']}' is defined twice")
         if category.get("parent") is not None and category["parent"] not in seen:
             problems.append(f"{where}.parent: '{category['parent']}' must be a category listed before this one")
-        text_map(category.get("name"), f"{where}.name", problems)
-        text_map(category.get("description"), f"{where}.description", problems, required=False)
+        text_map(category.get("name"), f"{where}.name", problems, default)
+        text_map(category.get("description"), f"{where}.description", problems, default, required=False)
         seen.add(category.get("erc"))
     tags = data.get("tags")
-    if tags is not None:
-        if not isinstance(tags, dict) or (("space" in tags) == ("site" in tags)):
-            problems.append("tags: must be {\"space\": \"<Space ERC>\" or \"site\": \"<site ERC>\", \"names\": [...]}")
-        else:
-            for key in tags:
-                if key not in {"space", "site", "names"}:
-                    problems.append(f"tags: unknown property '{key}'")
-            names = tags.get("names")
-            if not isinstance(names, list) or not names or not all(isinstance(n, str) and n == n.lower() and n.strip() for n in names):
-                problems.append("tags.names: must be a list of lowercase tag names")
+    if tags is not None and (not isinstance(tags, list) or not tags or not all(isinstance(n, str) and n.strip() and n == n.lower() for n in tags)):
+        problems.append("tags: must be a list of lowercase tag names")
     return problems
 
 
@@ -131,10 +120,19 @@ class Deployer:
         return data
 
     def deploy(self):
+        space = self.data["space"]
+        status, data = self.liferay.get(f"{SPACES}/{quote(space)}")
+        if status != 200:
+            sys.exit(f"Error: space '{space}' does not exist; deploy its site file before this taxonomy.")
+        # The taxonomy endpoints for Spaces take the Space's numeric id, not its ERC.
+        self.base = f"{TAXONOMY}/asset-libraries/{data['id']}"
         if "vocabulary" in self.data:
             self.deploy_vocabulary()
         if "tags" in self.data:
-            self.deploy_tags()
+            for name in self.data["tags"]:
+                erc = tag_erc(name)
+                self.call("PUT", f"{self.base}/keywords/by-external-reference-code/{quote(erc)}", {"externalReferenceCode": erc, "name": name}, f"saving tag '{name}'")
+            print(f"{len(self.data['tags'])} tags saved in space '{space}'.")
 
     def content_type(self, entry):
         """Liferay identifies a content type in a vocabulary by its label in the default language."""
@@ -148,21 +146,17 @@ class Deployer:
 
     def deploy_vocabulary(self):
         v = self.data["vocabulary"]
-        location = v.get("location", "Global")
-        group = "L_GLOBAL" if location == "Global" else location
-        if group != "L_GLOBAL" and self.liferay.get(f"{SITES}/{quote(group)}")[0] != 200:
-            sys.exit(f"Error: site '{group}' does not exist; deploy it before this vocabulary.")
         names = i18n(v["name"], self.default)
         types = [self.content_type(t) for t in v.get("contentTypes") or []] or \
                 [{"type": "AllAssetTypes", "subtype": "AllAssetSubtypes", "typeId": 0, "required": False}]
         body = {"externalReferenceCode": v["erc"], "name": names.get(self.default), "name_i18n": names,
                 "description_i18n": i18n(v.get("description"), self.default),
                 "visibilityType": v.get("visibility", "public").upper(), "multiValued": v.get("multiValued", True), "assetTypes": types}
-        self.vocabulary_path = f"{TAXONOMY}/sites/{quote(group)}/taxonomy-vocabularies/by-external-reference-code/{quote(v['erc'])}"
+        self.vocabulary_path = f"{self.base}/taxonomy-vocabularies/by-external-reference-code/{quote(v['erc'])}"
         vocabulary = self.call("PUT", self.vocabulary_path, body, f"saving vocabulary '{v['erc']}'")
         self.vocabulary_id = vocabulary["id"]
         self.expected_types = {t["type"] for t in types}
-        print(f"Vocabulary '{v['erc']}' saved in {location}.")
+        print(f"Vocabulary '{v['erc']}' saved in space '{self.data['space']}'.")
 
         ids = {}
         for category in self.data.get("categories") or []:
@@ -184,24 +178,6 @@ class Deployer:
         if ids:
             print(f"{len(ids)} categories saved.")
 
-    def deploy_tags(self):
-        tags = self.data["tags"]
-        if "space" in tags:
-            status, space = self.liferay.get(f"{SPACES}/{quote(tags['space'])}")
-            if status != 200:
-                sys.exit(f"Error: space '{tags['space']}' does not exist; deploy its site file first.")
-            # The keyword endpoints take the Space's numeric id, not its ERC.
-            base = f"{TAXONOMY}/asset-libraries/{space['id']}/keywords"
-        else:
-            if self.liferay.get(f"{SITES}/{quote(tags['site'])}")[0] != 200:
-                sys.exit(f"Error: site '{tags['site']}' does not exist.")
-            base = f"{TAXONOMY}/sites/{quote(tags['site'])}/keywords"
-        self.tag_base = base
-        for name in tags["names"]:
-            erc = tag_erc(name)
-            self.call("PUT", f"{base}/by-external-reference-code/{quote(erc)}", {"externalReferenceCode": erc, "name": name}, f"saving tag '{name}'")
-        print(f"{len(tags['names'])} tags saved in {tags.get('space') or tags.get('site')}.")
-
     def verify(self):
         problems = []
         if "vocabulary" in self.data:
@@ -219,10 +195,9 @@ class Deployer:
                 parent = (stored.get("parentTaxonomyCategory") or {}).get("externalReferenceCode")
                 if parent != category.get("parent"):
                     problems.append(f"category '{category['erc']}' is below {parent or 'the vocabulary'}, expected {category.get('parent') or 'the vocabulary'}")
-        if "tags" in self.data:
-            for name in self.data["tags"]["names"]:
-                if self.liferay.get(f"{self.tag_base}/by-external-reference-code/{quote(tag_erc(name))}")[0] != 200:
-                    problems.append(f"tag '{name}' cannot be read back")
+        for name in self.data.get("tags") or []:
+            if self.liferay.get(f"{self.base}/keywords/by-external-reference-code/{quote(tag_erc(name))}")[0] != 200:
+                problems.append(f"tag '{name}' cannot be read back")
         return problems
 
 
@@ -241,7 +216,7 @@ def main():
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    summary = f"{len(data.get('categories') or [])} categories, {len((data.get('tags') or {}).get('names') or [])} tags"
+    summary = f"{len(data.get('categories') or [])} categories, {len(data.get('tags') or [])} tags"
     if args.check:
         print(f"OK: {args.file} is valid ({summary}). Liferay was not contacted.")
         return
@@ -253,12 +228,8 @@ def main():
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    vocabulary = data.get("vocabulary")
-    if vocabulary:
-        group = "L_GLOBAL" if vocabulary.get("location", "Global") == "Global" else vocabulary["location"]
-        print(f"Taxonomy deployed and verified ({summary}). Category Facet reference: {group}&&{vocabulary['erc']}")
-    else:
-        print(f"Taxonomy deployed and verified ({summary}).")
+    facet = f" Category Facet reference: {data['space']}&&{data['vocabulary']['erc']}" if data.get("vocabulary") else ""
+    print(f"Taxonomy deployed and verified ({summary}).{facet}")
 
 
 if __name__ == "__main__":

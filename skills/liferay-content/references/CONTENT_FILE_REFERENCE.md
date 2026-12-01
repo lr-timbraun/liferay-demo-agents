@@ -35,7 +35,7 @@ Running the file again adds fields that are new in the file. A field's type cann
 | --- | --- | --- |
 | `erc` | yes | Item ERC; pages show one specific item by it. |
 | `values` | yes | Field name to value. Translated fields take a text value; `image` takes a file name next to the content file (`plant-opening.jpg`); `date` is `2027-03-15`; `dateTime` is `2027-03-15T09:00:00Z`; numbers and booleans are JSON values. Required fields must be present. |
-| `categories` | no | Category ERCs. They are looked up in Global and in the sites the Space is connected to. |
+| `categories` | no | Category ERCs from a vocabulary of the same Space (taxonomy lives only in Spaces). |
 | `tags` | no | Tag names (lowercase). |
 
 Images are uploaded as CMS documents of the Space. To replace an image, give the new file a new name: a file with the same name as the stored one is kept, so re-runs do not upload copies.
@@ -43,7 +43,7 @@ Images are uploaded as CMS documents of the Space. To replace an image, give the
 ## Behavior
 
 - Running the same file again updates the structure and items in place; nothing is duplicated.
-- Categories are checked before any item is saved. If one is missing, the script stops after deploying the structure: deploy the taxonomy (a vocabulary limited to this structure can only be created once the structure exists), then run the file again.
+- Categories are checked before any item is saved. If one is missing, the script stops after deploying the structure: deploy the Space's taxonomy (a vocabulary limited to this structure can only be created once the structure exists), then run the file again.
 - Guest view is added to each item's existing permissions; nothing else is changed.
 - Items are visible on a site only through a display page template (page-creation skill) or a Collection Display, and only on sites connected to the Space.
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

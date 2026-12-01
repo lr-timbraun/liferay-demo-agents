@@ -1,6 +1,6 @@
 ---
 name: liferay-content
-description: Creates or updates CMS content in Spaces - one content structure with its items (translations, images, categories, tags, guest visibility) - and taxonomy (vocabularies, category trees, tags), from content and taxonomy files deployed and verified by scripts.
+description: Creates or updates CMS content in Spaces - one content structure with its items (translations, images, categories, tags, guest visibility) - and the taxonomy of a Space (vocabulary, category tree, tags), from content and taxonomy files deployed and verified by scripts.
 ---
 
 # Skill: CMS Content and Taxonomy
@@ -8,7 +8,7 @@ description: Creates or updates CMS content in Spaces - one content structure wi
 ## Description
 Content editors publish lives in **Spaces** as items of **CMS content structures** (Liferay's object-based CMS). Two file types, each deployed and verified by a script:
 - A **content file** (`liferay/content/<structure-erc>/content.json`) describes one structure and its items; `scripts/deploy_content.py` creates or extends the structure, publishes it and saves the items.
-- A **taxonomy file** (`liferay/taxonomy/<slug>/taxonomy.json`) describes one vocabulary with its categories and/or the tags of a Space or site; `scripts/deploy_taxonomy.py` saves them.
+- A **taxonomy file** (`liferay/taxonomy/<slug>/taxonomy.json`) describes the taxonomy of one Space (a vocabulary with its categories, and/or the Space's tags; taxonomy lives only in Spaces); `scripts/deploy_taxonomy.py` saves them.
 
 Both match everything by external reference code, so running a file again updates in place. Presentation is not part of this skill: items appear on pages through display page templates and Collection Displays (page-creation skill).
 
