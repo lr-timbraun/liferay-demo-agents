@@ -11,8 +11,8 @@ Name the file after the vocabulary: `liferay/specs/taxonomy/<vocabulary-slug>-sp
 ## Mandatory Markdown Structure
 
 ### Build Target
-*   **Output:** `liferay/taxonomy/<vocabulary-slug>/`, where the content-agent keeps the vocabulary, category and tag payloads and its re-runnable script.
-*   **Depends on:** the site or Spaces the vocabulary or tags live in or are limited to (by ERC). Content structures and objects it applies to are listed in section 2, not here: the taxonomy is built before the items that carry its categories.
+*   **Output:** `liferay/taxonomy/<vocabulary-slug>/`, where the content-agent writes the taxonomy file (`taxonomy.json`) it deploys.
+*   **Depends on:** the site the vocabulary lives in when it is not `Global`, the Space or site that holds the tags, and the content structures or objects the vocabulary is limited to (section 2), by ERC. A vocabulary limited to a structure can only be created once the structure exists: the structure's content task deploys the structure and stops until this taxonomy exists, then runs again to save its items.
 
 ### 1. Vocabulary
 *   **Name:** per language the demo uses, e.g. `en-US: Industry; de-DE: Branche`. Editors see it when they categorize an item; visitors see it as the facet title.
@@ -21,7 +21,6 @@ Name the file after the vocabulary: `liferay/specs/taxonomy/<vocabulary-slug>-sp
 *   **Location:** `Global` (default) or a site ERC.
     *   `Global`: the vocabulary is available in the CMS for Space content and on every site. Use it for anything stored in a Space (CMS structures, files) and for company-scoped objects.
     *   A site ERC: the vocabulary exists only in that site. Use it only for site-scoped objects that a single site uses.
-*   **Spaces:** for a `Global` vocabulary, `All Spaces` or the list of Space ERCs it is limited to.
 *   **Visibility:** `public` (visitors see the categories, e.g. in a Category Facet or on a display page) or `internal` (only editors see them; for back-office sorting, never for facets).
 *   **Facet Reference:** the value pages use to filter by this vocabulary: `<group ERC>&&<vocabulary ERC>`, where the group is `L_GLOBAL` for a Global vocabulary or the site ERC, e.g. `L_GLOBAL&&ACME_INDUSTRY`.
 
@@ -35,7 +34,7 @@ One row per category, parents before their children: category ERC (uppercase let
 ### 4. Tags
 Only in a tags-only spec; `None` otherwise.
 *   **Location:** the Space ERC (or site ERC) where the tagged items live. Tags belong to one Space or site.
-*   **Tags:** one row per tag: tag ERC and name. Liferay stores tag names in lowercase, so write them in lowercase. List only tags the demo relies on (search, filters, related content); content specs then assign them by name.
+*   **Tags:** one row per tag name. Liferay stores tag names in lowercase, so write them in lowercase. List only tags the demo relies on (search, filters, related content); content specs then assign them by name.
 
 ### Demo Requirements
 Concrete outcomes the demo relies on, e.g. "the Category Facet on `/web/acme/news` lists Automotive, Energy and Logistics", "the vocabulary is offered when an editor categorizes a News Article in the Acme Newsroom Space", "visitors never see the internal `Review Status` categories".

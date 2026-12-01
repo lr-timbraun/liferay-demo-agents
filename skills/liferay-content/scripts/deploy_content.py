@@ -1,0 +1,404 @@
+#!/usr/bin/env python3
+"""
+Creates or updates one CMS content structure and its content items in a Space from a content file,
+then verifies the result.
+
+  python <skill_dir>/scripts/deploy_content.py liferay/content/<structure-erc>/content.json           Deploy and verify.
+  python <skill_dir>/scripts/deploy_content.py liferay/content/<structure-erc>/content.json --check   Validate offline.
+
+Run it from the workspace root. The file format is documented in references/CONTENT_FILE_REFERENCE.md.
+The structure and items are matched by external reference code, so running the file again updates in place.
+"""
+import argparse
+import base64
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda.rest import Liferay, error_text, quote
+
+OBJECTS = "/o/object-admin/v1.0/object-definitions"
+SPACES = "/o/headless-asset-library/v1.0/asset-libraries"
+TAXONOMY = "/o/headless-admin-taxonomy/v1.0"
+ERC = re.compile(r"^[A-Z][A-Z0-9_]*$")
+FIELD_NAME = re.compile(r"^[a-z][A-Za-z0-9]*$")
+LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
+SEPARATOR = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"}
+# Spec field type -> (businessType, DBType)
+FIELD_TYPES = {
+    "text": ("Text", "String"), "longText": ("LongText", "Clob"), "richText": ("RichText", "Clob"),
+    "image": ("Attachment", "Long"), "date": ("Date", "Date"), "dateTime": ("DateTime", "DateTime"),
+    "boolean": ("Boolean", "Boolean"), "integer": ("Integer", "Integer"), "decimal": ("Decimal", "Double"),
+}
+TRANSLATABLE = {"text", "longText", "richText"}
+IMAGE_SETTINGS = {"acceptedFileExtensions": "jpeg, jpg, png, webp, gif, svg", "maximumFileSize": 20,
+                  "fileSource": "userComputerToCMSBasicDocument", "showFilesInLibrary": False}
+# Reserved by Liferay's system fields on every object.
+RESERVED_FIELDS = {"id", "externalReferenceCode", "creator", "createDate", "modifiedDate", "status", "displayDate",
+                   "expirationDate", "reviewDate", "keywords", "taxonomyCategoryIds"}
+
+
+def underscore(language):
+    return language.replace("-", "_")
+
+
+def system_name(erc):
+    """ACME_NEWS_ARTICLE -> AcmeNewsArticle (Liferay derives the REST path from it)."""
+    return "".join(part.capitalize() for part in erc.split("_"))
+
+
+class Problems(list):
+    def add(self, where, message):
+        self.append(f"{where}: {message}")
+
+
+def text_map(value, languages, default, where, problems):
+    if isinstance(value, str):
+        return {default: value}
+    if not isinstance(value, dict) or not value:
+        problems.add(where, "must be a string or a map of translations")
+        return {}
+    for language in value:
+        if language not in languages:
+            problems.add(where, f"language '{language}' is not one of {languages}")
+    if default not in value:
+        problems.add(where, f"needs a value in the default language '{default}'")
+    return value
+
+
+def validate(data, base_dir):
+    problems = Problems()
+    if not isinstance(data, dict):
+        problems.add("file", "must be a JSON object")
+        return problems
+    for key in data:
+        if key not in {"space", "defaultLanguage", "languages", "structure", "items", "guestView"}:
+            problems.add("file", f"unknown property '{key}'")
+    if not isinstance(data.get("space"), str) or not ERC.match(data["space"]):
+        problems.add("space", "the ERC of the Space that stores the items is required")
+    default = data.get("defaultLanguage", "en-US")
+    languages = data.get("languages", [default])
+    if not isinstance(default, str) or not LANGUAGE.match(default):
+        problems.add("defaultLanguage", "must be a language code such as 'en-US'")
+    if not isinstance(languages, list) or default not in languages or not all(isinstance(l, str) and LANGUAGE.match(l) for l in languages):
+        problems.add("languages", "must list language codes such as ['en-US', 'de-DE'], including the default")
+        languages = [default]
+    if not isinstance(data.get("guestView", False), bool):
+        problems.add("guestView", "must be true or false")
+
+    structure = data.get("structure")
+    if not isinstance(structure, dict):
+        problems.add("structure", "is required")
+        return problems
+    for key in structure:
+        if key not in {"erc", "name", "pluralName", "urlSeparator", "titleField", "fields"}:
+            problems.add("structure", f"unknown property '{key}'")
+    erc = structure.get("erc")
+    if not isinstance(erc, str) or not ERC.match(erc) or erc.startswith("L_"):
+        problems.add("structure.erc", "must be uppercase letters, digits and '_', starting with a letter ('L_' is reserved)")
+    text_map(structure.get("name"), languages, default, "structure.name", problems)
+    text_map(structure.get("pluralName", structure.get("name")), languages, default, "structure.pluralName", problems)
+    if not isinstance(structure.get("urlSeparator"), str) or not SEPARATOR.match(structure["urlSeparator"]):
+        problems.add("structure.urlSeparator", "must be a lowercase word such as 'news' (letters, digits, '-')")
+    fields = {}
+    for index, field in enumerate(structure.get("fields") or []):
+        where = f"structure.fields[{index}]"
+        if not isinstance(field, dict):
+            problems.add(where, "must be an object")
+            continue
+        for key in field:
+            if key not in {"name", "label", "type", "required", "translated"}:
+                problems.add(where, f"unknown property '{key}'")
+        name = field.get("name")
+        if not isinstance(name, str) or not FIELD_NAME.match(name) or name in RESERVED_FIELDS:
+            problems.add(f"{where}.name", f"must be camelCase and not one of Liferay's own fields {sorted(RESERVED_FIELDS)}")
+        elif name in fields:
+            problems.add(f"{where}.name", f"'{name}' is defined twice")
+        if field.get("type") not in FIELD_TYPES:
+            problems.add(f"{where}.type", f"must be one of {list(FIELD_TYPES)}")
+        elif field.get("translated") and field["type"] not in TRANSLATABLE:
+            problems.add(f"{where}.translated", "only text, longText and richText fields can be translated")
+        text_map(field.get("label"), languages, default, f"{where}.label", problems)
+        fields[name] = field
+    if not fields:
+        problems.add("structure.fields", "at least one field is required")
+    title = structure.get("titleField")
+    if title not in fields or (fields.get(title) or {}).get("type") != "text":
+        problems.add("structure.titleField", "must name a text field of the structure (it becomes the item title and URL)")
+
+    for index, item in enumerate(data.get("items") or []):
+        where = f"items[{index}]"
+        if not isinstance(item, dict):
+            problems.add(where, "must be an object")
+            continue
+        for key in item:
+            if key not in {"erc", "values", "categories", "tags"}:
+                problems.add(where, f"unknown property '{key}'")
+        if not isinstance(item.get("erc"), str) or not ERC.match(item["erc"]):
+            problems.add(f"{where}.erc", "must be uppercase letters, digits and '_'")
+        values = item.get("values")
+        if not isinstance(values, dict):
+            problems.add(f"{where}.values", "must be an object of field values")
+            continue
+        for name, value in values.items():
+            field = fields.get(name)
+            v_where = f"{where}.values.{name}"
+            if field is None:
+                problems.add(v_where, "is not a field of the structure")
+                continue
+            kind = field.get("type")
+            if kind in TRANSLATABLE:
+                if field.get("translated"):
+                    text_map(value, languages, default, v_where, problems)
+                elif not isinstance(value, str):
+                    problems.add(v_where, "must be a string (the field is not translated)")
+            elif kind == "image":
+                path = value if isinstance(value, str) else None
+                if path is None or Path(path).suffix.lower() not in IMAGE_EXTENSIONS:
+                    problems.add(v_where, f"must be an image file path relative to the content file ({sorted(IMAGE_EXTENSIONS)})")
+                elif not (base_dir / path).is_file():
+                    problems.add(v_where, f"file {path} not found next to the content file")
+            elif kind == "date" and not (isinstance(value, str) and re.match(r"^\d{4}-\d{2}-\d{2}$", value)):
+                problems.add(v_where, "must be a date like '2027-03-15'")
+            elif kind == "dateTime" and not (isinstance(value, str) and re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?Z$", value)):
+                problems.add(v_where, "must be a UTC date-time like '2027-03-15T09:00:00Z'")
+            elif kind == "boolean" and not isinstance(value, bool):
+                problems.add(v_where, "must be true or false")
+            elif kind == "integer" and (not isinstance(value, int) or isinstance(value, bool)):
+                problems.add(v_where, "must be a whole number")
+            elif kind == "decimal" and (not isinstance(value, (int, float)) or isinstance(value, bool)):
+                problems.add(v_where, "must be a number")
+        for name, field in fields.items():
+            if field.get("required") and name not in values:
+                problems.add(f"{where}.values", f"required field '{name}' is missing")
+        for key in ("categories", "tags"):
+            entries = item.get(key, [])
+            if not isinstance(entries, list) or not all(isinstance(e, str) and e for e in entries):
+                problems.add(f"{where}.{key}", "must be a list of strings")
+        for category in item.get("categories") or []:
+            if not ERC.match(category):
+                problems.add(f"{where}.categories", f"'{category}' must be a category ERC")
+    return problems
+
+
+class Deployer:
+    def __init__(self, liferay, data, base_dir):
+        self.liferay = liferay
+        self.data = data
+        self.base_dir = base_dir
+        self.default = data.get("defaultLanguage", "en-US")
+        self.languages = data.get("languages", [self.default])
+        self.structure = data["structure"]
+        self.fields = {f["name"]: f for f in self.structure["fields"]}
+        self.category_ids = {}
+
+    def i18n(self, value):
+        if isinstance(value, str):
+            value = {self.default: value}
+        return {underscore(k): v for k, v in value.items()}
+
+    def field_body(self, field):
+        business_type, db_type = FIELD_TYPES[field["type"]]
+        body = {"name": field["name"], "label": self.i18n(field["label"]), "businessType": business_type, "DBType": db_type,
+                "required": bool(field.get("required")), "localized": bool(field.get("translated")),
+                "indexed": field["type"] in TRANSLATABLE, "indexedAsKeyword": False}
+        if field["type"] == "image":
+            body["objectFieldSettings"] = [{"name": k, "value": v} for k, v in IMAGE_SETTINGS.items()]
+        return body
+
+    def call(self, method, path, body=None, what=""):
+        status, data = self.liferay.request(method, path, body)
+        if status not in (200, 201, 204):
+            sys.exit(f"Error: {what} failed (HTTP {status}): {error_text(data)}")
+        return data
+
+    # ---- structure -------------------------------------------------------------------------------
+
+    def deploy_structure(self):
+        s = self.structure
+        erc = s["erc"]
+        status, definition = self.liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(erc)}")
+        if status != 200:
+            body = {
+                "externalReferenceCode": erc, "name": system_name(erc),
+                "label": self.i18n(s["name"]), "pluralLabel": self.i18n(s.get("pluralName", s["name"])),
+                "scope": "depot", "objectFolderExternalReferenceCode": "L_CMS_CONTENT_STRUCTURES",
+                "friendlyURLSeparator": s["urlSeparator"], "titleObjectFieldName": s["titleField"],
+                "enableLocalization": any(f.get("translated") for f in s["fields"]), "enableCategorization": True,
+                # A CMS structure lives in Spaces; without acceptAllGroups, Spaces refuse its items.
+                "objectDefinitionSettings": [{"name": "domain", "value": "space"}, {"name": "acceptAllGroups", "value": "true"}],
+                "objectFields": [self.field_body(f) for f in s["fields"]],
+            }
+            definition = self.call("POST", OBJECTS, body, f"creating structure '{erc}'")
+            print(f"Structure '{erc}' created.")
+        else:
+            if definition.get("scope") != "depot":
+                sys.exit(f"Error: '{erc}' exists but is not a CMS structure (scope {definition.get('scope')}).")
+            if definition.get("friendlyURLSeparator") != s["urlSeparator"]:
+                sys.exit(f"Error: structure '{erc}' already uses the URL separator '{definition.get('friendlyURLSeparator')}'. "
+                         "Changing it breaks every existing item URL; keep the existing one in the file or change it in Liferay deliberately.")
+            existing = {f["name"]: f for f in definition.get("objectFields") or []}
+            for field in s["fields"]:
+                stored = existing.get(field["name"])
+                if stored is None:
+                    self.call("POST", f"{OBJECTS}/{definition['id']}/object-fields", self.field_body(field), f"adding field '{field['name']}'")
+                    print(f"Field '{field['name']}' added to structure '{erc}'.")
+                elif stored["businessType"] != FIELD_TYPES[field["type"]][0]:
+                    sys.exit(f"Error: field '{field['name']}' of '{erc}' is a {stored['businessType']} field in Liferay; a field's type cannot change.")
+            print(f"Structure '{erc}' up to date.")
+        if (definition.get("status") or {}).get("label") != "approved":
+            self.call("POST", f"{OBJECTS}/{definition['id']}/publish", what=f"publishing structure '{erc}'")
+            print(f"Structure '{erc}' published.")
+        status, definition = self.liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(erc)}")
+        self.definition = definition
+        self.rest = definition["restContextPath"]
+
+    # ---- items -----------------------------------------------------------------------------------
+
+    def find_category(self, erc):
+        """Looks a category up by ERC in Global and in every site connected to the Space."""
+        if erc not in self.category_ids:
+            for group in ["L_GLOBAL"] + self.connected_sites:
+                status, data = self.liferay.get(f"{TAXONOMY}/sites/{quote(group)}/taxonomy-categories/by-external-reference-code/{quote(erc)}")
+                if status == 200:
+                    self.category_ids[erc] = data["id"]
+                    break
+        return self.category_ids.get(erc)
+
+    def category_id(self, erc):
+        return self.category_ids[erc]
+
+    def deploy_items(self):
+        space = self.data["space"]
+        status, _ = self.liferay.get(f"{SPACES}/{quote(space)}")
+        if status != 200:
+            sys.exit(f"Error: space '{space}' does not exist; deploy its site file first.")
+        status, sites = self.liferay.get(f"{SPACES}/{quote(space)}/connected-sites?pageSize=100")
+        self.connected_sites = [s["externalReferenceCode"] for s in (sites or {}).get("items", []) if s.get("externalReferenceCode")]
+        # Resolve every category before saving anything, so a missing vocabulary stops cleanly after the
+        # structure exists (a vocabulary limited to this structure can only be created once it does).
+        missing = [c for item in self.data.get("items") or [] for c in item.get("categories") or [] if not self.find_category(c)]
+        if missing:
+            sys.exit(f"Error: structure '{self.structure['erc']}' is deployed, but categories {sorted(set(missing))} do not exist. "
+                     "Deploy their taxonomy, then run this file again to save the items.")
+        for item in self.data.get("items") or []:
+            path = f"{self.rest}/scopes/{quote(space)}/by-external-reference-code/{quote(item['erc'])}"
+            status, existing = self.liferay.get(path)
+            existing = existing if status == 200 else {}
+            body = {"externalReferenceCode": item["erc"], "keywords": item.get("tags") or [],
+                    "taxonomyCategoryIds": [self.category_id(c) for c in item.get("categories") or []]}
+            for name, value in item["values"].items():
+                field = self.fields[name]
+                if field["type"] in TRANSLATABLE and field.get("translated"):
+                    translations = self.i18n(value)
+                    body[name] = translations[underscore(self.default)]
+                    body[f"{name}_i18n"] = translations
+                elif field["type"] == "image":
+                    body[name] = self.image_value(existing.get(name), value)
+                else:
+                    body[name] = value
+            saved = self.call("PUT", path, body, f"saving item '{item['erc']}'")
+            if self.data.get("guestView"):
+                self.grant_guest_view(saved["id"])
+            print(f"Item '{item['erc']}' saved.")
+
+    def image_value(self, stored, path):
+        """Re-uses the stored file when its name matches: every upload creates a new document."""
+        file = self.base_dir / path
+        if isinstance(stored, dict) and stored.get("name") == file.name and stored.get("id"):
+            return stored["id"]
+        return {"name": file.name, "fileBase64": base64.b64encode(file.read_bytes()).decode()}
+
+    def grant_guest_view(self, item_id):
+        # PUT replaces the whole permission list, so Guest VIEW is merged into the current one.
+        status, data = self.liferay.get(f"{self.rest}/{item_id}/permissions")
+        if status != 200:
+            sys.exit(f"Error: cannot read the permissions of item {item_id} (HTTP {status}).")
+        permissions = {p["roleName"]: set(p.get("actionIds") or []) for p in data.get("items", [])}
+        if "VIEW" in permissions.get("Guest", set()):
+            return
+        permissions.setdefault("Guest", set()).add("VIEW")
+        self.call("PUT", f"{self.rest}/{item_id}/permissions",
+                  [{"roleName": role, "actionIds": sorted(actions)} for role, actions in permissions.items()],
+                  f"granting Guest view on item {item_id}")
+
+    # ---- verification ----------------------------------------------------------------------------
+
+    def verify(self):
+        problems = []
+        stored_fields = {f["name"]: f for f in self.definition.get("objectFields") or []}
+        for name in self.fields:
+            if name not in stored_fields:
+                problems.append(f"structure field '{name}' is missing")
+        space = self.data["space"]
+        for item in self.data.get("items") or []:
+            status, stored = self.liferay.get(f"{self.rest}/scopes/{quote(space)}/by-external-reference-code/{quote(item['erc'])}")
+            if status != 200:
+                problems.append(f"item '{item['erc']}' cannot be read back")
+                continue
+            for name, value in item["values"].items():
+                field = self.fields[name]
+                if field["type"] == "image":
+                    if not isinstance(stored.get(name), dict):
+                        problems.append(f"item '{item['erc']}' has no {name} image")
+                elif field["type"] in TRANSLATABLE and field.get("translated"):
+                    expected = self.i18n(value)
+                    got = stored.get(f"{name}_i18n") or {}
+                    for language, text in expected.items():
+                        if field["type"] == "text" and got.get(language) != text:
+                            problems.append(f"item '{item['erc']}' {name} [{language}] is {got.get(language)!r}")
+                elif field["type"] in ("text", "boolean", "integer") and stored.get(name) != value:
+                    problems.append(f"item '{item['erc']}' {name} is {stored.get(name)!r}, expected {value!r}")
+            wanted = set(item.get("categories") or [])
+            held = {b.get("taxonomyCategoryExternalReferenceCode") for b in stored.get("taxonomyCategoryBriefs") or []}
+            if not wanted <= held:
+                problems.append(f"item '{item['erc']}' lacks categories {sorted(wanted - held)}")
+            if set(item.get("tags") or []) - set(stored.get("keywords") or []):
+                problems.append(f"item '{item['erc']}' lacks tags {sorted(set(item.get('tags') or []) - set(stored.get('keywords') or []))}")
+            if self.data.get("guestView"):
+                status, permissions = self.liferay.get(f"{self.rest}/{stored['id']}/permissions")
+                guest = next((p for p in (permissions or {}).get("items", []) if p.get("roleName") == "Guest"), None)
+                if not guest or "VIEW" not in guest.get("actionIds", []):
+                    problems.append(f"item '{item['erc']}' is not visible to Guest")
+        return problems
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("file", help="the content file (liferay/content/<structure-erc>/content.json)")
+    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    args = parser.parse_args()
+    path = Path(args.file)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        sys.exit(f"Error: cannot read {args.file}: {error}")
+    problems = validate(data, path.parent)
+    if problems:
+        print(f"Error: {args.file} has {len(problems)} problem(s):")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    erc = data["structure"]["erc"]
+    if args.check:
+        print(f"OK: {args.file} is valid (structure '{erc}', {len(data.get('items') or [])} item(s)). Liferay was not contacted.")
+        return
+    deployer = Deployer(Liferay(), data, path.parent)
+    deployer.deploy_structure()
+    deployer.deploy_items()
+    problems = deployer.verify()
+    if problems:
+        print("Error: the content was sent but does not match the file:")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    print(f"Structure '{erc}' and {len(data.get('items') or [])} item(s) deployed and verified.")
+    print(f"Items open at: /web/<site>/{data['structure']['urlSeparator']}/<space friendly URL>/<item URL title> "
+          "on sites connected to the Space that have a display page template for the structure.")
+
+
+if __name__ == "__main__":
+    main()

@@ -26,7 +26,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | `global-css` | Theme Overrides | `liferay/client-extensions/my-css/` | `Client Extensions -> globalCSS` | `yarefil-css-erc` |
 | `master-page` | Acme Master | `liferay/specs/pages/acme-master.layout.json` | `Acme Site -> Masters` | `acme-master` |
 | `fragment` | Product Card | `liferay/fragments/my-set/my-card/` | `Design Library -> Fragment Sets -> My Set` | `fragment-my-card-erc` |
-| `content-structure`| News Article | `liferay/content/structures/` | `My Space -> Web Content Structures` | `C_NewsArticleStructure` |
+| `content-structure`| News Article | `liferay/content/ACME_NEWS_ARTICLE/` | `My Space -> Content Structures` | `ACME_NEWS_ARTICLE` |
 | `content-item` | Press Release | `liferay/content/items/` | `My Space -> Web Content -> Press Releases/` | `article-press-release-erc` |
 | `file-media` | Hero Background | `liferay/content/files/` | `My Space -> Documents -> Banner_Images/` | `file-hero-background-erc` |
 

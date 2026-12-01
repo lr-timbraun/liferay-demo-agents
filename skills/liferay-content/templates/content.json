@@ -1,0 +1,105 @@
+{
+  "space": "ACME_NEWSROOM",
+  "defaultLanguage": "en-US",
+  "languages": [
+    "en-US",
+    "de-DE"
+  ],
+  "guestView": true,
+  "structure": {
+    "erc": "ACME_NEWS_ARTICLE",
+    "name": {
+      "en-US": "News Article",
+      "de-DE": "Nachrichtenartikel"
+    },
+    "pluralName": {
+      "en-US": "News Articles",
+      "de-DE": "Nachrichtenartikel"
+    },
+    "urlSeparator": "news",
+    "titleField": "headline",
+    "fields": [
+      {
+        "name": "headline",
+        "label": {
+          "en-US": "Headline",
+          "de-DE": "Überschrift"
+        },
+        "type": "text",
+        "required": true,
+        "translated": true
+      },
+      {
+        "name": "summary",
+        "label": {
+          "en-US": "Summary",
+          "de-DE": "Zusammenfassung"
+        },
+        "type": "longText",
+        "translated": true
+      },
+      {
+        "name": "body",
+        "label": {
+          "en-US": "Body",
+          "de-DE": "Text"
+        },
+        "type": "richText",
+        "translated": true
+      },
+      {
+        "name": "heroImage",
+        "label": {
+          "en-US": "Hero Image",
+          "de-DE": "Titelbild"
+        },
+        "type": "image"
+      },
+      {
+        "name": "publishedOn",
+        "label": {
+          "en-US": "Published On",
+          "de-DE": "Veröffentlicht am"
+        },
+        "type": "date"
+      },
+      {
+        "name": "featured",
+        "label": {
+          "en-US": "Featured",
+          "de-DE": "Hervorgehoben"
+        },
+        "type": "boolean"
+      }
+    ]
+  },
+  "items": [
+    {
+      "erc": "ACME_NEWS_PLANT_OPENING",
+      "values": {
+        "headline": {
+          "en-US": "Acme opens its new solar plant in Augsburg",
+          "de-DE": "Acme eröffnet neues Solarkraftwerk in Augsburg"
+        },
+        "summary": {
+          "en-US": "The 120 MW plant supplies 40,000 homes.",
+          "de-DE": "Das 120-MW-Kraftwerk versorgt 40.000 Haushalte."
+        },
+        "body": {
+          "en-US": "<p>From today, the new plant in Augsburg supplies 40,000 homes with solar power.</p>",
+          "de-DE": "<p>Ab heute versorgt das neue Kraftwerk in Augsburg 40.000 Haushalte mit Solarstrom.</p>"
+        },
+        "heroImage": "plant-opening.png",
+        "publishedOn": "2026-11-20",
+        "featured": true
+      },
+      "categories": [
+        "ACME_INDUSTRY_SOLAR"
+      ],
+      "tags": [
+        "solar",
+        "augsburg"
+      ]
+    }
+  ]
+}

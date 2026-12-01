@@ -10,14 +10,13 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## Build Target
 *   **Output:** `liferay/taxonomy/[vocabulary-slug]/`
-*   **Depends on:** [Site or Space ERCs the vocabulary or tags live in or are limited to, or `None`]
+*   **Depends on:** [Site ERC (if not Global), Space or site ERC holding the tags, structure or object ERCs it is limited to, or `None`]
 
 ## 1. Vocabulary
 *   **Name:** [en-US: Industry; de-DE: Branche]
 *   **ERC:** [VOCABULARY_ERC]
 *   **Description:** [en-US: ...; de-DE: ...]
 *   **Location:** [Global | SITE_ERC]
-*   **Spaces:** [All Spaces | SPACE_ERC, SPACE_ERC]
 *   **Visibility:** [public | internal]
 *   **Facet Reference:** [L_GLOBAL&&VOCABULARY_ERC]
 
@@ -37,9 +36,9 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 4. Tags
 *   **Location:** [SPACE_ERC | SITE_ERC, or `None`]
 
-| Tag ERC | Name |
-| :--- | :--- |
-| [TAG_ERC] | [lowercase name] |
+| Tag Name |
+| :--- |
+| [lowercase name] |
 
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "the Category Facet on `/web/acme/news` lists Automotive, Energy and Logistics", or `None`]

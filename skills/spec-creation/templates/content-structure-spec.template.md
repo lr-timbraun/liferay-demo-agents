@@ -26,13 +26,12 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 3. Content Items
 | Item ERC | [field name] (per language if needed) | [field name] | Categories / Tags |
 | :--- | :--- | :--- | :--- |
-| [item-erc] | [value] | [value] | [VOCABULARY_ERC/CATEGORY_ERC; tag] |
+| [item-erc] | [value] | [value] | [CATEGORY_ERC; tag] |
 
-*   **Image Files:** [image field value: source path or URL, alt text, Space folder, or `None`]
-*   **Publication:** [published directly | workflow name]; [publish dates if they matter]
+*   **Image Files:** [per item: file name, and source in `liferay/input/` or a description to generate it; or `None`]
 
 ## 4. Visibility
-*   [Guest can view all items / restricted to signed-in users]
+*   **Guest View:** [yes: visitors who are not signed in see the items | no: signed-in users only]
 
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "at least 3 entries with status Overdue", or `None`]
