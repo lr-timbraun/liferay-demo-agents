@@ -1,6 +1,6 @@
 # Specification Guide: Commerce Catalogs (`liferay/specs/commerce/`)
 
-A Commerce Catalog specification describes one Liferay Commerce catalog and everything sold from it: its categories, specifications, option templates, products with their SKUs, prices, stock and images, and the channel that sells it on a site. Write one when the demo shows a storefront, product search, ordering or account-specific prices. For editorial content about products (articles, guides), write a CMS Content specification instead.
+A Commerce Catalog specification describes one Liferay Commerce catalog and everything sold from it: the categories it uses, its specifications, option templates, products with their SKUs, prices, stock and images, and the channel that sells it on a site. Write one when the demo shows a storefront, product search, ordering or account-specific prices. For editorial content about products (articles, guides), write a CMS Content specification instead.
 
 Name the file after the catalog: `liferay/specs/commerce/<catalog-slug>-spec.md`. The commerce-agent builds everything from this file alone, so write every name, ERC, SKU, price and text out. Products must be industry-realistic: real product names, plausible part numbers, prices and specifications for the prospect's market, never "Product 1" or "lorem ipsum".
 
@@ -9,8 +9,8 @@ Name the file after the catalog: `liferay/specs/commerce/<catalog-slug>-spec.md`
 ## Mandatory Markdown Structure
 
 ### Build Target
-*   **Output:** `liferay/commerce/<catalog-slug>/`, where the commerce-agent keeps the JSON payloads, the product images and the re-runnable population script.
-*   **Depends on:** the site the channel sells on (by friendly URL), and the account groups that price lists and discounts target (by ERC). Accounts and account groups are built by their own task; this spec only refers to them.
+*   **Output:** `liferay/commerce/<catalog-slug>/`, where the commerce-agent writes the catalog file (`catalog.json`) and the product images it deploys.
+*   **Depends on:** the site the channel sells on, the Space whose taxonomy holds the product categories, and the account groups that price lists and discounts target, all by ERC. Account groups are defined in a Users & Accounts spec and categories in a Taxonomy spec of that Space; this spec only refers to them.
 
 ### 1. Catalog
 *   **Name:** as administrators see it, e.g. `Everflow Spare Parts`.
@@ -22,12 +22,11 @@ Name the file after the catalog: `liferay/specs/commerce/<catalog-slug>-spec.md`
 ### 2. Channel
 *   **Name / ERC:** the channel, e.g. `Everflow Partner Portal` / `EVERFLOW_PARTNER_PORTAL`.
 *   **Type:** `site` (the only channel type in a standard installation).
-*   **Site:** the friendly URL of the site the storefront runs on, e.g. `/everflow`.
+*   **Site:** the ERC of the site the storefront runs on, e.g. `EVERFLOW_SITE`.
 *   **Currency:** ISO 4217 code; usually the catalog currency.
-*   **Product Visibility:** `all products` (every product is sold on this channel) or the products limited to it, by ERC.
 
 ### 3. Categories
-Products are classified with categories from vocabularies in the Global site, which every catalog and site shares. One block per vocabulary: vocabulary name and ERC, then one row per category with its ERC, name per language, and parent category ERC (`-` for top level). Keep the tree to at most three levels; storefront navigation and category filters are built from it.
+Products are classified with categories from a vocabulary of one Space (taxonomy lives only in Spaces), defined in that Space's Taxonomy spec. State the **Category Space** (Space ERC) here; products and category discounts then name categories by ERC. Keep the tree to at most three levels; storefront navigation and category filters are built from it.
 
 ### 4. Specifications
 Specifications are the technical attributes shown on the product page and used as search facets.
@@ -40,7 +39,7 @@ Options are the choices a buyer makes (size, voltage, material). One block per o
 ### 6. Products
 One block per product, in the order the storefront should list them:
 *   **Product ERC / Name:** e.g. `EVF_BV_200` / `BV-200 Stainless Ball Valve`, name per language.
-*   **Type:** `simple` (one or more SKUs, physical), `grouped` (a bundle of other products, listed by ERC and quantity) or `virtual` (a download or service, no shipping).
+*   **Type:** `simple` (one or more SKUs) or `grouped` (a bundle of other products, listed by ERC and quantity).
 *   **Short Description / Description:** full text per language. The description may use simple HTML (paragraphs, lists, bold).
 *   **URL:** friendly URL slug per language, e.g. `bv-200-stainless-ball-valve`.
 *   **Categories:** category ERCs from section 3.
@@ -65,7 +64,7 @@ Write `None` for every subsection the demo does not use.
 Write `None` when the demo does not show stock.
 
 ### 9. Product Images
-One row per product: number of images, and for each the image brief (subject, angle, background, lighting and style, e.g. "BV-200 valve, three-quarter view, on seamless light grey background, studio lighting, photorealistic"), aspect ratio (`1:1` for product galleries) and which image is the main one. The commerce-agent generates, compresses and attaches them. Keep the style identical across products so the catalog looks consistent.
+One row per image: product ERC, file name (e.g. `bv-200-front.jpg`), the image brief (subject, angle, background, lighting and style, e.g. "BV-200 valve, three-quarter view, on seamless light grey background, studio lighting, photorealistic"), aspect ratio (`1:1` for product galleries) and which image is the main one. The commerce-agent generates, compresses and attaches them. Keep the style identical across products so the catalog looks consistent.
 
 ### Demo Requirements
 Concrete outcomes the demo relies on, e.g. "the SKU `BV-200-DN25-SS316` costs 189.00 USD on the base price list and 164.43 USD for accounts in `EVERFLOW_GOLD_PARTNERS`", "filtering by `operating-pressure` = `40 bar` returns exactly 3 products", "the SKU `PMP-60-400V` shows Out of Stock".

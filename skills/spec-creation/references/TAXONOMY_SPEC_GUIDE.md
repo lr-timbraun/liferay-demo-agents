@@ -23,7 +23,7 @@ Name the file after the vocabulary: `liferay/specs/taxonomy/<vocabulary-slug>-sp
 *   **Facet Reference:** the value pages use to filter by this vocabulary: `<Space ERC>&&<vocabulary ERC>`, e.g. `ACME_NEWSROOM&&ACME_INDUSTRY`.
 
 ### 2. Usage
-*   **Applies To:** one row per content structure of the Space that editors categorize with this vocabulary: its ERC, and whether a category is **required** (editors cannot save an item of that type without one, and every item the demo creates of that type must carry one). Write `All content types` when the demo does not show a restriction.
+*   **Applies To:** one row per content structure of the Space that editors categorize with this vocabulary: its ERC, and whether a category is **required** (editors cannot save an item of that type without one, and every item the demo creates of that type must carry one). Write `All content types` when the demo does not show a restriction. A vocabulary that classifies commerce products must apply to `All content types`: the restriction only knows content structures.
 *   **Multiple Categories:** `yes` when an item may carry several categories of this vocabulary, `no` for exactly one.
 
 ### 3. Categories

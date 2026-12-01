@@ -40,6 +40,10 @@ Parents before children.
 | `organizations` | no | ERCs of organizations in this file. |
 | `addresses` | no | List of addresses: `erc`, `name`, `type` (`billing`, `shipping`, `billing-and-shipping`), `street`, `postalCode`, `city`, `region` (optional code), `country` (alpha-2), and `defaultBilling` / `defaultShipping` (`true` on at most one address each). |
 
+## `accountGroups`
+
+`erc`, `name`, `description`, and `accounts` (account ERCs from this file). Commerce price lists and discounts target account groups by ERC.
+
 ## `userGroups`
 
 `erc`, `name`, `description`. Users join them through memberships of type `userGroup`.

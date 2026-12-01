@@ -1,0 +1,689 @@
+#!/usr/bin/env python3
+"""
+Creates or updates one Liferay Commerce catalog from a catalog file: catalog, channel, specifications,
+option templates, products with SKUs and images, price lists with tiers, discounts, warehouses and stock.
+Then verifies the result.
+
+  python <skill_dir>/scripts/deploy_catalog.py liferay/commerce/<slug>/catalog.json           Deploy and verify.
+  python <skill_dir>/scripts/deploy_catalog.py liferay/commerce/<slug>/catalog.json --check   Validate offline.
+
+Run it from the workspace root. The file format is documented in references/CATALOG_FILE_REFERENCE.md.
+Everything is matched by external reference code, so running the file again updates in place.
+"""
+import argparse
+import base64
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda.rest import Liferay, error_text, quote
+
+CATALOG = "/o/headless-commerce-admin-catalog/v1.0"
+CHANNEL = "/o/headless-commerce-admin-channel/v1.0"
+PRICING = "/o/headless-commerce-admin-pricing/v2.0"
+INVENTORY = "/o/headless-commerce-admin-inventory/v1.0"
+TAXONOMY = "/o/headless-admin-taxonomy/v1.0"
+SITES = "/o/headless-admin-site/v1.0/sites"
+ACCOUNT_GROUPS = "/o/headless-admin-user/v1.0/account-groups"
+ERC = re.compile(r"^[A-Z][A-Z0-9_]*$")
+KEY = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+FIELD_TYPES = ["select", "radio", "checkbox", "checkbox_multiple", "numeric", "text", "date"]
+PRODUCT_TYPES = ["simple", "grouped"]
+RELATION_TYPES = ["related", "up-sell", "cross-sell"]
+PRICE_LIST_TYPES = ["price-list", "contract", "promotion"]
+DISCOUNT_TARGETS = {"products": "discount-products", "categories": "discount-categories", "skus": "discount-skus",
+                    "subtotal": None, "total": None, "shipping": None}
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def underscore(language):
+    return language.replace("-", "_")
+
+
+class Problems(list):
+    def add(self, where, message):
+        self.append(f"{where}: {message}")
+
+
+class Validator:
+    def __init__(self, data, base_dir):
+        self.data = data
+        self.base_dir = base_dir
+        self.problems = Problems()
+        catalog = data.get("catalog") if isinstance(data.get("catalog"), dict) else {}
+        self.default = catalog.get("defaultLanguage", "en-US")
+        self.languages = catalog.get("languages", [self.default])
+
+    def keys(self, item, allowed, where):
+        if not isinstance(item, dict):
+            self.problems.add(where, "must be an object")
+            return False
+        for key in item:
+            if key not in allowed:
+                self.problems.add(where, f"unknown property '{key}' (allowed: {sorted(allowed)})")
+        return True
+
+    def erc(self, value, where):
+        if not isinstance(value, str) or not ERC.match(value):
+            self.problems.add(where, "must be an ERC of uppercase letters, digits and '_'")
+
+    def text(self, value, where, required=True):
+        if value is None:
+            if required:
+                self.problems.add(where, "is required")
+            return
+        if isinstance(value, str) and value.strip():
+            return
+        if not isinstance(value, dict) or not value or not all(k in self.languages for k in value):
+            self.problems.add(where, f"must be a string or a map of translations in {self.languages}")
+        elif self.default not in value:
+            self.problems.add(where, f"needs a value in the default language '{self.default}'")
+
+    def number(self, value, where, required=False):
+        if value is None:
+            if required:
+                self.problems.add(where, "is required")
+        elif not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
+            self.problems.add(where, "must be a non-negative number")
+
+    def validity(self, item, where):
+        for field in ("validFrom", "validTo"):
+            if item.get(field) is not None and not (isinstance(item[field], str) and DATE.match(item[field])):
+                self.problems.add(f"{where}.{field}", "must be a date like '2027-03-01'")
+
+    def run(self):
+        d = self.data
+        p = self.problems
+        if not self.keys(d, {"catalog", "channel", "categorySpace", "specificationGroups", "specifications", "options", "products",
+                             "basePriceList", "priceLists", "discounts", "warehouses", "stock"}, "file"):
+            return p
+        catalog = d.get("catalog")
+        if self.keys(catalog, {"erc", "name", "currency", "defaultLanguage", "languages"}, "catalog"):
+            self.erc(catalog.get("erc"), "catalog.erc")
+            if not isinstance(catalog.get("name"), str) or not catalog["name"].strip():
+                p.add("catalog.name", "is required")
+            if not re.match(r"^[A-Z]{3}$", str(catalog.get("currency", ""))):
+                p.add("catalog.currency", "must be an ISO 4217 code such as 'EUR'")
+            if not LANGUAGE.match(str(self.default)) or not isinstance(self.languages, list) or self.default not in self.languages:
+                p.add("catalog", "defaultLanguage must be a code like 'en-US' and part of 'languages'")
+        channel = d.get("channel")
+        if channel is not None and self.keys(channel, {"erc", "name", "site", "currency"}, "channel"):
+            self.erc(channel.get("erc"), "channel.erc")
+            self.erc(channel.get("site"), "channel.site")
+            if not isinstance(channel.get("name"), str):
+                p.add("channel.name", "is required")
+        if d.get("categorySpace") is not None:
+            self.erc(d["categorySpace"], "categorySpace")
+
+        group_keys = set()
+        for i, group in enumerate(d.get("specificationGroups") or []):
+            w = f"specificationGroups[{i}]"
+            if self.keys(group, {"erc", "key", "title", "priority"}, w):
+                self.erc(group.get("erc"), f"{w}.erc")
+                if not KEY.match(str(group.get("key", ""))):
+                    p.add(f"{w}.key", "must be lowercase letters, digits and '-'")
+                self.text(group.get("title"), f"{w}.title")
+                group_keys.add(group.get("key"))
+        spec_keys = set()
+        for i, spec in enumerate(d.get("specifications") or []):
+            w = f"specifications[{i}]"
+            if self.keys(spec, {"erc", "key", "title", "group", "facetable", "visible", "priority"}, w):
+                self.erc(spec.get("erc"), f"{w}.erc")
+                if not KEY.match(str(spec.get("key", ""))):
+                    p.add(f"{w}.key", "must be lowercase letters, digits and '-'")
+                self.text(spec.get("title"), f"{w}.title")
+                if spec.get("group") is not None and spec["group"] not in group_keys:
+                    p.add(f"{w}.group", f"'{spec['group']}' is not a specification group key in this file")
+                spec_keys.add(spec.get("key"))
+        options = {}
+        for i, option in enumerate(d.get("options") or []):
+            w = f"options[{i}]"
+            if self.keys(option, {"erc", "key", "name", "fieldType", "required", "skuContributor", "facetable", "priority", "values"}, w):
+                self.erc(option.get("erc"), f"{w}.erc")
+                if not KEY.match(str(option.get("key", ""))):
+                    p.add(f"{w}.key", "must be lowercase letters, digits and '-'")
+                self.text(option.get("name"), f"{w}.name")
+                if option.get("fieldType") not in FIELD_TYPES:
+                    p.add(f"{w}.fieldType", f"must be one of {FIELD_TYPES}")
+                values = set()
+                for j, value in enumerate(option.get("values") or []):
+                    vw = f"{w}.values[{j}]"
+                    if self.keys(value, {"erc", "key", "name", "priority"}, vw):
+                        self.erc(value.get("erc"), f"{vw}.erc")
+                        if not KEY.match(str(value.get("key", ""))):
+                            p.add(f"{vw}.key", "must be lowercase letters, digits and '-'")
+                        self.text(value.get("name"), f"{vw}.name")
+                        values.add(value.get("key"))
+                options[option.get("key")] = {"values": values, "skuContributor": bool(option.get("skuContributor"))}
+
+        products, skus = set(), {}
+        for i, product in enumerate(d.get("products") or []):
+            products.add(product.get("erc") if isinstance(product, dict) else None)
+        for i, product in enumerate(d.get("products") or []):
+            w = f"products[{i}]"
+            if not self.keys(product, {"erc", "name", "type", "shortDescription", "description", "url", "categories", "status", "specifications",
+                                       "options", "priceDifferences", "skus", "orderRules", "availability", "related", "grouped", "images"}, w):
+                continue
+            self.erc(product.get("erc"), f"{w}.erc")
+            self.text(product.get("name"), f"{w}.name")
+            self.text(product.get("shortDescription"), f"{w}.shortDescription", required=False)
+            self.text(product.get("description"), f"{w}.description", required=False)
+            url = product.get("url")
+            if url is not None:
+                urls = {self.default: url} if isinstance(url, str) else url
+                if not isinstance(urls, dict) or not all(isinstance(u, str) and KEY.match(u) for u in urls.values()):
+                    p.add(f"{w}.url", "must be a lowercase slug (or a map of slugs per language)")
+            if product.get("type", "simple") not in PRODUCT_TYPES:
+                p.add(f"{w}.type", f"must be one of {PRODUCT_TYPES}")
+            if product.get("status", "published") not in ("published", "draft"):
+                p.add(f"{w}.status", "must be 'published' or 'draft'")
+            if product.get("categories") and d.get("categorySpace") is None:
+                p.add(f"{w}.categories", "need 'categorySpace': the Space whose taxonomy holds the categories")
+            for key, value in (product.get("specifications") or {}).items():
+                if key not in spec_keys:
+                    p.add(f"{w}.specifications", f"'{key}' is not a specification key in this file")
+                self.text(value, f"{w}.specifications.{key}")
+            product_options = product.get("options") or []
+            for key in product_options:
+                if key not in options:
+                    p.add(f"{w}.options", f"'{key}' is not an option key in this file")
+            for key, deltas in (product.get("priceDifferences") or {}).items():
+                if key not in product_options or not isinstance(deltas, dict):
+                    p.add(f"{w}.priceDifferences", f"'{key}' must be one of the product's options, mapping value keys to amounts")
+            product_skus = product.get("skus") or []
+            if not product_skus:
+                p.add(f"{w}.skus", "every product needs at least one SKU")
+            for j, sku in enumerate(product_skus):
+                sw = f"{w}.skus[{j}]"
+                if not self.keys(sku, {"erc", "sku", "options", "price", "promoPrice", "cost", "gtin", "mpn", "weight", "purchasable", "published"}, sw):
+                    continue
+                self.erc(sku.get("erc"), f"{sw}.erc")
+                code = sku.get("sku")
+                if not isinstance(code, str) or not code.strip():
+                    p.add(f"{sw}.sku", "the SKU code is required")
+                elif code in skus:
+                    p.add(f"{sw}.sku", f"'{code}' is used twice")
+                skus[code] = sku.get("erc")
+                skus[sku.get("erc")] = sku.get("erc")
+                self.number(sku.get("price"), f"{sw}.price", required=True)
+                for field in ("promoPrice", "cost", "weight"):
+                    self.number(sku.get(field), f"{sw}.{field}")
+                for key, value in (sku.get("options") or {}).items():
+                    if key not in product_options:
+                        p.add(f"{sw}.options", f"'{key}' is not an option of this product")
+                    elif value not in options.get(key, {}).get("values", set()):
+                        p.add(f"{sw}.options", f"'{value}' is not a value of option '{key}'")
+            rules = product.get("orderRules")
+            if rules is not None and self.keys(rules, {"min", "max", "multiple", "allowed"}, f"{w}.orderRules"):
+                for field in ("min", "max", "multiple"):
+                    self.number(rules.get(field), f"{w}.orderRules.{field}")
+            availability = product.get("availability")
+            if availability is not None:
+                self.keys(availability, {"showAvailability", "showStockQuantity", "backOrders", "lowStockThreshold"}, f"{w}.availability")
+            for j, relation in enumerate(product.get("related") or []):
+                if not isinstance(relation, dict) or relation.get("product") not in products or relation.get("type", "related") not in RELATION_TYPES:
+                    p.add(f"{w}.related[{j}]", f"must be {{\"product\": \"<product ERC of this file>\", \"type\": one of {RELATION_TYPES}}}")
+            if product.get("grouped") and product.get("type") != "grouped":
+                p.add(f"{w}.grouped", "only products of type 'grouped' list grouped products")
+            for j, entry in enumerate(product.get("grouped") or []):
+                if not isinstance(entry, dict) or entry.get("product") not in products or not isinstance(entry.get("quantity", 1), int):
+                    p.add(f"{w}.grouped[{j}]", "must be {\"product\": \"<product ERC of this file>\", \"quantity\": 1}")
+            for j, image in enumerate(product.get("images") or []):
+                iw = f"{w}.images[{j}]"
+                if not self.keys(image, {"file", "title"}, iw):
+                    continue
+                file = image.get("file")
+                if not isinstance(file, str) or Path(file).suffix.lower() not in IMAGE_EXTENSIONS:
+                    p.add(f"{iw}.file", f"must be an image file next to the catalog file ({sorted(IMAGE_EXTENSIONS)})")
+                elif not (self.base_dir / file).is_file():
+                    p.add(f"{iw}.file", f"{file} not found next to the catalog file")
+        self.skus = skus
+
+        base = d.get("basePriceList")
+        if base is not None:
+            self.keys(base, {"net"}, "basePriceList")
+        for i, price_list in enumerate(d.get("priceLists") or []):
+            w = f"priceLists[{i}]"
+            if not self.keys(price_list, {"erc", "name", "type", "net", "priority", "accountGroups", "channels", "validFrom", "validTo", "entries"}, w):
+                continue
+            self.erc(price_list.get("erc"), f"{w}.erc")
+            if not isinstance(price_list.get("name"), str):
+                p.add(f"{w}.name", "is required")
+            if price_list.get("type", "price-list") not in PRICE_LIST_TYPES:
+                p.add(f"{w}.type", f"must be one of {PRICE_LIST_TYPES}")
+            self.validity(price_list, w)
+            for j, entry in enumerate(price_list.get("entries") or []):
+                ew = f"{w}.entries[{j}]"
+                if not self.keys(entry, {"sku", "price", "tiers"}, ew):
+                    continue
+                if entry.get("sku") not in skus:
+                    p.add(f"{ew}.sku", f"'{entry.get('sku')}' is not a SKU code or ERC of this file")
+                self.number(entry.get("price"), f"{ew}.price", required=True)
+                for k, tier in enumerate(entry.get("tiers") or []):
+                    if not isinstance(tier, dict) or not isinstance(tier.get("minQuantity"), int) or tier["minQuantity"] < 2:
+                        p.add(f"{ew}.tiers[{k}]", "must be {\"minQuantity\": 25, \"price\": 158.0} (minimum quantity at least 2)")
+                    else:
+                        self.number(tier.get("price"), f"{ew}.tiers[{k}].price", required=True)
+        for i, discount in enumerate(d.get("discounts") or []):
+            w = f"discounts[{i}]"
+            if not self.keys(discount, {"erc", "title", "target", "appliesTo", "percentage", "amount", "maxAmount", "couponCode",
+                                        "usageLimit", "accountGroups", "channels", "validFrom", "validTo"}, w):
+                continue
+            self.erc(discount.get("erc"), f"{w}.erc")
+            if not isinstance(discount.get("title"), str):
+                p.add(f"{w}.title", "is required")
+            if discount.get("target") not in DISCOUNT_TARGETS:
+                p.add(f"{w}.target", f"must be one of {list(DISCOUNT_TARGETS)}")
+            elif DISCOUNT_TARGETS[discount["target"]] and not discount.get("appliesTo"):
+                p.add(f"{w}.appliesTo", f"a '{discount['target']}' discount needs the ERCs it applies to")
+            if ("percentage" in discount) == ("amount" in discount):
+                p.add(w, "needs exactly one of 'percentage' or 'amount'")
+            limit = discount.get("usageLimit", "unlimited")
+            if limit != "unlimited" and not (isinstance(limit, dict) and set(limit) <= {"total", "perAccount"} and limit):
+                p.add(f"{w}.usageLimit", "must be 'unlimited' or {\"total\": 100, \"perAccount\": 1} (either or both)")
+            self.validity(discount, w)
+        warehouses = set()
+        for i, warehouse in enumerate(d.get("warehouses") or []):
+            w = f"warehouses[{i}]"
+            if self.keys(warehouse, {"erc", "name", "street", "postalCode", "city", "region", "country", "latitude", "longitude", "active", "channels"}, w):
+                self.erc(warehouse.get("erc"), f"{w}.erc")
+                self.text(warehouse.get("name"), f"{w}.name")
+                if not re.match(r"^[A-Z]{2}$", str(warehouse.get("country", ""))):
+                    p.add(f"{w}.country", "must be an ISO 3166 alpha-2 code such as 'DE'")
+                warehouses.add(warehouse.get("erc"))
+        for i, stock in enumerate(d.get("stock") or []):
+            w = f"stock[{i}]"
+            if self.keys(stock, {"sku", "warehouse", "quantity"}, w):
+                if stock.get("sku") not in skus:
+                    p.add(f"{w}.sku", f"'{stock.get('sku')}' is not a SKU code or ERC of this file")
+                if stock.get("warehouse") not in warehouses:
+                    p.add(f"{w}.warehouse", f"'{stock.get('warehouse')}' is not a warehouse of this file")
+                if not isinstance(stock.get("quantity"), int) or stock["quantity"] < 0:
+                    p.add(f"{w}.quantity", "must be a whole number")
+        return p
+
+
+class Deployer:
+    def __init__(self, liferay, data, base_dir):
+        self.liferay = liferay
+        self.data = data
+        self.base_dir = base_dir
+        self.default = data["catalog"].get("defaultLanguage", "en-US")
+        self.currency = data["catalog"]["currency"]
+        self.sku_ercs = {}
+        for product in data.get("products") or []:
+            for sku in product.get("skus") or []:
+                self.sku_ercs[sku["sku"]] = sku["erc"]
+                self.sku_ercs[sku["erc"]] = sku["erc"]
+        self.sku_codes = {s["erc"]: s["sku"] for p in data.get("products") or [] for s in p.get("skus") or []}
+
+    def i18n(self, value):
+        if value is None:
+            return None
+        return {underscore(self.default): value} if isinstance(value, str) else {underscore(k): v for k, v in value.items()}
+
+    def call(self, method, path, body=None, what="", ok=(200, 201, 204)):
+        status, data = self.liferay.request(method, path, body)
+        if status not in ok:
+            sys.exit(f"Error: {what} failed (HTTP {status}): {error_text(data)}")
+        return data
+
+    def link(self, path, body, what):
+        """POSTs an association; repeats on a re-run are refused with 409 and count as done."""
+        status, data = self.liferay.request("POST", path, body)
+        if status not in (200, 201, 204, 409):
+            sys.exit(f"Error: {what} failed (HTTP {status}): {error_text(data)}")
+
+    def validity(self, item):
+        body = {"neverExpire": not item.get("validTo")}
+        if item.get("validFrom"):
+            body["displayDate"] = f"{item['validFrom']}T00:00:00Z"
+        if item.get("validTo"):
+            body["expirationDate"] = f"{item['validTo']}T23:59:59Z"
+        return body
+
+    def deploy(self):
+        d = self.data
+        c = d["catalog"]
+        self.call("PUT", f"{CATALOG}/catalog/by-externalReferenceCode/{quote(c['erc'])}",
+                  {"externalReferenceCode": c["erc"], "name": c["name"], "currencyCode": self.currency, "defaultLanguageId": underscore(self.default)},
+                  f"saving catalog '{c['erc']}'")
+        catalog = self.call("GET", f"{CATALOG}/catalog/by-externalReferenceCode/{quote(c['erc'])}", what="reading the catalog")
+        self.catalog_id = catalog["id"]
+        print(f"Catalog '{c['erc']}' saved.")
+        if d.get("basePriceList") is not None:
+            for base in self.base_price_lists():
+                self.call("PATCH", f"{PRICING}/price-lists/{base['id']}", {"netPrice": bool(d["basePriceList"].get("net", True))}, "updating the base price list")
+
+        if d.get("channel"):
+            ch = d["channel"]
+            status, site = self.liferay.get(f"{SITES}/{quote(ch['site'])}")
+            if status != 200:
+                sys.exit(f"Error: site '{ch['site']}' does not exist; deploy it before the channel.")
+            channel = self.call("PUT", f"{CHANNEL}/channels/by-externalReferenceCode/{quote(ch['erc'])}",
+                                {"externalReferenceCode": ch["erc"], "name": ch["name"], "type": "site", "currencyCode": ch.get("currency", self.currency), "siteGroupId": site["id"]},
+                                f"saving channel '{ch['erc']}'")
+            print(f"Channel '{ch['erc']}' saved for site '{ch['site']}'.")
+
+        for group in d.get("specificationGroups") or []:
+            self.call("PUT", f"{CATALOG}/optionCategories/by-externalReferenceCode/{quote(group['erc'])}",
+                      {"externalReferenceCode": group["erc"], "key": group["key"], "title": self.i18n(group["title"]), "priority": group.get("priority", 0)},
+                      f"saving specification group '{group['key']}'")
+        groups = {g["key"]: g["erc"] for g in d.get("specificationGroups") or []}
+        for spec in d.get("specifications") or []:
+            body = {"externalReferenceCode": spec["erc"], "key": spec["key"], "title": self.i18n(spec["title"]),
+                    "facetable": bool(spec.get("facetable")), "visible": spec.get("visible", True), "priority": spec.get("priority", 0)}
+            if spec.get("group"):
+                body["optionCategory"] = {"externalReferenceCode": groups[spec["group"]]}
+            # Specifications use 'by-external-reference-code', unlike the rest of this API.
+            self.call("PUT", f"{CATALOG}/specifications/by-external-reference-code/{quote(spec['erc'])}", body, f"saving specification '{spec['key']}'")
+        if d.get("specifications"):
+            print(f"{len(d.get('specificationGroups') or [])} specification groups and {len(d['specifications'])} specifications saved.")
+
+        self.option_ids = {}
+        for option in d.get("options") or []:
+            saved = self.call("PUT", f"{CATALOG}/options/by-externalReferenceCode/{quote(option['erc'])}",
+                              {"externalReferenceCode": option["erc"], "key": option["key"], "name": self.i18n(option["name"]), "fieldType": option["fieldType"],
+                               "required": bool(option.get("required")), "skuContributor": bool(option.get("skuContributor")),
+                               "facetable": bool(option.get("facetable")), "priority": option.get("priority", 0)},
+                              f"saving option '{option['key']}'")
+            self.option_ids[option["key"]] = saved["id"]
+            for value in option.get("values") or []:
+                body = {"externalReferenceCode": value["erc"], "key": value["key"], "name": self.i18n(value["name"]), "priority": value.get("priority", 0)}
+                if self.liferay.get(f"{CATALOG}/optionValues/by-externalReferenceCode/{quote(value['erc'])}")[0] == 200:
+                    self.call("PATCH", f"{CATALOG}/optionValues/by-externalReferenceCode/{quote(value['erc'])}", body, f"updating option value '{value['key']}'")
+                else:
+                    self.call("POST", f"{CATALOG}/options/by-externalReferenceCode/{quote(option['erc'])}/optionValues", body, f"creating option value '{value['key']}'")
+        if d.get("options"):
+            print(f"{len(d['options'])} option templates saved.")
+
+        self.category_ids = {}
+        for product in d.get("products") or []:
+            self.deploy_product(product)
+        for product in d.get("products") or []:
+            self.deploy_relations(product)
+        self.deploy_prices()
+        self.deploy_inventory()
+
+    def base_price_lists(self):
+        status, data = self.liferay.get(f"{PRICING}/price-lists?pageSize=200&filter=" + quote(f"catalogId eq {self.catalog_id}"))
+        items = (data or {}).get("items", []) if status == 200 else []
+        if not items:
+            status, data = self.liferay.get(f"{PRICING}/price-lists?pageSize=500")
+            items = [x for x in (data or {}).get("items", []) if x.get("catalogId") == self.catalog_id]
+        return [x for x in items if x.get("catalogBasePriceList")]
+
+    def category(self, erc):
+        if erc not in self.category_ids:
+            space = self.data["categorySpace"]
+            status, data = self.liferay.get(f"{TAXONOMY}/sites/{quote(space)}/taxonomy-categories/by-external-reference-code/{quote(erc)}")
+            if status != 200:
+                sys.exit(f"Error: category '{erc}' does not exist in space '{space}'; deploy the Space's taxonomy first.")
+            self.category_ids[erc] = int(data["id"])
+        return self.category_ids[erc]
+
+    def deploy_product(self, product):
+        erc = product["erc"]
+        path = f"{CATALOG}/products/by-externalReferenceCode/{quote(erc)}"
+        exists = self.liferay.get(path)[0] == 200
+        urls = product.get("url")
+        body = {"externalReferenceCode": erc, "catalogExternalReferenceCode": self.data["catalog"]["erc"], "active": True,
+                "productType": product.get("type", "simple"), "productStatus": 0 if product.get("status", "published") == "published" else 2,
+                "name": self.i18n(product["name"]), "categories": [{"id": self.category(c)} for c in product.get("categories") or []],
+                "productSpecifications": [{"specificationKey": k, "value": self.i18n(v), "priority": i} for i, (k, v) in enumerate((product.get("specifications") or {}).items())]}
+        for field in ("shortDescription", "description"):
+            if product.get(field) is not None:
+                body[field] = self.i18n(product[field])
+        if urls is not None:
+            body["urls"] = self.i18n(urls)
+        rules, availability = product.get("orderRules") or {}, product.get("availability") or {}
+        configuration = {"minOrderQuantity": rules.get("min", 1), "maxOrderQuantity": rules.get("max", 10000), "multipleOrderQuantity": rules.get("multiple", 1),
+                         "allowBackOrder": bool(availability.get("backOrders", False)), "displayAvailability": bool(availability.get("showAvailability", True)),
+                         "displayStockQuantity": bool(availability.get("showStockQuantity", False)), "minStockQuantity": availability.get("lowStockThreshold", 0)}
+        if rules.get("allowed"):
+            configuration["allowedOrderQuantities"] = rules["allowed"]
+        body["productConfiguration"] = configuration
+        # Options are only sent when the product is created: Liferay rejects re-sent option values.
+        if not exists and product.get("options"):
+            body["productOptions"] = [self.product_option(product, key, i) for i, key in enumerate(product["options"])]
+        self.call("PUT", path, body, f"saving product '{erc}'")
+
+        if exists and product.get("options"):
+            status, data = self.liferay.get(f"{path}/productOptions?pageSize=100")
+            present = {o.get("key") for o in (data or {}).get("items", [])}
+            missing = [self.product_option(product, key, i) for i, key in enumerate(product["options"]) if key not in present]
+            if missing:
+                self.call("POST", f"{path}/productOptions", missing, f"adding options to product '{erc}'")
+
+        for sku in product.get("skus") or []:
+            body = {"externalReferenceCode": sku["erc"], "sku": sku["sku"], "productExternalReferenceCode": erc, "price": sku["price"],
+                    "promoPrice": sku.get("promoPrice", 0), "cost": sku.get("cost", 0), "purchasable": sku.get("purchasable", True),
+                    "published": sku.get("published", True), "neverExpire": True,
+                    "skuOptions": [{"key": k, "value": v} for k, v in (sku.get("options") or {}).items()]}
+            for field, target in (("gtin", "gtin"), ("mpn", "manufacturerPartNumber"), ("weight", "weight")):
+                if sku.get(field) is not None:
+                    body[target] = sku[field]
+            # PUT by ERC returns 404 for a new SKU; POST under the product creates or updates it by ERC.
+            self.call("POST", f"{path}/skus", body, f"saving SKU '{sku['sku']}'")
+
+        for index, image in enumerate(product.get("images") or []):
+            image_erc = self.image_erc(erc, image["file"])
+            if self.liferay.get(f"{CATALOG}/attachment/by-externalReferenceCode/{quote(image_erc)}")[0] == 200:
+                continue  # every upload creates a new image; a new file name replaces it
+            file = self.base_dir / image["file"]
+            self.call("POST", f"{path}/images",
+                      {"externalReferenceCode": image_erc, "attachment": base64.b64encode(file.read_bytes()).decode(), "title": self.i18n(image.get("title") or product["name"]),
+                       "priority": index, "neverExpire": True, "galleryEnabled": True},
+                      f"uploading image {image['file']} of product '{erc}'")
+        print(f"Product '{erc}' saved ({len(product.get('skus') or [])} SKUs).")
+
+    @staticmethod
+    def image_erc(product_erc, file):
+        return f"{product_erc}_IMG_" + re.sub(r"[^A-Z0-9]+", "_", Path(file).stem.upper()).strip("_")
+
+    def product_option(self, product, key, priority):
+        option = next(o for o in self.data["options"] if o["key"] == key)
+        deltas = (product.get("priceDifferences") or {}).get(key, {})
+        return {"optionId": self.option_ids[key], "key": key, "name": self.i18n(option["name"]), "fieldType": option["fieldType"],
+                "required": bool(option.get("required")), "skuContributor": bool(option.get("skuContributor")), "facetable": bool(option.get("facetable")),
+                "priority": priority, "priceType": "static" if deltas else None,
+                "productOptionValues": [dict({"key": v["key"], "name": self.i18n(v["name"]), "priority": v.get("priority", 0)},
+                                             **({"deltaPrice": deltas[v["key"]]} if v["key"] in deltas else {})) for v in option.get("values") or []]}
+
+    def deploy_relations(self, product):
+        path = f"{CATALOG}/products/by-externalReferenceCode/{quote(product['erc'])}"
+        if product.get("related"):
+            status, data = self.liferay.get(f"{path}/relatedProducts?pageSize=200")
+            present = {(r.get("productExternalReferenceCode"), r.get("type")) for r in (data or {}).get("items", [])}
+            for relation in product["related"]:
+                kind = relation.get("type", "related")
+                if (relation["product"], kind) in present:
+                    continue
+                target = self.call("GET", f"{CATALOG}/products/by-externalReferenceCode/{quote(relation['product'])}", what=f"reading product '{relation['product']}'")
+                self.call("POST", f"{path}/relatedProducts", {"productId": target["productId"], "productExternalReferenceCode": relation["product"], "type": kind, "priority": 0},
+                          f"relating '{relation['product']}' to '{product['erc']}'")
+        if product.get("grouped"):
+            status, data = self.liferay.get(f"{path}/grouped-products?pageSize=200")
+            present = {g.get("entryProductExternalReferenceCode") for g in (data or {}).get("items", [])}
+            for priority, entry in enumerate(product["grouped"]):
+                if entry["product"] in present:
+                    continue
+                self.call("POST", f"{path}/grouped-products",
+                          {"entryProductExternalReferenceCode": entry["product"], "quantity": entry.get("quantity", 1), "priority": priority},
+                          f"adding '{entry['product']}' to grouped product '{product['erc']}'")
+
+    def deploy_prices(self):
+        for price_list in self.data.get("priceLists") or []:
+            erc = price_list["erc"]
+            body = dict({"externalReferenceCode": erc, "name": price_list["name"], "type": price_list.get("type", "price-list"),
+                         "catalogExternalReferenceCode": self.data["catalog"]["erc"], "currencyCode": self.currency,
+                         "priority": price_list.get("priority", 0), "netPrice": price_list.get("net", True), "active": True}, **self.validity(price_list))
+            self.call("PUT", f"{PRICING}/price-lists/by-externalReferenceCode/{quote(erc)}", body, f"saving price list '{erc}'")
+            for channel in price_list.get("channels") or []:
+                self.link(f"{PRICING}/price-lists/by-externalReferenceCode/{quote(erc)}/price-list-channels", {"channelExternalReferenceCode": channel},
+                          f"limiting price list '{erc}' to channel '{channel}'")
+            for group in price_list.get("accountGroups") or []:
+                self.require_account_group(group)
+                self.link(f"{PRICING}/price-lists/by-externalReferenceCode/{quote(erc)}/price-list-account-groups", {"accountGroupExternalReferenceCode": group},
+                          f"limiting price list '{erc}' to account group '{group}'")
+            for entry in price_list.get("entries") or []:
+                sku_erc = self.sku_ercs[entry["sku"]]
+                entry_erc = f"{erc}_{sku_erc}"
+                self.call("PUT", f"{PRICING}/price-entries/by-externalReferenceCode/{quote(entry_erc)}",
+                          {"externalReferenceCode": entry_erc, "priceListExternalReferenceCode": erc, "skuExternalReferenceCode": sku_erc,
+                           "price": entry["price"], "active": True, "neverExpire": True,
+                           "tierPrices": [{"externalReferenceCode": f"{entry_erc}_T{t['minQuantity']}", "minimumQuantity": t["minQuantity"], "price": t["price"],
+                                           "active": True, "neverExpire": True} for t in entry.get("tiers") or []]},
+                          f"saving the price of '{entry['sku']}' in '{erc}'")
+            print(f"Price list '{erc}' saved ({len(price_list.get('entries') or [])} prices).")
+
+        for discount in self.data.get("discounts") or []:
+            erc = discount["erc"]
+            limit = discount.get("usageLimit", "unlimited")
+            if limit == "unlimited":
+                limitation = {"limitationType": "unlimited"}
+            elif "total" in limit and "perAccount" in limit:
+                limitation = {"limitationType": "limited-for-accounts-and-total", "limitationTimes": limit["total"], "limitationTimesPerAccount": limit["perAccount"]}
+            elif "perAccount" in limit:
+                limitation = {"limitationType": "limited-for-accounts", "limitationTimesPerAccount": limit["perAccount"]}
+            else:
+                limitation = {"limitationType": "limited", "limitationTimes": limit["total"]}
+            body = dict({"externalReferenceCode": erc, "title": discount["title"], "target": discount["target"], "level": "L1",
+                         "usePercentage": "percentage" in discount, "percentageLevel1": discount.get("percentage", discount.get("amount")),
+                         "maximumDiscountAmount": discount.get("maxAmount", 0), "active": True,
+                         "useCouponCode": bool(discount.get("couponCode")), "couponCode": discount.get("couponCode") or ""},
+                        **limitation, **self.validity(discount))
+            self.call("PUT", f"{PRICING}/discounts/by-externalReferenceCode/{quote(erc)}", body, f"saving discount '{erc}'")
+            association = DISCOUNT_TARGETS[discount["target"]]
+            for target in discount.get("appliesTo") or []:
+                key = {"discount-products": "productExternalReferenceCode", "discount-categories": "categoryExternalReferenceCode",
+                       "discount-skus": "skuExternalReferenceCode"}[association]
+                if association == "discount-categories":
+                    self.category(target)
+                self.link(f"{PRICING}/discounts/by-externalReferenceCode/{quote(erc)}/{association}", {key: target}, f"applying discount '{erc}' to '{target}'")
+            for channel in discount.get("channels") or []:
+                self.link(f"{PRICING}/discounts/by-externalReferenceCode/{quote(erc)}/discount-channels", {"channelExternalReferenceCode": channel},
+                          f"limiting discount '{erc}' to channel '{channel}'")
+            for group in discount.get("accountGroups") or []:
+                self.require_account_group(group)
+                self.link(f"{PRICING}/discounts/by-externalReferenceCode/{quote(erc)}/discount-account-groups", {"accountGroupExternalReferenceCode": group},
+                          f"limiting discount '{erc}' to account group '{group}'")
+            print(f"Discount '{erc}' saved.")
+
+    def require_account_group(self, erc):
+        if self.liferay.get(f"{ACCOUNT_GROUPS}/by-external-reference-code/{quote(erc)}")[0] != 200:
+            sys.exit(f"Error: account group '{erc}' does not exist; deploy the users file that defines it first.")
+
+    def deploy_inventory(self):
+        for warehouse in self.data.get("warehouses") or []:
+            erc = warehouse["erc"]
+            body = {"externalReferenceCode": erc, "name": self.i18n(warehouse["name"]), "active": warehouse.get("active", True),
+                    "street1": warehouse.get("street", ""), "zip": warehouse.get("postalCode", ""), "city": warehouse.get("city", ""),
+                    "countryISOCode": warehouse["country"], "regionISOCode": warehouse.get("region", ""),
+                    "latitude": warehouse.get("latitude", 0), "longitude": warehouse.get("longitude", 0)}
+            saved = self.call("PUT", f"{INVENTORY}/warehouses/by-externalReferenceCode/{quote(erc)}", body, f"saving warehouse '{erc}'")
+            for channel in warehouse.get("channels") or []:
+                channel_data = self.call("GET", f"{CHANNEL}/channels/by-externalReferenceCode/{quote(channel)}", what=f"reading channel '{channel}'")
+                # This association needs the numeric ids in the body, despite the ERC in the path.
+                self.link(f"{INVENTORY}/warehouses/by-externalReferenceCode/{quote(erc)}/warehouse-channels",
+                          {"warehouseId": saved["id"], "channelId": channel_data["id"], "channelExternalReferenceCode": channel},
+                          f"linking warehouse '{erc}' to channel '{channel}'")
+        for stock in self.data.get("stock") or []:
+            sku_code = self.sku_codes.get(stock["sku"], stock["sku"])
+            item_erc = f"{stock['warehouse']}_{self.sku_ercs[stock['sku']]}"
+            self.call("PUT", f"{INVENTORY}/warehouseItems/by-externalReferenceCode/{quote(item_erc)}",
+                      {"externalReferenceCode": item_erc, "sku": sku_code, "quantity": stock["quantity"], "warehouseExternalReferenceCode": stock["warehouse"]},
+                      f"saving the stock of '{sku_code}' in '{stock['warehouse']}'")
+        if self.data.get("warehouses"):
+            print(f"{len(self.data['warehouses'])} warehouses and {len(self.data.get('stock') or [])} stock entries saved.")
+
+    # ---- verification ----------------------------------------------------------------------------
+
+    def verify(self):
+        problems = []
+        get = self.liferay.get
+        for product in self.data.get("products") or []:
+            path = f"{CATALOG}/products/by-externalReferenceCode/{quote(product['erc'])}"
+            if get(path)[0] != 200:
+                problems.append(f"product '{product['erc']}' cannot be read back")
+                continue
+            status, data = get(f"{path}/skus?pageSize=200")
+            stored = {s.get("externalReferenceCode"): s for s in (data or {}).get("items", [])}
+            for sku in product.get("skus") or []:
+                if sku["erc"] not in stored:
+                    problems.append(f"SKU '{sku['sku']}' is missing")
+                elif abs(float(stored[sku["erc"]].get("price") or 0) - float(sku["price"])) > 0.001:
+                    problems.append(f"SKU '{sku['sku']}' price is {stored[sku['erc']].get('price')}, expected {sku['price']}")
+            if product.get("specifications"):
+                status, data = get(f"{path}/product-specifications?pageSize=200")
+                keys = {s.get("specificationKey") for s in (data or {}).get("items", [])}
+                for key in product["specifications"]:
+                    if key not in keys:
+                        problems.append(f"product '{product['erc']}' lacks specification '{key}'")
+            if product.get("categories"):
+                status, data = get(f"{path}/categories?pageSize=200")
+                held = {c.get("externalReferenceCode") for c in (data or {}).get("items", [])}
+                for category in product["categories"]:
+                    if category not in held:
+                        problems.append(f"product '{product['erc']}' lacks category '{category}'")
+            for image in product.get("images") or []:
+                if get(f"{CATALOG}/attachment/by-externalReferenceCode/{quote(self.image_erc(product['erc'], image['file']))}")[0] != 200:
+                    problems.append(f"product '{product['erc']}' lacks image {image['file']}")
+        for price_list in self.data.get("priceLists") or []:
+            status, data = get(f"{PRICING}/price-lists/by-externalReferenceCode/{quote(price_list['erc'])}/price-entries?pageSize=500")
+            entries = {e.get("externalReferenceCode"): e for e in (data or {}).get("items", [])} if status == 200 else {}
+            for entry in price_list.get("entries") or []:
+                stored = entries.get(f"{price_list['erc']}_{self.sku_ercs[entry['sku']]}")
+                if stored is None:
+                    problems.append(f"price list '{price_list['erc']}' has no price for '{entry['sku']}'")
+                elif abs(float(stored.get("price") or 0) - float(entry["price"])) > 0.001:
+                    problems.append(f"price of '{entry['sku']}' in '{price_list['erc']}' is {stored.get('price')}, expected {entry['price']}")
+        for discount in self.data.get("discounts") or []:
+            if get(f"{PRICING}/discounts/by-externalReferenceCode/{quote(discount['erc'])}")[0] != 200:
+                problems.append(f"discount '{discount['erc']}' cannot be read back")
+        for stock in self.data.get("stock") or []:
+            item_erc = f"{stock['warehouse']}_{self.sku_ercs[stock['sku']]}"
+            status, data = get(f"{INVENTORY}/warehouseItems/by-externalReferenceCode/{quote(item_erc)}")
+            if status != 200 or int(float(data.get("quantity") or 0)) != stock["quantity"]:
+                problems.append(f"stock of '{stock['sku']}' in '{stock['warehouse']}' is {data.get('quantity') if status == 200 else 'missing'}, expected {stock['quantity']}")
+        return problems
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("file", help="the catalog file (liferay/commerce/<slug>/catalog.json)")
+    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    args = parser.parse_args()
+    path = Path(args.file)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        sys.exit(f"Error: cannot read {args.file}: {error}")
+    problems = Validator(data, path.parent).run()
+    if problems:
+        print(f"Error: {args.file} has {len(problems)} problem(s):")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    products = data.get("products") or []
+    summary = f"{len(products)} products, {sum(len(p.get('skus') or []) for p in products)} SKUs, {len(data.get('priceLists') or [])} price lists, {len(data.get('discounts') or [])} discounts"
+    if args.check:
+        print(f"OK: {args.file} is valid ({summary}). Liferay was not contacted.")
+        return
+    deployer = Deployer(Liferay(), data, path.parent)
+    deployer.deploy()
+    problems = deployer.verify()
+    if problems:
+        print("Error: the catalog was sent but does not match the file:")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    print(f"Catalog '{data['catalog']['erc']}' deployed and verified ({summary}).")
+
+
+if __name__ == "__main__":
+    main()

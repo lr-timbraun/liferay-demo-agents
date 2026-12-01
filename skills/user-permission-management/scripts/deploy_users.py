@@ -63,7 +63,7 @@ def required_text(item, field, where, problems):
 
 def validate(data):
     problems = Problems()
-    if not keys(data, {"password", "defaultLanguage", "organizations", "accounts", "userGroups", "users", "memberships"}, "file", problems):
+    if not keys(data, {"password", "defaultLanguage", "organizations", "accounts", "accountGroups", "userGroups", "users", "memberships"}, "file", problems):
         return problems
     password = data.get("password")
     if not isinstance(password, str) or len(password) < 8 or not re.search(r"[A-Za-z]", password) or not re.search(r"[0-9]", password):
@@ -133,6 +133,17 @@ def validate(data):
             if count > 1:
                 problems.add(where, f"only one address can be {flag}")
         account_ercs.append(account.get("erc"))
+
+    for i, group in enumerate(data.get("accountGroups", []) or []):
+        where = f"accountGroups[{i}]"
+        if not keys(group, {"erc", "name", "description", "accounts"}, where, problems):
+            continue
+        erc(group.get("erc"), f"{where}.erc", problems)
+        unique("account group", group.get("erc"), where)
+        required_text(group, "name", where, problems)
+        for account in group.get("accounts", []) or []:
+            if account not in account_ercs:
+                problems.add(f"{where}.accounts", f"'{account}' is not an account in this file")
 
     group_ercs = []
     for i, group in enumerate(data.get("userGroups", []) or []):
@@ -289,6 +300,16 @@ class Deployer:
             body["postalAddresses"] = addresses
             self.put("accounts", account["erc"], body, "account")
 
+        for group in data.get("accountGroups", []) or []:
+            self.put("account-groups", group["erc"], {"name": group["name"], "description": group.get("description", "")}, "account group")
+            # Adding an account that is already a member fails with HTTP 500, so only missing ones are added.
+            status, members = self.liferay.get(f"{USER_API}/account-groups/by-external-reference-code/{quote(group['erc'])}/accounts?pageSize=500")
+            held = {m.get("externalReferenceCode") for m in (members or {}).get("items", [])} if status == 200 else set()
+            for account in [a for a in group.get("accounts", []) or [] if a not in held]:
+                # The path names the account first and the group second, despite its parameter names.
+                self.associate(f"{USER_API}/account-groups/by-external-reference-code/{quote(account)}/accounts/by-external-reference-code/{quote(group['erc'])}",
+                               f"adding account '{account}' to account group '{group['erc']}'")
+
         for group in data.get("userGroups", []) or []:
             self.put("user-groups", group["erc"], {"name": group["name"], "description": group.get("description", "")}, "user group")
 
@@ -405,6 +426,14 @@ class Deployer:
             for address in account.get("addresses", []) or []:
                 if address["erc"] not in stored_addresses:
                     problems.append(f"account '{account['erc']}' has no address '{address['erc']}'")
+        for group in data.get("accountGroups", []) or []:
+            status, members = self.liferay.get(f"{USER_API}/account-groups/by-external-reference-code/{quote(group['erc'])}/accounts?pageSize=500")
+            if status != 200:
+                problems.append(f"account group '{group['erc']}' cannot be read back")
+                continue
+            held = {a.get("externalReferenceCode") for a in members.get("items", [])}
+            for account in set(group.get("accounts", []) or []) - held:
+                problems.append(f"account '{account}' is not in account group '{group['erc']}'")
         for group in data.get("userGroups", []) or []:
             if self.liferay.get(f"{USER_API}/user-groups/by-external-reference-code/{quote(group['erc'])}")[0] != 200:
                 problems.append(f"user group '{group['erc']}' cannot be read back")
@@ -486,7 +515,7 @@ def main():
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    counts = ", ".join(f"{len(data.get(k) or [])} {k}" for k in ("organizations", "accounts", "userGroups", "users", "memberships"))
+    counts = ", ".join(f"{len(data.get(k) or [])} {k}" for k in ("organizations", "accounts", "accountGroups", "userGroups", "users", "memberships"))
     if args.check:
         print(f"OK: {args.file} is valid ({counts}). Liferay was not contacted.")
         return

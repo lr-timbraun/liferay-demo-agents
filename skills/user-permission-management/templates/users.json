@@ -55,6 +55,16 @@
       ]
     }
   ],
+  "accountGroups": [
+    {
+      "erc": "ACME_AG_GOLD_PARTNERS",
+      "name": "Gold Partners",
+      "description": "Accounts with contract prices.",
+      "accounts": [
+        "ACME_ACC_ALPINE"
+      ]
+    }
+  ],
   "userGroups": [
     {
       "erc": "ACME_UG_NEWSROOM_EDITORS",

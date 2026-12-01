@@ -10,7 +10,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## Build Target
 *   **Output:** `liferay/commerce/[catalog-slug]/`
-*   **Depends on:** [Site friendly URL, account group ERCs, or `None`]
+*   **Depends on:** [Site ERC, category Space ERC, account group ERCs]
 
 ## 1. Catalog
 *   **Name:** [Catalog name]
@@ -22,15 +22,11 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 2. Channel
 *   **Name / ERC:** [Channel name] / [CHANNEL_ERC]
 *   **Type:** site
-*   **Site:** [/site-friendly-url]
+*   **Site:** [SITE_ERC]
 *   **Currency:** [USD]
-*   **Product Visibility:** [all products | product ERCs]
 
 ## 3. Categories
-### [VOCABULARY_ERC]: [Vocabulary Name] (Global site)
-| Category ERC | Name (per language) | Parent Category ERC |
-| :--- | :--- | :--- |
-| [CATEGORY_ERC] | [en_US: Name] | [-] |
+*   **Category Space:** [SPACE_ERC] (its Taxonomy spec defines the categories; products below name them by ERC)
 
 ## 4. Specifications
 ### Specification Groups
@@ -57,7 +53,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 6. Products
 ### [PRODUCT_ERC]: [Product Name]
 *   **Name (per language):** [en_US: Name]
-*   **Type:** [simple | grouped | virtual]
+*   **Type:** [simple | grouped]
 *   **Short Description (per language):** [Full text]
 *   **Description (per language):** [Full text, simple HTML allowed]
 *   **URL (per language):** [product-url-slug]
@@ -117,9 +113,9 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Low-Stock Threshold:** [10 | None]
 
 ## 9. Product Images
-| Product ERC | Image | Brief | Aspect Ratio | Main |
+| Product ERC | File Name | Brief | Aspect Ratio | Main |
 | :--- | :--- | :--- | :--- | :--- |
-| [PRODUCT_ERC] | [1] | [Subject, angle, background, lighting, style] | [1:1] | [yes] |
+| [PRODUCT_ERC] | [bv-200-front.jpg] | [Subject, angle, background, lighting, style] | [1:1] | [yes] |
 
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "SKU BV-200-DN25-SS316 costs 164.43 USD for accounts in EVERFLOW_GOLD_PARTNERS", or `None`]

@@ -32,6 +32,8 @@ One block per account:
 
 Leave the section as `None` when the demo has no accounts.
 
+**Account Groups:** one row per account group the demo's prices, discounts or catalog rules target: name, ERC, description, and the account ERCs it contains (e.g. `Gold Partners`: `ACME_ACC_ALPINE`, `ACME_ACC_NORDIC`). Commerce Catalog specs refer to them by ERC.
+
 ### 4. User Groups
 One row per user group: name, ERC, description, and the space memberships of the group with its space roles (space ERC + role ERCs), if any. Use user groups for cross-cutting teams (e.g. "Content Editors"). Members are assigned in section 6.
 

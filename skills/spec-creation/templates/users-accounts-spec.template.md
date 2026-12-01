@@ -37,6 +37,11 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | [ADDR_ERC] | [Head Office] | [billing-and-shipping] | [Street 1] | [12345] | [City] | [BY] | [DE] | [yes] | [yes] |
 
+### Account Groups
+| Name | ERC | Description | Accounts (ERC) |
+| :--- | :--- | :--- | :--- |
+| [Gold Partners] | [AG_ERC] | [Accounts with contract prices] | [ACC_ERC, ...] |
+
 ## 4. User Groups
 | Name | ERC | Description | Space Memberships (Space ERC: Role ERCs) |
 | :--- | :--- | :--- | :--- |
