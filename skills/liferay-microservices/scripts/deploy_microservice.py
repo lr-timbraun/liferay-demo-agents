@@ -59,6 +59,14 @@ def validate(project):
         problems.append("LCP.json needs loadBalancer.targetPort (the port the service listens on)")
     if not (lcp.get("env") or {}).get("LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES"):
         problems.append("LCP.json env needs LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES (the OAuth application ERC)")
+    if (project / "build.gradle").is_file():
+        properties = project / "src" / "main" / "resources" / "application-default.properties"
+        if not properties.is_file() or "liferay.oauth.application.external.reference.codes" not in properties.read_text(encoding="utf-8"):
+            problems.append("Spring Boot: src/main/resources/application-default.properties needs liferay.oauth.application.external.reference.codes")
+        if "fromTask: bootJar" not in descriptor:
+            problems.append("Spring Boot: client-extension.yaml must assemble 'fromTask: bootJar'")
+    elif not (project / "app.py").is_file():
+        problems.append("the project is neither Python (app.py) nor Spring Boot (build.gradle)")
     readiness = ((lcp.get("readinessProbe") or {}).get("httpGet") or {}).get("path")
     if not readiness:
         problems.append("LCP.json needs readinessProbe.httpGet.path (e.g. /ready)")
@@ -95,6 +103,21 @@ def run(command, cwd, what, timeout=900):
 
 def docker(*args):
     return subprocess.run(["docker", *args], capture_output=True, text=True).stdout.strip()
+
+
+def local_certificate_authority():
+    """The public certificate of the local mkcert CA that signs LDM's https certificates (never the key)."""
+    try:
+        root = subprocess.run(["mkcert", "-CAROOT"], capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        root = ""
+    candidates = [Path(root)] if root else []
+    candidates += [Path.home() / "AppData" / "Local" / "mkcert", Path.home() / "Library" / "Application Support" / "mkcert",
+                   Path.home() / ".local" / "share" / "mkcert"]
+    for folder in candidates:
+        if (folder / "rootCA.pem").is_file():
+            return folder / "rootCA.pem"
+    return None
 
 
 def main():
@@ -143,12 +166,18 @@ def main():
     with zipfile.ZipFile(built) as archive:
         config = json.loads(archive.read(f"{name}.client-extension-config.json"))
         files = [n for n in archive.namelist() if not n.endswith("/")]
-        # LDM builds the container from this folder; refresh it with the new build.
+        # LDM builds the container from this folder; replace its content with the new build.
         context = workspace / "client-extensions" / name
+        if context.is_dir():
+            shutil.rmtree(context)
         for member in files:
             target = context / member
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(archive.read(member))
+    # Java does not trust LDM's self-signed certificates; the Dockerfile imports this CA if present.
+    authority = local_certificate_authority()
+    if authority and "ldm-root-ca.pem" in (context / "Dockerfile").read_text(encoding="utf-8", errors="ignore"):
+        shutil.copy2(authority, context / "ldm-root-ca.pem")
     for folder in ("client-extensions", "osgi/client-extensions"):
         (workspace / folder).mkdir(parents=True, exist_ok=True)
         shutil.copy2(built, workspace / folder / f"{name}.zip")

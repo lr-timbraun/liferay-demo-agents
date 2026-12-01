@@ -19,7 +19,7 @@ Two rules apply to every backend action:
 ### 1. Identity
 *   **Project Name:** the folder name under `liferay/client-extensions/` (lowercase, `-`), e.g. `everflow-claim-scoring`.
 *   **Display Name and Description:** as administrators see the extension, one line each.
-*   **Runtime:** `Python 3.12 (FastAPI)`, the runtime the microservice-agent's template and deploy script support.
+*   **Runtime:** `Spring Boot 3 (Java 21)`, Liferay's reference stack, when presenters show the code or architecture or the demo may grow into a POC; or `Python 3.12 (FastAPI)`, lighter and faster to rebuild, when the logic stays behind the scenes.
 
 ### 2. Triggers
 One row per handler:

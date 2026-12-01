@@ -1,10 +1,19 @@
 # Microservice Guide (Backend Actions)
 
-A backend action is a **microservice client extension**: a small Python (FastAPI) service that Liferay calls when an object event fires (object action) or a workflow reaches a step (workflow action). LDM runs it as a container next to Liferay. Everything below was verified on Liferay 2026.Q4 with LDM.
+A backend action is a **microservice client extension**: a small service that Liferay calls when an object event fires (object action) or a workflow reaches a step (workflow action). LDM runs it as a container next to Liferay. Everything below was verified on Liferay 2026.Q4 with LDM.
+
+## Runtimes
+
+The spec names one of two runtimes; both templates are tested end to end:
+
+| Runtime | Template | Choose it when |
+| --- | --- | --- |
+| **Spring Boot 3** (Java 21) | `templates/spring-boot-microservice/` | Presenters show the code or architecture, or the demo may become a POC: it is Liferay's reference stack, and Liferay's client extension library verifies tokens and provides the HTTP helpers. ~300 MB memory, starts in 10-20 s. |
+| **Python 3.12** (FastAPI) | `templates/python-microservice/` | The logic stays behind the scenes: small (~60 MB), starts in a second, rebuilds in seconds. |
 
 ## Project layout
 
-Copy `templates/python-microservice/` to `liferay/client-extensions/<project>/` (project name: lowercase words with `-`, e.g. `acme-claims-actions`) and adapt it:
+Copy the template to `liferay/client-extensions/<project>/` (project name: lowercase words with `-`, e.g. `acme-claims-actions`) and adapt it. Python:
 
 | File | Purpose |
 | --- | --- |
@@ -16,6 +25,8 @@ Copy `templates/python-microservice/` to `liferay/client-extensions/<project>/` 
 | `requirements.txt` | Python dependencies. |
 | `object-actions.json` | Which object events call which object action (wired by the deploy script). |
 
+Spring Boot: `client-extension.yaml` (assembles `fromTask: bootJar`), `build.gradle` (keep the versions), `src/main/resources/application-default.properties` (`liferay.oauth.application.external.reference.codes` = the application ERC, `server.port`), `application.properties` (reads the routes trees; keep), one `@RestController` per action extending Liferay's `BaseRestController` (`post`/`patch`/`get` take the caller's `"Bearer " + jwt.getTokenValue()`; `lxcDXPServerProtocol` and `lxcDXPMainDomain` give Liferay's address), `ReadyRestController`, `Dockerfile` (Java 21 with `curl`; imports LDM's certificate authority when the deploy script provides it), `LCP.json`, `object-actions.json`.
+
 ## `client-extension.yaml`
 
 - **`oAuthApplicationUserAgent`** (one per project): `.serviceAddress` and `.serviceScheme` (the deploy script sets them), `name`, and `scopes`. Scopes name the APIs the service calls back:
@@ -26,7 +37,7 @@ Copy `templates/python-microservice/` to `liferay/client-extensions/<project>/` 
 - **`workflowAction`**: the same keys. A workflow uses it in a task action: `<script-language>function#<workflowAction ERC></script-language>` with an empty `<script>`, usually `onEntry`.
 - `objectValidationRule` and `notificationType` follow the same pattern.
 
-Every call carries a JWT. `liferay.verify(request)` checks its signature against Liferay's keys and that it was issued for this application, and returns a client acting as the user who triggered the action. Use that client for every call back; never store credentials.
+Every call carries a JWT. In Python, `liferay.verify(request)` checks its signature against Liferay's keys and that it was issued for this application, and returns a client acting as the user who triggered the action; in Spring Boot, Liferay's library does the check and the controller receives the `Jwt`. Call back with the caller's token; never store credentials.
 
 ## Payloads
 
@@ -35,7 +46,7 @@ Every call carries a JWT. `liferay.verify(request)` checks its signature against
 - `objectEntry.values`: the entry's field values;
 - `objectEntryDTO<ObjectName>`: the entry as the REST API returns it (`externalReferenceCode`, `properties`, `status`, scope).
 
-Write back with the object's REST API, e.g. `portal.patch(f"/o/c/claims/{payload['classPK']}", {...})`. Avoid loops: an `onAfterUpdate` action that updates its own entry triggers itself again; check a field before writing.
+Write back with the object's REST API, e.g. `portal.patch(f"/o/c/claims/{payload['classPK']}", {...})`. Avoid loops: an `onAfterUpdate` action that updates its own entry triggers itself again; check a field before writing. On an object with a workflow, every write-back starts a new workflow run on the entry, which calls its workflow actions again.
 
 **Workflow action** (JSON body): `entryClassPK`, `entryClassName`, `entryType`, `taskName`, `nextTransitionNames`, `userId`, `entryDTO` (the entry, with `properties`), `workflowTaskId`, and `transitionURL`. To complete the task, POST `{"transitionName": "<transition>"}` to `transitionURL` (a relative path; `portal.post` handles it). This only works when the task is assigned to the user who triggered it (`<assignments><user/></assignments>`); with a role assignment Liferay answers 403. Liferay waits for the response, and the transition shows a moment later.
 
@@ -52,7 +63,7 @@ python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<pro
 
 Run from the LDM project root. The script:
 1. sets `.serviceAddress` to the service's container on LDM's network (`<ldm project>-<LCP id>:<port>`): inside Liferay's container, the service's subdomain does not reach the service;
-2. builds the project with Gradle and hands the zip to Liferay and LDM;
+2. builds the project with Gradle and hands the zip to Liferay and LDM; for Java it adds the public certificate of LDM's local certificate authority to the image, because LDM's https certificates are self-signed;
 3. on the **first** deployment of a project, stops with exit code 2: LDM has to add the container, which needs `ldm stop` and `ldm run` in the LDM project (the user approves an administrator prompt for the hosts entry); then run the script again;
 4. rebuilds the container, waits until it is healthy and Liferay has registered the application with the new address;
 5. creates or updates the object actions in `object-actions.json` (`object` ERC, camelCase `name`, `label`, `trigger`, `action` = objectAction ERC, optional `condition` expression and `errorMessage`);
