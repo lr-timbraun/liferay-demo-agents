@@ -14,7 +14,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## 1. Target and Deliverables
 *   **Target Site:** [Site Name] ([SITE_ERC])
-*   **Style Book:** [stylebook-key] ([Display Name])
+*   **Style Book:** [stylebook-key] ([Display Name]; design library: [DESIGN_LIBRARY_ERC])
 *   **Global CSS / JS Extensions:** [extension-id: purpose, or `None`]
 *   **Brand Files:** [logo / favicon / font: source path in liferay/input/, where used]
 *   **Sourced Branding Assets:** [liferay/input/branding/]

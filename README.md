@@ -11,7 +11,7 @@ It is tailored specifically for building visually stunning, "Boardroom Ready" pr
 *   **Orchestrator/Sub-Agent Workflow:** Separates strategic planning (Phase 1) from granular implementation (Phase 2) and final delivery/validation (Phase 3).
 *   **Specialized Agent Personas:** Dedicated sub-agents, each with its own skills, for the building blocks of a Liferay demo (see the [Swarm Registry](templates/SWARM_REGISTRY.md)).
 *   **Concurrently Isolated Execution:** Sub-agents are restricted to their assigned directories, enabling multiple agents to run in parallel without file collisions.
-*   **Automated Deployment Scripts:** A suite of local Python scripts that automate compiling, packaging, and hot-deploying Stylebooks, Fragments, and Client Extensions.
+*   **Automated Deployment Scripts:** Deploy-and-verify scripts for every buildable item (sites, design libraries, Style Books, fragments, pages, content, objects, users, catalogs and more), plus a script that compiles and hot-deploys client extensions.
 *   **Zero-Dependency Native Liferay API Proxy:** Registers the three core universal Liferay API tools (`liferay_get_openapis`, `liferay_get_openapi`, `liferay_call_http_endpoint`) natively inside Claude Code or Gemini CLI at session startup. Dynamically resolves credentials from your local `.env` file at execution time to securely route requests to your active LDM container, **bypassing session restarts completely**.
 *   **End-to-End Persona Validation:** Clicks through the approved storyboard (`liferay/specs/DEMO_PLAN.md`) in a headless browser on the live site like a real presenter, capturing screenshots at every checkpoint.
 
@@ -162,9 +162,8 @@ The available sub-agents and their skills are listed in the [Swarm Registry](tem
 
 As soon as a component producing files is finished, the Orchestrator deploys it with the `ldm-sysadmin` skill's scripts (in `skills/ldm-sysadmin/scripts/`):
 *   **`deploy-client-extensions.py`:** Compiles client extensions locally and hot-deploys them into the LDM stack.
-*   **`deploy-stylebook.py`:** Packages Style Books into ZIPs and imports them into the target Site through the UI via Playwright.
 
-Page fragments are not deployed by the Orchestrator: each fragment-agent deploys and verifies its fragment with the create-fragment skill's `deploy_fragments.py`, into the design library the site file creates. Changed fragments reach every page that uses them (fragment propagation), so pages are never redeployed for them.
+Page fragments and Style Books are not deployed by the Orchestrator: the fragment-agent and the site-design-agent deploy and verify them with `deploy_fragments.py` (create-fragment) and `deploy_style_book.py` (style-book-creation), into the design library the site file creates. Changed fragments reach every page that uses them (fragment propagation), so pages are never redeployed for them.
 
 Progress is tracked live in `IMPLEMENTATION_PLAN.md`.
 

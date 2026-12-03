@@ -203,12 +203,16 @@ class Liferay:
             return index
         return self.cached("fragments", load)
 
-    def style_books(self, group_id):
+    def style_books(self, site_erc):
+        """Maps style book keys to (ERC, library ERC) for the design libraries connected to a site."""
         def load():
-            entries = self.jsonws("/stylebook.stylebookentry/get-style-book-entries",
-                                  groupId=group_id, start=-1, end=-1, **{"-orderByComparator": ""})
-            return {e["styleBookEntryKey"]: e["externalReferenceCode"] for e in entries or []}
-        return self.cached(("stylebooks", group_id), load)
+            found = {}
+            for _, library in self.design_libraries(site_erc):
+                status, data = self.request("GET", f"{API}/design-libraries/{urllib.parse.quote(library)}/style-books?pageSize=500")
+                for book in (data or {}).get("items", []) if status == 200 else []:
+                    found.setdefault(book["key"], (book["externalReferenceCode"], library))
+            return found
+        return self.cached(("stylebooks", site_erc), load)
 
     def object_definition(self, erc):
         def load():
@@ -1181,11 +1185,15 @@ class Assembler:
             if layout.get("parentPage") and not self.liferay.exists(f"{API}/sites/{layout['site']}/site-pages/{layout['parentPage']}"):
                 self.error("layout", f"parent page '{layout['parentPage']}' does not exist yet")
             if layout.get("styleBook"):
-                style_books = self.liferay.style_books(self.site["id"])
+                # Style books live in the design libraries connected to the site (site-design-agent)
+                style_books = self.liferay.style_books(layout["site"])
                 if layout["styleBook"] not in style_books:
-                    self.error("layout", f"style book '{layout['styleBook']}' is not deployed to site '{layout['site']}' (deployed: {sorted(style_books)})")
+                    self.error("layout", f"style book '{layout['styleBook']}' is not in a design library connected to site "
+                                         f"'{layout['site']}' (found: {sorted(style_books)}); deploy the style book first")
                 else:
-                    settings["styleBookItemExternalReference"] = {"externalReferenceCode": style_books[layout["styleBook"]]}
+                    erc, library = style_books[layout["styleBook"]]
+                    settings["styleBookItemExternalReference"] = {"externalReferenceCode": erc,
+                                                                  "scope": {"externalReferenceCode": library, "type": "AssetLibrary"}}
         if layout.get("masterPage"):
             settings["masterPageItemExternalReference"] = {"externalReferenceCode": layout["masterPage"]}
 
@@ -1310,6 +1318,8 @@ def verify(liferay, path, layout, expected, widget_configs):
                 problems.append(f"specification '{erc}': widget {where} lost its configuration "
                                 f"(sent {json.dumps(config, sort_keys=True)}, Liferay stored {json.dumps(stored[element_erc], sort_keys=True)})")
         settings = spec.get("settings") or {}
+        if layout.get("styleBook") and not (settings.get("styleBookItemExternalReference") or {}).get("externalReferenceCode"):
+            problems.append(f"specification '{erc}' has no style book, expected '{layout['styleBook']}'")
         if layout.get("masterPage") and (settings.get("masterPageItemExternalReference") or {}).get("externalReferenceCode") != layout["masterPage"]:
             problems.append(f"specification '{erc}' does not use master page '{layout['masterPage']}'")
     if "priority" in layout and (data.get("pageSettings") or {}).get("priority") != layout["priority"]:

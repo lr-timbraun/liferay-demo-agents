@@ -1,0 +1,1376 @@
+{
+ "source": "Classic theme frontend-token-definition.json, Liferay DXP 2026.Q4.1 (classic-theme.war)",
+ "themeId": "classic_WAR_classictheme",
+ "tokens": {
+  "brandColor1": {
+   "cssVariable": "brand-color-1",
+   "editor": "ColorPicker",
+   "default": "#0b5fff"
+  },
+  "brandColor2": {
+   "cssVariable": "brand-color-2",
+   "editor": "ColorPicker",
+   "default": "#6b6c7e"
+  },
+  "brandColor3": {
+   "cssVariable": "brand-color-3",
+   "editor": "ColorPicker",
+   "default": "#2e5aac"
+  },
+  "brandColor4": {
+   "cssVariable": "brand-color-4",
+   "editor": "ColorPicker",
+   "default": "#30313f"
+  },
+  "whiteColor": {
+   "cssVariable": "white",
+   "editor": "ColorPicker",
+   "default": "#fff"
+  },
+  "gray100Color": {
+   "cssVariable": "gray-100",
+   "editor": "ColorPicker",
+   "default": "#f7f8f9"
+  },
+  "gray200Color": {
+   "cssVariable": "gray-200",
+   "editor": "ColorPicker",
+   "default": "#f1f2f5"
+  },
+  "gray300Color": {
+   "cssVariable": "gray-300",
+   "editor": "ColorPicker",
+   "default": "#e7e7ed"
+  },
+  "gray400Color": {
+   "cssVariable": "gray-400",
+   "editor": "ColorPicker",
+   "default": "#cdced9"
+  },
+  "gray500Color": {
+   "cssVariable": "gray-500",
+   "editor": "ColorPicker",
+   "default": "#a7a9bc"
+  },
+  "gray600Color": {
+   "cssVariable": "gray-600",
+   "editor": "ColorPicker",
+   "default": "#6b6c7e"
+  },
+  "gray700Color": {
+   "cssVariable": "gray-700",
+   "editor": "ColorPicker",
+   "default": "#495057"
+  },
+  "gray800Color": {
+   "cssVariable": "gray-800",
+   "editor": "ColorPicker",
+   "default": "#393a4a"
+  },
+  "gray900Color": {
+   "cssVariable": "gray-900",
+   "editor": "ColorPicker",
+   "default": "#272833"
+  },
+  "blackColor": {
+   "cssVariable": "black",
+   "editor": "ColorPicker",
+   "default": "#000"
+  },
+  "blueD4Color": {
+   "cssVariable": "blue-d4",
+   "editor": "ColorPicker",
+   "default": "#004799"
+  },
+  "blueD3Color": {
+   "cssVariable": "blue-d3",
+   "editor": "ColorPicker",
+   "default": "#0053b3"
+  },
+  "blueD2Color": {
+   "cssVariable": "blue-d2",
+   "editor": "ColorPicker",
+   "default": "#005fcc"
+  },
+  "blueD1Color": {
+   "cssVariable": "blue-d1",
+   "editor": "ColorPicker",
+   "default": "#006be6"
+  },
+  "blueColor": {
+   "cssVariable": "blue",
+   "editor": "ColorPicker",
+   "default": "#006eff"
+  },
+  "blueL1Color": {
+   "cssVariable": "blue-l1",
+   "editor": "ColorPicker",
+   "default": "#338fff"
+  },
+  "blueL2Color": {
+   "cssVariable": "blue-l2",
+   "editor": "ColorPicker",
+   "default": "#66abff"
+  },
+  "blueL3Color": {
+   "cssVariable": "blue-l3",
+   "editor": "ColorPicker",
+   "default": "#97c5ff"
+  },
+  "blueL4Color": {
+   "cssVariable": "blue-l4",
+   "editor": "ColorPicker",
+   "default": "#cce3ff"
+  },
+  "blueL5Color": {
+   "cssVariable": "blue-l5",
+   "editor": "ColorPicker",
+   "default": "#e5f1ff"
+  },
+  "indigoD4Color": {
+   "cssVariable": "indigo-d4",
+   "editor": "ColorPicker",
+   "default": "#0017e5"
+  },
+  "indigoD3Color": {
+   "cssVariable": "indigo-d3",
+   "editor": "ColorPicker",
+   "default": "#001aff"
+  },
+  "indigoD2Color": {
+   "cssVariable": "indigo-d2",
+   "editor": "ColorPicker",
+   "default": "#1a30ff"
+  },
+  "indigoD1Color": {
+   "cssVariable": "indigo-d1",
+   "editor": "ColorPicker",
+   "default": "#3347ff"
+  },
+  "indigoColor": {
+   "cssVariable": "indigo",
+   "editor": "ColorPicker",
+   "default": "#4d5fff"
+  },
+  "indigoL1Color": {
+   "cssVariable": "indigo-l1",
+   "editor": "ColorPicker",
+   "default": "#808cff"
+  },
+  "indigoL2Color": {
+   "cssVariable": "indigo-l2",
+   "editor": "ColorPicker",
+   "default": "#99a3ff"
+  },
+  "indigoL3Color": {
+   "cssVariable": "indigo-l3",
+   "editor": "ColorPicker",
+   "default": "#b2baff"
+  },
+  "indigoL4Color": {
+   "cssVariable": "indigo-l4",
+   "editor": "ColorPicker",
+   "default": "#ccd1ff"
+  },
+  "indigoL5Color": {
+   "cssVariable": "indigo-l5",
+   "editor": "ColorPicker",
+   "default": "#e5e8ff"
+  },
+  "purpleD4Color": {
+   "cssVariable": "purple-d4",
+   "editor": "ColorPicker",
+   "default": "#70c"
+  },
+  "purpleD3Color": {
+   "cssVariable": "purple-d3",
+   "editor": "ColorPicker",
+   "default": "#8600e6"
+  },
+  "purpleD2Color": {
+   "cssVariable": "purple-d2",
+   "editor": "ColorPicker",
+   "default": "#9500ff"
+  },
+  "purpleD1Color": {
+   "cssVariable": "purple-d1",
+   "editor": "ColorPicker",
+   "default": "#9f1aff"
+  },
+  "purpleColor": {
+   "cssVariable": "purple",
+   "editor": "ColorPicker",
+   "default": "#a3f"
+  },
+  "purpleL1Color": {
+   "cssVariable": "purple-l1",
+   "editor": "ColorPicker",
+   "default": "#bf66ff"
+  },
+  "purpleL2Color": {
+   "cssVariable": "purple-l2",
+   "editor": "ColorPicker",
+   "default": "#ca80ff"
+  },
+  "purpleL3Color": {
+   "cssVariable": "purple-l3",
+   "editor": "ColorPicker",
+   "default": "#d499ff"
+  },
+  "purpleL4Color": {
+   "cssVariable": "purple-l4",
+   "editor": "ColorPicker",
+   "default": "#dfb3ff"
+  },
+  "purpleL5Color": {
+   "cssVariable": "purple-l5",
+   "editor": "ColorPicker",
+   "default": "#f2e5ff"
+  },
+  "pinkD4Color": {
+   "cssVariable": "pink-d4",
+   "editor": "ColorPicker",
+   "default": "#800048"
+  },
+  "pinkD3Color": {
+   "cssVariable": "pink-d3",
+   "editor": "ColorPicker",
+   "default": "#990057"
+  },
+  "pinkD2Color": {
+   "cssVariable": "pink-d2",
+   "editor": "ColorPicker",
+   "default": "#b30065"
+  },
+  "pinkD1Color": {
+   "cssVariable": "pink-d1",
+   "editor": "ColorPicker",
+   "default": "#cc0074"
+  },
+  "pinkColor": {
+   "cssVariable": "pink",
+   "editor": "ColorPicker",
+   "default": "#e50082"
+  },
+  "pinkL1Color": {
+   "cssVariable": "pink-l1",
+   "editor": "ColorPicker",
+   "default": "#ff4db2"
+  },
+  "pinkL2Color": {
+   "cssVariable": "pink-l2",
+   "editor": "ColorPicker",
+   "default": "#ff80c8"
+  },
+  "pinkL3Color": {
+   "cssVariable": "pink-l3",
+   "editor": "ColorPicker",
+   "default": "#ff99d3"
+  },
+  "pinkL4Color": {
+   "cssVariable": "pink-l4",
+   "editor": "ColorPicker",
+   "default": "#ffb3de"
+  },
+  "pinkL5Color": {
+   "cssVariable": "pink-l5",
+   "editor": "ColorPicker",
+   "default": "#ffe5f4"
+  },
+  "redD4Color": {
+   "cssVariable": "red-d4",
+   "editor": "ColorPicker",
+   "default": "#800000"
+  },
+  "redD3Color": {
+   "cssVariable": "red-d3",
+   "editor": "ColorPicker",
+   "default": "#900"
+  },
+  "redD2Color": {
+   "cssVariable": "red-d2",
+   "editor": "ColorPicker",
+   "default": "#b30000"
+  },
+  "redD1Color": {
+   "cssVariable": "red-d1",
+   "editor": "ColorPicker",
+   "default": "#c00"
+  },
+  "redColor": {
+   "cssVariable": "red",
+   "editor": "ColorPicker",
+   "default": "#e60000"
+  },
+  "redL1Color": {
+   "cssVariable": "red-l1",
+   "editor": "ColorPicker",
+   "default": "#ff4d4d"
+  },
+  "redL2Color": {
+   "cssVariable": "red-l2",
+   "editor": "ColorPicker",
+   "default": "#f66"
+  },
+  "redL3Color": {
+   "cssVariable": "red-l3",
+   "editor": "ColorPicker",
+   "default": "#ff8080"
+  },
+  "redL4Color": {
+   "cssVariable": "red-l4",
+   "editor": "ColorPicker",
+   "default": "#f99"
+  },
+  "redL5Color": {
+   "cssVariable": "red-l5",
+   "editor": "ColorPicker",
+   "default": "#ffe5e5"
+  },
+  "orangeD4Color": {
+   "cssVariable": "orange-d4",
+   "editor": "ColorPicker",
+   "default": "#662700"
+  },
+  "orangeD3Color": {
+   "cssVariable": "orange-d3",
+   "editor": "ColorPicker",
+   "default": "#803100"
+  },
+  "orangeD2Color": {
+   "cssVariable": "orange-d2",
+   "editor": "ColorPicker",
+   "default": "#993b00"
+  },
+  "orangeD1Color": {
+   "cssVariable": "orange-d1",
+   "editor": "ColorPicker",
+   "default": "#b34400"
+  },
+  "orangeColor": {
+   "cssVariable": "orange",
+   "editor": "ColorPicker",
+   "default": "#cc4e00"
+  },
+  "orangeL1Color": {
+   "cssVariable": "orange-l1",
+   "editor": "ColorPicker",
+   "default": "#ff6200"
+  },
+  "orangeL2Color": {
+   "cssVariable": "orange-l2",
+   "editor": "ColorPicker",
+   "default": "#ff8133"
+  },
+  "orangeL3Color": {
+   "cssVariable": "orange-l3",
+   "editor": "ColorPicker",
+   "default": "#ffa166"
+  },
+  "orangeL4Color": {
+   "cssVariable": "orange-l4",
+   "editor": "ColorPicker",
+   "default": "#ffc099"
+  },
+  "orangeL5Color": {
+   "cssVariable": "orange-l5",
+   "editor": "ColorPicker",
+   "default": "#fff0e5"
+  },
+  "yellowD4Color": {
+   "cssVariable": "yellow-d4",
+   "editor": "ColorPicker",
+   "default": "#997000"
+  },
+  "yellowD3Color": {
+   "cssVariable": "yellow-d3",
+   "editor": "ColorPicker",
+   "default": "#b38900"
+  },
+  "yellowD2Color": {
+   "cssVariable": "yellow-d2",
+   "editor": "ColorPicker",
+   "default": "#cc9600"
+  },
+  "yellowD1Color": {
+   "cssVariable": "yellow-d1",
+   "editor": "ColorPicker",
+   "default": "#e6a800"
+  },
+  "yellowColor": {
+   "cssVariable": "yellow",
+   "editor": "ColorPicker",
+   "default": "#fb0"
+  },
+  "yellowL1Color": {
+   "cssVariable": "yellow-l1",
+   "editor": "ColorPicker",
+   "default": "#ffc933"
+  },
+  "yellowL2Color": {
+   "cssVariable": "yellow-l2",
+   "editor": "ColorPicker",
+   "default": "#ffd666"
+  },
+  "yellowL3Color": {
+   "cssVariable": "yellow-l3",
+   "editor": "ColorPicker",
+   "default": "#ffe499"
+  },
+  "yellowL4Color": {
+   "cssVariable": "yellow-l4",
+   "editor": "ColorPicker",
+   "default": "#fff1cc"
+  },
+  "yellowL5Color": {
+   "cssVariable": "yellow-l5",
+   "editor": "ColorPicker",
+   "default": "#fff8e5"
+  },
+  "greenD4Color": {
+   "cssVariable": "green-d4",
+   "editor": "ColorPicker",
+   "default": "#162d06"
+  },
+  "greenD3Color": {
+   "cssVariable": "green-d3",
+   "editor": "ColorPicker",
+   "default": "#22430a"
+  },
+  "greenD2Color": {
+   "cssVariable": "green-d2",
+   "editor": "ColorPicker",
+   "default": "#2e590d"
+  },
+  "greenD1Color": {
+   "cssVariable": "green-d1",
+   "editor": "ColorPicker",
+   "default": "#397010"
+  },
+  "greenColor": {
+   "cssVariable": "green",
+   "editor": "ColorPicker",
+   "default": "#458613"
+  },
+  "greenL1Color": {
+   "cssVariable": "green-l1",
+   "editor": "ColorPicker",
+   "default": "#53a117"
+  },
+  "greenL2Color": {
+   "cssVariable": "green-l2",
+   "editor": "ColorPicker",
+   "default": "#67c91d"
+  },
+  "greenL3Color": {
+   "cssVariable": "green-l3",
+   "editor": "ColorPicker",
+   "default": "#81e236"
+  },
+  "greenL4Color": {
+   "cssVariable": "green-l4",
+   "editor": "ColorPicker",
+   "default": "#9de963"
+  },
+  "greenL5Color": {
+   "cssVariable": "green-l5",
+   "editor": "ColorPicker",
+   "default": "#f1fce9"
+  },
+  "tealD4Color": {
+   "cssVariable": "teal-d4",
+   "editor": "ColorPicker",
+   "default": "#092a25"
+  },
+  "tealD3Color": {
+   "cssVariable": "teal-d3",
+   "editor": "ColorPicker",
+   "default": "#0d3f37"
+  },
+  "tealD2Color": {
+   "cssVariable": "teal-d2",
+   "editor": "ColorPicker",
+   "default": "#125449"
+  },
+  "tealD1Color": {
+   "cssVariable": "teal-d1",
+   "editor": "ColorPicker",
+   "default": "#16695b"
+  },
+  "tealColor": {
+   "cssVariable": "teal",
+   "editor": "ColorPicker",
+   "default": "#1b7e6e"
+  },
+  "tealL1Color": {
+   "cssVariable": "teal-l1",
+   "editor": "ColorPicker",
+   "default": "#24a892"
+  },
+  "tealL2Color": {
+   "cssVariable": "teal-l2",
+   "editor": "ColorPicker",
+   "default": "#42d7be"
+  },
+  "tealL3Color": {
+   "cssVariable": "teal-l3",
+   "editor": "ColorPicker",
+   "default": "#6ce0cc"
+  },
+  "tealL4Color": {
+   "cssVariable": "teal-l4",
+   "editor": "ColorPicker",
+   "default": "#96e9db"
+  },
+  "tealL5Color": {
+   "cssVariable": "teal-l5",
+   "editor": "ColorPicker",
+   "default": "#eafbf8"
+  },
+  "cyanD4Color": {
+   "cssVariable": "cyan-d4",
+   "editor": "ColorPicker",
+   "default": "#00334d"
+  },
+  "cyanD3Color": {
+   "cssVariable": "cyan-d3",
+   "editor": "ColorPicker",
+   "default": "#046"
+  },
+  "cyanD2Color": {
+   "cssVariable": "cyan-d2",
+   "editor": "ColorPicker",
+   "default": "#005580"
+  },
+  "cyanD1Color": {
+   "cssVariable": "cyan-d1",
+   "editor": "ColorPicker",
+   "default": "#069"
+  },
+  "cyanColor": {
+   "cssVariable": "cyan",
+   "editor": "ColorPicker",
+   "default": "#0077b3"
+  },
+  "cyanL1Color": {
+   "cssVariable": "cyan-l1",
+   "editor": "ColorPicker",
+   "default": "#0099e6"
+  },
+  "cyanL2Color": {
+   "cssVariable": "cyan-l2",
+   "editor": "ColorPicker",
+   "default": "#3bf"
+  },
+  "cyanL3Color": {
+   "cssVariable": "cyan-l3",
+   "editor": "ColorPicker",
+   "default": "#6cf"
+  },
+  "cyanL4Color": {
+   "cssVariable": "cyan-l4",
+   "editor": "ColorPicker",
+   "default": "#9df"
+  },
+  "cyanL5Color": {
+   "cssVariable": "cyan-l5",
+   "editor": "ColorPicker",
+   "default": "#e5f6ff"
+  },
+  "primaryColor": {
+   "cssVariable": "primary",
+   "editor": "ColorPicker",
+   "default": "#0b5fff"
+  },
+  "primaryD1Color": {
+   "cssVariable": "primary-d1",
+   "editor": "ColorPicker",
+   "default": "#0053f0"
+  },
+  "primaryD2Color": {
+   "cssVariable": "primary-d2",
+   "editor": "ColorPicker",
+   "default": "#004ad7"
+  },
+  "primaryL0Color": {
+   "cssVariable": "primary-l0",
+   "editor": "ColorPicker",
+   "default": "#5791ff"
+  },
+  "primaryL1Color": {
+   "cssVariable": "primary-l1",
+   "editor": "ColorPicker",
+   "default": "#80acff"
+  },
+  "primaryL2Color": {
+   "cssVariable": "primary-l2",
+   "editor": "ColorPicker",
+   "default": "#b3cdff"
+  },
+  "primaryL3Color": {
+   "cssVariable": "primary-l3",
+   "editor": "ColorPicker",
+   "default": "#f0f5ff"
+  },
+  "secondaryColor": {
+   "cssVariable": "secondary",
+   "editor": "ColorPicker",
+   "default": "#6b6c7e"
+  },
+  "secondaryD1Color": {
+   "cssVariable": "secondary-d1",
+   "editor": "ColorPicker",
+   "default": "#393a4a"
+  },
+  "secondaryD2Color": {
+   "cssVariable": "secondary-d2",
+   "editor": "ColorPicker",
+   "default": "#30313f"
+  },
+  "secondaryL0Color": {
+   "cssVariable": "secondary-l0",
+   "editor": "ColorPicker",
+   "default": "#9191a1"
+  },
+  "secondaryL1Color": {
+   "cssVariable": "secondary-l1",
+   "editor": "ColorPicker",
+   "default": "#a7a9bc"
+  },
+  "secondaryL2Color": {
+   "cssVariable": "secondary-l2",
+   "editor": "ColorPicker",
+   "default": "#cdced9"
+  },
+  "secondaryL3Color": {
+   "cssVariable": "secondary-l3",
+   "editor": "ColorPicker",
+   "default": "#e7e7ed"
+  },
+  "successColor": {
+   "cssVariable": "success",
+   "editor": "ColorPicker",
+   "default": "#287d3c"
+  },
+  "successD1Color": {
+   "cssVariable": "success-d1",
+   "editor": "ColorPicker",
+   "default": "#226a33"
+  },
+  "successD2Color": {
+   "cssVariable": "success-d2",
+   "editor": "ColorPicker",
+   "default": "#1c5629"
+  },
+  "successL1Color": {
+   "cssVariable": "success-l1",
+   "editor": "ColorPicker",
+   "default": "#5aca75"
+  },
+  "successL2Color": {
+   "cssVariable": "success-l2",
+   "editor": "ColorPicker",
+   "default": "#edf9f0"
+  },
+  "infoColor": {
+   "cssVariable": "info",
+   "editor": "ColorPicker",
+   "default": "#2e5aac"
+  },
+  "infoD1Color": {
+   "cssVariable": "info-d1",
+   "editor": "ColorPicker",
+   "default": "#294f98"
+  },
+  "infoD2Color": {
+   "cssVariable": "info-d2",
+   "editor": "ColorPicker",
+   "default": "#234584"
+  },
+  "infoL1Color": {
+   "cssVariable": "info-l1",
+   "editor": "ColorPicker",
+   "default": "#89a7e0"
+  },
+  "infoL2Color": {
+   "cssVariable": "info-l2",
+   "editor": "ColorPicker",
+   "default": "#eef2fa"
+  },
+  "warningColor": {
+   "cssVariable": "warning",
+   "editor": "ColorPicker",
+   "default": "#b95000"
+  },
+  "warningD1Color": {
+   "cssVariable": "warning-d1",
+   "editor": "ColorPicker",
+   "default": "#9f4500"
+  },
+  "warningD2Color": {
+   "cssVariable": "warning-d2",
+   "editor": "ColorPicker",
+   "default": "#863a00"
+  },
+  "warningL1Color": {
+   "cssVariable": "warning-l1",
+   "editor": "ColorPicker",
+   "default": "#ff8f39"
+  },
+  "warningL2Color": {
+   "cssVariable": "warning-l2",
+   "editor": "ColorPicker",
+   "default": "#fff4ec"
+  },
+  "dangerColor": {
+   "cssVariable": "danger",
+   "editor": "ColorPicker",
+   "default": "#da1414"
+  },
+  "dangerD1Color": {
+   "cssVariable": "danger-d1",
+   "editor": "ColorPicker",
+   "default": "#c31212"
+  },
+  "dangerD2Color": {
+   "cssVariable": "danger-d2",
+   "editor": "ColorPicker",
+   "default": "#ab1010"
+  },
+  "dangerL1Color": {
+   "cssVariable": "danger-l1",
+   "editor": "ColorPicker",
+   "default": "#f48989"
+  },
+  "dangerL2Color": {
+   "cssVariable": "danger-l2",
+   "editor": "ColorPicker",
+   "default": "#feefef"
+  },
+  "grayDarkColor": {
+   "cssVariable": "gray-dark",
+   "editor": "ColorPicker",
+   "default": "#393a4a"
+  },
+  "darkColor": {
+   "cssVariable": "dark",
+   "editor": "ColorPicker",
+   "default": "#272833"
+  },
+  "darkD1Color": {
+   "cssVariable": "dark-d1",
+   "editor": "ColorPicker",
+   "default": "#1c1c24"
+  },
+  "darkD2Color": {
+   "cssVariable": "dark-d2",
+   "editor": "ColorPicker",
+   "default": "#111116"
+  },
+  "darkL1Color": {
+   "cssVariable": "dark-l1",
+   "editor": "ColorPicker",
+   "default": "#30313f"
+  },
+  "darkL2Color": {
+   "cssVariable": "dark-l2",
+   "editor": "ColorPicker",
+   "default": "#393a4a"
+  },
+  "lightColor": {
+   "cssVariable": "light",
+   "editor": "ColorPicker",
+   "default": "#f1f2f5"
+  },
+  "lightD1Color": {
+   "cssVariable": "light-d1",
+   "editor": "ColorPicker",
+   "default": "#e2e4ea"
+  },
+  "lightD2Color": {
+   "cssVariable": "light-d2",
+   "editor": "ColorPicker",
+   "default": "#d3d6e0"
+  },
+  "lightL1Color": {
+   "cssVariable": "light-l1",
+   "editor": "ColorPicker",
+   "default": "#f7f8f9"
+  },
+  "lightL2Color": {
+   "cssVariable": "light-l2",
+   "editor": "ColorPicker",
+   "default": "#ffffff"
+  },
+  "lighterColor": {
+   "cssVariable": "lighter",
+   "editor": "ColorPicker",
+   "default": "#f7f8f9"
+  },
+  "chartColor1": {
+   "cssVariable": "chart-color-1",
+   "editor": "ColorPicker",
+   "default": "#ffd666"
+  },
+  "chartColor2": {
+   "cssVariable": "chart-color-2",
+   "editor": "ColorPicker",
+   "default": "#006eff"
+  },
+  "chartColor3": {
+   "cssVariable": "chart-color-3",
+   "editor": "ColorPicker",
+   "default": "#ffa166"
+  },
+  "chartColor4": {
+   "cssVariable": "chart-color-4",
+   "editor": "ColorPicker",
+   "default": "#42d7be"
+  },
+  "chartColor5": {
+   "cssVariable": "chart-color-5",
+   "editor": "ColorPicker",
+   "default": "#ff80c8"
+  },
+  "chartColor6": {
+   "cssVariable": "chart-color-6",
+   "editor": "ColorPicker",
+   "default": "#66ccff"
+  },
+  "chartColor7": {
+   "cssVariable": "chart-color-7",
+   "editor": "ColorPicker",
+   "default": "#ff6666"
+  },
+  "chartColor8": {
+   "cssVariable": "chart-color-8",
+   "editor": "ColorPicker",
+   "default": "#bf66ff"
+  },
+  "chartColor9": {
+   "cssVariable": "chart-color-9",
+   "editor": "ColorPicker",
+   "default": "#9de963"
+  },
+  "chartColor10": {
+   "cssVariable": "chart-color-10",
+   "editor": "ColorPicker",
+   "default": "#b2baff"
+  },
+  "chartTrendNegative": {
+   "cssVariable": "chart-trend-negative",
+   "editor": "ColorPicker",
+   "default": "#da1414"
+  },
+  "chartTrendNeutral": {
+   "cssVariable": "chart-trend-neutral",
+   "editor": "ColorPicker",
+   "default": "#6b6c7e"
+  },
+  "chartTrendPositive": {
+   "cssVariable": "chart-trend-positive",
+   "editor": "ColorPicker",
+   "default": "#287d3c"
+  },
+  "chartBlueD1": {
+   "cssVariable": "chart-blue-d1",
+   "editor": "ColorPicker",
+   "default": "#006be6"
+  },
+  "chartBlueD2": {
+   "cssVariable": "chart-blue-d2",
+   "editor": "ColorPicker",
+   "default": "#005fcc"
+  },
+  "chartBlueD3": {
+   "cssVariable": "chart-blue-d3",
+   "editor": "ColorPicker",
+   "default": "#0053b3"
+  },
+  "chartBlueD4": {
+   "cssVariable": "chart-blue-d4",
+   "editor": "ColorPicker",
+   "default": "#004799"
+  },
+  "chartBlueL1": {
+   "cssVariable": "chart-blue-l1",
+   "editor": "ColorPicker",
+   "default": "#338fff"
+  },
+  "chartBlueL2": {
+   "cssVariable": "chart-blue-l2",
+   "editor": "ColorPicker",
+   "default": "#66abff"
+  },
+  "chartBlueL3": {
+   "cssVariable": "chart-blue-l3",
+   "editor": "ColorPicker",
+   "default": "#97c5ff"
+  },
+  "chartBlueL4": {
+   "cssVariable": "chart-blue-l4",
+   "editor": "ColorPicker",
+   "default": "#cce3ff"
+  },
+  "chartBlueL5": {
+   "cssVariable": "chart-blue-l5",
+   "editor": "ColorPicker",
+   "default": "#e5f1ff"
+  },
+  "spacer0": {
+   "cssVariable": "spacer-0",
+   "editor": "Length",
+   "default": "0"
+  },
+  "spacer1": {
+   "cssVariable": "spacer-1",
+   "editor": "Length",
+   "default": "0.25rem"
+  },
+  "spacer2": {
+   "cssVariable": "spacer-2",
+   "editor": "Length",
+   "default": "0.5rem"
+  },
+  "spacer3": {
+   "cssVariable": "spacer-3",
+   "editor": "Length",
+   "default": "1rem"
+  },
+  "spacer4": {
+   "cssVariable": "spacer-4",
+   "editor": "Length",
+   "default": "1.5rem"
+  },
+  "spacer5": {
+   "cssVariable": "spacer-5",
+   "editor": "Length",
+   "default": "3rem"
+  },
+  "spacer6": {
+   "cssVariable": "spacer-6",
+   "editor": "Length",
+   "default": "4.5rem"
+  },
+  "spacer7": {
+   "cssVariable": "spacer-7",
+   "editor": "Length",
+   "default": "6rem"
+  },
+  "spacer8": {
+   "cssVariable": "spacer-8",
+   "editor": "Length",
+   "default": "7.5rem"
+  },
+  "spacer9": {
+   "cssVariable": "spacer-9",
+   "editor": "Length",
+   "default": "9rem"
+  },
+  "spacer10": {
+   "cssVariable": "spacer-10",
+   "editor": "Length",
+   "default": "10rem"
+  },
+  "bodyBgColor": {
+   "cssVariable": "body-bg",
+   "editor": "ColorPicker",
+   "default": "#fff"
+  },
+  "bodyColor": {
+   "cssVariable": "body-color",
+   "editor": "ColorPicker",
+   "default": "#1c1c24"
+  },
+  "borderRadius": {
+   "cssVariable": "border-radius",
+   "editor": "Length",
+   "default": "0.5rem"
+  },
+  "borderRadiusSm": {
+   "cssVariable": "border-radius-sm",
+   "editor": "Length",
+   "default": "0.5rem"
+  },
+  "borderRadiusLg": {
+   "cssVariable": "border-radius-lg",
+   "editor": "Length",
+   "default": "0.5rem"
+  },
+  "borderRadiusCircle": {
+   "cssVariable": "border-radius-circle",
+   "editor": "Length",
+   "default": "50%"
+  },
+  "roundedPill": {
+   "cssVariable": "rounded-pill",
+   "editor": "Length",
+   "default": "50rem"
+  },
+  "boxShadow": {
+   "cssVariable": "box-shadow",
+   "editor": "Text",
+   "default": "0 .5rem 1rem rgba(0, 0, 0, .15)"
+  },
+  "boxShadowSm": {
+   "cssVariable": "box-shadow-sm",
+   "editor": "Text",
+   "default": "0 .125rem .25rem rgba(0, 0, 0, .075)"
+  },
+  "boxShadowLg": {
+   "cssVariable": "box-shadow-lg",
+   "editor": "Text",
+   "default": "0 1rem 3rem rgba(0, 0, 0, .175)"
+  },
+  "aspectRatio": {
+   "cssVariable": "aspect-ratio",
+   "editor": "Length",
+   "default": "100%"
+  },
+  "aspectRatio4To3": {
+   "cssVariable": "aspect-ratio-4-to-3",
+   "editor": "Length",
+   "default": "75%"
+  },
+  "aspectRatio8To3": {
+   "cssVariable": "aspect-ratio-8-to-3",
+   "editor": "Length",
+   "default": "37.5%"
+  },
+  "aspectRatio16To9": {
+   "cssVariable": "aspect-ratio-16-to-9",
+   "editor": "Length",
+   "default": "56.25%"
+  },
+  "transitionCollapse": {
+   "cssVariable": "transition-collapse",
+   "editor": "Text",
+   "default": "height .35s ease"
+  },
+  "transitionFade": {
+   "cssVariable": "transition-fade",
+   "editor": "Text",
+   "default": "opacity .15s linear"
+  },
+  "containerMaxSm": {
+   "cssVariable": "container-max-sm",
+   "editor": "Length",
+   "default": "540px"
+  },
+  "containerMaxMd": {
+   "cssVariable": "container-max-md",
+   "editor": "Length",
+   "default": "720px"
+  },
+  "containerMaxLg": {
+   "cssVariable": "container-max-lg",
+   "editor": "Length",
+   "default": "960px"
+  },
+  "containerMaxXl": {
+   "cssVariable": "container-max-xl",
+   "editor": "Length",
+   "default": "1248px"
+  },
+  "fontFamilySansSerif": {
+   "cssVariable": "font-family-sans-serif",
+   "editor": "Text",
+   "default": "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen-Sans, Ubuntu, Cantarell, 'Helvetica Neue', Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol'"
+  },
+  "fontFamilyMonospace": {
+   "cssVariable": "font-family-monospace",
+   "editor": "Text",
+   "default": "SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"
+  },
+  "fontFamilyBase": {
+   "cssVariable": "font-family-base",
+   "editor": "Text",
+   "default": "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen-Sans, Ubuntu, Cantarell, 'Helvetica Neue', Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol'"
+  },
+  "fontSizeBase": {
+   "cssVariable": "font-size-base",
+   "editor": "Length",
+   "default": "0.875rem"
+  },
+  "fontSizeSm": {
+   "cssVariable": "font-size-sm",
+   "editor": "Length",
+   "default": "0.875rem"
+  },
+  "fontSizeLg": {
+   "cssVariable": "font-size-lg",
+   "editor": "Length",
+   "default": "1.125rem"
+  },
+  "fontWeightLighter": {
+   "cssVariable": "font-weight-lighter",
+   "editor": "Text",
+   "default": "lighter"
+  },
+  "fontWeightLight": {
+   "cssVariable": "font-weight-light",
+   "editor": "Text",
+   "default": "300"
+  },
+  "fontWeightNormal": {
+   "cssVariable": "font-weight-normal",
+   "editor": "Text",
+   "default": "400"
+  },
+  "fontWeightSemiBold": {
+   "cssVariable": "font-weight-semi-bold",
+   "editor": "Text",
+   "default": "600"
+  },
+  "fontWeightBold": {
+   "cssVariable": "font-weight-bold",
+   "editor": "Text",
+   "default": "700"
+  },
+  "fontWeightBolder": {
+   "cssVariable": "font-weight-bolder",
+   "editor": "Text",
+   "default": "900"
+  },
+  "h1FontSize": {
+   "cssVariable": "h1-font-size",
+   "editor": "Length",
+   "default": "1.625rem"
+  },
+  "h2FontSize": {
+   "cssVariable": "h2-font-size",
+   "editor": "Length",
+   "default": "1.375rem"
+  },
+  "h3FontSize": {
+   "cssVariable": "h3-font-size",
+   "editor": "Length",
+   "default": "1.1875rem"
+  },
+  "h4FontSize": {
+   "cssVariable": "h4-font-size",
+   "editor": "Length",
+   "default": "1rem"
+  },
+  "h5FontSize": {
+   "cssVariable": "h5-font-size",
+   "editor": "Length",
+   "default": "0.875rem"
+  },
+  "h6FontSize": {
+   "cssVariable": "h6-font-size",
+   "editor": "Length",
+   "default": "0.8125rem"
+  },
+  "display1Size": {
+   "cssVariable": "display1-size",
+   "editor": "Length",
+   "default": "6rem"
+  },
+  "display2Size": {
+   "cssVariable": "display2-size",
+   "editor": "Length",
+   "default": "5.5rem"
+  },
+  "display3Size": {
+   "cssVariable": "display3-size",
+   "editor": "Length",
+   "default": "4.5rem"
+  },
+  "display4Size": {
+   "cssVariable": "display4-size",
+   "editor": "Length",
+   "default": "3.5rem"
+  },
+  "display1Weight": {
+   "cssVariable": "display1-weight",
+   "editor": "Text",
+   "default": "300"
+  },
+  "display2Weight": {
+   "cssVariable": "display2-weight",
+   "editor": "Text",
+   "default": "300"
+  },
+  "display3Weight": {
+   "cssVariable": "display3-weight",
+   "editor": "Text",
+   "default": "300"
+  },
+  "display4Weight": {
+   "cssVariable": "display4-weight",
+   "editor": "Text",
+   "default": "300"
+  },
+  "displayLineHeight": {
+   "cssVariable": "display-line-height",
+   "editor": "Text",
+   "default": "1.2"
+  },
+  "leadFontSize": {
+   "cssVariable": "lead-font-size",
+   "editor": "Length",
+   "default": "1.25rem"
+  },
+  "leadFontWeight": {
+   "cssVariable": "lead-font-weight",
+   "editor": "Text",
+   "default": "300"
+  },
+  "textMuted": {
+   "cssVariable": "text-muted",
+   "editor": "ColorPicker",
+   "default": "#a7a9bc"
+  },
+  "blockquoteFontSize": {
+   "cssVariable": "blockquote-font-size",
+   "editor": "Length",
+   "default": "1.25rem"
+  },
+  "blockquoteSmallColor": {
+   "cssVariable": "blockquote-small-color",
+   "editor": "ColorPicker",
+   "default": "#6b6c7e"
+  },
+  "blockquoteSmallFontSize": {
+   "cssVariable": "blockquote-small-font-size",
+   "editor": "Length",
+   "default": "80%"
+  },
+  "hrBorderColor": {
+   "cssVariable": "hr-border-color",
+   "editor": "Text",
+   "default": "rgba(0, 0, 0, .1)"
+  },
+  "hrBorderWidth": {
+   "cssVariable": "hr-border-width",
+   "editor": "Length",
+   "default": "1px"
+  },
+  "hrBorderMarginY": {
+   "cssVariable": "hr-border-margin-y",
+   "editor": "Length",
+   "default": "1rem"
+  },
+  "btnPrimaryBackgroundColor": {
+   "cssVariable": "btn-primary-background-color",
+   "editor": "ColorPicker",
+   "default": "var(--primary)"
+  },
+  "btnPrimaryBorderColor": {
+   "cssVariable": "btn-primary-border-color",
+   "editor": "ColorPicker",
+   "default": "transparent"
+  },
+  "btnPrimaryColor": {
+   "cssVariable": "btn-primary-color",
+   "editor": "ColorPicker",
+   "default": "var(--white)"
+  },
+  "btnPrimaryHoverBackgroundColor": {
+   "cssVariable": "btn-primary-hover-background-color",
+   "editor": "ColorPicker",
+   "default": "var(--primary-d1)"
+  },
+  "btnPrimaryHoverBorderColor": {
+   "cssVariable": "btn-primary-hover-border-color",
+   "editor": "ColorPicker",
+   "default": "transparent"
+  },
+  "btnPrimaryHoverColor": {
+   "cssVariable": "btn-primary-hover-color",
+   "editor": "ColorPicker",
+   "default": "var(--white)"
+  },
+  "btnOutlinePrimaryBorderColor": {
+   "cssVariable": "btn-outline-primary-border-color",
+   "editor": "ColorPicker",
+   "default": "var(--primary)"
+  },
+  "btnOutlinePrimaryColor": {
+   "cssVariable": "btn-outline-primary-color",
+   "editor": "ColorPicker",
+   "default": "var(--primary)"
+  },
+  "btnOutlinePrimaryHoverBackgroundColor": {
+   "cssVariable": "btn-outline-primary-hover-background-color",
+   "editor": "ColorPicker",
+   "default": "var(--primary-l3)"
+  },
+  "btnOutlinePrimaryHoverBorderColor": {
+   "cssVariable": "btn-outline-primary-hover-border-color",
+   "editor": "ColorPicker",
+   "default": "var(--primary-l3)"
+  },
+  "btnOutlinePrimaryHoverColor": {
+   "cssVariable": "btn-outline-primary-hover-color",
+   "editor": "ColorPicker",
+   "default": "var(--btn-outline-primary-color)"
+  },
+  "btnSecondaryBackgroundColor": {
+   "cssVariable": "btn-secondary-background-color",
+   "editor": "ColorPicker",
+   "default": "var(--white)"
+  },
+  "btnSecondaryBorderColor": {
+   "cssVariable": "btn-secondary-border-color",
+   "editor": "ColorPicker",
+   "default": "var(--secondary-l2)"
+  },
+  "btnSecondaryColor": {
+   "cssVariable": "btn-secondary-color",
+   "editor": "ColorPicker",
+   "default": "var(--secondary)"
+  },
+  "btnSecondaryHoverBackgroundColor": {
+   "cssVariable": "btn-secondary-hover-background-color",
+   "editor": "ColorPicker",
+   "default": "var(--gray-100)"
+  },
+  "btnSecondaryHoverBorderColor": {
+   "cssVariable": "btn-secondary-hover-border-color",
+   "editor": "ColorPicker",
+   "default": "var(--secondary-l2)"
+  },
+  "btnSecondaryHoverColor": {
+   "cssVariable": "btn-secondary-hover-color",
+   "editor": "ColorPicker",
+   "default": "var(--gray-900)"
+  },
+  "btnOutlineSecondaryBorderColor": {
+   "cssVariable": "btn-outline-secondary-border-color",
+   "editor": "ColorPicker",
+   "default": "var(--secondary-l2)"
+  },
+  "btnOutlineSecondaryColor": {
+   "cssVariable": "btn-outline-secondary-color",
+   "editor": "ColorPicker",
+   "default": "var(--secondary)"
+  },
+  "btnOutlineSecondaryHoverBackgroundColor": {
+   "cssVariable": "btn-outline-secondary-hover-background-color",
+   "editor": "ColorPicker",
+   "default": "rgba(var(--gray-900), 0.03)"
+  },
+  "btnOutlineSecondaryHoverBorderColor": {
+   "cssVariable": "btn-outline-secondary-hover-border-color",
+   "editor": "ColorPicker",
+   "default": "transparent"
+  },
+  "btnOutlineSecondaryHoverColor": {
+   "cssVariable": "btn-outline-secondary-hover-color",
+   "editor": "ColorPicker",
+   "default": "var(--gray-900)"
+  },
+  "btnLinkColor": {
+   "cssVariable": "btn-link-color",
+   "editor": "ColorPicker",
+   "default": "var(--primary)"
+  },
+  "btnLinkHoverColor": {
+   "cssVariable": "btn-link-hover-color",
+   "editor": "ColorPicker",
+   "default": "var(--primary-d2)"
+  }
+ }
+}
