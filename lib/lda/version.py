@@ -1,7 +1,8 @@
-"""Which copy of LDA is running: the release label, the commit, and the folder it runs from.
+"""Which copy of LDA is running: the version, the commit, and the folder it runs from.
 
-Claude Code versions the plugin by commit SHA (plugin.json has no "version" on purpose) and names its cache folder
-after it, so a cached copy's folder name is its commit. A development checkout reports its git commit.
+Development versions are 1.0.0-dev-<commit number>, stamped on every commit by scripts/stamp-dev-version.py.
+A development checkout also reports its git commit; an installed copy has no git data, so its commit is unknown
+unless its folder is named after one.
 """
 import json
 import re
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def label():
-    """The release label, e.g. 1.0.0-dev (from gemini-extension.json, which keeps it for Gemini CLI)."""
+    """The version, e.g. 1.0.0-dev-192 (the same in gemini-extension.json and plugin.json)."""
     try:
         return json.loads((ROOT / "gemini-extension.json").read_text(encoding="utf-8"))["version"]
     except (OSError, ValueError, KeyError):

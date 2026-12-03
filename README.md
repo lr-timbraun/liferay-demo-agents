@@ -194,6 +194,8 @@ Then run `python scripts/build-agents.py`. It writes `agents/` (Gemini CLI), `bu
 git config core.hooksPath .githooks
 ```
 
+On every commit, the hook stamps the development version `1.0.0-dev-<commit number>` into `.claude-plugin/plugin.json` and `gemini-extension.json` (`scripts/stamp-dev-version.py`). Claude Code updates an installed plugin only when its version changes, so a fixed `1.0.0-dev` would keep users on an old copy. Release versions without `-dev` are left alone. Prefer new commits over `git commit --amend`: an amended commit gets the number of the commit after it.
+
 When a commit touches agent sources, profiles, catalog data or a generator, the hook reruns `build-agents.py`, `build-registry.py` and `build-page-catalog.py` and adds their output to the commit. It refuses the commit if one of those sources has unstaged changes, since the generated files would then not match the commit. On GitHub, the **Audit** workflow runs `tests/dry_run_audit.py` on every push and pull request and fails if a generated file is out of date.
 
 ---

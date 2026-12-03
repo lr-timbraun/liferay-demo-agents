@@ -180,8 +180,8 @@ def check_manifests(r):
     market = manifests.get(".claude-plugin/marketplace.json", {})
 
     if gemini and plugin:
-        # plugin.json may leave "version" out on purpose: Claude Code then versions the plugin by commit SHA, so
-        # every commit reaches users. A pinned version never refreshes the cached copy until it changes.
+        # Claude Code refreshes an installed plugin only when its version changes: the pre-commit hook stamps
+        # 1.0.0-dev-<commit number> into both manifests (scripts/stamp-dev-version.py).
         if "version" in plugin and gemini.get("version") != plugin.get("version"):
             r.error(check, ".claude-plugin/plugin.json",
                     f"version {plugin.get('version')!r} differs from gemini-extension.json {gemini.get('version')!r}")
