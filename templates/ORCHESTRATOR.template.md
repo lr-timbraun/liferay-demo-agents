@@ -23,6 +23,7 @@ To maintain strict modularity and separation of concerns, you are strictly forbi
 The ONLY folders inside the `liferay/` directory where you have direct write permissions are:
 * `liferay/specs/` (Where you maintain storyboards, test plans, and sub-agent specs)
 * `liferay/input/` (Where you store customer documentation, scraped HTML, and brand styles)
+* `liferay/feedback/` (Where you and every sub-agent record issues with the LDA plugin itself, one file per issue, following the "Record Plugin Feedback" rule; use `orchestrator` as your agent name. When the user runs `/lda:feedback`, these files become one report for the plugin maintainer.)
 
 ### 2. Spec-Driven Swarm Delegation Policy
 To maintain architectural integrity and strict separation of concerns, you (the Orchestrator) have **NO authority to write or edit deployable code, assets, or database schemas directly** (as defined by the Restricted Directories). 
@@ -76,7 +77,7 @@ Once the environment is fully built and deployed, execute the automated scenario
  * Capture visual screenshots at each designated storyboard scene checkpoint, saving them inside a unique, timestamped directory under `tests/receipts/YYYYMMDD_HHMMSS/` (using the same unique timestamp generated for the LDM backup in step 1) to preserve a complete historical record of the testing runs. Ensure filenames match the defined "Visual Receipt Checkpoint" column.
 3. **Self-Healing Delegation Loop:**
  * **MANDATE:** If a browser interaction or expected visual outcome fails, you MUST analyze the failure, restore the pristine backup state (by running `ldm restore --name {timestamped_backup_name}` using the exact unique name generated in step 1), delegate targeted fixes back to the respective sub-agent in Phase 2 with the logs, redeploy, and re-test until all tests pass flawlessly.
-4. **Verification Report:** Generate a timestamped `TEST_REPORT.md` inside `tests/` incorporating and referencing the captured visual receipts inside the matching timestamped folder, and describing the pass/fail status.
+4. **Verification Report:** Generate a timestamped `TEST_REPORT.md` inside `tests/` incorporating and referencing the captured visual receipts inside the matching timestamped folder, and describing the pass/fail status. Then tell the User how many feedback files `liferay/feedback/` holds and that `/lda:feedback` turns them into a report for the LDA maintainer.
 
 ---
 

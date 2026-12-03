@@ -133,6 +133,7 @@ def main():
     os.makedirs('./liferay/specs/pages', exist_ok=True)
     os.makedirs('./liferay/specs/workflows', exist_ok=True)
     os.makedirs('./liferay/input', exist_ok=True)
+    os.makedirs('./liferay/feedback', exist_ok=True)
     
     # Resolve global extension root directory
     extension_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -128,6 +128,15 @@ To continue where you left off before, you can run:
 
 In Claude Code you can also start with `claude --continue` to pick up your most recent session directly.
 
+### 5. Sending feedback on LDA
+While they work, the orchestrator and every sub-agent record issues with LDA itself, one file per issue in `liferay/feedback/`: documentation they had to discover on their own, work they had to do by hand that a script should do, bugs in a script or guide, Liferay or LDM behaviour the skills don't warn about, and friction with the orchestration rules. To turn them into one report, run:
+
+```bash
+/lda:feedback
+```
+
+It writes `liferay/feedback/LDA_FEEDBACK_REPORT.md` with the LDA, Liferay and LDM versions. Host names, credentials, e-mail addresses, tokens and local paths are replaced with placeholders. Read the report and remove anything confidential about the prospect, then send it to the LDA maintainer.
+
 ---
 
 ## 🔄 The Demo Lifecycle Workflow
