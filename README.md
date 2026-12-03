@@ -162,8 +162,9 @@ The available sub-agents and their skills are listed in the [Swarm Registry](tem
 
 As soon as a component producing files is finished, the Orchestrator deploys it with the `ldm-sysadmin` skill's scripts (in `skills/ldm-sysadmin/scripts/`):
 *   **`deploy-client-extensions.py`:** Compiles client extensions locally and hot-deploys them into the LDM stack.
-*   **`deploy-fragments.py`:** Packages fragment collections into ZIPs and imports them into Liferay through the UI via Playwright.
 *   **`deploy-stylebook.py`:** Packages Style Books into ZIPs and imports them into the target Site through the UI via Playwright.
+
+Page fragments are not deployed by the Orchestrator: each fragment-agent deploys and verifies its fragment with the create-fragment skill's `deploy_fragments.py`, into the design library the site file creates. Changed fragments reach every page that uses them (fragment propagation), so pages are never redeployed for them.
 
 Progress is tracked live in `IMPLEMENTATION_PLAN.md`.
 

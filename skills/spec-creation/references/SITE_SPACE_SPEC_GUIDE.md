@@ -40,6 +40,13 @@ One block per Space the site uses.
 
 Who works in a Space (Space members and roles) belongs to the Users & Accounts specification, because the users are built after the site.
 
+### 4. Design Libraries
+The design library holds the custom fragments the site's pages use (and, later, its style books, master pages and display page templates). Normally one per demo, created by the main site spec and connected to every site that uses its fragments.
+*   **Design Library Name:** per language, e.g. `Acme Design`.
+*   **Design Library ERC:** e.g. `ACME_DESIGN`. Fragment specs name it for their fragment set.
+*   **Created Here:** `yes`, or `connect only` when another site spec creates it.
+*   **Connected Sites:** every site ERC whose pages use its fragments (at least this site).
+
 ### Demo Requirements
 Concrete outcomes the demo relies on, e.g. "`/web/acme/home` opens for a visitor who is not signed in", "the site shows its pages in English and German", "`anna.berger@acme.com` can create News Article items in the Acme Newsroom Space".
 

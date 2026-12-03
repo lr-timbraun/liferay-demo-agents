@@ -1,6 +1,6 @@
 ---
 name: create-fragment
-description: Implementation guidance for creating high-impact Liferay UI Fragments, including standard and Form fragments.
+description: Builds high-impact Liferay page fragments (standard and form fragments) and deploys and verifies each one into the site's design library with a script.
 ---
 
 # Skill: Create Fragment (Sub-Agent Implementation)
@@ -26,7 +26,7 @@ You MUST NOT attempt to build fragments from memory. You MUST read the following
 
 ### 2. Implementation: Fragment Structure
 - **Root Location:** `liferay/fragments/{collection-name}/`
-- **Collection Metadata:** Every collection folder MUST contain a `collection.json` file defining the set's name and description.
+- **Collection Metadata:** Every collection folder MUST contain a `collection.json` with the set's `name`, `description` and `designLibrary`: the ERC of the design library (from the site file) the set is deployed into, e.g. `{"name": "Acme Components", "description": "...", "designLibrary": "ACME_DESIGN"}`. The spec names all three. If `collection.json` is missing, create it from the spec; if it exists (another fragment of the set), leave it unchanged.
 - **Fragment Folders:** Each fragment is a folder directly inside the collection folder, next to `collection.json`. A fragment set has NO `fragments/` subfolder; never create one. The fragment's folder name is its fragment key.
 - **Mandatory Hierarchy Pattern:**
   ```
@@ -47,6 +47,7 @@ You MUST NOT attempt to build fragments from memory. You MUST read the following
 - **CSS Namespacing & Scope Protection:** To prevent a fragment's custom style from leaking into other neighboring fragments or Liferay's edit-mode control menus, you MUST NOT write raw, un-scoped CSS element selectors (such as `div`, `button`, `a`, `p`, `.btn`) inside `index.css`.
   *  **Wrapper Scoping:** Every custom style rule inside `index.css` MUST be strictly scoped under the fragment's unique root class (for example, nesting all styling selectors under `.fragment-collection-name-fragment-name` or wrapping them inside a unique container selector like `.my-custom-wrapper-class .btn`).
 
+- **Images Are Set by the Page:** Fragments carry no image files (no `resources/` folder, no `[resources:...]`). Every image is an image editable with a neutral placeholder (an inline SVG data URI or an empty `src`); the page sets the real image from a Space document.
 - **Links Are Set by the Page:** Never hardcode a link into this Liferay (`href="/web/..."`, `/documents/...`, a page or item URL) in the HTML. Make every link a link editable (`data-lfr-editable-type="link"`) or a `url` configuration field, and every image an image editable, so the page sets them as references to pages, content items and documents. Only links outside Liferay may be fixed.
 
 ### 4. Implementation: Dynamic Data & Forms
@@ -54,14 +55,20 @@ You MUST NOT attempt to build fragments from memory. You MUST read the following
 - **Form Fragments:** If building for a form, you MUST bind input attributes to the system-provided `\${input}` variable.
 - **Server-Side Data:** Use the `restClient` object for all server-side API calls within the fragment template.
 
-### 5. Validation Phase
+### 5. Validation and Deployment
 - **Structural Integrity:** Verify the fragment is at `liferay/fragments/{collection-name}/{fragment-name}/` (no `fragments/` subfolder) and contains all mandatory files (including `configuration.json`).
 - **File References:** Ensure `fragment.json` contains the correct `configurationPath: "configuration.json"` key.
 - **Styling Check:** Ensure NO hardcoded colors or spacing exist in `index.css`.
 - **Link Check:** Ensure no link or image in `index.html` points into this Liferay by URL.
+- **Deploy and Verify:** Run from the workspace root, with the path of your own fragment folder:
+  ```bash
+  python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/{collection-name}/{fragment-name} --check   # offline
+  python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/{collection-name}/{fragment-name}
+  ```
+  The script checks the files (structure, JSON, configuration field types, form field types, editable ids, links into Liferay, resources), creates or updates the set and your fragment in the design library, publishes it and reads it back. Success ends with `deployed and verified`; any other outcome is a failure: fix the files and run it again, or report the script's message.
 
 ### 6. Changing a Fragment
-Edit the files in place and keep the folder name (the fragment key). The Conductor imports the fragment again, and Liferay updates it on every page that uses it (fragment propagation). Pages are never redeployed or rebuilt because a fragment changed. Only when you rename, remove or retype an editable or configuration field do the layout files that set it need updating.
+Edit the files in place, keep the folder name (the fragment key) and run `deploy_fragments.py` again. Liferay updates the fragment on every page that uses it (fragment propagation) and keeps the values pages set for its editables and configuration. Pages are never redeployed or rebuilt because a fragment changed. Only when you rename, remove or retype an editable or configuration field do the layout files that set it need updating: a renamed editable shows its default text on pages until their layout files use the new id. A fragment's type (component or input) cannot change; a new type needs a new key.
 - **Form Mapping:** For form fragments, confirm that `name="\${input.name}"` is correctly implemented.
 
 ## Available Resources

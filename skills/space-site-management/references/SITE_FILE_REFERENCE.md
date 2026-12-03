@@ -31,8 +31,19 @@ One entry per Space the site uses.
 
 Space members and roles are not part of the site file: they are set in the users file, after the users exist.
 
+## `designLibraries`
+
+One entry per design library the site uses. A design library holds the custom fragment sets (deployed by the fragment-agent with `deploy_fragments.py`); pages of connected sites use them.
+
+| Property | Required | Description |
+| --- | --- | --- |
+| `erc` | yes | Design library ERC, e.g. `ACME_DESIGN`. Each fragment set's `collection.json` names it as `designLibrary`. |
+| `create` | no | `true` (default) or `false` (another site file creates it; this file only connects it). |
+| `name`, `description` | created libraries | Text values in the site's languages. |
+| `connectedSites` | no | `[{"site": "<site ERC>"}]`: the sites whose pages use the library's fragments. Default: only this file's site. |
+
 ## Behavior
 
 - Running the same file again updates the site and its Spaces in place; nothing is duplicated.
-- A Space's type is always `Space`.
+- A Space's type is always `Space`; a design library's is `DesignLibrary`.
 - Success ends with `deployed and verified` and the site URL. Any other outcome is a failure: report the script's message.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Creates or updates one site and its Spaces from a site file, then verifies the result.
+Creates or updates one site, its Spaces and its design libraries from a site file, then verifies the result.
 
   python <skill_dir>/scripts/deploy_site.py liferay/sites/<slug>/site.json           Deploy and verify.
   python <skill_dir>/scripts/deploy_site.py liferay/sites/<slug>/site.json --check   Validate the file offline.
@@ -84,7 +84,7 @@ def validate(data):
     if not isinstance(data, dict):
         problems.add("file", "must be a JSON object")
         return None, [], problems
-    unknown_keys(data, {"site", "spaces"}, "file", problems)
+    unknown_keys(data, {"site", "spaces", "designLibraries"}, "file", problems)
     site = data.get("site")
     if not isinstance(site, dict):
         problems.add("site", "is required")
@@ -114,18 +114,31 @@ def validate(data):
 
     spaces = []
     seen_urls = {site.get("friendlyUrl")}
-    for index, space in enumerate(data.get("spaces", []) or []):
-        where = f"spaces[{index}]"
+    entries = [("Space", i, s) for i, s in enumerate(data.get("spaces", []) or [])]
+    # Design libraries hold the fragments, style books, master pages and display page templates the sites use
+    entries += [("DesignLibrary", i, s) for i, s in enumerate(data.get("designLibraries", []) or [])]
+    for kind, index, space in entries:
+        library = kind == "DesignLibrary"
+        where = f"{'designLibraries' if library else 'spaces'}[{index}]"
         if not isinstance(space, dict):
             problems.add(where, "must be an object")
             continue
-        unknown_keys(space, {"erc", "create", "name", "friendlyUrl", "description", "defaultLanguage", "languages", "connectedSites"}, where, problems)
+        allowed = {"erc", "create", "name", "description", "connectedSites"}
+        if not library:
+            allowed |= {"friendlyUrl", "defaultLanguage", "languages"}
+        unknown_keys(space, allowed, where, problems)
         check_erc(space.get("erc"), f"{where}.erc", problems)
         create = space.get("create", True)
         if not isinstance(create, bool):
             problems.add(f"{where}.create", "must be true or false")
         body = None
-        if create:
+        if create and library:
+            l_names = text_map(space.get("name"), languages, default, f"{where}.name", problems)
+            l_descriptions = text_map(space.get("description"), languages, default, f"{where}.description", problems, required=False)
+            body = {"externalReferenceCode": space.get("erc"), "type": "DesignLibrary", "name": l_names.get(default),
+                    "name_i18n": l_names, "description_i18n": l_descriptions,
+                    "settings": {}}  # without settings, updating an existing library fails in Liferay (NPE, 2026.Q4.1)
+        elif create:
             s_default, s_languages = languages_of(space, where, problems)
             s_names = text_map(space.get("name"), s_languages, s_default, f"{where}.name", problems)
             s_descriptions = text_map(space.get("description"), s_languages, s_default, f"{where}.description", problems, required=False)
@@ -154,9 +167,10 @@ def validate(data):
             if not isinstance(connection, dict) or not isinstance(connection.get("site"), str):
                 problems.add(c_where, "must be {\"site\": \"<site ERC>\", \"searchable\": true}")
                 continue
-            unknown_keys(connection, {"site", "searchable"}, c_where, problems)
+            unknown_keys(connection, {"site"} if library else {"site", "searchable"}, c_where, problems)
             connected.append((connection["site"], bool(connection.get("searchable", True))))
-        spaces.append({"erc": space.get("erc"), "create": create, "body": body, "connected": connected})
+        spaces.append({"erc": space.get("erc"), "create": create, "body": body, "connected": connected, "type": kind,
+                       "label": "design library" if library else "space"})
     return site_body, spaces, problems
 
 
@@ -179,17 +193,18 @@ def deploy(liferay, site_body, spaces):
     upsert(liferay, SITES, site_body["externalReferenceCode"], site_body, "site")
     for space in spaces:
         erc = space["erc"]
+        label = space["label"]
         if space["create"]:
-            upsert(liferay, SPACES, erc, space["body"], "space")
+            upsert(liferay, SPACES, erc, space["body"], label)
         elif liferay.get(f"{SPACES}/{quote(erc)}")[0] != 200:
-            sys.exit(f"Error: space '{erc}' does not exist; it must be deployed before this site connects to it.")
+            sys.exit(f"Error: {label} '{erc}' does not exist; it must be deployed before this site connects to it.")
         for site_erc, searchable in space["connected"]:
             if liferay.get(f"{SITES}/{quote(site_erc)}")[0] != 200:
-                sys.exit(f"Error: site '{site_erc}' does not exist; deploy it before connecting space '{erc}' to it.")
+                sys.exit(f"Error: site '{site_erc}' does not exist; deploy it before connecting {label} '{erc}' to it.")
             status, data = liferay.request("PUT", f"{SPACES}/{quote(erc)}/connected-sites/{quote(site_erc)}", {"searchable": searchable})
             if status not in (200, 201, 204):
-                sys.exit(f"Error: connecting space '{erc}' to site '{site_erc}' failed (HTTP {status}): {error_text(data)}")
-            print(f"Space '{erc}' connected to site '{site_erc}'.")
+                sys.exit(f"Error: connecting {label} '{erc}' to site '{site_erc}' failed (HTTP {status}): {error_text(data)}")
+            print(f"{label.capitalize()} '{erc}' connected to site '{site_erc}'.")
 
     # Verify: read everything back.
     status, site = liferay.get(f"{SITES}/{quote(site_body['externalReferenceCode'])}")
@@ -205,20 +220,21 @@ def deploy(liferay, site_body, spaces):
             problems.append(f"site default language is {site.get('defaultLanguageId')}, expected {site_body['defaultLanguageId']}")
     for space in spaces:
         erc = space["erc"]
+        label = space["label"]
         status, stored = liferay.get(f"{SPACES}/{quote(erc)}")
         if status != 200:
-            problems.append(f"space '{erc}' cannot be read back")
+            problems.append(f"{label} '{erc}' cannot be read back")
             continue
-        if space["create"]:
-            if stored.get("type") != "Space":
-                problems.append(f"space '{erc}' has type {stored.get('type')}, expected Space")
+        if stored.get("type") != space["type"]:
+            problems.append(f"{label} '{erc}' has type {stored.get('type')}, expected {space['type']}")
+        if space["create"] and space["type"] == "Space":
             if stored.get("friendlyURL") != space["body"]["friendlyURL"]:
                 problems.append(f"space '{erc}' friendly URL is {stored.get('friendlyURL')}, expected {space['body']['friendlyURL']}")
         status, sites = liferay.get(f"{SPACES}/{quote(erc)}/connected-sites?pageSize=200")
         connected = {s.get("externalReferenceCode") for s in (sites or {}).get("items", [])} if status == 200 else set()
         for site_erc, _ in space["connected"]:
             if site_erc not in connected:
-                problems.append(f"space '{erc}' is not connected to site '{site_erc}'")
+                problems.append(f"{label} '{erc}' is not connected to site '{site_erc}'")
     return problems
 
 
@@ -238,7 +254,7 @@ def main():
             print(f"  - {problem}")
         sys.exit(1)
     if args.check:
-        print(f"OK: {args.file} is valid (site '{site_body['externalReferenceCode']}', {len(spaces)} space(s)). Liferay was not contacted.")
+        print(f"OK: {args.file} is valid (site '{site_body['externalReferenceCode']}', {sum(e['type'] == 'Space' for e in spaces)} Space(s), {sum(e['type'] == 'DesignLibrary' for e in spaces)} design library(ies)). Liferay was not contacted.")
         return
     problems = deploy(Liferay(), site_body, spaces)
     if problems:

@@ -1,6 +1,6 @@
 ---
 name: ldm-sysadmin
-description: System administration and asset deployment for Liferay Docker Manager (LDM) workspaces. Use when compiling, packaging, deploying, or verifying Page Fragments, Style Books, or client extensions inside an active local Liferay/LDM stack.
+description: System administration and asset deployment for Liferay Docker Manager (LDM) workspaces. Use when compiling, packaging, deploying, or verifying Style Books or client extensions inside an active local Liferay/LDM stack.
 ---
 
 # Skill: LDM System Administration & Deployment
@@ -12,7 +12,6 @@ This skill provides specialized system administration, automated asset deploymen
 ## Available Scripts
 
 All deployment scripts are bundled directly within this skill.
-- **`scripts/deploy-fragments.py`** — Packages Page Fragment collections and automates browser-based UI imports into Liferay DXP via Playwright.
 - **`scripts/deploy-stylebook.py`** — Packages Style Books with unique DXP nesting and automates browser-based UI imports into Liferay DXP via Playwright.
 - **`scripts/deploy-client-extensions.py`** — Compiles Node/React/static client extensions and hot-deploys them into LDM container stacks.
 
@@ -22,19 +21,9 @@ All deployment scripts are bundled directly within this skill.
 
 Always execute these workflows from the active project root workspace directory. To run any script, use this skill's own directory (`<skill_dir>`), i.e. the directory this `SKILL.md` was loaded from.
 
-### 1. Page Fragments Deployment
-*   **Action:** Package local page fragments into ZIP archives and import them globally.
-*   **Execution Command:**
-    ```bash
-    python <skill_dir>/scripts/deploy-fragments.py
-    ```
-*   **Arguments:**
-    *   `--host <host_url>` — Override Liferay host URL (defaults to env-resolved URL).
-    *   `--dry-run` — Package collections and validate configurations without executing live browser deployment.
-*   **Verification:** Confirm that a green `[SUCCESS]` block is printed to `stdout` with the list of successfully imported elements.
-*   **Changed fragments:** Importing a changed fragment again updates it on every page that uses it (fragment propagation, switched on by the workspace scaffold and checked by preflight). Do not redeploy or rebuild any page afterwards.
+Page fragments are not deployed here: the fragment-agent deploys and verifies each fragment itself with the create-fragment skill's `deploy_fragments.py`, into the site's design library.
 
-### 2. Style Books Deployment
+### 1. Style Books Deployment
 *   **Action:** Package local Style Books with subdirectory-nesting and import them into a target Site.
 *   **Execution Command:**
     ```bash
@@ -46,7 +35,7 @@ Always execute these workflows from the active project root workspace directory.
     *   `--dry-run` — Package Style Books and validate configurations without executing live browser deployment.
 *   **Verification:** Confirm that a clean success or non-blocking warning block is printed to `stdout`.
 
-### 3. Client Extensions Deployment
+### 2. Client Extensions Deployment
 *   **Action:** Compile and package local React/Node-based or static client extensions, and hot-deploy them inside the active LDM container stack.
 *   **Execution Command:**
     ```bash
@@ -68,8 +57,8 @@ Every deployment run automatically creates a standardized high-resolution visual
 
 ### Standardized Naming Convention:
 `receipt_{resource_type}_{resource_name}_{YYYYMMDD_HHMMSS}_{status_descriptor}.png`
-*   `resource_type`: `fragments` or `stylebook`
-*   `resource_name`: Folder name of the imported asset (e.g. `elo-components`, `elo-brand-stylebook`).
+*   `resource_type`: `stylebook`
+*   `resource_name`: Folder name of the imported asset (e.g. `elo-brand-stylebook`).
 *   `status_descriptor`: `success`, `success_warnings`, or `failure`.
 
 ---

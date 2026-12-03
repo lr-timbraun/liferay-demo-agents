@@ -37,6 +37,13 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | :--- | :--- |
 | [ACME_SITE] | [yes] |
 
+## 4. Design Libraries
+### [DESIGN_LIBRARY_ERC]: [Design Library Name]
+*   **Design Library Name:** [en-US: Acme Design; de-DE: ...]
+*   **Design Library ERC:** [DESIGN_LIBRARY_ERC]
+*   **Created Here:** [yes | connect only]
+*   **Connected Sites:** [ACME_SITE]
+
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "`/web/acme/home` opens for a visitor who is not signed in", or `None`]
 

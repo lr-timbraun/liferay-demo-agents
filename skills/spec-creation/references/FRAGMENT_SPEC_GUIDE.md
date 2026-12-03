@@ -10,10 +10,10 @@ Name the file after the fragment: `liferay/specs/fragments/<fragment-key>-spec.m
 
 ### Build Target
 *   **Output:** `liferay/fragments/<set-key>/<fragment-key>/` (fragment folders sit directly in the set folder; there is no `fragments/` subfolder).
-*   **Depends on:** the objects, content structures or APIs the fragment reads, and the Style Book whose tokens it uses.
+*   **Depends on:** the site spec that creates the design library, the objects, content structures or APIs the fragment reads, and the Style Book whose tokens it uses.
 
 ### 1. Identity
-*   **Fragment Set:** set key (its folder name) and display name. If the set is new, also its description for `collection.json`.
+*   **Fragment Set:** set key (its folder name), display name, description, and the ERC of the design library it is deployed into (from the site spec). The first fragment of a set writes them to `collection.json`.
 *   **Fragment Key:** the fragment's folder name (lowercase, `-`). Pages refer to the fragment by this key.
 *   **Display Name:** per language, as editors see it in the page editor.
 *   **Fragment Type:** `component` (a regular fragment) or `input` (a form fragment inside a Form Container).

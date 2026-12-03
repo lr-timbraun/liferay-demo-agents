@@ -36,16 +36,16 @@ Makes a block of text editable with a WYSIWYG editor.
 
 ## 3. `image`
 
-Makes an image replaceable. Content editors can select an image from the Documents and Media library.     
+Makes an image replaceable. The page's layout file sets the real image from a Space document (page-creation skill).
 
 -   **HTML Tag:** `<img>`
--   **Configuration Field Type:** Not configured in `configuration.json`. The default image `src` must be set using the `[resources:...]` syntax in `index.html`.
+-   **Configuration Field Type:** Not configured in `configuration.json`. The default `src` is a neutral placeholder: an inline SVG data URI or an empty value. Fragments carry no image files (`[resources:...]` and a `resources/` folder are refused by `deploy_fragments.py`).
 
 ### Example:
 
 ```html
 <img
-   src="[resources:default-image.png]"
+   src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'%3E%3Crect width='16' height='9' fill='%23e7e7ed'/%3E%3C/svg%3E"
    alt="A default image"
    data-lfr-editable-id="my-editable-image"
    data-lfr-editable-type="image"

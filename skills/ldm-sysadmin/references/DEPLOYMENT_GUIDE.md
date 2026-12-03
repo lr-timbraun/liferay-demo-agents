@@ -1,6 +1,6 @@
 # Guide: LDM System Administration & Deployment Feedback
 
-This reference guide provides deep, real-world domain knowledge and feedback interpretations for automating Liferay DXP Page Fragment, Style Book, and Client Extension deployments inside local Liferay Docker Manager (LDM) stacks.
+This reference guide provides deep, real-world domain knowledge and feedback interpretations for automating Liferay DXP Style Book and Client Extension deployments (page fragments are deployed by the create-fragment skill's `deploy_fragments.py`) inside local Liferay Docker Manager (LDM) stacks.
 
 ---
 
@@ -8,23 +8,7 @@ This reference guide provides deep, real-world domain knowledge and feedback int
 
 To run these deployment scripts from your project workspace root, use the `ldm-sysadmin` skill's own directory (`<skill_dir>`), i.e. the directory its `SKILL.md` was loaded from.
 
-### 1. Page Fragments Deployer (`deploy-fragments.py`)
-This script automates compiling, packaging, and importing Page Fragment collections into the Global Site using Playwright RPA.
-
-*   **Location:** `<skill_dir>/scripts/deploy-fragments.py`
-*   **Execution Command:**
-    ```bash
-    python <skill_dir>/scripts/deploy-fragments.py
-    ```
-*   **Actions Performed:**
-    1. Scan `./liferay/fragments/` for collections containing `collection.json`.
-    2. Package each collection into a ZIP file in `./liferay/dist/`.
-    3. Log into Liferay at `LIFERAY_HOST` using `.env` credentials.
-    4. Open the Global Site's Page Fragments panel and trigger the import sub-page.
-    5. Upload the ZIP file and handle duplication collisions automatically.
-    6. Wait for modal fade-outs, capture a standardized visual receipt, extract DXP feedback, and close.
-
-### 2. Style Books Deployer (`deploy-stylebook.py`)
+### 1. Style Books Deployer (`deploy-stylebook.py`)
 This script automates compiling, packaging, and importing Style Book files into a target Liferay Site.
 
 *   **Location:** `<skill_dir>/scripts/deploy-stylebook.py`
@@ -40,7 +24,7 @@ This script automates compiling, packaging, and importing Style Book files into 
     4. Click Liferay's global Control Menu header Actions button and select standalone Import, bypassing "Export / Import".
     5. Upload the ZIP, submit inside the iframe, capture a standardized visual receipt of the alerts, and close.
 
-### 3. Client Extensions Deployer (`deploy-client-extensions.py`)
+### 2. Client Extensions Deployer (`deploy-client-extensions.py`)
 This script automates compiling, packaging, and hot-deploying Client Extensions directly inside LDM container stacks.
 
 *   **Location:** `<skill_dir>/scripts/deploy-client-extensions.py`
@@ -69,8 +53,8 @@ All automated imports write high-resolution screenshot receipts to document succ
 ```
 receipt_{resource_type}_{resource_name}_{YYYYMMDD_HHMMSS}_{status_descriptor}.png
 ```
-*   **`resource_type`:** `fragments` or `stylebook`
-*   **`resource_name`:** Folder name of the imported asset (e.g. `elo-components`, `elo-brand-stylebook`).
+*   **`resource_type`:** `stylebook`
+*   **`resource_name`:** Folder name of the imported asset (e.g. `elo-brand-stylebook`).
 *   **`YYYYMMDD_HHMMSS`:** Precise execution timestamp.
 *   **`status_descriptor`:**
     *   `success`: Clear, error-free import.
@@ -84,7 +68,7 @@ receipt_{resource_type}_{resource_name}_{YYYYMMDD_HHMMSS}_{status_descriptor}.pn
 Through active live-test experiences, we have mapped Liferay DXP's response layouts and how to handle them cleanly:
 
 ### 1. Duplication Conflicts ("Manage Existing Items")
-*   **DXP Behavior:** When importing a fragment set that already exists in the list, Liferay opens a centered `"Manage Existing Items"` modal overlay asking the user to choose an action.
+*   **DXP Behavior:** When importing a Style Book that already exists, Liferay opens a centered `"Manage Existing Items"` modal overlay asking the user to choose an action.
 *   **Script Handling:** The deployer script actively monitors for this modal. It selects the language-independent radio option `value="overwrite"` and clicks `Save` inside the modal footer to cleanly overwrite the items.
 *   **Receipt Capture:** To avoid capturing a semi-transparent, fading backdrop overlay, the script waits for `.modal-dialog` and `.modal-backdrop` to be completely hidden (`state="hidden"`) with a `1000ms` safety pause before snapping the screenshot.
 

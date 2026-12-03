@@ -55,7 +55,7 @@ Columns. Each module is one column.
 
 ### Fragment (`"fragment": "<key>"`)
 
-A built-in fragment from [BUILTIN_CATALOG.md](BUILTIN_CATALOG.md) or a custom fragment from the workspace (`liferay/fragments/<set>/<key>/`). A custom fragment's key is always its folder name; Liferay ignores a `fragmentEntryKey` in `fragment.json`. Custom fragments must be deployed before the page. The page starts with a copy of the fragment's current code, and Liferay updates that copy on every page whenever the fragment is imported again (fragment propagation is switched on in every LDA workspace). A changed fragment therefore never needs its pages redeployed: import the fragment, and every page shows the new version.
+A built-in fragment from [BUILTIN_CATALOG.md](BUILTIN_CATALOG.md) or a custom fragment from the workspace (`liferay/fragments/<set>/<key>/`). A custom fragment's key is always its folder name; Liferay ignores a `fragmentEntryKey` in `fragment.json`. Custom fragments must be deployed before the page, into a design library connected to the page's site (the script finds them there by key). The page starts with a copy of the fragment's current code, and Liferay updates that copy on every page whenever the fragment is imported again (fragment propagation is switched on in every LDA workspace). A changed fragment therefore never needs its pages redeployed: import the fragment, and every page shows the new version.
 
 | Property | Description |
 | --- | --- |

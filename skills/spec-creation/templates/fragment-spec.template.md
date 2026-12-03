@@ -10,10 +10,10 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## Build Target
 *   **Output:** `liferay/fragments/[set-key]/[fragment-key]/`
-*   **Depends on:** [Objects, content structures, APIs and the Style Book it uses, by identifier, or `None`]
+*   **Depends on:** [The site spec that creates the design library; objects, content structures, APIs and the Style Book it uses, by identifier]
 
 ## 1. Identity
-*   **Fragment Set:** [set-key] ([Set Display Name]; description if new: [Description])
+*   **Fragment Set:** [set-key] ([Set Display Name]; description: [Description]; design library: [DESIGN_LIBRARY_ERC])
 *   **Fragment Key:** [fragment-key]
 *   **Display Name:** [en-US: Name; de-DE: ...]
 *   **Fragment Type:** [component | input]

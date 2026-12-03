@@ -23,5 +23,13 @@
       "create": false,
       "connectedSites": [{"site": "ACME_SITE", "searchable": false}]
     }
+  ],
+  "designLibraries": [
+    {
+      "erc": "ACME_DESIGN",
+      "name": {"en-US": "Acme Design", "de-DE": "Acme Design"},
+      "description": {"en-US": "Fragments, style books, master pages and display page templates of the Acme sites."},
+      "connectedSites": [{"site": "ACME_SITE"}]
+    }
   ]
 }

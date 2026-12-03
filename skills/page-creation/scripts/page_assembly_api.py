@@ -172,8 +172,25 @@ class Liferay:
     def company_id(self):
         return self.cached("company", lambda: str(self.jsonws("/user/get-current-user")["companyId"]))
 
+    def design_libraries(self, site_erc):
+        """The design libraries connected to a site, as [(group id, library ERC)]."""
+        def load():
+            found = []
+            status, data = self.request("GET", f"{SPACES}?pageSize=500")
+            for library in (data or {}).get("items", []) if status == 200 else []:
+                if library.get("type") != "DesignLibrary":
+                    continue
+                erc = library["externalReferenceCode"]
+                status, sites = self.request("GET", f"{SPACES}/{urllib.parse.quote(erc)}/connected-sites?pageSize=500")
+                if status == 200 and any(c.get("externalReferenceCode") == site_erc for c in sites.get("items", [])):
+                    group = self.site(erc)  # the library's group, which holds its fragments
+                    if group:
+                        found.append((group["id"], erc))
+            return found
+        return self.cached(("design-libraries", site_erc), load)
+
     def fragment_index(self, groups):
-        """Maps fragment keys to (external reference code, scope site ERC) for the given [(group id, site ERC)]."""
+        """Maps fragment keys to (external reference code, scope ERC) for the given [(group id, scope ERC)]."""
         def load():
             index = {}
             for group_id, site_erc in groups:
@@ -912,16 +929,17 @@ class Assembler:
             source = self.custom_fragments[key]
             reference = {"fragmentReferenceType": "FragmentItemExternalReference", "externalReferenceCode": "CHECK"}
             if self.liferay:
-                groups = [(self.global_site["id"], "L_GLOBAL"), (self.site["id"], self.layout["site"])]
-                found = self.liferay.fragment_index(groups).get(key)
+                # Custom fragments live in the design libraries connected to the page's site (fragment-agent)
+                found = self.liferay.fragment_index(self.liferay.design_libraries(self.layout["site"])).get(key)
                 if found is None:
-                    self.error(where, f"custom fragment '{key}' exists in {source['path']} but is not deployed to Liferay; deploy the fragments first")
+                    self.error(where, f"custom fragment '{key}' exists in {source['path']} but is not in a design library connected "
+                                      f"to site '{self.layout['site']}'; deploy the fragments first (deploy_fragments.py)")
                 else:
                     reference = {"fragmentReferenceType": "FragmentItemExternalReference", "externalReferenceCode": found[0],
-                                 "scope": {"externalReferenceCode": found[1], "type": "Site"}}
+                                 "scope": {"externalReferenceCode": found[1], "type": "AssetLibrary"}}
             instance["fragmentReference"] = reference
             # Liferay renders the copy of the fragment code stored on the page. The copy starts as the fragment's
-            # current code; later fragment imports update it on every page (propagateChanges, set by the scaffold),
+            # current code; later fragment deploys update it on every page (propagateChanges, set by the scaffold),
             # so a changed fragment never needs its pages redeployed.
             instance.update(html=source["html"], css=source["css"], js=source["js"], configuration=source["configuration"])
         else:
@@ -1150,7 +1168,6 @@ class Assembler:
         settings = {}
         if self.liferay:
             self.site = self.liferay.site(layout.get("site", ""))
-            self.global_site = self.liferay.site("L_GLOBAL")
             if self.site is None:
                 self.error("layout", f"site '{layout.get('site')}' does not exist")
                 return None
