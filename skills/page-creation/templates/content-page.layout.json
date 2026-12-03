@@ -5,7 +5,7 @@
   "friendlyUrl": {"en-US": "/partners", "de-DE": "/partner"},
   "masterPage": "acme-master",
   "styleBook": "acme-style",
-  "imageSpace": "ACME_MEDIA",
+  "documentSpace": "ACME_MEDIA",
   "elements": [
     {
       "id": "intro",

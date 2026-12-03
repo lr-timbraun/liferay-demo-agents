@@ -14,12 +14,14 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 | `name` | yes | Page name. Text value (see [Text values](#text-values)). |
 | `friendlyUrl` | content pages | URL path starting with `/`. Text value, so it can differ per language. |
 | `displays` | display page templates | ERC of the object or CMS content structure the template displays. Editables show the displayed item's fields with `{"field": ...}` (see [Mapped values](#mapped-values)). Items open at `/web/<site>/<separator>/<space friendly URL>/<item URL title>` for CMS content and `/web/<site>/<separator>/<entry URL title>` for objects (site- or company-scoped); the separator is each definition's own `friendlyURLSeparator` (e.g. `c_acmenews` for a custom structure or object `AcmeNews`, `cmsbasicwebcontent` for Basic Web Content), and the script prints the resulting pattern after deploying. Visitors need view permission on the item (Guest has none on CMS items by default), otherwise the URL returns 404. |
-| `default` | no | Display page templates: `true` makes this template the default for its content type, used whenever an item of that type is opened. Default `false`. |
+| `default` | no | Display page templates: `true` makes this template the default for its content type, used whenever an item of that type is opened. Master pages: `true` makes it the site's default master, which new pages created in the page editor start with. Default `false`. |
 | `masterPage` | no | Code of the master page to use (content pages and display page templates). It must already be deployed; the script refuses the page otherwise. Without it, the page uses Liferay's blank master. |
 | `styleBook` | no | Key of a Style Book deployed to the same site (the folder name in `liferay/stylebooks/`). |
 | `parentPage` | no | Code of an existing parent content page. |
 | `hiddenFromNavigation` | no | `true` keeps the page out of navigation menus. Default `false`. |
-| `imageSpace` | no | ERC of the Space that stores this page's images (see [Images](#images)). Needed when an image uses `file` or `document` without its own `space`. |
+| `priority` | no | Content pages: position among the pages with the same parent, from `0` (first). A top-level page with `0` is the site's home page. Without it, a redeploy keeps the page's current position, and a new page is added at the end. |
+| `permissions` | no | `{"<role name>": ["VIEW", ...]}`: each listed role gets exactly these actions on the page, `[]` removes all; roles not listed keep theirs. E.g. a members-only page: `{"Guest": [], "Site Member": ["VIEW"]}`. Role names must match existing roles exactly. The script reads the permissions back, and a redeploy keeps them. |
+| `documentSpace` | no | ERC of the Space that stores this page's images and files (see [Images](#images)). Needed when an image or download uses `file` or `document` without its own `space`. |
 | `elements` | yes | The page's elements, top to bottom. |
 
 ## Elements
@@ -35,7 +37,8 @@ The main structuring block: a section with spacing, background and width.
 | `tag` | HTML tag: `Div` (default), `Section`, `Article`, `Aside`, `Header`, `Footer`, `Nav`. |
 | `width` | `Fluid` (default, full width) or `Fixed` (centered container). |
 | `layout` | Flex options: `contentDisplay` (`Block`, `FlexColumn`, `FlexRow`), `align` (`Baseline`, `Center`, `End`, `None`, `Start`, `Stretch`), `justify` (`Center`, `End`, `None`, `SpaceAround`, `SpaceBetween`, `Start`), `flexWrap` (`NoWrap`, `Wrap`, `WrapReverse`). |
-| `backgroundImage` | An [image](#images) (without `alt`). |
+| `backgroundImage` | An [image](#images) (without `alt`), also a mapped image field. |
+| `link` | Makes the whole container a link (a clickable card or teaser): `{<target>, "target": "Self" or "Blank"}` with the targets of [Links](#links). |
 | `style`, `cssClasses` | See [Styles](#styles). |
 | `elements` | Child elements. |
 
@@ -66,20 +69,23 @@ Editable values by type (the type of every editable is listed in the catalog, or
 | Type | Value |
 | --- | --- |
 | `text`, `rich-text`, `html` | A [text value](#text-values). Rich text and HTML take markup (`"<p>...</p>"`). Or a [mapped value](#mapped-values). |
-| `link` | `{"text": <text value>, <target>, "target": "Self" or "Blank"}`, where `<target>` is `"page"`, `"content"` or `"href"` (see [Links](#links)). |
-| `image` | An [image](#images): `{"file": ...}`, `{"document": ...}` or an external URL, each with an optional `"alt": <text value>`. |
+| `link` | `{"text": <text value>, <target>, "target": "Self" or "Blank"}`, with one target from [Links](#links). |
+| `image` | An [image](#images): `{"file": ...}`, `{"document": ...}`, an image field `{"field": ...}` or an external URL, each with an optional `"alt": <text value>`. |
+| `date-time` | A date field, formatted: `{"field": "publishedOn", "format": "dd.MM.yyyy"}` (plus `object`, `space`, `entry` outside a Collection Display `item` or display page template, as in [Mapped values](#mapped-values)). `format` is a Java date pattern (`d. MMMM yyyy`, `MMM d, yyyy`), per language if needed; default `dd.MM.yyyy`. |
 
-`action` and `date-time` editables are not supported.
+`action` editables are not supported.
 
 ### Widget (`"widget": "<name>"`)
 
 A built-in widget from the catalog, e.g. `com_liferay_site_navigation_language_web_portlet_SiteNavigationLanguagePortlet`. Widgets marked *needs setup* in the catalog render nothing until configured in the page editor. `style` and `cssClasses` apply.
 
-`config` sets the widget's portlet preferences (`{"<preference>": "<string value>"}`, multi values comma separated; numbers and booleans are sent as strings). The verified keys for each widget are in the *Config keys* column of [BUILTIN_CATALOG.md](BUILTIN_CATALOG.md); the script warns on any other key, because Liferay stores a misspelled key without an error and it has no effect. Liferay applies `config` only to a new widget instance (a redeploy with the same instance id leaves the widget with empty preferences), so the script gives a configured widget a new instance id on every deploy, and after deploying reads every configured widget back and fails if its configuration was not stored. Value formats: Search Bar `searchScope` is `everything` or `this-site`, and `destination` must be the friendly URL of an existing page (otherwise guests see no search bar); Type Facet `assetTypes` takes class names; Category Facet `groupVocabularyExternalReferenceCodes` takes `<Space ERC>&&<vocabulary ERC>` (vocabularies live in Spaces; the taxonomy script prints the value; `vocabularyIds` is ignored); Blueprint Options `sxpBlueprintExternalReferenceCode` takes the ERC of an existing Search Blueprint.
+`config` sets the widget's portlet preferences (`{"<preference>": "<string value>"}`, multi values comma separated; numbers and booleans are sent as strings). The verified keys for each widget are in the *Config keys* column of [BUILTIN_CATALOG.md](BUILTIN_CATALOG.md); the script warns on any other key, because Liferay stores a misspelled key without an error and it has no effect. Liferay applies `config` only to a new widget instance (a redeploy with the same instance id leaves the widget with empty preferences), so the script gives a configured widget a new instance id on every deploy, and after deploying reads every configured widget back and fails if its configuration was not stored. Value formats: Search Bar `searchScope` is `everything` or `this-site`, and `destination` is `{"page": "<page ERC>"}` (the script writes that page's current friendly URL, because the widget only stores a URL; redeploy this page if the search page's URL changes); Type Facet `assetTypes` takes class names; Category Facet `groupVocabularyExternalReferenceCodes` takes `<Space ERC>&&<vocabulary ERC>` (vocabularies live in Spaces; the taxonomy script prints the value; `vocabularyIds` is ignored); Blueprint Options `sxpBlueprintExternalReferenceCode` takes the ERC of an existing Search Blueprint.
+
+`decoration` sets the widget's frame: `barebone` (no title or border, the usual choice inside designed pages), `borderless` or `decorate`. Config values may also be `{"page": "<page ERC>"}` wherever a widget preference takes a page's friendly URL. The Sign-In widget has no setting for where users go after signing in; Liferay returns them to the page they came from.
 
 ### Client extension widget (`"clientExtension": "<id>"`)
 
-A custom element client extension from `liferay/client-extensions/<project>/client-extension.yaml`, by its id (the top-level key of the extension in that file). It must be deployed before the page. `style` and `cssClasses` apply.
+A custom element client extension from `liferay/client-extensions/<project>/client-extension.yaml`, by its id (the top-level key of the extension in that file). It must be deployed before the page. `properties` sets this instance's properties (`{"apiBase": "/o/c/tickets", "theme": "dark"}`): Liferay merges them over the extension's default properties and passes them to the element as attributes, so one extension can serve several pages with different settings. `decoration`, `style` and `cssClasses` apply.
 
 ### Data Set (`"dataSet": "<ERC>"`)
 
@@ -96,7 +102,8 @@ Repeats elements for every item of a CMS content structure or every entry of an 
 | Property | Description |
 | --- | --- |
 | `collection` | `{"object": "<ERC>"}`: a CMS content structure (shows its items from every Space connected to the site), a custom object, or a system object (e.g. `L_USER`). |
-| `item` | The elements repeated per entry. Inside them, editables can use `{"field": "<field name>"}`. |
+| `item` | The elements repeated per entry. Inside them, editables can use `{"field": "<field name>"}`, images `{"field": "<image field>"}`, links `"content": "current"`. |
+| `filter` | Which entries to show: `{"fields": {"<field>": value}, "categories": {"<Space ERC>": ["<category ERC>", ...]}, "tags": ["<tag>", ...]}`. `fields` takes boolean fields (`true`/`false`) and picklist fields (a picklist key); the content script indexes boolean fields so they can filter. Entries are always sorted newest first: the collection provider supports no other order and no limit to one Space (verified in Liferay's source, 2026.Q4). |
 | `listStyle` | `Grid` (default), `FlexColumn` or `FlexRow`. |
 | `columns` | Columns of the grid, a number or per viewport. |
 | `gutters` | Default `true`. |
@@ -134,14 +141,17 @@ Everything inside this Liferay is linked by reference, never by URL. A reference
 | --- | --- |
 | A content page of this site | `"page": "<page ERC>"`. Pages can link to each other in any order: until the linked page is deployed, the link points to `#` (the script warns). |
 | A CMS content item or object entry (opens its display page) | `"content": {"object": "<ERC>", "space": "<Space ERC>", "entry": "<item ERC>"}` (leave out `space` for an object entry). Inside a Collection Display `item`, or on a display page template, `"content": "current"` links to the current entry. A display page template for the structure or object must exist on the site, otherwise the link is empty. |
+| A file to download | `"file": "files/brochure.pdf"` (uploaded like [image files](#images)) or `"document": "<document ERC>"`, with an optional `"space"` (default: the page's `documentSpace`). |
+| The file of an image field | `"field": "<field>"` for the current entry, plus `object`, `space`, `entry` for one specific item. |
 | Anything outside Liferay | `"href": "https://..."`, `"mailto:..."`, `"tel:..."` or `"#anchor"` (a section of the same page). |
 
 ## Images
 
 Images are documents in a Space, referenced by ERC, never by URL.
 
-- `{"file": "images/hero.jpg"}`: a local image file, relative to the layout file's folder (normally `liferay/specs/pages/images/`). Before sending the page, the script saves it as document `page-image-<path>` in the page's `imageSpace` (or the image's own `"space"`), uploads it again only when the file changed, and lets guests see it. Pages that use the same file share one document.
+- `{"file": "images/hero.jpg"}`: a local image file, relative to the layout file's folder (normally `liferay/specs/pages/images/`). Before sending the page, the script saves it as document `page-file-<path>` in the page's `documentSpace` (or the image's own `"space"`), uploads it again only when the file changed, and lets guests see it. Pages that use the same file share one document.
 - `{"document": "<document ERC>", "space": "<Space ERC>"}`: an existing document of a Space. The script lets guests see it too.
+- `{"field": "heroImage"}`: the image field of the current entry (inside a Collection Display `item` or on a display page template); add `object`, `space` and `entry` for one specific item (see [Mapped values](#mapped-values)).
 - `"https://..."` or `{"url": "https://..."}`: only for images hosted outside Liferay.
 
 Look at every image before you use it (see the generate-images skill).
@@ -154,6 +164,17 @@ Properties: `backgroundColor`, `borderColor`, `borderRadius`, `borderWidth`, `fo
 
 Use Style Book tokens so pages follow the site design:
 - Margins and paddings are always Style Book spacer steps `"0"` to `"10"` (`"6"` becomes `var(--spacer-6)`); the script rejects any other value. The Style Book's spacer tokens (`spacer0` ... `spacer10`) set the actual sizes, so to change the spacing of the whole site, change the Style Book, never the pages.
-- Colors are token names (`brandColor1` becomes `var(--brand-color-1)`); hex values (`#FF0000`) also work.
+- Colors (`backgroundColor`, `borderColor`, `textColor`) are Style Book color tokens (`brandColor1` becomes `var(--brand-color-1)`) or hex values (`#FF0000`). The script checks token names against the Classic theme's list in `data/style-tokens.json` (a misspelled name such as `gray100` instead of `gray100Color` renders nothing).
 
 `cssClasses` adds CSS classes: `["my-class"]`.
+
+## Not Possible Through the API
+
+Liferay's Page Management API has no setting for these (checked in Liferay's source, 2026.Q4). Do not look for one; use the workaround.
+
+| Setting | Workaround |
+| --- | --- |
+| HTML id of a container (anchor targets, skip links) | A custom fragment whose HTML carries the `id` (e.g. an anchor fragment placed at the start of the section). |
+| Aspect ratio of an image | Crop the image file to the ratio you need, or set `height`/`width` in `style` and object-fit through a CSS class. |
+| Sort order or Space limit of a Collection Display | Entries are newest first. Order the content by its publish dates, and narrow the list with `filter`. |
+| Redirect after signing in (Sign-In widget) | Liferay returns users to the page they signed in from. |

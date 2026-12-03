@@ -204,7 +204,7 @@ class Deployer:
         business_type, db_type = FIELD_TYPES[field["type"]]
         body = {"name": field["name"], "label": self.i18n(field["label"]), "businessType": business_type, "DBType": db_type,
                 "required": bool(field.get("required")), "localized": bool(field.get("translated")),
-                "indexed": field["type"] in TRANSLATABLE, "indexedAsKeyword": False}
+                "indexed": field["type"] in TRANSLATABLE or field["type"] == "boolean", "indexedAsKeyword": False}
         if field["type"] == "image":
             body["objectFieldSettings"] = [{"name": k, "value": v} for k, v in IMAGE_SETTINGS.items()]
         return body
@@ -248,6 +248,11 @@ class Deployer:
                     print(f"Field '{field['name']}' added to structure '{erc}'.")
                 elif stored["businessType"] != FIELD_TYPES[field["type"]][0]:
                     sys.exit(f"Error: field '{field['name']}' of '{erc}' is a {stored['businessType']} field in Liferay; a field's type cannot change.")
+                elif field["type"] == "boolean" and not stored.get("indexed"):
+                    # Collection displays can filter only by indexed boolean fields; the items are re-saved
+                    # (and reindexed) below
+                    self.call("PATCH", f"/o/object-admin/v1.0/object-fields/{stored['id']}", {"indexed": True}, f"indexing field '{field['name']}'")
+                    print(f"Field '{field['name']}' of structure '{erc}' is now indexed.")
             print(f"Structure '{erc}' up to date.")
         if (definition.get("status") or {}).get("label") != "approved":
             self.call("POST", f"{OBJECTS}/{definition['id']}/publish", what=f"publishing structure '{erc}'")

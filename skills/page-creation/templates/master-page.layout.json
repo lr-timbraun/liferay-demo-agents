@@ -4,7 +4,7 @@
   "page": "acme-master",
   "name": "Acme Master",
   "styleBook": "acme-style",
-  "imageSpace": "ACME_MEDIA",
+  "documentSpace": "ACME_MEDIA",
   "elements": [
     {
       "id": "header",
