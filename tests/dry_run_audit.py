@@ -180,7 +180,9 @@ def check_manifests(r):
     market = manifests.get(".claude-plugin/marketplace.json", {})
 
     if gemini and plugin:
-        if gemini.get("version") != plugin.get("version"):
+        # plugin.json may leave "version" out on purpose: Claude Code then versions the plugin by commit SHA, so
+        # every commit reaches users. A pinned version never refreshes the cached copy until it changes.
+        if "version" in plugin and gemini.get("version") != plugin.get("version"):
             r.error(check, ".claude-plugin/plugin.json",
                     f"version {plugin.get('version')!r} differs from gemini-extension.json {gemini.get('version')!r}")
         else:
@@ -479,6 +481,10 @@ def check_python(r):
                         r.error(check, f"{where}:{lineno}", "locates shared code by hand; use the standard lib/lda header")
                 if "from lda import" in source and LDA_HEADER not in source:
                     r.error(check, where, "imports lda without the standard header line (see lib/lda/__init__.py)")
+                is_script = "scripts" in path.relative_to(ROOT).parts and "templates" not in path.relative_to(ROOT).parts
+                if is_script and not re.search(r"^from lda(\.\w+)? import", source, re.MULTILINE) and ".reconfigure(encoding=\"utf-8\"" not in source:
+                    r.error(check, where, "neither imports lda nor switches stdout/stderr to UTF-8 (crashes on non-ASCII "
+                                          "output on a Windows console)")
 
             uses_env = re.search(r"^\s*from lda import .*\benv\b", source, re.MULTILINE)
             for node in ast.walk(tree):

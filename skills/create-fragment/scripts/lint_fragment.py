@@ -14,6 +14,11 @@ The audit (tests/dry_run_audit.py) recognises the marker below and skips it.
 """
 import sys
 
+for _stream in (sys.stdout, sys.stderr):  # UTF-8 console output, also on Windows
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 LDA_PLACEHOLDER = True
 
 if __name__ == '__main__':

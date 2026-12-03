@@ -20,6 +20,9 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import version
+
 FEEDBACK_DIR = Path("liferay/feedback")
 REPORT = FEEDBACK_DIR / "LDA_FEEDBACK_REPORT.md"
 TYPES = ["bug", "tool-gap", "knowledge-gap", "quirk", "process", "scriptable"]
@@ -27,7 +30,6 @@ SCRIPTABLE = "scriptable"
 IMPACTS = ["blocker", "high", "medium", "low"]
 FIELDS = ["type", "area", "agent", "impact", "title"]
 SECTIONS = ["What happened", "Workaround", "Suggestion"]
-EXTENSION_ROOT = Path(__file__).resolve().parents[1]
 
 
 def parse(path):
@@ -89,15 +91,6 @@ def read_meta():
         return {}
 
 
-def plugin_version():
-    for name in (".claude-plugin/plugin.json", "gemini-extension.json"):
-        try:
-            return json.loads((EXTENSION_ROOT / name).read_text(encoding="utf-8"))["version"]
-        except (OSError, ValueError, KeyError):
-            continue
-    return "unknown"
-
-
 class Scrubber:
     """Replaces values that identify the user, the project's host or its credentials."""
 
@@ -151,7 +144,7 @@ def render(entries, env, meta):
         "| --- | --- |",
         f"| Generated | {datetime.now().strftime('%Y-%m-%d %H:%M')} |",
         f"| Entries recorded | {min(dates)} to {max(dates)} |" if dates else "| Entries recorded | none |",
-        f"| LDA version | {plugin_version()} |",
+        f"| LDA version | {version.label()} (commit {version.commit()}) |",
         f"| Liferay | {meta.get('last_run_liferay_version', 'unknown')} |",
         f"| LDM | {meta.get('ldm_version', 'unknown')} |",
         f"| Database / search | {meta.get('db_type', 'unknown')}, Elasticsearch {meta.get('last_run_elasticsearch_major', 'unknown')} |",
@@ -199,8 +192,6 @@ def render(entries, env, meta):
 
 
 def main():
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="list the entries and format problems, write nothing")
     args = parser.parse_args()

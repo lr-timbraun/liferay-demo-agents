@@ -95,20 +95,20 @@ def validate(project):
 
 
 def run(command, cwd, what, timeout=900):
-    result = subprocess.run(command, cwd=cwd, shell=sys.platform == "win32", capture_output=True, text=True, timeout=timeout)
+    result = subprocess.run(command, cwd=cwd, shell=sys.platform == "win32", capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     if result.returncode != 0:
         fail(f"{what} failed:\n{(result.stdout + result.stderr)[-2000:]}")
     return result.stdout
 
 
 def docker(*args):
-    return subprocess.run(["docker", *args], capture_output=True, text=True).stdout.strip()
+    return subprocess.run(["docker", *args], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
 
 
 def local_certificate_authority():
     """The public certificate of the local mkcert CA that signs LDM's https certificates (never the key)."""
     try:
-        root = subprocess.run(["mkcert", "-CAROOT"], capture_output=True, text=True, timeout=10).stdout.strip()
+        root = subprocess.run(["mkcert", "-CAROOT"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         root = ""
     candidates = [Path(root)] if root else []
@@ -233,7 +233,7 @@ def main():
             fail(f"saving object action '{action['name']}' on '{action['object']}' failed (HTTP {status}): {error_text(saved)}")
         print(f"Object action '{action['name']}' on '{action['object']}' ({action['trigger']}) wired to {action['action']}.")
 
-    ready = subprocess.run(["docker", "exec", service, "curl", "-fsS", f"http://localhost:{port}{readiness}"], capture_output=True, text=True)
+    ready = subprocess.run(["docker", "exec", service, "curl", "-fsS", f"http://localhost:{port}{readiness}"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if ready.returncode != 0:
         fail(f"{service} does not answer {readiness}: {ready.stderr.strip()}")
     print(f"\nMicroservice '{name}' deployed and verified: container {service} is healthy and registered as {address}.")

@@ -4,6 +4,11 @@ import sys
 import subprocess
 import shutil
 
+for _stream in (sys.stdout, sys.stderr):  # UTF-8 console output, also on Windows
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 # Print safely on consoles that cannot encode every character (e.g. emoji on a Windows cp1252 console)
 sys.stdout.reconfigure(errors="replace")
 sys.stderr.reconfigure(errors="replace")

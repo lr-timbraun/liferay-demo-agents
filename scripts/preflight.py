@@ -51,8 +51,6 @@ def osgi_value(path, key):
 
 
 def main():
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--languages", help="comma-separated languages the demo needs, e.g. de-DE,en-US")
     args = parser.parse_args()

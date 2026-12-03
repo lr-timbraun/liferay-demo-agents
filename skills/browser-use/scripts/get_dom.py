@@ -2,6 +2,11 @@ import argparse
 import sys
 from playwright.sync_api import sync_playwright
 
+for _stream in (sys.stdout, sys.stderr):  # UTF-8 console output, also on Windows
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def get_dom(url, output_path):
     print(f"Launching headless browser to scrape: {url}")
     try:
