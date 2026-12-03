@@ -6,7 +6,9 @@ Creates or updates one role and makes its permissions match a role file exactly,
   python <skill_dir>/scripts/deploy_role.py liferay/roles/<slug>/role.json --check   Validate the file offline.
 
 Run it from the workspace root. The file format is documented in references/ROLE_FILE_REFERENCE.md.
-The role is matched by external reference code; permissions Liferay holds beyond the file are removed.
+The role is matched by external reference code; company-, site- and own-scoped permissions Liferay holds beyond the
+file are removed. Permissions on single items (individual scope, e.g. VIEW on one page) are never touched: other
+scripts and agents set those.
 """
 import argparse
 import json
@@ -24,6 +26,9 @@ ACTION = re.compile(r"^[A-Z][A-Z0-9_]*$")
 # Spec role type -> Liferay roleType ("depot" is Liferay's name for Space roles).
 ROLE_TYPES = {"regular": "regular", "site": "site", "organization": "organization", "account": "account", "space": "depot"}
 SCOPE_COMPANY, SCOPE_GROUP, SCOPE_GROUP_TEMPLATE = 1, 2, 3
+# The scopes a role file describes. Individual scope (4) holds permissions on single items, such as a page's VIEW
+# permission set by the page script; the role file never manages those, so they are not compared or removed.
+MANAGED_SCOPES = {SCOPE_COMPANY, SCOPE_GROUP, SCOPE_GROUP_TEMPLATE}
 OBJECT_ADD_ACTION = "ADD_OBJECT_ENTRY"
 
 
@@ -112,8 +117,10 @@ class Resolver:
 
 
 def stored_permissions(role):
+    """The role's permissions in the scopes a role file manages (individual-scope ones are left out)."""
     return {(p["resourceName"], int(p["scope"]), str(p["primaryKey"]), action)
-            for p in role.get("rolePermissions") or [] for action in p.get("actionIds") or []}
+            for p in role.get("rolePermissions") or [] if int(p["scope"]) in MANAGED_SCOPES
+            for action in p.get("actionIds") or []}
 
 
 def deploy(liferay, data):
@@ -161,7 +168,7 @@ def deploy(liferay, data):
         sys.exit(f"Error: Liferay rejected role '{erc}' (HTTP {status}): {error_text(role)}")
     print(f"Role '{erc}' {action}.")
 
-    # Liferay only adds permissions on update; remove the ones the file no longer lists.
+    # Liferay only adds permissions on update; remove the ones the file no longer lists (never individual-scope ones).
     for resource_name, scope_id, primary_key, action_id in sorted(stored_permissions(role) - wanted):
         status, result = liferay.jsonws(
             "resourcepermission/remove-resource-permission", groupId=0, companyId=company_id, name=resource_name,

@@ -1,6 +1,6 @@
 # Role File Reference
 
-A role file describes one role and every permission it grants. `scripts/deploy_role.py` creates or updates the role by external reference code, makes its permissions match the file exactly (it removes permissions Liferay still holds beyond the file), and verifies them. Write the file to `liferay/roles/<slug>/role.json`; examples are `templates/role.json` (regular) and `templates/site-role.json`.
+A role file describes one role and every permission it grants. `scripts/deploy_role.py` creates or updates the role by external reference code, makes its company-, site- and own-scoped permissions match the file exactly (it removes those Liferay still holds beyond the file; permissions on single items are left alone), and verifies them. Write the file to `liferay/roles/<slug>/role.json`; examples are `templates/role.json` (regular) and `templates/site-role.json`.
 
 ## Properties
 
@@ -26,5 +26,6 @@ Sites, Spaces and objects named in the file must be deployed first; the script s
 ## Behavior
 
 - Running the same file again updates the role; permissions removed from the file are removed from the role.
+- Permissions on single items (individual scope), such as VIEW on one page that the page script grants, are not part of the role file: the script never removes them and does not report them as unexpected.
 - Who holds the role is set in the users file, not here.
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.
