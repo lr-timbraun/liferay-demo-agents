@@ -12,6 +12,8 @@ This skill defines standard guidelines for generating highly professional, conte
 
 ## Strict Execution Protocol
 
+**Images:** every image you generate, download or copy must be opened and looked at before use; follow the generate-images skill's "Image Review" checklist (safe for work, fits its slot, no readable text, no real landmarks or people for fictional places).
+
 You MUST NOT write generic, filler, or "lorem ipsum" text. You MUST adhere to these standard guidelines when generating any content assets:
 
 ### 1. The Prospect Brand Mandate

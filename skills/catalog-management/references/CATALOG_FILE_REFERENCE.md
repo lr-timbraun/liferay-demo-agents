@@ -43,7 +43,7 @@ Option templates products use: `erc`, `key`, `name`, `fieldType` (`select`, `rad
 | `availability` | no | `showAvailability`, `showStockQuantity`, `backOrders`, `lowStockThreshold`. |
 | `related` | no | `[{"product": "<product ERC>", "type": "related" | "up-sell" | "cross-sell"}]`. |
 | `grouped` | grouped products | `[{"product": "<product ERC>", "quantity": 2}]`. |
-| `images` | no | `[{"file": "bv-300-front.jpg", "title": <text value>}]`, files next to the catalog file. An image is uploaded once per file name; to replace one, use a new file name. |
+| `images` | no | `[{"file": "bv-300-front.jpg", "title": <text value>}]`, files next to the catalog file. On a re-run, an image whose content is unchanged is kept; a changed file replaces the stored image, also under the same name. |
 
 ## `basePriceList`
 

@@ -472,14 +472,30 @@ class Deployer:
 
         for index, image in enumerate(product.get("images") or []):
             image_erc = self.image_erc(erc, image["file"])
-            if self.liferay.get(f"{CATALOG}/attachment/by-externalReferenceCode/{quote(image_erc)}")[0] == 200:
-                continue  # every upload creates a new image; a new file name replaces it
             file = self.base_dir / image["file"]
+            content = file.read_bytes()
+            status, stored = self.liferay.get(f"{CATALOG}/attachment/by-externalReferenceCode/{quote(image_erc)}")
+            if status == 200:
+                # Every upload creates a new image: keep the stored one unless the local file's content changed.
+                if self.stored_file(stored.get("fileEntryId")) in (content, None):
+                    continue
+                self.call("DELETE", f"{CATALOG}/attachment/by-externalReferenceCode/{quote(image_erc)}", None,
+                          f"removing the outdated image {image['file']} of product '{erc}'")
+                print(f"Image {image['file']} of product '{erc}' changed; uploading it again.")
             self.call("POST", f"{path}/images",
-                      {"externalReferenceCode": image_erc, "attachment": base64.b64encode(file.read_bytes()).decode(), "title": self.i18n(image.get("title") or product["name"]),
+                      {"externalReferenceCode": image_erc, "attachment": base64.b64encode(content).decode(), "title": self.i18n(image.get("title") or product["name"]),
                        "priority": index, "neverExpire": True, "galleryEnabled": True},
                       f"uploading image {image['file']} of product '{erc}'")
         print(f"Product '{erc}' saved ({len(product.get('skus') or [])} SKUs).")
+
+    def stored_file(self, file_entry_id):
+        """The bytes of a stored document, or None when they cannot be read (then the stored image is kept)."""
+        if not file_entry_id:
+            return None
+        status, document = self.liferay.get(f"/o/headless-delivery/v1.0/documents/{file_entry_id}?nestedFields=contentValue")
+        if status != 200 or not document.get("contentValue"):
+            return None
+        return base64.b64decode(document["contentValue"])
 
     @staticmethod
     def image_erc(product_erc, file):

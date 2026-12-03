@@ -12,8 +12,8 @@ Keep shared texts CLI-neutral. Variants hold what only pays off in one CLI: Gemi
 
 ## Sets
 
-<!-- set agent: grounded-guess grounded-read grounded-follow parallel-tools whole-file first-turn no-traversal trust-scripts feedback -->
-<!-- set orchestrator: parallel-tools whole-file first-turn no-traversal trust-scripts feedback -->
+<!-- set agent: grounded-guess grounded-read grounded-follow parallel-tools whole-file first-turn no-traversal trust-scripts feedback image-review -->
+<!-- set orchestrator: parallel-tools whole-file first-turn no-traversal trust-scripts feedback image-review -->
 
 ## Examples
 
@@ -54,3 +54,6 @@ You must strictly follow the procedural and structural rules defined in those re
 
 <!-- rule feedback -->
 **Record Plugin Feedback:** When the LDA plugin itself lets you down, write one short feedback file per issue to `liferay/feedback/<your-agent-name>-<short-slug>.md` as soon as you have worked around it or it has blocked you; this folder is always writable, also outside your output folder. Record: information you had to discover that the skill's docs lacked (`knowledge-gap`), work you did by hand or with ad-hoc code that a script should do (`tool-gap`), a script or doc that is wrong (`bug`), Liferay or LDM behaviour the skill doesn't warn about (`quirk`), or protocol rules that got in the way (`process`). Also record work that succeeded but that you did step by step and that a script could do on every run instead, such as a sequence of lookups, API calls, polling or file assembly (`scriptable`); describe the steps in What happened and the script's inputs and outputs in Suggestion. The file starts with a header block between two `---` lines holding `type:` (one of those six), `area:` (the skill and script or file concerned), `agent:` (your name), `impact:` (`blocker`, `high`, `medium` or `low`, by the rework it caused or, for `scriptable`, by the turns a script would save) and `title:` (one line), followed by three short sections `## What happened` (with the exact call, error and Liferay response), `## Workaround` and `## Suggestion`. Do not record slips of your own that the next attempt fixed, or validation problems a script reported as designed, and never write credentials, tokens or `.env` values. Name the feedback files you wrote in your final report.
+
+<!-- rule image-review -->
+**Look at Every Image Before Using It (MANDATORY):** Open and view every image you generate, download or copy (stock photos, portraits, logos, images from websites) with your file-reading tool before it goes into a file, a page or Liferay. Use it only when it is safe for work and business-appropriate (people fully and professionally dressed, no suggestive poses, no violence), fits its purpose, shows no readable text or watermarks, and, when the demo's place or company is fictional, shows no real landmarks, real people or real brands. Never choose an image by its title, file name or search snippet alone. Replace every image that fails, and state in your final report that you looked at each image.

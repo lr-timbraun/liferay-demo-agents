@@ -38,7 +38,7 @@ Running the file again adds fields that are new in the file. A field's type cann
 | `categories` | no | Category ERCs from a vocabulary of the same Space (taxonomy lives only in Spaces). |
 | `tags` | no | Tag names (lowercase). |
 
-Images are uploaded as CMS documents of the Space. To replace an image, give the new file a new name: a file with the same name as the stored one is kept, so re-runs do not upload copies.
+Images are uploaded as CMS documents of the Space. On a re-run, the script compares each image with the stored one: the same content is kept (no copies), a changed file is uploaded again, also under the same name.
 
 ## Behavior
 

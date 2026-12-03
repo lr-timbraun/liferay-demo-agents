@@ -302,11 +302,20 @@ class Deployer:
             print(f"Item '{item['erc']}' saved.")
 
     def image_value(self, stored, path):
-        """Re-uses the stored file when its name matches: every upload creates a new document."""
+        """Re-uses the stored file when its content is the same as the local file's (every upload creates a new
+        document, and Liferay renames it when the name is taken, so names are not compared); a changed file is
+        uploaded again, also under the same name."""
         file = self.base_dir / path
-        if isinstance(stored, dict) and stored.get("name") == file.name and stored.get("id"):
-            return stored["id"]
-        return {"name": file.name, "fileBase64": base64.b64encode(file.read_bytes()).decode()}
+        content = file.read_bytes()
+        if isinstance(stored, dict) and stored.get("id"):
+            status, document = self.liferay.get(f"/o/headless-delivery/v1.0/documents/{stored['id']}?nestedFields=contentValue")
+            if status != 200:
+                return stored["id"]  # cannot compare: keep the stored file rather than create a duplicate
+            current = document.get("contentValue")
+            if document.get("sizeInBytes") == len(content) and current and base64.b64decode(current) == content:
+                return stored["id"]
+            print(f"Image {file.name} differs from the stored one; uploading it again.")
+        return {"name": file.name, "fileBase64": base64.b64encode(content).decode()}
 
     def grant_guest_view(self, item_id):
         # PUT replaces the whole permission list, so Guest VIEW is merged into the current one.
