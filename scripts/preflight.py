@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""
+Checks, read-only, that the running Liferay instance is ready for LDA's builder scripts.
+
+  python "<extension_root>/scripts/preflight.py"                          Run all checks.
+  python "<extension_root>/scripts/preflight.py" --languages de-DE,en-US   Also require these languages.
+
+Run it from the workspace root after Liferay has booted: at /lda:init and /lda:activate after the boot, at
+/lda:resume, and before the build phase. It checks the admin login, every required feature flag (read from the
+page's Liferay.FeatureFlags, so it proves the flag is active, not only written), the fragment propagation
+configuration, the APIs the scripts use, search, and the available languages. It changes nothing.
+Exit code 0: ready. Exit code 1: something is missing; each problem names its fix.
+"""
+import argparse
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import env
+from lda.requirements import OPTIONAL_FLAGS, OSGI_CONFIGS, REQUIRED_APIS, REQUIRED_FLAGS
+from lda.rest import Liferay
+
+PROPERTIES = Path("files/portal-ext.properties")
+OSGI_DIR = Path("osgi/configs")
+
+
+def page_dict(html, name):
+    """Reads a JavaScript object literal such as `FeatureFlags: {'LPD-1': true, ...}` from the page."""
+    match = re.search(name + r"\s*:\s*\{([^}]*)\}", html)
+    if not match:
+        return None
+    return dict(re.findall(r"'([^']+)'\s*:\s*('(?:[^'\\]|\\.)*'|true|false)", match.group(1)))
+
+
+def written_flags():
+    flags = {}
+    if PROPERTIES.exists():
+        for line in PROPERTIES.read_text(encoding="utf-8", errors="replace").splitlines():
+            match = re.match(r"\s*feature\.flag\.([A-Z]+-\d+)\s*=\s*(\S+)", line)
+            if match:
+                flags[match.group(1)] = match.group(2).lower()
+    return flags
+
+
+def osgi_value(path, key):
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.strip().startswith(f"{key}="):
+            return line.split("=", 1)[1].strip()
+    return None
+
+
+def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--languages", help="comma-separated languages the demo needs, e.g. de-DE,en-US")
+    args = parser.parse_args()
+
+    problems = []
+    liferay = Liferay()
+    print(f"Preflight for {liferay.host}")
+
+    status, html = liferay.get("/")
+    if status != 200 or not isinstance(html, str):
+        sys.exit(f"Error: the home page answered HTTP {status}. Is Liferay up? (`ldm status`, `ldm run`)")
+
+    status, me = liferay.get("/o/headless-admin-user/v1.0/my-user-account")
+    api_down = status == 404
+    if status == 200:
+        print(f"  ok    admin login ({me.get('emailAddress')})")
+    elif not api_down:
+        problems.append(f"admin login failed (HTTP {status}): check the credentials in .env (/lda:resume refreshes them)")
+
+    flags = page_dict(html, "FeatureFlags") or {}
+    written = written_flags()
+    restart = False
+    if not flags:
+        problems.append("the page shows no Liferay.FeatureFlags, so the flags cannot be checked")
+    for flag, label in REQUIRED_FLAGS.items():
+        if flags.get(flag) == "true":
+            print(f"  ok    flag {flag} {label}")
+        elif written.get(flag) == "true":
+            restart = True
+            problems.append(f"flag {flag} ({label}) is in {PROPERTIES} but not active: restart Liferay (`ldm restart`)")
+        else:
+            problems.append(f"flag {flag} ({label}) is missing: run the scaffold (/lda:resume), then restart Liferay")
+    for flag, label in OPTIONAL_FLAGS.items():
+        print(f"  {'on ' if flags.get(flag) == 'true' else 'off'}   flag {flag} {label} (optional)")
+
+    for name, settings in OSGI_CONFIGS.items():
+        path = OSGI_DIR / name
+        for key, value in settings.items():
+            current = osgi_value(path, key) if path.exists() else None
+            if current == value:
+                print(f"  ok    {name.split('.')[-2]}: {key}={value}")
+            else:
+                problems.append(f"{path}: {key} should be {value} (now {current or 'missing'}): run the scaffold (/lda:resume)")
+
+    failed = []
+    for label, path in REQUIRED_APIS:
+        status, _ = liferay.get(path)
+        if status == 200:
+            print(f"  ok    API {label}")
+        else:
+            failed.append((label, status))
+    if failed and (api_down or len(failed) == len(REQUIRED_APIS)):
+        problems.append("pages answer but the /o/ APIs return 404: Liferay probably started before search was ready. "
+                        "Wait until search is up, then restart Liferay (`ldm restart`)")
+    else:
+        for label, status in failed:
+            hint = " (a flag that needs a restart?)" if restart else ""
+            problems.append(f"API {label} answered HTTP {status}{hint}")
+
+    if not failed or len(failed) < len(REQUIRED_APIS):
+        local = env.get_admin_email().split("@")[0]
+        status, found = liferay.get(f"/o/headless-admin-user/v1.0/user-accounts?search={local}&pageSize=1")
+        if status == 200 and (found or {}).get("totalCount", 0) > 0:
+            print("  ok    search")
+        else:
+            problems.append(f"search does not answer (HTTP {status}, no hits for the admin user): check the search container, "
+                            "then restart Liferay")
+
+    available = page_dict(html, "available") or {}
+    languages = sorted(code.replace("_", "-") for code in available)
+    print(f"  info  available languages: {', '.join(languages) or 'unknown'}")
+    if args.languages:
+        for language in (l.strip() for l in args.languages.split(",") if l.strip()):
+            if language not in languages:
+                problems.append(f"language {language} is not available in the instance (Instance Settings > Localization)")
+
+    if problems:
+        print(f"Not ready: {len(problems)} problem(s):")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    print("Ready: every required flag, setting and API is in place.")
+
+
+if __name__ == "__main__":
+    main()

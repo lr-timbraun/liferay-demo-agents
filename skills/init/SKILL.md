@@ -66,4 +66,6 @@ Execute this protocol for a fresh project in the current directory. If the user 
      `python "<extension_root>/scripts/provision-agent-admin.py"`
    - **Unified Proxy Accessibility:** Once the Shirley Temple account is successfully provisioned, the extension's statically loaded Liferay API Proxy tools (`liferay_get_openapis`, `liferay_get_openapi`, `liferay_call_http_endpoint`) are already active and will automatically connect and route requests to your local container using the updated credentials in `.env` with no restarts or manual MCP registration required!
 
-7. Plan: Transition directly into Centralized Planning (Phase 1) to begin demo building.
+7. Preflight (read-only): run `python "<extension_root>/scripts/preflight.py"` from the project root. It confirms that every required feature flag, setting and API is active. If it reports problems, show them with the fixes it names and resolve them before planning (for a restart, run `ldm restart -y` in the foreground with a timeout of at least 10 minutes, then run the preflight again).
+
+8. Plan: Transition directly into Centralized Planning (Phase 1) to begin demo building.

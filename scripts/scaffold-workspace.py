@@ -8,34 +8,91 @@ import shutil
 from pathlib import Path
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import ldm
+from lda.requirements import OSGI_CONFIGS, REQUIRED_FLAGS
 
-def enable_mcp_flag():
-    """Ensures feature.flag.LPD-63311=true is set in portal-ext.properties."""
-    properties_dir = './files'
-    properties_path = './files/portal-ext.properties'
-    flag = 'feature.flag.LPD-63311=true'
-    
-    os.makedirs(properties_dir, exist_ok=True)
-    
-    content = []
-    has_flag = False
-    
-    if os.path.exists(properties_path):
-        with open(properties_path, 'r', encoding='utf-8') as f:
-            for line in f:
-                if line.strip().startswith('feature.flag.LPD-63311'):
-                    content.append(f"{flag}\n")
-                    has_flag = True
-                else:
-                    content.append(line)
-                    
-    if not has_flag:
-        # Append to file
-        content.append(f"\n# Enable Liferay Model Context Protocol (MCP) Server\n{flag}\n")
-        
-    with open(properties_path, 'w', encoding='utf-8') as f:
-        f.writelines(content)
-    print(f"Verified and enabled Liferay MCP Server flag in {properties_path}")
+OWNED_NOTE = ("<!-- Owned by the LDA plugin: replaced on every /lda:init, /lda:activate and /lda:resume, so edits here are lost. "
+              "Project-specific rules go into ORCHESTRATOR.local.md. -->")
+
+LOCAL_RULES = """# Project Rules
+
+**Owned by you.** LDA creates this file once and never changes it. It is loaded after the plugin's rules (`ORCHESTRATOR.md` and `ORCHESTRATOR.<cli>.md`), so the rules here refine or override them. Put what applies only to this demo here, such as the prospect's naming conventions, languages, tone, or things to avoid.
+"""
+
+
+def ensure_feature_flags():
+    """Makes sure every required feature flag is set to true in files/portal-ext.properties. Lines already there
+    (also those LDM merged in from its common properties) are kept; a flag set to anything but true is corrected.
+    Returns the flags that changed: they take effect only after Liferay restarts."""
+    path = './files/portal-ext.properties'
+    os.makedirs('./files', exist_ok=True)
+    lines = []
+    if os.path.exists(path):
+        with open(path, 'r', encoding='utf-8') as f:
+            lines = f.read().splitlines()
+    found, changed = set(), []
+    for index, line in enumerate(lines):
+        key, _, value = line.partition('=')
+        flag = key.strip()[len('feature.flag.'):] if key.strip().startswith('feature.flag.') else None
+        if flag in REQUIRED_FLAGS:
+            found.add(flag)
+            if value.strip().lower() != 'true':
+                lines[index] = f'feature.flag.{flag}=true'
+                changed.append(flag)
+    missing = [flag for flag in REQUIRED_FLAGS if flag not in found]
+    if missing:
+        lines.append('')
+        lines.append('# Feature flags required by Liferay Demo Agents (LDA)')
+        for flag in missing:
+            lines.append(f'# {REQUIRED_FLAGS[flag]}')
+            lines.append(f'feature.flag.{flag}=true')
+        changed.extend(missing)
+    if changed:
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('\n'.join(lines) + '\n')
+        print(f"Set required feature flags in {path}: {', '.join(changed)}")
+    else:
+        print(f"All required feature flags are already set in {path}")
+    return changed
+
+
+def ensure_osgi_configs():
+    """Makes sure the OSGi configuration files LDA needs exist in osgi/configs/ with the required values, keeping every
+    other setting in them. Returns the files that changed."""
+    changed = []
+    for name, settings in OSGI_CONFIGS.items():
+        path = os.path.join('osgi', 'configs', name)
+        lines = []
+        if os.path.exists(path):
+            with open(path, 'r', encoding='utf-8') as f:
+                lines = f.read().splitlines()
+        updated = False
+        for key, value in settings.items():
+            index = next((i for i, line in enumerate(lines) if line.strip().startswith(f'{key}=')), None)
+            if index is None:
+                lines.append(f'{key}={value}')
+                updated = True
+            elif lines[index].strip() != f'{key}={value}':
+                lines[index] = f'{key}={value}'
+                updated = True
+        if updated:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write('\n'.join(lines) + '\n')
+            changed.append(name)
+            print(f"Updated {path}")
+    if not changed:
+        print("All required OSGi configurations are already in place")
+    return changed
+
+
+def copy_plugin_owned(source, target):
+    """Copies a plugin-owned file into the workspace, replacing the build note meant for plugin developers with a
+    note that says the file is replaced on every run."""
+    with open(source, 'r', encoding='utf-8') as f:
+        lines = [line for line in f.read().splitlines()
+                 if not line.startswith('<!-- Generated by') and not line.startswith('Generated by `scripts/')]
+    with open(target, 'w', encoding='utf-8') as f:
+        f.write(OWNED_NOTE + '\n' + '\n'.join(lines).lstrip('\n') + '\n')
 
 def update_gitignore(file_path, exclusions):
     """Safely appends exclusions to a gitignore file without duplicating lines."""
@@ -60,40 +117,37 @@ def update_gitignore(file_path, exclusions):
         print(f"Appended missing exclusions to {file_path}")
 
 def create_workspace_context_files(extension_dir):
-    """Generates the workspace root ORCHESTRATOR.md enforcing strict Orchestrator-Delegator boundaries,
-    the SWARM_REGISTRY.md it imports, and the CLAUDE.md and GEMINI.md context files that import it."""
-    orchestrator_path = './ORCHESTRATOR.md'
-    if not os.path.exists(orchestrator_path):
-        template_path = os.path.join(extension_dir, 'templates', 'ORCHESTRATOR.template.md')
-        if os.path.exists(template_path):
-            with open(template_path, 'r', encoding='utf-8') as f:
-                content = f.read()
-            with open(orchestrator_path, 'w', encoding='utf-8') as f:
-                f.write(content)
-            print(f"Created workspace template {orchestrator_path}")
-
-    # The registry and the per-CLI orchestrator addenda belong to the extension, so they are refreshed on every run
-    shutil.copyfile(os.path.join(extension_dir, 'templates', 'SWARM_REGISTRY.md'), './SWARM_REGISTRY.md')
+    """Writes the workspace's orchestrator context. Plugin-owned files (ORCHESTRATOR.md, ORCHESTRATOR.<cli>.md,
+    SWARM_REGISTRY.md) are replaced on every run; ORCHESTRATOR.local.md belongs to the user and is created once.
+    CLAUDE.md and GEMINI.md import the plugin's files first and the local rules last, so the local rules win."""
+    templates = os.path.join(extension_dir, 'templates')
+    shutil.copyfile(os.path.join(templates, 'ORCHESTRATOR.template.md'), './ORCHESTRATOR.md')
+    print("Refreshed workspace orchestrator ./ORCHESTRATOR.md")
+    copy_plugin_owned(os.path.join(templates, 'SWARM_REGISTRY.md'), './SWARM_REGISTRY.md')
     print("Refreshed workspace swarm registry ./SWARM_REGISTRY.md")
+    if not os.path.exists('./ORCHESTRATOR.local.md'):
+        with open('./ORCHESTRATOR.local.md', 'w', encoding='utf-8') as f:
+            f.write(LOCAL_RULES)
+        print("Created ./ORCHESTRATOR.local.md for project-specific rules")
 
     for cli, context_path in [('claude', './CLAUDE.md'), ('gemini', './GEMINI.md')]:
         addendum = f'ORCHESTRATOR.{cli}.md'
-        shutil.copyfile(os.path.join(extension_dir, 'templates', addendum), f'./{addendum}')
+        copy_plugin_owned(os.path.join(templates, addendum), f'./{addendum}')
         print(f"Refreshed workspace orchestrator addendum ./{addendum}")
-        content = f"@ORCHESTRATOR.md\n@{addendum}\n"
-        if os.path.exists(context_path):
+        imports = ['@ORCHESTRATOR.md', f'@{addendum}', '@ORCHESTRATOR.local.md']
+        if not os.path.exists(context_path):
+            content = '\n'.join(imports) + '\n'
+        else:
             with open(context_path, 'r', encoding='utf-8') as f:
-                current = f.read()
-            lines = current.splitlines()
-            if f"@{addendum}" in (line.strip() for line in lines):
+                lines = f.read().splitlines()
+            # Keep everything the user wrote; put the three imports in order where the first one was, or at the end
+            positions = [i for i, line in enumerate(lines) if line.strip() in imports]
+            if [lines[i].strip() for i in positions] == imports:
                 continue
-            # Context files from earlier versions import only ORCHESTRATOR.md: add the addendum right after it
-            # and keep everything else the user wrote
-            if "@ORCHESTRATOR.md" in (line.strip() for line in lines):
-                index = next(i for i, line in enumerate(lines) if line.strip() == "@ORCHESTRATOR.md")
-                content = "\n".join(lines[:index + 1] + [f"@{addendum}"] + lines[index + 1:]) + "\n"
-            else:
-                content = current.rstrip("\n") + f"\n@ORCHESTRATOR.md\n@{addendum}\n"
+            at = positions[0] if positions else len(lines)
+            rest = [line for line in lines if line.strip() not in imports]
+            at = min(at, len(rest))
+            content = '\n'.join(rest[:at] + imports + rest[at:]) + '\n'
         with open(context_path, 'w', encoding='utf-8') as f:
             f.write(content)
         print(f"Wrote workspace context file {context_path}")
@@ -119,8 +173,8 @@ def main():
         host = ldm.get_host(meta)
     print(f"Resolved LIFERAY_HOST: {host}")
         
-    # 2. Enable LPD-63311 MCP Server Feature Flag
-    enable_mcp_flag()
+    # 2. Feature flags and OSGi configurations LDA needs (lib/lda/requirements.py); they apply after a restart
+    changed = ensure_feature_flags() + ensure_osgi_configs()
     
     # 3. Print resolved administrator credentials
     print(f"Resolved default admin credentials from LDM meta: {admin_email}")
@@ -169,6 +223,9 @@ LIFERAY_ADMIN_PASSWORD={admin_password}
     else:
         print(f"Local configuration file {env_path} already exists. Skipping generation to protect your active settings.")
     
+    if changed:
+        print("RESTART REQUIRED: these settings apply when Liferay starts. If Liferay is already running, restart it "
+              "(`ldm restart`), then run the preflight to confirm.")
     print("Workspace Scaffolding and Scaffolding Orchestration Complete!")
 
 if __name__ == '__main__':

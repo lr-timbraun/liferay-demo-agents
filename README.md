@@ -114,7 +114,11 @@ If you already have an LDM Project, you can add LDA to it by using
 
 Always start your CLI from the project root, where LDA keeps the `.env` file the Liferay API proxy reads its connection details from.
 
-The scaffolding creates an `ORCHESTRATOR.md` in the project root containing the orchestrator instructions, plus a `CLAUDE.md` and a `GEMINI.md` that both simply import it (`@ORCHESTRATOR.md`). Make any project-specific changes to the orchestrator in `ORCHESTRATOR.md` so both CLIs pick them up.
+The scaffolding writes the orchestrator instructions into the project root: `ORCHESTRATOR.md`, one addendum per CLI (`ORCHESTRATOR.claude.md`, `ORCHESTRATOR.gemini.md`) and `SWARM_REGISTRY.md`. These belong to LDA and are replaced on every `/lda:init`, `/lda:activate` and `/lda:resume`, so a plugin update reaches existing projects. Put project-specific rules into `ORCHESTRATOR.local.md`: LDA creates it once and never changes it. `CLAUDE.md` and `GEMINI.md` import the plugin's files first and `ORCHESTRATOR.local.md` last, so your rules refine or override the plugin's.
+
+The scaffolding also sets the feature flags LDA needs in `files/portal-ext.properties` and enables automatic fragment propagation. After Liferay has booted, and on every `/lda:resume`, a read-only preflight confirms that every flag, setting and API is active and names the fix (usually a restart) when one is not.
+
+Planning and building run in separate sessions. Once all specs are written, the orchestrator records the project state in `liferay/specs/PROJECT_STATE.md` and asks you to start a new session and run `/lda:resume`. Resume reads that file, says what it will continue with, and starts the build after you confirm.
 
 ### 4. Continuing your work (Experimental)
 > ⚠️ **EXPERIMENTAL:** This feature is currently experimental and in active development.

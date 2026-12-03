@@ -18,7 +18,7 @@ Execute this protocol for the current project. If the user supplied arguments wi
    - **Python Availability:** Run `python --version`. Ensure the active version is **Python 3.10 or higher** to support LDM's internal handlers, Playwright testing, and automated Python helpers.
 
 2. Automated Workspace Refresh & Self-Healing (Unified):
-   - Run the unified scaffolding helper from the extension's `scripts/` directory to automatically verify existing portal-ext properties, configure Liferay MCP Server activation flags, recreate any missing specs folders, generate the workspace orchestrator context file with the "Zero-Direct-Code" mandate, and generate/verify the `.env` file:
+   - Run the unified scaffolding helper from the extension's `scripts/` directory to automatically verify existing portal-ext properties, configure Liferay MCP Server activation flags, recreate any missing specs folders, refresh the plugin's orchestrator files (`ORCHESTRATOR.md`, the CLI addenda, `SWARM_REGISTRY.md`; `ORCHESTRATOR.local.md` is the user's and stays untouched), set the required feature flags and settings, and generate/verify the `.env` file. If it prints `RESTART REQUIRED`, the preflight in step 5 tells whether a restart is still needed:
      `python "<extension_root>/scripts/scaffold-workspace.py" --mode activate`
    - Recover the `LIFERAY_HOST` and active agent admin account by running the shared `lda.env` helper from the project root: `python "<extension_root>/lib/lda/env.py"`. It prints the admin email and target host (never the password). You MUST NOT read or parse the local `.env` file directly; the proxy tools and helper scripts authenticate on their own.
 
@@ -30,8 +30,12 @@ Execute this protocol for the current project. If the user supplied arguments wi
 4. Native Proxy Tool Verification:
    - Once the boot process is complete and Liferay is active, the extension's statically loaded Liferay API Proxy tools (`liferay_get_openapis`, `liferay_get_openapi`, `liferay_call_http_endpoint`) are already active and will automatically connect and route requests to your local container using the active credentials inside `.env` with no restarts or manual MCP registration required!
 
-5. Status & MCP Verification Check:
-   - Do NOT start or reset the demo planning phase by default (planning may have already concluded).
-   - Inspect the workspace to check the status of the current system (e.g., read `liferay/specs/DEMO_PLAN.md` if it exists, check for specifications in `liferay/specs/`, and scan files inside `liferay/`).
-   - Summarize the current state of development clearly (e.g., what has already been planned, built, or deployed, and what milestones are remaining).
-   - Present this concise status report to the user and suggest the next logical action (e.g., resuming a specific sub-agent implementation task, validating deployed fragments, etc.), waiting for their direction on how they want to proceed.
+5. Preflight (read-only):
+   - From the project root, run `python "<extension_root>/scripts/preflight.py"`. It checks the admin login, every required feature flag (active, not only written), the fragment propagation setting, the APIs the builder scripts use, search, and the available languages.
+   - If it reports problems, show them with the fixes it names. When the fix is a restart (a flag or setting written but not active, or the APIs answering 404 while pages work), ask the user whether to run `ldm restart -y` now (foreground, timeout of at least 10 minutes), then run the preflight again. Do not continue to step 6 while the preflight fails, unless the user tells you to.
+
+6. Project State & Next Action:
+   - Read `liferay/specs/PROJECT_STATE.md`. It records the phase, the next action and handoff notes, written by the previous session at a phase boundary. Do not inspect the rest of the workspace to reconstruct the state: trust the file.
+   - Tell the user in two or three lines where the project stands and what you will continue with (its "Next action"), including any handoff note that affects it. Then ask the user to confirm, using your structured question tool, with the next action as the first option. Start only after the user confirms; if they choose something else, follow their direction.
+   - When the next action is "Start Phase 2: build", continue with Phase 2 of `ORCHESTRATOR.md`: read `liferay/specs/IMPLEMENTATION_PLAN.md` and delegate the open tasks in dependency order.
+   - **No state file** (projects created before LDA wrote one): inspect the workspace instead: read `liferay/specs/DEMO_PLAN.md` and `liferay/specs/IMPLEMENTATION_PLAN.md` if they exist and check which specs exist in `liferay/specs/`. Summarize what has been planned, built and deployed, suggest the next action, and wait for the user's direction. Write `liferay/specs/PROJECT_STATE.md` once the user has chosen.
