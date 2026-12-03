@@ -129,7 +129,7 @@ To continue where you left off before, you can run:
 In Claude Code you can also start with `claude --continue` to pick up your most recent session directly.
 
 ### 5. Sending feedback on LDA
-While they work, the orchestrator and every sub-agent record issues with LDA itself, one file per issue in `liferay/feedback/`: documentation they had to discover on their own, work they had to do by hand that a script should do, bugs in a script or guide, Liferay or LDM behaviour the skills don't warn about, and friction with the orchestration rules. To turn them into one report, run:
+While they work, the orchestrator and every sub-agent record issues with LDA itself, one file per issue in `liferay/feedback/`: documentation they had to discover on their own, work they had to do by hand that a script should do, bugs in a script or guide, Liferay or LDM behaviour the skills don't warn about, and friction with the orchestration rules. They also note work that succeeded but that they did step by step and a script could do on every run; the report lists those in a separate "Could Be Scripted" section. To turn them into one report, run:
 
 ```bash
 /lda:feedback

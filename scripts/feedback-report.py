@@ -22,7 +22,8 @@ from pathlib import Path
 
 FEEDBACK_DIR = Path("liferay/feedback")
 REPORT = FEEDBACK_DIR / "LDA_FEEDBACK_REPORT.md"
-TYPES = ["bug", "tool-gap", "knowledge-gap", "quirk", "process"]
+TYPES = ["bug", "tool-gap", "knowledge-gap", "quirk", "process", "scriptable"]
+SCRIPTABLE = "scriptable"
 IMPACTS = ["blocker", "high", "medium", "low"]
 FIELDS = ["type", "area", "agent", "impact", "title"]
 SECTIONS = ["What happened", "Workaround", "Suggestion"]
@@ -132,8 +133,11 @@ def render(entries, env, meta):
     scrub = Scrubber(env, meta)
     order = {impact: i for i, impact in enumerate(IMPACTS)}
     entries.sort(key=lambda e: (e["area"].lower(), order.get(e["impact"], 9), e["modified"]))
-    for number, entry in enumerate(entries, 1):
-        entry["id"] = f"F{number}"
+    findings = [e for e in entries if e["type"] != SCRIPTABLE]
+    scriptable = [e for e in entries if e["type"] == SCRIPTABLE]
+    for prefix, group in (("F", findings), ("S", scriptable)):
+        for number, entry in enumerate(group, 1):
+            entry["id"] = f"{prefix}{number}"
     dates = [datetime.fromtimestamp(e["modified"]).strftime("%Y-%m-%d") for e in entries]
     count = lambda field, value: sum(1 for e in entries if e[field] == value)
     lines = [
@@ -157,7 +161,8 @@ def render(entries, env, meta):
         "",
         "Types: **bug** a script or doc is wrong; **tool-gap** a script or file format lacks a capability, so the work was done"
         " by hand; **knowledge-gap** information missing from the skill's docs had to be discovered; **quirk** Liferay or LDM"
-        " behaviour the skill doesn't warn about; **process** the orchestration protocol got in the way.",
+        " behaviour the skill doesn't warn about; **process** the orchestration protocol got in the way. Work that succeeded but was"
+        " done step by step on every run, and could be a script, is listed separately under Could Be Scripted (ids S1, S2, ...).",
         "",
         "## Overview",
         "",
@@ -165,20 +170,31 @@ def render(entries, env, meta):
         "| --- | --- | --- | --- | --- |",
     ]
     cell = lambda value: scrub(value).replace("|", "\\|")
-    for e in entries:
+    for e in findings + scriptable:
         lines.append(f"| {e['id']} | {e['impact']} | {e['type']} | {cell(e['area'])} | {cell(e['title'])} |")
-    lines += ["", "## Findings by Area", ""]
-    area = None
-    for e in entries:
-        if e["area"] != area:
-            area = e["area"]
-            lines += [f"### {scrub(area)}", ""]
-        lines += [f"#### {e['id']}: {scrub(e['title'])}", "",
-                  f"{e['impact']} · {e['type']} · reported by {scrub(e['agent'])}", ""]
-        sections = dict(e["sections"])
-        for name in SECTIONS + [n for n in sections if n not in SECTIONS]:
-            if sections.get(name):
-                lines += [f"**{name}:**", "", scrub(sections[name]), ""]
+
+    def details(group, labels):
+        out, area = [], None
+        for e in group:
+            if e["area"] != area:
+                area = e["area"]
+                out.extend([f"### {scrub(area)}", ""])
+            out.extend([f"#### {e['id']}: {scrub(e['title'])}", "",
+                        f"{e['impact']} · {e['type']} · reported by {scrub(e['agent'])}", ""])
+            sections = dict(e["sections"])
+            for name in SECTIONS + [n for n in sections if n not in SECTIONS]:
+                if sections.get(name):
+                    out.extend([f"**{labels.get(name, name)}:**", "", scrub(sections[name]), ""])
+        return out
+
+    if findings:
+        lines += ["", "## Findings by Area", ""] + details(findings, {})
+    if scriptable:
+        lines += ["", "## Could Be Scripted", "",
+                  "Work that succeeded but that agents did step by step, spending turns and tokens on every run."
+                  " Impact rates how much a script would save.", ""]
+        lines += details(scriptable, {"What happened": "Steps done by hand", "Workaround": "How it was done",
+                                      "Suggestion": "Proposed script"})
     return "\n".join(lines).rstrip() + "\n"
 
 
