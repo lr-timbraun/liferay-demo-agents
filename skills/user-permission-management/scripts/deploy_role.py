@@ -166,7 +166,7 @@ def deploy(liferay, data):
         action = "created"
     if status not in (200, 201):
         sys.exit(f"Error: Liferay rejected role '{erc}' (HTTP {status}): {error_text(role)}")
-    print(f"Role '{erc}' {action}.")
+    print(f"Role '{erc}' (id {role.get('id')}) {action}.")
 
     # Liferay only adds permissions on update; remove the ones the file no longer lists (never individual-scope ones).
     for resource_name, scope_id, primary_key, action_id in sorted(stored_permissions(role) - wanted):

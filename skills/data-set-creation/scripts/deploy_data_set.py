@@ -229,7 +229,7 @@ class Deployer:
         status, data = self.liferay.request("PUT", path, body)
         if status not in (200, 201):
             sys.exit(f"Error: Liferay rejected data set '{self.erc}' (HTTP {status}): {error_text(data)}")
-        print(f"Data set '{self.erc}' saved: {application}{endpoint} ({', '.join(f'{len(v)} {k}' for k, v in children.items() if v)}).")
+        print(f"Data set '{self.erc}' (id {data.get('id')}) saved: {application}{endpoint} ({', '.join(f'{len(v)} {k}' for k, v in children.items() if v)}).")
         self.children_sent = children
 
     def verify(self):

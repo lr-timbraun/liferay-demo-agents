@@ -180,11 +180,19 @@ def upsert(liferay, collection, erc, body, label):
         status, data = liferay.request("PUT", f"{collection}/{quote(erc)}", body)
         action = "updated"
     else:
-        status, data = liferay.request("POST", collection, body)
+        create_body = body
+        if collection == SPACES and body.get("friendlyURL"):
+            # Creating a Space whose friendly URL is not the slug of its name fails with HTTP 500 (a stale group
+            # update, 2026.Q4.1, feedback U4); creating it without the URL and then setting the URL works.
+            create_body = {k: v for k, v in body.items() if k != "friendlyURL"}
+        status, data = liferay.request("POST", collection, create_body)
+        if status in (200, 201) and create_body is not body:
+            status, data = liferay.request("PUT", f"{collection}/{quote(erc)}", body)
         action = "created"
     if status not in (200, 201):
         sys.exit(f"Error: Liferay rejected {label} '{erc}' (HTTP {status}): {error_text(data)}")
-    print(f"{label.capitalize()} '{erc}' {action}.")
+    ids = f"id {data.get('id')}" + (f", group {data['siteId']}" if data.get("siteId") else "") if isinstance(data, dict) else ""
+    print(f"{label.capitalize()} '{erc}' ({ids}) {action}.")
     return data
 
 

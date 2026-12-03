@@ -172,7 +172,7 @@ class Deployer:
         if status not in (200, 201):
             sys.exit(f"Error: Liferay rejected navigation menu '{d['erc']}' (HTTP {status}): {error_text(saved)}")
         self.sent = body
-        print(f"Navigation menu '{d['erc']}' saved on site '{d['site']}'.")
+        print(f"Navigation menu '{d['erc']}' (id {saved.get('id')}) saved on site '{d['site']}'.")
 
     def verify(self):
         status, stored = self.liferay.get(self.path)

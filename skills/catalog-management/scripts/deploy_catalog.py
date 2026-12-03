@@ -354,7 +354,7 @@ class Deployer:
                   f"saving catalog '{c['erc']}'")
         catalog = self.call("GET", f"{CATALOG}/catalog/by-externalReferenceCode/{quote(c['erc'])}", what="reading the catalog")
         self.catalog_id = catalog["id"]
-        print(f"Catalog '{c['erc']}' saved.")
+        print(f"Catalog '{c['erc']}' (id {self.catalog_id}) saved.")
         if d.get("basePriceList") is not None:
             for base in self.base_price_lists():
                 self.call("PATCH", f"{PRICING}/price-lists/{base['id']}", {"netPrice": bool(d["basePriceList"].get("net", True))}, "updating the base price list")
@@ -367,7 +367,7 @@ class Deployer:
             channel = self.call("PUT", f"{CHANNEL}/channels/by-externalReferenceCode/{quote(ch['erc'])}",
                                 {"externalReferenceCode": ch["erc"], "name": ch["name"], "type": "site", "currencyCode": ch.get("currency", self.currency), "siteGroupId": site["id"]},
                                 f"saving channel '{ch['erc']}'")
-            print(f"Channel '{ch['erc']}' saved for site '{ch['site']}'.")
+            print(f"Channel '{ch['erc']}' (id {channel.get('id')}) saved for site '{ch['site']}'.")
 
         for group in d.get("specificationGroups") or []:
             self.call("PUT", f"{CATALOG}/optionCategories/by-externalReferenceCode/{quote(group['erc'])}",
@@ -450,7 +450,7 @@ class Deployer:
         # Options are only sent when the product is created: Liferay rejects re-sent option values.
         if not exists and product.get("options"):
             body["productOptions"] = [self.product_option(product, key, i) for i, key in enumerate(product["options"])]
-        self.call("PUT", path, body, f"saving product '{erc}'")
+        saved_product = self.call("PUT", path, body, f"saving product '{erc}'") or {}
 
         if exists and product.get("options"):
             status, data = self.liferay.get(f"{path}/productOptions?pageSize=100")
@@ -486,7 +486,7 @@ class Deployer:
                       {"externalReferenceCode": image_erc, "attachment": base64.b64encode(content).decode(), "title": self.i18n(image.get("title") or product["name"]),
                        "priority": index, "neverExpire": True, "galleryEnabled": True},
                       f"uploading image {image['file']} of product '{erc}'")
-        print(f"Product '{erc}' saved ({len(product.get('skus') or [])} SKUs).")
+        print(f"Product '{erc}' (id {saved_product.get('productId') or saved_product.get('id')}) saved ({len(product.get('skus') or [])} SKUs).")
 
     def stored_file(self, file_entry_id):
         """The bytes of a stored document, or None when they cannot be read (then the stored image is kept)."""
@@ -538,7 +538,7 @@ class Deployer:
             body = dict({"externalReferenceCode": erc, "name": price_list["name"], "type": price_list.get("type", "price-list"),
                          "catalogExternalReferenceCode": self.data["catalog"]["erc"], "currencyCode": self.currency,
                          "priority": price_list.get("priority", 0), "netPrice": price_list.get("net", True), "active": True}, **self.validity(price_list))
-            self.call("PUT", f"{PRICING}/price-lists/by-externalReferenceCode/{quote(erc)}", body, f"saving price list '{erc}'")
+            saved_list = self.call("PUT", f"{PRICING}/price-lists/by-externalReferenceCode/{quote(erc)}", body, f"saving price list '{erc}'") or {}
             for channel in price_list.get("channels") or []:
                 self.link(f"{PRICING}/price-lists/by-externalReferenceCode/{quote(erc)}/price-list-channels", {"channelExternalReferenceCode": channel},
                           f"limiting price list '{erc}' to channel '{channel}'")
@@ -555,7 +555,7 @@ class Deployer:
                            "tierPrices": [{"externalReferenceCode": f"{entry_erc}_T{t['minQuantity']}", "minimumQuantity": t["minQuantity"], "price": t["price"],
                                            "active": True, "neverExpire": True} for t in entry.get("tiers") or []]},
                           f"saving the price of '{entry['sku']}' in '{erc}'")
-            print(f"Price list '{erc}' saved ({len(price_list.get('entries') or [])} prices).")
+            print(f"Price list '{erc}' (id {saved_list.get('id')}) saved ({len(price_list.get('entries') or [])} prices).")
 
         for discount in self.data.get("discounts") or []:
             erc = discount["erc"]
@@ -573,7 +573,7 @@ class Deployer:
                          "maximumDiscountAmount": discount.get("maxAmount", 0), "active": True,
                          "useCouponCode": bool(discount.get("couponCode")), "couponCode": discount.get("couponCode") or ""},
                         **limitation, **self.validity(discount))
-            self.call("PUT", f"{PRICING}/discounts/by-externalReferenceCode/{quote(erc)}", body, f"saving discount '{erc}'")
+            saved_discount = self.call("PUT", f"{PRICING}/discounts/by-externalReferenceCode/{quote(erc)}", body, f"saving discount '{erc}'") or {}
             association = DISCOUNT_TARGETS[discount["target"]]
             for target in discount.get("appliesTo") or []:
                 key = {"discount-products": "productExternalReferenceCode", "discount-categories": "categoryExternalReferenceCode",
@@ -588,7 +588,7 @@ class Deployer:
                 self.require_account_group(group)
                 self.link(f"{PRICING}/discounts/by-externalReferenceCode/{quote(erc)}/discount-account-groups", {"accountGroupExternalReferenceCode": group},
                           f"limiting discount '{erc}' to account group '{group}'")
-            print(f"Discount '{erc}' saved.")
+            print(f"Discount '{erc}' (id {saved_discount.get('id')}) saved.")
 
     def require_account_group(self, erc):
         if self.liferay.get(f"{ACCOUNT_GROUPS}/by-external-reference-code/{quote(erc)}")[0] != 200:

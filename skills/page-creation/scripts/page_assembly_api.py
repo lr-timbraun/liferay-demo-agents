@@ -1447,7 +1447,9 @@ def main():
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    print(f"{kind} '{layout['page']}' deployed and published ({assembler.element_count} elements).")
+    # The Page Management API returns no numeric id; the uuid identifies the page in logs and support requests
+    page_uuid = data.get("uuid") if isinstance(data, dict) else None
+    print(f"{kind} '{layout['page']}'" + (f" (uuid {page_uuid})" if page_uuid else "") + f" deployed and published ({assembler.element_count} elements).")
     site_url = f"{liferay.host}/web{assembler.site.get('friendlyUrlPath', '')}"
     if page_type == "ContentPage":
         url = assembler.i18n("friendlyUrl", layout["friendlyUrl"])[assembler.language]

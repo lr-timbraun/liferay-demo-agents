@@ -268,6 +268,7 @@ class Deployer:
             if not entry:
                 problems.append(f"fragment '{fragment['key']}' is missing")
                 continue
+            fragment["id"] = entry.get("fragmentEntryId")
             if str(entry.get("fragmentCollectionId")) != str(self.collection_id):
                 problems.append(f"fragment '{fragment['key']}' is in another fragment set")
             if int(entry.get("status", -1)) != 0:
@@ -309,7 +310,8 @@ def main():
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    print(f"Fragment set '{fragment_set['key']}' deployed and verified in design library '{fragment_set['library']}': {keys}. "
+    keys = ", ".join(f"{f['key']} (id {f.get('id')})" for f in fragments)
+    print(f"Fragment set '{fragment_set['key']}' (id {deployer.collection_id}) deployed and verified in design library '{fragment_set['library']}': {keys}. "
           "Pages that use these fragments show the new version; do not redeploy them.")
 
 

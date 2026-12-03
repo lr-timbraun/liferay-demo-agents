@@ -156,7 +156,7 @@ class Deployer:
         vocabulary = self.call("PUT", self.vocabulary_path, body, f"saving vocabulary '{v['erc']}'")
         self.vocabulary_id = vocabulary["id"]
         self.expected_types = {t["type"] for t in types}
-        print(f"Vocabulary '{v['erc']}' saved in space '{self.data['space']}'.")
+        print(f"Vocabulary '{v['erc']}' (id {self.vocabulary_id}) saved in space '{self.data['space']}'.")
 
         ids = {}
         for category in self.data.get("categories") or []:
@@ -176,7 +176,7 @@ class Deployer:
                                   f"creating category '{category['erc']}'")
             ids[category["erc"]] = saved["id"]
         if ids:
-            print(f"{len(ids)} categories saved.")
+            print(f"{len(ids)} categories saved: " + ", ".join(f"{erc} ({cid})" for erc, cid in ids.items()))
 
     def verify(self):
         problems = []

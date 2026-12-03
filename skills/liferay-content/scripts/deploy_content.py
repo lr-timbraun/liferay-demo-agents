@@ -233,7 +233,7 @@ class Deployer:
                 "objectFields": [self.field_body(f) for f in s["fields"]],
             }
             definition = self.call("POST", OBJECTS, body, f"creating structure '{erc}'")
-            print(f"Structure '{erc}' created.")
+            print(f"Structure '{erc}' (id {definition.get('id')}) created.")
         else:
             if definition.get("scope") != "depot":
                 sys.exit(f"Error: '{erc}' exists but is not a CMS structure (scope {definition.get('scope')}).")
@@ -304,7 +304,7 @@ class Deployer:
             saved = self.call("PUT", path, body, f"saving item '{item['erc']}'")
             if self.data.get("guestView"):
                 self.grant_guest_view(saved["id"])
-            print(f"Item '{item['erc']}' saved.")
+            print(f"Item '{item['erc']}' (id {saved['id']}) saved.")
 
     def image_value(self, stored, path):
         """Re-uses the stored file when its content is the same as the local file's (every upload creates a new

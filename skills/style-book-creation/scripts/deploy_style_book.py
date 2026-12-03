@@ -122,6 +122,7 @@ def deploy(liferay, book):
             problems.append(f"{field} is {stored.get(field)!r}, expected {book[field]!r}")
     if stored_tokens(stored.get("frontendTokensValues")) != book["tokens"]:
         problems.append("Liferay stored different token values")
+    book["id"] = stored.get("id")
     return warnings, problems
 
 
@@ -147,7 +148,7 @@ def main():
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    print(f"Style Book '{book['key']}' deployed and verified in design library '{book['library']}' ({len(book['tokens'])} tokens). "
+    print(f"Style Book '{book['key']}' (id {book.get('id')}) deployed and verified in design library '{book['library']}' ({len(book['tokens'])} tokens). "
           f"Pages use it with \"styleBook\": \"{book['key']}\" in their layout file; pages already using it show the change, do not redeploy them.")
 
 

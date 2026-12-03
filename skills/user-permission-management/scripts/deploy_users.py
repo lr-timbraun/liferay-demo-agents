@@ -279,7 +279,7 @@ class Deployer:
         # The ERC must also be in the body: Liferay ignores the one in the path when creating.
         body = dict(body, externalReferenceCode=erc_value)
         data = self.call("PUT", f"{USER_API}/{collection}/by-external-reference-code/{quote(erc_value)}", body, what=f"saving {label} '{erc_value}'")
-        print(f"{label.capitalize()} '{erc_value}' saved.")
+        print(f"{label.capitalize()} '{erc_value}' (id {data.get('id')}) saved.")
         return data
 
     # ---- deployment ------------------------------------------------------------------------------
