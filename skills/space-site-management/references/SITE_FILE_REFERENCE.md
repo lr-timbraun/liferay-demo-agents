@@ -15,6 +15,7 @@ Text values (names, descriptions) are a plain string in the default language or 
 | `membershipType` | no | `private` (default; administrators add members), `restricted` (users request membership) or `open` (anyone may join). |
 | `defaultLanguage` | yes | e.g. `en-US`. |
 | `languages` | yes | Every language the site offers, including the default. The script always sets them explicitly: a site that inherits its languages from the instance can report a wrong default language, which later breaks page deployment. |
+| `virtualHost` | no | A hostname for the site's public pages, e.g. `acme.demo`. That host then opens the site at `/`, with pages at `/<page>` instead of `/web/acme/<page>`. `""` removes the hostname; leave the property out to keep the current one. A hostname can belong to only one site. It must also resolve to Liferay (through DNS or the hosts file, and the LDM proxy), otherwise the browser can't reach it. |
 
 ## `spaces`
 

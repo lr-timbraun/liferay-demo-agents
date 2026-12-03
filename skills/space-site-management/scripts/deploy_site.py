@@ -23,6 +23,7 @@ ERC = re.compile(r"^[A-Z0-9][A-Z0-9_]*$")
 LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
 FRIENDLY_URL = re.compile(r"^/[a-z0-9][a-z0-9-]*$")
 MEMBERSHIP_TYPES = ["open", "private", "restricted"]
+HOSTNAME = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$")
 
 
 class Problems(list):
@@ -79,7 +80,9 @@ def unknown_keys(item, allowed, where, problems):
 
 
 def validate(data):
-    """Checks the file and builds the requests. Returns (site body, [space plans], problems)."""
+    """Checks the file and builds the requests. Returns (site body, [space plans], problems).
+
+    The site body carries "virtualHost" only when the file sets it; deploy() takes it out before sending."""
     problems = Problems()
     if not isinstance(data, dict):
         problems.add("file", "must be a JSON object")
@@ -89,7 +92,7 @@ def validate(data):
     if not isinstance(site, dict):
         problems.add("site", "is required")
         return None, [], problems
-    unknown_keys(site, {"erc", "name", "friendlyUrl", "description", "membershipType", "defaultLanguage", "languages"}, "site", problems)
+    unknown_keys(site, {"erc", "name", "friendlyUrl", "description", "membershipType", "defaultLanguage", "languages", "virtualHost"}, "site", problems)
     check_erc(site.get("erc"), "site.erc", problems)
     default, languages = languages_of(site, "site", problems)
     names = text_map(site.get("name"), languages, default, "site.name", problems)
@@ -111,6 +114,11 @@ def validate(data):
         "defaultLanguageId": underscore(default),
         "locales": [underscore(l) for l in languages],
     }
+    if "virtualHost" in site:
+        host = site["virtualHost"]
+        if host != "" and (not isinstance(host, str) or not HOSTNAME.match(host)):
+            problems.add("site.virtualHost", "must be a lowercase hostname such as 'acme.demo', or \"\" to remove it")
+        site_body["virtualHost"] = host
 
     spaces = []
     seen_urls = {site.get("friendlyUrl")}
@@ -196,9 +204,25 @@ def upsert(liferay, collection, erc, body, label):
     return data
 
 
+def set_virtual_host(liferay, site, host):
+    """Gives the site's public pages their own hostname ("" removes it). The Site API has no field for it, so this
+    uses the JSON-WS method layoutset/update-virtual-hosts, which replaces the site's public hostnames."""
+    hostnames = {host: ""} if host else {}
+    status, data = liferay.jsonws("layoutset/update-virtual-hosts", groupId=site["id"], privateLayout="false",
+                                  virtualHostnames=json.dumps(hostnames))
+    if status != 200:
+        sys.exit(f"Error: Liferay rejected virtual host '{host}' (HTTP {status}): {error_text(data)}; "
+                 f"a hostname can belong to only one site or instance")
+    print(f"Site '{site['externalReferenceCode']}' " + (f"virtual host set to '{host}'." if host else "virtual host removed."))
+
+
 def deploy(liferay, site_body, spaces):
     problems = []
-    upsert(liferay, SITES, site_body["externalReferenceCode"], site_body, "site")
+    site_body = dict(site_body)
+    host = site_body.pop("virtualHost", None)
+    saved = upsert(liferay, SITES, site_body["externalReferenceCode"], site_body, "site")
+    if host is not None:
+        set_virtual_host(liferay, saved, host)
     for space in spaces:
         erc = space["erc"]
         label = space["label"]
@@ -226,6 +250,12 @@ def deploy(liferay, site_body, spaces):
             problems.append(f"site languages are {stored}, expected {sorted(site_body['locales'])}")
         if (site.get("defaultLanguageId") or "").replace("-", "_") != site_body["defaultLanguageId"]:
             problems.append(f"site default language is {site.get('defaultLanguageId')}, expected {site_body['defaultLanguageId']}")
+        if host is not None:
+            # No API returns the hostname; the site's display URL drops /web/<friendly URL> while it has one
+            status, url = liferay.jsonws("group/get-group-display-url", groupId=site["id"], privateLayout="false", secureConnection="false")
+            has_host = status == 200 and isinstance(url, str) and not url.rstrip("/").endswith(f"/web{site_body['friendlyUrlPath']}")
+            if has_host != bool(host):
+                problems.append(f"site virtual host is not {'set' if host else 'removed'} (display URL {url})")
     for space in spaces:
         erc = space["erc"]
         label = space["label"]

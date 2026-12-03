@@ -18,6 +18,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Friendly URL:** [/acme] (pages open at `/web/[acme]/[page]`)
 *   **Description:** [en-US: ...; de-DE: ...]
 *   **Membership Type:** [private | restricted | open]
+*   **Virtual Host:** [acme.demo | None]
 
 ## 2. Languages
 *   **Default Language:** [en-US]
@@ -43,6 +44,10 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Design Library ERC:** [DESIGN_LIBRARY_ERC]
 *   **Created Here:** [yes | connect only]
 *   **Connected Sites:** [ACME_SITE]
+
+## 5. Instance Settings
+*   **Landing Page:** [/web/acme/dashboard | None]
+*   **Logout Page:** [/web/acme | None]
 
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "`/web/acme/home` opens for a visitor who is not signed in", or `None`]

@@ -1,6 +1,6 @@
 ---
 name: space-site-management
-description: Creates or updates one Liferay site and its Spaces (languages, friendly URLs, connections), or one site navigation menu (pages, URLs, submenus, CMS items), from a site or navigation menu file deployed and verified by a script.
+description: Creates or updates one Liferay site and its Spaces (languages, friendly URLs, virtual host, connections), one site navigation menu (pages, URLs, submenus, CMS items), or the instance landing and logout pages, from a site, navigation menu or instance file deployed and verified by a script.
 ---
 
 # Skill: Sites and Spaces
@@ -15,6 +15,8 @@ Before writing a site file, read:
 - **[templates/site.json](templates/site.json)**: the example.
 
 For a Navigation Menu specification, read **[references/NAVIGATION_MENU_FILE_REFERENCE.md](references/NAVIGATION_MENU_FILE_REFERENCE.md)** and **[templates/navigation-menu.json](templates/navigation-menu.json)** instead, and use `scripts/deploy_navigation_menu.py` (same `--check` / deploy steps, file in `liferay/navigation/<slug>/navigation-menu.json`).
+
+For the instance settings (the landing page after sign-in and the page after sign-out), read **[references/INSTANCE_FILE_REFERENCE.md](references/INSTANCE_FILE_REFERENCE.md)** and **[templates/instance.json](templates/instance.json)** instead. Use `scripts/deploy_instance_settings.py` with the same `--check` and deploy steps; the file is `liferay/instance.json`. Success ends with `saved`. A warning that a page doesn't exist yet is fine when that page is built later.
 
 Never create sites, Spaces or menus with hand-written API calls: the script handles Liferay's pitfalls (explicit site languages, the `Space` type, upserts by ERC).
 
@@ -35,6 +37,6 @@ Never create sites, Spaces or menus with hand-written API calls: the script hand
 Running the same file again updates in place, so redeploying is safe.
 
 ## Available Resources
-- Deployment scripts: `scripts/deploy_site.py`, `scripts/deploy_navigation_menu.py`
-- File formats: `references/SITE_FILE_REFERENCE.md`, `references/NAVIGATION_MENU_FILE_REFERENCE.md`
-- Examples: `templates/site.json`, `templates/navigation-menu.json`
+- Deployment scripts: `scripts/deploy_site.py`, `scripts/deploy_navigation_menu.py`, `scripts/deploy_instance_settings.py`
+- File formats: `references/SITE_FILE_REFERENCE.md`, `references/NAVIGATION_MENU_FILE_REFERENCE.md`, `references/INSTANCE_FILE_REFERENCE.md`
+- Examples: `templates/site.json`, `templates/navigation-menu.json`, `templates/instance.json`
