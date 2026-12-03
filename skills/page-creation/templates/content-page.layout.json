@@ -5,6 +5,7 @@
   "friendlyUrl": {"en-US": "/partners", "de-DE": "/partner"},
   "masterPage": "acme-master",
   "styleBook": "acme-style",
+  "imageSpace": "ACME_MEDIA",
   "elements": [
     {
       "id": "intro",
@@ -41,10 +42,10 @@
           "columnsPerRow": {"Desktop": 3, "Tablet": 2, "PortraitMobile": 1},
           "modules": [
             {"elements": [{"id": "benefit-1", "fragment": "BASIC_COMPONENT-card", "editables": {
-              "01-img": {"url": "/image/company_logo", "alt": "Training"},
+              "01-img": {"file": "images/partner-training.png", "alt": "Training"},
               "02-title": "Training",
               "03-content": "<p>Free certification for every partner.</p>",
-              "04-link": {"text": "Learn more", "href": "/web/guest/training"}}}]},
+              "04-link": {"text": "Learn more", "page": "acme-training"}}}]},
             {"elements": [{"id": "benefit-2", "fragment": "BASIC_COMPONENT-card", "editables": {
               "02-title": "Leads",
               "03-content": "<p>Qualified leads from our marketing team.</p>"}}]},
@@ -67,7 +68,9 @@
         {"id": "news-headline", "fragment": "BASIC_COMPONENT-heading",
          "editables": {"element-text": {"field": "headline"}}, "config": {"headingLevel": "h3"}},
         {"id": "news-summary", "fragment": "BASIC_COMPONENT-paragraph",
-         "editables": {"element-text": {"field": "summary"}}}
+         "editables": {"element-text": {"field": "summary"}}},
+        {"id": "news-more", "fragment": "BASIC_COMPONENT-button",
+         "editables": {"link": {"text": "Read more", "content": "current"}}}
       ]
     },
     {

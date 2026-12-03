@@ -24,7 +24,7 @@ Name the file after the fragment: `liferay/specs/fragments/<fragment-key>-spec.m
 *   **Visual Reference:** a short description of the intended look; when an image or design exists in `liferay/input/`, its path.
 
 ### 3. Editables
-One row per editable: editable id (pages fill it by this id, case-sensitive), type (`text`, `rich-text`, `image`, `link`, `date-time`, `action`, `html`), what it shows, and its default content per language: the real text, image (path or URL plus alt text) or link (label and URL). Name every drop zone by its id and say what belongs in it.
+One row per editable: editable id (pages fill it by this id, case-sensitive), type (`text`, `rich-text`, `image`, `link`, `date-time`, `action`, `html`), what it shows, and its default content per language: the real text, image (file path plus alt text) or link (label and target). Every link and image the page decides is an editable or a `url` configuration field, never a URL into Liferay fixed in the HTML. Name every drop zone by its id and say what belongs in it.
 
 ### 4. Configuration
 One row per configuration field: field name, label, type (`text`, `select`, `checkbox`, `colorPicker`, `colorPalette`, `length`, `itemSelector`, `url`, `videoSelector`, `collectionSelector`, `navigationMenuSelector`), the options of a select, and the default value. Write `None` if the fragment has no configuration.
@@ -43,4 +43,4 @@ The field types the fragment accepts (e.g. text, date, picklist), the input cont
 Client-side interactions (open/close, tabs, carousels, copy to clipboard, events it listens to), keyboard and screen-reader behavior, and anything that must happen on load. Write `None` if the fragment is static.
 
 ### Demo Requirements
-Concrete outcomes the demo relies on, e.g. "shows the signed-in user's first name in the greeting", "the CTA links to `/support/new`", "renders the 3 newest open tickets".
+Concrete outcomes the demo relies on, e.g. "shows the signed-in user's first name in the greeting", "the CTA links to the page set in its link editable", "renders the 3 newest open tickets".

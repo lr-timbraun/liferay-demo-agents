@@ -19,6 +19,7 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 | `styleBook` | no | Key of a Style Book deployed to the same site (the folder name in `liferay/stylebooks/`). |
 | `parentPage` | no | Code of an existing parent content page. |
 | `hiddenFromNavigation` | no | `true` keeps the page out of navigation menus. Default `false`. |
+| `imageSpace` | no | ERC of the Space that stores this page's images (see [Images](#images)). Needed when an image uses `file` or `document` without its own `space`. |
 | `elements` | yes | The page's elements, top to bottom. |
 
 ## Elements
@@ -34,7 +35,7 @@ The main structuring block: a section with spacing, background and width.
 | `tag` | HTML tag: `Div` (default), `Section`, `Article`, `Aside`, `Header`, `Footer`, `Nav`. |
 | `width` | `Fluid` (default, full width) or `Fixed` (centered container). |
 | `layout` | Flex options: `contentDisplay` (`Block`, `FlexColumn`, `FlexRow`), `align` (`Baseline`, `Center`, `End`, `None`, `Start`, `Stretch`), `justify` (`Center`, `End`, `None`, `SpaceAround`, `SpaceBetween`, `Start`), `flexWrap` (`NoWrap`, `Wrap`, `WrapReverse`). |
-| `backgroundImage` | Image URL. |
+| `backgroundImage` | An [image](#images) (without `alt`). |
 | `style`, `cssClasses` | See [Styles](#styles). |
 | `elements` | Child elements. |
 
@@ -51,12 +52,12 @@ Columns. Each module is one column.
 
 ### Fragment (`"fragment": "<key>"`)
 
-A built-in fragment from [BUILTIN_CATALOG.md](BUILTIN_CATALOG.md) or a custom fragment from the workspace (`liferay/fragments/<set>/<key>/`). A custom fragment's key is always its folder name; Liferay ignores a `fragmentEntryKey` in `fragment.json`. Custom fragments must be deployed before the page; the script copies their current HTML, CSS, JS and configuration into the page, so redeploy the page after changing a fragment.
+A built-in fragment from [BUILTIN_CATALOG.md](BUILTIN_CATALOG.md) or a custom fragment from the workspace (`liferay/fragments/<set>/<key>/`). A custom fragment's key is always its folder name; Liferay ignores a `fragmentEntryKey` in `fragment.json`. Custom fragments must be deployed before the page. The page starts with a copy of the fragment's current code, and Liferay updates that copy on every page whenever the fragment is imported again (fragment propagation is switched on in every LDA workspace). A changed fragment therefore never needs its pages redeployed: import the fragment, and every page shows the new version.
 
 | Property | Description |
 | --- | --- |
 | `editables` | `{"<editable id>": value}`. Value formats per editable type are below. |
-| `config` | `{"<configuration field>": value}`. Select values must be one of the field's options. Checkbox values are `true`/`false`; text fields can be [Text values](#text-values). |
+| `config` | `{"<configuration field>": value}`. Select values must be one of the field's options. Checkbox values are `true`/`false`; text fields can be [Text values](#text-values). URL fields take `{"page": "<page ERC>"}` for a page of this site, or an external URL (see [Links](#links)). |
 | `dropZones` | For fragments with drop zones (tabs, accordion, dropdown, custom fragments with `<lfr-drop-zone>`): `{"<drop zone id>": [elements]}`. Tabs use `"1"`, `"2"`, ... per tab. |
 | `style`, `cssClasses` | See [Styles](#styles). |
 
@@ -65,8 +66,8 @@ Editable values by type (the type of every editable is listed in the catalog, or
 | Type | Value |
 | --- | --- |
 | `text`, `rich-text`, `html` | A [text value](#text-values). Rich text and HTML take markup (`"<p>...</p>"`). Or a [mapped value](#mapped-values). |
-| `link` | `{"text": <text value>, "href": "<url>", "target": "Self" or "Blank"}` |
-| `image` | `"<url>"` or `{"url": "<url>", "alt": <text value>}` |
+| `link` | `{"text": <text value>, <target>, "target": "Self" or "Blank"}`, where `<target>` is `"page"`, `"content"` or `"href"` (see [Links](#links)). |
+| `image` | An [image](#images): `{"file": ...}`, `{"document": ...}` or an external URL, each with an optional `"alt": <text value>`. |
 
 `action` and `date-time` editables are not supported.
 
@@ -111,7 +112,7 @@ Master pages only, exactly one: marks where content pages place their elements. 
 
 ## Text values
 
-Every text (names, URLs, editables, messages) is either a plain string, stored in the site's default language, or a map of translations: `{"en-US": "Welcome", "de-DE": "Willkommen"}`. A map must include the site's default language; languages without a translation fall back to it.
+Every text (names, friendly URLs, editables, messages) is either a plain string, stored in the site's default language, or a map of translations: `{"en-US": "Welcome", "de-DE": "Willkommen"}`. A map must include the site's default language; languages without a translation fall back to it.
 
 Exception: for a site that inherits its languages from the instance (often the Guest site), the API can report a default language that is not the real one, so a map must cover every site language, and a plain string is stored in all of them.
 
@@ -125,6 +126,26 @@ Text, rich text and HTML editables can show a field of a CMS content item or obj
 
 Field names are the structure's or object's field names and are case-sensitive. Translated fields follow the page language.
 
+## Links
+
+Everything inside this Liferay is linked by reference, never by URL. A reference keeps working when a page's friendly URL changes, an item is renamed, or the demo moves to another host. The script rejects URLs that point into Liferay (paths starting with `/`, or the Liferay host).
+
+| Target | Value |
+| --- | --- |
+| A content page of this site | `"page": "<page ERC>"`. Pages can link to each other in any order: until the linked page is deployed, the link points to `#` (the script warns). |
+| A CMS content item or object entry (opens its display page) | `"content": {"object": "<ERC>", "space": "<Space ERC>", "entry": "<item ERC>"}` (leave out `space` for an object entry). Inside a Collection Display `item`, or on a display page template, `"content": "current"` links to the current entry. A display page template for the structure or object must exist on the site, otherwise the link is empty. |
+| Anything outside Liferay | `"href": "https://..."`, `"mailto:..."`, `"tel:..."` or `"#anchor"` (a section of the same page). |
+
+## Images
+
+Images are documents in a Space, referenced by ERC, never by URL.
+
+- `{"file": "images/hero.jpg"}`: a local image file, relative to the layout file's folder (normally `liferay/specs/pages/images/`). Before sending the page, the script saves it as document `page-image-<path>` in the page's `imageSpace` (or the image's own `"space"`), uploads it again only when the file changed, and lets guests see it. Pages that use the same file share one document.
+- `{"document": "<document ERC>", "space": "<Space ERC>"}`: an existing document of a Space. The script lets guests see it too.
+- `"https://..."` or `{"url": "https://..."}`: only for images hosted outside Liferay.
+
+Look at every image before you use it (see the generate-images skill).
+
 ## Styles
 
 `style` sets design properties for Desktop: `{"paddingTop": "6", "backgroundColor": "brandColor1"}`. For other viewports, nest per viewport: `{"Desktop": {...}, "Tablet": {...}, "LandscapeMobile": {...}, "PortraitMobile": {...}}`.
@@ -132,7 +153,7 @@ Field names are the structure's or object's field names and are case-sensitive. 
 Properties: `backgroundColor`, `borderColor`, `borderRadius`, `borderWidth`, `fontFamily`, `fontSize`, `fontWeight`, `height`, `hidden`, `marginTop`, `marginBottom`, `marginLeft`, `marginRight`, `maxHeight`, `maxWidth`, `minHeight`, `minWidth`, `opacity`, `overflow`, `paddingTop`, `paddingBottom`, `paddingLeft`, `paddingRight`, `shadow`, `textAlign`, `textColor`, `width`.
 
 Use Style Book tokens so pages follow the site design:
-- Spacing values are Style Book spacer steps (`"6"` becomes `var(--spacer-6)`).
+- Margins and paddings are always Style Book spacer steps `"0"` to `"10"` (`"6"` becomes `var(--spacer-6)`); the script rejects any other value. The Style Book's spacer tokens (`spacer0` ... `spacer10`) set the actual sizes, so to change the spacing of the whole site, change the Style Book, never the pages.
 - Colors are token names (`brandColor1` becomes `var(--brand-color-1)`); hex values (`#FF0000`) also work.
 
 `cssClasses` adds CSS classes: `["my-class"]`.

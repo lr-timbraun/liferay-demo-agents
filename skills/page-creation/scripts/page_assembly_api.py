@@ -12,6 +12,7 @@ extensions from ./liferay/client-extensions/. The layout file format is document
 references/LAYOUT_FILE_REFERENCE.md. Deploying the same file again replaces the page's layout.
 """
 import argparse
+import base64
 import hashlib
 import json
 import re
@@ -34,6 +35,14 @@ STYLE_PROPERTIES = {
     "minHeight", "minWidth", "opacity", "overflow", "paddingBottom", "paddingLeft", "paddingRight", "paddingTop",
     "shadow", "textAlign", "textColor", "width",
 }
+# Spacing is always a Style Book spacer step: the Style Book (tokens spacer0 ... spacer10) sets the actual sizes
+SPACING_PROPERTIES = {"marginBottom", "marginLeft", "marginRight", "marginTop", "paddingBottom", "paddingLeft", "paddingRight", "paddingTop"}
+SPACER_STEPS = [str(n) for n in range(11)]
+LAYOUT_CLASS = "com.liferay.portal.kernel.model.Layout"
+FILE_ENTRY_CLASS = "com.liferay.portal.kernel.repository.model.FileEntry"
+SPACES = "/o/headless-asset-library/v1.0/asset-libraries"
+DOCUMENTS = "/o/headless-delivery/v1.0"
+EXTERNAL_LINK = re.compile(r"^(https?://|mailto:|tel:|#)")
 HTML_TAGS = ["Article", "Aside", "Div", "Footer", "Header", "Nav", "Section"]
 LAYOUT_OPTIONS = {
     "contentDisplay": ["Block", "FlexColumn", "FlexRow"],
@@ -115,6 +124,31 @@ class Liferay:
                 return json.loads(response.read().decode("utf-8"))
         except (urllib.error.HTTPError, ValueError) as error:
             sys.exit(f"Error: JSON-WS call {path} failed: {error}")
+
+    def upload(self, method, path, file_name, content, document):
+        """Multipart request with the file and its document metadata (headless-delivery documents)."""
+        boundary = hashlib.sha1(content).hexdigest()
+        crlf = chr(13) + chr(10)
+        head = (f'--{boundary}{crlf}Content-Disposition: form-data; name="document"{crlf}Content-Type: application/json{crlf}{crlf}'
+                f'{json.dumps(document)}{crlf}--{boundary}{crlf}'
+                f'Content-Disposition: form-data; name="file"; filename="{file_name}"{crlf}Content-Type: application/octet-stream{crlf}{crlf}')
+        data = head.encode("utf-8") + content + f"{crlf}--{boundary}--{crlf}".encode("utf-8")
+        request = urllib.request.Request(self.host + path, data=data, method=method)
+        for key, value in self.headers.items():
+            request.add_header(key, value)
+        request.add_header("Accept", "application/json")
+        request.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                return response.status, json.loads(response.read().decode("utf-8") or "null")
+        except urllib.error.HTTPError as error:
+            return error.code, error.read().decode("utf-8", "replace")[:500]
+
+    def space(self, erc):
+        def load():
+            status, data = self.request("GET", f"{SPACES}/{urllib.parse.quote(erc)}")
+            return data if status == 200 else None
+        return self.cached(("space", erc), load)
 
     def cached(self, key, loader):
         if key not in self._cache:
@@ -205,9 +239,12 @@ def workspace_client_extensions():
 # --------------------------------------------------------------------------------------------------
 
 class Assembler:
-    def __init__(self, layout, liferay):
+    def __init__(self, layout, liferay, base_dir=Path(".")):
         self.layout = layout
         self.liferay = liferay            # None in --check mode
+        self.base_dir = base_dir          # image files are relative to the layout file's folder
+        self.uploads = {}                 # (document ERC, Space ERC) -> (where, file path), uploaded before the page
+        self.shared_documents = {}        # (document ERC, Space ERC) -> where: existing documents guests must see
         self.errors = []
         self.warnings = []
         self.ids = set()
@@ -280,6 +317,10 @@ class Assembler:
             bad = sorted(set(values) - STYLE_PROPERTIES)
             if bad:
                 self.error(where, f"unknown style properties {bad}")
+            for key in sorted(SPACING_PROPERTIES & set(values)):
+                if str(values[key]) not in SPACER_STEPS:
+                    self.error(where, f"'{key}' must be a Style Book spacer step '0' ... '10', got {values[key]!r}; "
+                                      "change the sizes in the Style Book's spacer tokens (spacer0 ... spacer10), not on the page")
             viewports.append({"id": viewport, "fragmentViewportStyle": {k: (v if isinstance(v, bool) else str(v)) for k, v in values.items()}})
         return viewports
 
@@ -293,47 +334,144 @@ class Assembler:
             return None
         if "object" in value or "entry" in value or "space" in value:
             self.check_keys(where, value, {"object", "space", "entry", "field"})
-            definition = self.object(where, value.get("object"))
-            if definition is None:
-                return None
-            if self.liferay and not definition["className"].startswith(OBJECT_CLASS_PREFIX):
-                self.error(where, f"object '{value['object']}' is a system object; single entries of system objects cannot be mapped (use a CollectionDisplay)")
+            reference, definition = self.entry_reference(where, value)
+            if reference is None:
                 return None
             self.check_field(where, definition, field)
-            entry, space = value.get("entry"), value.get("space")
-            if not isinstance(entry, str):
-                self.error(where, "'entry' must be the entry's external reference code")
-                return None
-            if space is not None and not isinstance(space, str):
-                self.error(where, "'space' must be the Space's external reference code")
-                return None
-            if self.liferay and definition.get("scope") == "depot" and space is None:
-                self.error(where, f"'{value['object']}' is CMS content stored in a Space; add 'space' with the Space's external reference code")
-                return None
-            if self.liferay and definition.get("scope") != "depot" and space is not None:
-                self.error(where, f"'{value['object']}' is not CMS content; remove 'space'")
-                return None
-            reference = {"type": "ItemExternalReference", "className": definition["className"], "externalReferenceCode": entry}
-            path = f"{definition['restContextPath']}/by-external-reference-code/{urllib.parse.quote(entry)}"
-            if space is not None:
-                path = f"{definition['restContextPath']}/scopes/{urllib.parse.quote(space)}/by-external-reference-code/{urllib.parse.quote(entry)}"
-                reference["scope"] = {"externalReferenceCode": space, "type": "AssetLibrary"}
-            if self.liferay and not self.liferay.exists(path):
-                where_text = f" in Space '{space}'" if space else ""
-                self.error(where, f"object '{value['object']}' has no entry '{entry}'{where_text}")
         else:
             self.check_keys(where, value, {"field"})
-            if context is not None:
-                self.check_field(where, context, field)
-                reference = {"type": "ContextReference", "contextSource": "CollectionItem"}
-            elif self.display_type is not None:
-                # On a display page template, the field belongs to the item the page displays
-                self.check_field(where, self.display_type, field)
-                reference = {"type": "ContextReference", "contextSource": "DisplayPageItem"}
-            else:
+            reference, definition = self.context_reference(context)
+            if reference is None:
                 self.error(where, "{'field': ...} only works inside a CollectionDisplay 'item' or on a DisplayPageTemplate; elsewhere, add 'object' and 'entry'")
                 return None
+            self.check_field(where, definition, field)
         return {"type": "Mapped", "fragmentMappedValue": {"mapping": {"fieldKey": field, "itemReference": reference}}}
+
+    def context_reference(self, context):
+        """The current collection item (inside a CollectionDisplay 'item') or the item a display page template shows."""
+        if context is not None:
+            return {"type": "ContextReference", "contextSource": "CollectionItem"}, context
+        if self.display_type is not None:
+            return {"type": "ContextReference", "contextSource": "DisplayPageItem"}, self.display_type
+        return None, None
+
+    def entry_reference(self, where, value):
+        """{"object": ERC, ["space": ERC,] "entry": ERC}: one CMS content item or custom object entry."""
+        definition = self.object(where, value.get("object"))
+        if definition is None:
+            return None, None
+        if self.liferay and not definition["className"].startswith(OBJECT_CLASS_PREFIX):
+            self.error(where, f"object '{value['object']}' is a system object; single entries of system objects cannot be referenced (use a CollectionDisplay)")
+            return None, None
+        entry, space = value.get("entry"), value.get("space")
+        if not isinstance(entry, str):
+            self.error(where, "'entry' must be the entry's external reference code")
+            return None, None
+        if space is not None and not isinstance(space, str):
+            self.error(where, "'space' must be the Space's external reference code")
+            return None, None
+        if self.liferay and definition.get("scope") == "depot" and space is None:
+            self.error(where, f"'{value['object']}' is CMS content stored in a Space; add 'space' with the Space's external reference code")
+            return None, None
+        if self.liferay and definition.get("scope") != "depot" and space is not None:
+            self.error(where, f"'{value['object']}' is not CMS content; remove 'space'")
+            return None, None
+        reference = {"type": "ItemExternalReference", "className": definition.get("className", "CHECK"), "externalReferenceCode": entry}
+        path = f"{definition.get('restContextPath')}/by-external-reference-code/{urllib.parse.quote(entry)}"
+        if space is not None:
+            path = f"{definition.get('restContextPath')}/scopes/{urllib.parse.quote(space)}/by-external-reference-code/{urllib.parse.quote(entry)}"
+            reference["scope"] = {"externalReferenceCode": space, "type": "AssetLibrary"}
+        if self.liferay and not self.liferay.exists(path):
+            where_text = f" in Space '{space}'" if space else ""
+            self.error(where, f"object '{value['object']}' has no entry '{entry}'{where_text}")
+        return reference, definition
+
+    def content_link(self, where, content, context):
+        """Link to the display page of a CMS item or object entry: {"object", ["space",] "entry"}, or "current"
+        for the current collection item (or the item a display page template shows)."""
+        if content == "current":
+            reference, _ = self.context_reference(context)
+            if reference is None:
+                self.error(where, "'content': 'current' only works inside a CollectionDisplay 'item' or on a DisplayPageTemplate")
+                return None
+        elif isinstance(content, dict):
+            self.check_keys(where, content, {"object", "space", "entry"})
+            reference, _ = self.entry_reference(where, content)
+            if reference is None:
+                return None
+        else:
+            self.error(where, "'content' must be {'object': ERC, 'space': ERC, 'entry': ERC} or 'current'")
+            return None
+        # The item needs a display page template on this site, otherwise the link is empty
+        return {"type": "FragmentMappedValue", "mapping": {"fieldKey": "displayPageURL", "itemReference": reference}}
+
+    # ---- references to pages, content and documents (never URLs into this Liferay) ---------------
+
+    def check_external(self, where, url, what):
+        """URLs are only for targets outside this Liferay; everything inside it is referenced, so it survives
+        renamed pages, moved content and new environments."""
+        if not isinstance(url, str) or not url:
+            self.error(where, f"{what} must be a non-empty string")
+            return False
+        internal = not EXTERNAL_LINK.match(url)
+        if self.liferay and not internal:
+            host = urllib.parse.urlparse(self.liferay.host).netloc
+            internal = urllib.parse.urlparse(url).netloc == host
+        if internal:
+            self.error(where, f"{what} '{url}' points into this Liferay; reference the target instead of a URL "
+                              "(links: 'page' or 'content'; images: 'file' or 'document')")
+            return False
+        return True
+
+    def page_reference(self, where, page):
+        """A content page of this layout's site, by ERC."""
+        if not isinstance(page, str) or not ID_PATTERN.match(page):
+            self.error(where, "'page' must be the external reference code of a content page")
+            return None
+        site = self.layout.get("site", "")
+        if self.liferay and not self.liferay.exists(f"{API}/sites/{urllib.parse.quote(site)}/site-pages/{urllib.parse.quote(page)}"):
+            # Verified on 2026.Q4: Liferay keeps the ERC and resolves it when rendering, so pages can link to
+            # each other in any order; the link points to '#' until the page exists.
+            self.warnings.append(f"{where}: page '{page}' does not exist in site '{site}' yet; the link works once it is deployed")
+        return {"type": "ItemExternalReference", "className": LAYOUT_CLASS, "externalReferenceCode": page,
+                "scope": {"externalReferenceCode": site, "type": "Site"}}
+
+    def image_value(self, where, value, allow_alt):
+        """An ImageValue: a document of a Space ('document' ERC, or a local 'file' the script uploads) or an external URL."""
+        if isinstance(value, str):
+            value = {"url": value}
+        if not isinstance(value, dict) or len({"url", "document", "file"} & set(value)) != 1:
+            self.error(where, "an image needs exactly one of 'file' (a local image), 'document' (a document ERC) or 'url' (external only)")
+            return None
+        self.check_keys(where, value, {"url", "document", "file", "space"} | ({"alt"} if allow_alt else set()))
+        if "url" in value:
+            if self.check_external(where, value["url"], "image URL"):
+                return {"type": "URL", "url": value["url"]}
+            return None
+        space = value.get("space", self.layout.get("imageSpace"))
+        if not isinstance(space, str):
+            self.error(where, "an image document needs 'space' (or the page's 'imageSpace'): the ERC of the Space that stores it")
+            return None
+        if self.liferay and self.liferay.space(space) is None:
+            self.error(where, f"Space '{space}' does not exist")
+            return None
+        if "document" in value:
+            erc = value["document"]
+            if self.liferay and self.liferay.space(space) is not None and not self.liferay.exists(
+                    f"{DOCUMENTS}/asset-libraries/{self.liferay.space(space)['id']}/documents/by-external-reference-code/{urllib.parse.quote(str(erc))}"):
+                self.error(where, f"Space '{space}' has no document '{erc}'")
+            self.shared_documents[(erc, space)] = where
+        else:
+            path = (self.base_dir / str(value["file"])).resolve()
+            if not path.is_file():
+                self.error(where, f"image file '{value['file']}' not found (paths are relative to the layout file: {path})")
+                return None
+            # One document per image file and Space, shared by every page that uses the file
+            relative = Path(str(value["file"])).as_posix()
+            erc = "page-image-" + re.sub(r"[^a-z0-9]+", "-", relative.lower()).strip("-")
+            self.uploads[(erc, space)] = (where, path)
+        return {"type": "Item", "itemExternalReference": {"className": FILE_ENTRY_CLASS, "externalReferenceCode": erc,
+                                                         "scope": {"externalReferenceCode": space, "type": "AssetLibrary"}}}
 
     def text_value(self, where, value, context):
         if isinstance(value, dict) and "field" in value:
@@ -348,26 +486,36 @@ class Assembler:
         if editable_type == "html":
             return {"type": "HTML", "htmlFragmentValue": self.text_value(where, value, context)}
         if editable_type == "link":
-            if not isinstance(value, dict) or "href" not in value:
-                self.error(where, "a link editable needs {'text': ..., 'href': ..., 'target': 'Self'|'Blank'}")
+            targets = [k for k in ("page", "content", "href") if k in (value if isinstance(value, dict) else {})]
+            if len(targets) != 1:
+                self.error(where, "a link editable needs {'text': ..., one of 'page' (page ERC), 'content' (a CMS item or object entry) "
+                                  "or 'href' (external URL), 'target': 'Self'|'Blank'}")
                 return None
-            self.check_keys(where, value, {"text", "href", "target"})
+            self.check_keys(where, value, {"text", "page", "content", "href", "target"})
             target = value.get("target", "Self")
             if target not in ("Self", "Blank"):
                 self.error(where, "link 'target' must be 'Self' or 'Blank'")
-            link = {"fragmentLink": {"target": target, "value": {"type": "FragmentInlineValue", "value_i18n": self.i18n(where, value["href"])}}}
+            if "page" in value:
+                # Mapped to the page itself: the link follows the page when its friendly URL changes
+                reference = self.page_reference(where, value["page"])
+                link_value = {"type": "FragmentMappedValue", "mapping": {"itemReference": reference}} if reference else None
+            elif "content" in value:
+                link_value = self.content_link(where, value["content"], context)
+            else:
+                hrefs = self.i18n(where, value["href"])
+                ok = all(self.check_external(where, href, "link 'href'") for href in hrefs.values())
+                link_value = {"type": "FragmentInlineValue", "value_i18n": hrefs} if ok else None
+            if link_value is None:
+                return None
+            link = {"fragmentLink": {"target": target, "value": link_value}}
             text_value = {"textFragmentValue": self.text_value(where, value.get("text", ""), context), "fragmentEditableElementValueFragmentLink": link}
             return {"type": "Link", "fragmentLinkTextValue": text_value}
         if editable_type == "image":
-            if isinstance(value, str):
-                value = {"url": value}
-            if not isinstance(value, dict) or "url" not in value:
-                self.error(where, "an image editable needs a URL string or {'url': ..., 'alt': ...}")
+            image_value = self.image_value(where, value, allow_alt=True)
+            if image_value is None:
                 return None
-            self.check_keys(where, value, {"url", "alt"})
-            urls = self.i18n(where, value["url"])
-            image = {"fragmentImageValue": {"type": "Direct", "value_i18n": {lang: {"type": "URL", "url": url} for lang, url in urls.items()}}}
-            if "alt" in value:
+            image = {"fragmentImageValue": {"type": "Direct", "value_i18n": {lang: image_value for lang in self.languages}}}
+            if isinstance(value, dict) and "alt" in value:
                 image["description_i18n"] = self.i18n(where, value["alt"])
             return {"type": "Image", "fragmentImage": image}
         self.error(where, f"editables of type '{editable_type}' are not supported")
@@ -393,7 +541,13 @@ class Assembler:
             if api_type == "Checkbox":
                 entry["value"] = bool(value)
             elif api_type == "URL":
-                entry["value"] = {"urlType": "Href", "href": str(value)}
+                if isinstance(value, dict) and set(value) == {"page"}:
+                    reference = self.page_reference(f"{where} > {name}", value["page"])
+                    if reference:
+                        entry["value"] = {"urlType": "SitePage", "sitePageItemExternalReference": {
+                            "externalReferenceCode": reference["externalReferenceCode"], "scope": reference["scope"]}}
+                elif self.check_external(f"{where} > {name}", value, "URL"):
+                    entry["value"] = {"urlType": "Href", "href": str(value)}
             elif api_type == "ColorPalette":
                 entry["value"] = value if isinstance(value, dict) else {"cssClass": str(value)}
             elif isinstance(value, dict):
@@ -500,7 +654,9 @@ class Assembler:
                 layout[key] = value
         definition["layout"] = layout
         if "backgroundImage" in item:
-            definition["backgroundImageValue"] = {"type": "Direct", "imageValue": {"type": "URL", "url": str(item["backgroundImage"])}}
+            image_value = self.image_value(f"{where} > backgroundImage", item["backgroundImage"], allow_alt=False)
+            if image_value:
+                definition["backgroundImageValue"] = {"type": "Direct", "imageValue": image_value}
         viewports = self.style(where, item.get("style"))
         if viewports:
             definition["fragmentViewports"] = viewports
@@ -610,7 +766,9 @@ class Assembler:
                     reference = {"fragmentReferenceType": "FragmentItemExternalReference", "externalReferenceCode": found[0],
                                  "scope": {"externalReferenceCode": found[1], "type": "Site"}}
             instance["fragmentReference"] = reference
-            # Liferay renders the copy of the fragment code stored on the page, not the fragment itself
+            # Liferay renders the copy of the fragment code stored on the page. The copy starts as the fragment's
+            # current code; later fragment imports update it on every page (propagateChanges, set by the scaffold),
+            # so a changed fragment never needs its pages redeployed.
             instance.update(html=source["html"], css=source["css"], js=source["js"], configuration=source["configuration"])
         else:
             self.error(where, f"unknown fragment '{key}': not a built-in fragment (see BUILTIN_CATALOG.md) and not in ./liferay/fragments/")
@@ -756,7 +914,7 @@ class Assembler:
     def build(self):
         layout = self.layout
         page_type = layout.get("type", "ContentPage")
-        allowed = {"site", "type", "page", "name", "elements", "styleBook"}
+        allowed = {"site", "type", "page", "name", "elements", "styleBook", "imageSpace"}
         if page_type == "ContentPage":
             allowed |= {"friendlyUrl", "parentPage", "hiddenFromNavigation", "masterPage"}
         elif page_type == "DisplayPageTemplate":
@@ -901,6 +1059,34 @@ def verify(liferay, path, layout, expected, widget_configs):
             problems.append(f"specification '{erc}' does not use master page '{layout['masterPage']}'")
     return problems
 
+def save_image(liferay, space, erc, file_path, where):
+    """Saves a local image as a document of the Space under a fixed ERC (unchanged files are kept, changed files
+    get a new version) and lets guests see it. Verified on 2026.Q4: guests need VIEW and DOWNLOAD on the document."""
+    content = file_path.read_bytes()
+    documents = f"{DOCUMENTS}/asset-libraries/{space['id']}/documents/by-external-reference-code/{urllib.parse.quote(erc)}"
+    status, stored = liferay.request("GET", f"{documents}?nestedFields=contentValue")
+    if status != 200 or base64.b64decode((stored or {}).get("contentValue") or "") != content:
+        status, stored = liferay.upload("PUT", documents, file_path.name, content, {"title": file_path.name})
+        if status not in (200, 201) or not isinstance(stored, dict):
+            sys.exit(f"Error: {where}: cannot save image {file_path} in Space '{space.get('externalReferenceCode')}' (HTTP {status}): {stored}")
+        print(f"Image {file_path.name} saved as document '{erc}'.")
+    share_document(liferay, stored["id"], erc)
+
+
+def share_document(liferay, document_id, erc):
+    """Pages are public, so their images must be too."""
+    permissions_path = f"{DOCUMENTS}/documents/{document_id}/permissions"
+    status, data = liferay.request("GET", permissions_path)
+    if status != 200:
+        sys.exit(f"Error: cannot read the permissions of document '{erc}' (HTTP {status}).")
+    permissions = {p["roleName"]: set(p.get("actionIds") or []) for p in data.get("items", [])}
+    if not {"VIEW", "DOWNLOAD"} <= permissions.get("Guest", set()):
+        permissions.setdefault("Guest", set()).update({"VIEW", "DOWNLOAD"})
+        status, data = liferay.request("PUT", permissions_path,
+                                       [{"roleName": role, "actionIds": sorted(actions)} for role, actions in permissions.items()])
+        if status != 200:
+            sys.exit(f"Error: cannot let guests see document '{erc}' (HTTP {status}).")
+
 # --------------------------------------------------------------------------------------------------
 
 def main():
@@ -919,7 +1105,7 @@ def main():
         sys.exit("Error: the layout file must contain a JSON object")
 
     liferay = None if args.check else Liferay()
-    assembler = Assembler(layout, liferay)
+    assembler = Assembler(layout, liferay, Path(args.layout).resolve().parent)
     body = assembler.build()
     for warning in assembler.warnings:
         print(f"Warning: {warning}")
@@ -938,9 +1124,18 @@ def main():
     path = f"{API}/sites/{urllib.parse.quote(layout['site'])}/{endpoint}/{urllib.parse.quote(layout['page'])}"
     if args.dry_run:
         print(json.dumps(body, indent=2, ensure_ascii=False))
+        for (erc, space), (_, file_path) in assembler.uploads.items():
+            print(f"Dry run: image {file_path} would be saved as document '{erc}' in Space '{space}'.")
         print(f"\nDry run: PUT {path} ({assembler.element_count} elements) was not sent.")
         return
 
+    for (erc, space), (where, file_path) in assembler.uploads.items():
+        save_image(liferay, liferay.space(space), erc, file_path, where)
+    for (erc, space), where in assembler.shared_documents.items():
+        status, stored = liferay.request("GET", f"{DOCUMENTS}/asset-libraries/{liferay.space(space)['id']}/documents/by-external-reference-code/{urllib.parse.quote(erc)}")
+        if status != 200:
+            sys.exit(f"Error: {where}: cannot read document '{erc}' (HTTP {status}).")
+        share_document(liferay, stored["id"], erc)
     status, data = liferay.request("PUT", path, body)
     if status not in (200, 201):
         detail = data.get("title") if isinstance(data, dict) else str(data)[:500]

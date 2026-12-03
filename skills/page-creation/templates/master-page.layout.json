@@ -4,6 +4,7 @@
   "page": "acme-master",
   "name": "Acme Master",
   "styleBook": "acme-style",
+  "imageSpace": "ACME_MEDIA",
   "elements": [
     {
       "id": "header",
@@ -14,7 +15,7 @@
         {
           "id": "header-bar",
           "fragment": "NAVIGATION_BARS-header-dark",
-          "editables": {"01-logo": {"url": "/image/company_logo", "alt": "Acme"}}
+          "editables": {"01-logo": {"file": "images/acme-logo.svg", "alt": "Acme"}}
         }
       ]
     },

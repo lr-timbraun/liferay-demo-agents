@@ -77,8 +77,9 @@ def validate(data):
                 p.append(f"{w}.label: must be a string or a map of translations")
             if kind == "page" and not isinstance(item.get("page"), str):
                 p.append(f"{w}.page: the page ERC is required")
-            if kind == "url" and not (isinstance(item.get("url"), str) and re.match(r"^(https?://|/|mailto:|tel:)", item["url"])):
-                p.append(f"{w}.url: an absolute URL, a path starting with '/', mailto: or tel:")
+            # Targets inside Liferay are 'page' or 'content' items (references survive renamed pages and new hosts)
+            if kind == "url" and not (isinstance(item.get("url"), str) and re.match(r"^(https?://|mailto:|tel:)", item["url"])):
+                p.append(f"{w}.url: an external URL (https://..., mailto: or tel:); link pages and content inside Liferay with a 'page' or 'content' item")
             if kind == "content":
                 cms = all(isinstance(item.get(k), str) for k in ("structure", "item", "space")) and "object" not in item and "site" not in item
                 entry = isinstance(item.get("object"), str) and isinstance(item.get("item"), str) and "structure" not in item and "space" not in item

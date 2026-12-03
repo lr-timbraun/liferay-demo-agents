@@ -42,9 +42,12 @@ You MUST NOT attempt to build fragments from memory. You MUST read the following
 
 ### 3. Styling & Polish
 - **MANDATE:** You MUST exclusively use `var(--token-name)` for all declarations where a matching Classic theme token exists.
+- **Spacing:** Margins, paddings and gaps use only the Style Book spacers `var(--spacer-0)` ... `var(--spacer-10)`. The Style Book sets their sizes, so the whole site's spacing changes in one place.
 - **Lexicon/Clay:** Use Clay CSS classes for consistent Liferay UI patterns.
 - **CSS Namespacing & Scope Protection:** To prevent a fragment's custom style from leaking into other neighboring fragments or Liferay's edit-mode control menus, you MUST NOT write raw, un-scoped CSS element selectors (such as `div`, `button`, `a`, `p`, `.btn`) inside `index.css`.
   *  **Wrapper Scoping:** Every custom style rule inside `index.css` MUST be strictly scoped under the fragment's unique root class (for example, nesting all styling selectors under `.fragment-collection-name-fragment-name` or wrapping them inside a unique container selector like `.my-custom-wrapper-class .btn`).
+
+- **Links Are Set by the Page:** Never hardcode a link into this Liferay (`href="/web/..."`, `/documents/...`, a page or item URL) in the HTML. Make every link a link editable (`data-lfr-editable-type="link"`) or a `url` configuration field, and every image an image editable, so the page sets them as references to pages, content items and documents. Only links outside Liferay may be fixed.
 
 ### 4. Implementation: Dynamic Data & Forms
 - **Liferay Objects:** For dynamic data, use the `lfr-editable` attribute instead of configuration mapping.
@@ -55,6 +58,10 @@ You MUST NOT attempt to build fragments from memory. You MUST read the following
 - **Structural Integrity:** Verify the fragment is at `liferay/fragments/{collection-name}/{fragment-name}/` (no `fragments/` subfolder) and contains all mandatory files (including `configuration.json`).
 - **File References:** Ensure `fragment.json` contains the correct `configurationPath: "configuration.json"` key.
 - **Styling Check:** Ensure NO hardcoded colors or spacing exist in `index.css`.
+- **Link Check:** Ensure no link or image in `index.html` points into this Liferay by URL.
+
+### 6. Changing a Fragment
+Edit the files in place and keep the folder name (the fragment key). The Conductor imports the fragment again, and Liferay updates it on every page that uses it (fragment propagation). Pages are never redeployed or rebuilt because a fragment changed. Only when you rename, remove or retype an editable or configuration field do the layout files that set it need updating.
 - **Form Mapping:** For form fragments, confirm that `name="\${input.name}"` is correctly implemented.
 
 ## Available Resources

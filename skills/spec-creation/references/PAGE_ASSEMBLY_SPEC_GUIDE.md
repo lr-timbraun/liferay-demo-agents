@@ -25,7 +25,7 @@ Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a sit
 *   **View Permissions:** who may see the page (e.g. everyone, signed-in users only, a role), when it is not public.
 
 ### 2. Page Structure
-*   Describe the page top to bottom as sections. For each section, state the building blocks in order: Containers and Grids for layout, built-in fragments and widgets (by catalog key), custom fragments (by key), client extensions (by id), data sets (by ERC), navigation menus (by ERC, shown with a Menu Display), and the texts, links and images they show.
+*   Describe the page top to bottom as sections. For each section, state the building blocks in order: Containers and Grids for layout, built-in fragments and widgets (by catalog key), custom fragments (by key), client extensions (by id), data sets (by ERC), navigation menus (by ERC, shown with a Menu Display), and the texts, links and images they show. Name every link target as a reference: a page by its page ERC, a content item by its structure, Space and item ERCs, or an external URL for targets outside Liferay (never a URL into Liferay). Name every image by its file (e.g. `liferay/specs/pages/images/hero.jpg`) or document ERC, and the Space that stores the page's images. Spacing is given only as Style Book spacer steps `0`-`10`.
 *   For a master page: the header and navigation above the single content drop zone, and the footer below it.
 *   For a display page template: for every editable that shows the displayed item, name the field it shows (e.g. headline: `headline`, body: `body`, hero image: `image`).
 

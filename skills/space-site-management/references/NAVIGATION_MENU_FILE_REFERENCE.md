@@ -22,7 +22,7 @@ Every item may have an `erc` (otherwise it is derived from its target or label) 
 | `type` | Properties | Renders as |
 | --- | --- | --- |
 | `page` | `page` (page ERC), `label` (optional; default: the page's own name in each language) | A link to the page. Follows the page's view permissions. |
-| `url` | `url` (`https://...`, a path starting with `/`, `mailto:` or `tel:`), `label`, `newTab` | A link. |
+| `url` | `url` (`https://...`, `mailto:` or `tel:`), `label`, `newTab` | A link outside Liferay. Pages and content inside Liferay are always `page` or `content` items, never URLs: the script rejects paths starting with `/`. |
 | `submenu` | `label`, `children` | A heading without a link that groups its children (a dropdown in a horizontal menu). |
 | `content` | CMS content: `structure` (content structure ERC), `item` (item ERC), `space` (Space ERC). Object entry: `object` (object ERC), `item` (entry ERC), and `site` for a site-scoped object. Both: `label`. | A link to the item's display page; a display page template for the structure or object must exist on the site. |
 

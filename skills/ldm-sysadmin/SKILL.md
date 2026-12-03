@@ -32,6 +32,7 @@ Always execute these workflows from the active project root workspace directory.
     *   `--host <host_url>` — Override Liferay host URL (defaults to env-resolved URL).
     *   `--dry-run` — Package collections and validate configurations without executing live browser deployment.
 *   **Verification:** Confirm that a green `[SUCCESS]` block is printed to `stdout` with the list of successfully imported elements.
+*   **Changed fragments:** Importing a changed fragment again updates it on every page that uses it (fragment propagation, switched on by the workspace scaffold and checked by preflight). Do not redeploy or rebuild any page afterwards.
 
 ### 2. Style Books Deployment
 *   **Action:** Package local Style Books with subdirectory-nesting and import them into a target Site.
