@@ -26,6 +26,7 @@ Never invent payload fields or callback URLs: use the ones the guide documents.
    python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --check
    ```
 5. **Deploy** (from the LDM project root), the same command without `--check`. Exit code 2 on the first deployment means the user must run `ldm stop` and `ldm run` once (report this to the Orchestrator), then run the script again. Success ends with `deployed and verified`.
+6. **After every Liferay restart**, run the same command with `--verify`: Liferay can drop the OAuth application's scope grants when it starts, and `--verify` checks and repairs them (see the guide, "After Every Liferay Start").
 
 ## Available Resources
 - Deployment script: `scripts/deploy_microservice.py`

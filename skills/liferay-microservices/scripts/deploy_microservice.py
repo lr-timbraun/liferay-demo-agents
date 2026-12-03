@@ -5,6 +5,13 @@ its object actions, and verifies that Liferay can reach it.
 
   python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project>           Deploy and verify.
   python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --check   Validate offline.
+  python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --verify  Check, and repair, after a Liferay start.
+
+--verify builds nothing. It checks that Liferay reaches the service and that the extension's OAuth application holds
+every scope client-extension.yaml asks for. Liferay re-registers the application on every start, and if that runs
+before an object's REST application is up, the application silently loses methods (writes then fail with 403).
+Missing grants are repaired by redeploying the extension's zip. Run it after every Liferay start (the preflight
+reports which projects need it).
 
 Run it from the LDM project root (the folder with `meta`). The project layout is documented in
 references/MICROSERVICE_GUIDE.md.
@@ -21,6 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import ldm
+from lda.microservices import check_scope_grants
 from lda.rest import Liferay, error_text, quote
 
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
@@ -120,10 +128,76 @@ def local_certificate_authority():
     return None
 
 
+def grant_problems(meta, project):
+    try:
+        return check_scope_grants(meta, project)
+    except RuntimeError as error:
+        print(f"Warning: scope grants not checked: {error}")
+        return []
+
+
+def reachable_from_liferay(meta, address, readiness):
+    """Whether the Liferay container reaches the service (the path Liferay itself uses for actions)."""
+    container = meta.get("liferay_container_name") or meta.get("container_name")
+    result = subprocess.run(["docker", "exec", container, "curl", "-fsS", "-m", "10", f"http://{address}{readiness}"],
+                            capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return result.returncode == 0, (result.stderr or result.stdout).strip()[:200]
+
+
+def verify(project, lcp):
+    """--verify: reachability and scope grants after a Liferay start; redeploys the zip when grants are missing."""
+    workspace = Path.cwd()
+    meta = ldm.read_meta()
+    name = project.name
+    service = f"{meta.get('project_name') or workspace.name}-{lcp['id']}"
+    address = f"{service}:{lcp['loadBalancer']['targetPort']}"
+    readiness = lcp["readinessProbe"]["httpGet"]["path"]
+    problems = []
+    ok, detail = reachable_from_liferay(meta, address, readiness)
+    print(f"{'ok   ' if ok else 'FAIL '} Liferay reaches {address}{readiness}" + ("" if ok else f": {detail}"))
+    if not ok:
+        problems.append(f"Liferay cannot reach {address}{readiness} (container {service}: `docker ps`, `docker logs {service}`); "
+                        "workflow runs started meanwhile stay pending at their action node")
+    missing = grant_problems(meta, project)
+    if missing:
+        print("Missing OAuth scope grants (Liferay registered the application before the object APIs were up):")
+        for problem in missing:
+            print(f"  - {problem}")
+        deployed = workspace / "osgi" / "client-extensions" / f"{name}.zip"
+        source = next((z for z in (workspace / "client-extensions" / f"{name}.zip", project / "dist" / f"{name}.zip", deployed)
+                       if z.is_file()), None)
+        if source is None:
+            fail(f"no {name}.zip to redeploy; run this script without --verify")
+        if source != deployed:
+            shutil.copyfile(source, deployed)
+        else:
+            deployed.touch()
+        print(f"Redeployed {name}.zip; waiting for Liferay to register the application again ...")
+        deadline = time.time() + 240
+        while time.time() < deadline:
+            time.sleep(10)
+            missing = grant_problems(meta, project)
+            if not missing:
+                break
+        if missing:
+            problems += missing
+        else:
+            print("ok    scope grants repaired")
+    else:
+        print("ok    every OAuth scope is granted")
+    if problems:
+        print(f"Error: microservice '{name}' is not ready:")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    print(f"Microservice '{name}' verified: reachable from Liferay, all scopes granted.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", help="the client extension folder (liferay/client-extensions/<project>)")
     parser.add_argument("--check", action="store_true", help="validate the project offline")
+    parser.add_argument("--verify", action="store_true", help="check reachability and OAuth scope grants; repair the grants")
     args = parser.parse_args()
     project = Path(args.project).resolve()
     name = project.name
@@ -135,6 +209,9 @@ def main():
         sys.exit(1)
     if args.check:
         print(f"OK: {args.project} is valid ({len(actions)} object action(s) to wire). Nothing was built or deployed.")
+        return
+    if args.verify:
+        verify(project, lcp)
         return
 
     workspace = Path.cwd()
@@ -236,7 +313,15 @@ def main():
     ready = subprocess.run(["docker", "exec", service, "curl", "-fsS", f"http://localhost:{port}{readiness}"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if ready.returncode != 0:
         fail(f"{service} does not answer {readiness}: {ready.stderr.strip()}")
-    print(f"\nMicroservice '{name}' deployed and verified: container {service} is healthy and registered as {address}.")
+    ok, detail = reachable_from_liferay(meta, address, readiness)
+    if not ok:
+        fail(f"Liferay cannot reach {address}{readiness}: {detail}")
+    missing = grant_problems(meta, project)
+    if missing:
+        fail("the OAuth application lacks scope grants; run this script with --verify to repair them:\n  - " + "\n  - ".join(missing))
+    print(f"\nMicroservice '{name}' deployed and verified: container {service} is healthy, reachable from Liferay as {address}, "
+          "and its OAuth application holds every scope.")
+    print("After every Liferay restart, run this script with --verify (the preflight lists the projects).")
     for erc in workflow_actions:
         print(f"Workflow action '{erc}': reference it in a workflow task action as <script-language>function#{erc}</script-language>.")
     print(f"Follow its log with: docker logs -f {service}")

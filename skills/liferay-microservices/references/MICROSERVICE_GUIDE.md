@@ -67,6 +67,19 @@ Run from the LDM project root. The script:
 3. on the **first** deployment of a project, stops with exit code 2: LDM has to add the container, which needs `ldm stop` and `ldm run` in the LDM project (the user approves an administrator prompt for the hosts entry); then run the script again;
 4. rebuilds the container, waits until it is healthy and Liferay has registered the application with the new address;
 5. creates or updates the object actions in `object-actions.json` (`object` ERC, camelCase `name`, `label`, `trigger`, `action` = objectAction ERC, optional `condition` expression and `errorMessage`);
-6. ends with `deployed and verified` and prints the `function#...` value of each workflow action.
+6. checks that Liferay's container reaches the service and that the OAuth application holds every scope `client-extension.yaml` asks for;
+7. ends with `deployed and verified` and prints the `function#...` value of each workflow action.
 
 Liferay marks an object action as successful even when the service was unreachable, so check the service log (`docker logs <container>`) for the action's log line when testing.
+
+## After Every Liferay Start
+
+```
+python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --verify
+```
+
+When Liferay starts, it registers each client extension's OAuth application again. If that runs before an object's REST application is up, the application keeps only some of that object's methods (for example GET without PATCH): every action that writes the object then fails with 403, while Liferay reports healthy. `--verify` builds nothing: it checks that Liferay reaches the service and that every scope is granted, and when grants are missing it redeploys the zip and waits until they are back. The preflight (run by `/lda:resume`) lists projects that need it. Entries saved while the service was unreachable stay pending at their workflow action node; saving them again does not restart them.
+
+## Errors
+
+Never treat a 403 from Liferay as "no permission, skip": it usually means a missing scope grant or role permission, and skipping hides it until the demo breaks. Let the call fail (the templates raise an error and the action returns 500), and log the method, path and status.

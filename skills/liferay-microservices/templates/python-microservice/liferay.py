@@ -49,6 +49,10 @@ class Liferay:
         target = path if path.startswith("http") else self.url + path
         response = requests.request(method, target, json=body, headers=self.headers, verify=TLS_VERIFY, timeout=30)
         log.info("%s %s -> %s", method, path, response.status_code)
+        if response.status_code == 403:
+            # Never treat this as "no permission, skip": it is usually a missing OAuth scope grant (Liferay can drop
+            # grants when it starts), and swallowing it silently breaks the demo. Fail the action instead.
+            log.error("%s %s -> 403: missing OAuth scope grant or role permission; run deploy_microservice.py --verify", method, path)
         if response.status_code >= 400:
             raise RuntimeError(f"{method} {path} failed with HTTP {response.status_code}: {response.text[:300]}")
         return response.json() if response.content else None

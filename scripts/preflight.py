@@ -8,7 +8,8 @@ Checks, read-only, that the running Liferay instance is ready for LDA's builder 
 Run it from the workspace root after Liferay has booted: at /lda:init and /lda:activate after the boot, at
 /lda:resume, and before the build phase. It checks the admin login, every required feature flag (read from the
 page's Liferay.FeatureFlags, so it proves the flag is active, not only written), the fragment propagation
-configuration, the APIs the scripts use, search, and the available languages. It changes nothing.
+configuration, the APIs the scripts use, search, the available languages, and each microservice's OAuth scope
+grants (which Liferay can drop when it starts). It changes nothing.
 Exit code 0: ready. Exit code 1: something is missing; each problem names its fix.
 """
 import argparse
@@ -17,7 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import env
+from lda import env, ldm, microservices
 from lda.requirements import OPTIONAL_FLAGS, OSGI_CONFIGS, REQUIRED_APIS, REQUIRED_FLAGS
 from lda.rest import Liferay
 
@@ -118,6 +119,21 @@ def main():
         else:
             problems.append(f"search does not answer (HTTP {status}, no hits for the admin user): check the search container, "
                             "then restart Liferay")
+
+    # Microservices: Liferay re-registers their OAuth applications on every start and may drop scope grants then.
+    verify_script = Path(__file__).resolve().parents[1] / "skills" / "liferay-microservices" / "scripts" / "deploy_microservice.py"
+    meta = ldm.read_meta() if Path("meta").exists() else {}
+    for project in microservices.find_projects():
+        try:
+            missing = microservices.check_scope_grants(meta, project)
+        except RuntimeError as error:
+            print(f"  info  microservice {project.name}: scope grants not checked ({error})")
+            continue
+        if missing:
+            problems.append(f"microservice {project.name}: {'; '.join(missing)}. Repair: python \"{verify_script}\" "
+                            f"liferay/client-extensions/{project.name} --verify")
+        else:
+            print(f"  ok    microservice {project.name}: every OAuth scope granted")
 
     available = page_dict(html, "available") or {}
     languages = sorted(code.replace("_", "-") for code in available)
