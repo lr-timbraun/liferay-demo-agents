@@ -30,6 +30,8 @@ EMAIL = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$")
 SCREEN_NAME = re.compile(r"^[a-z0-9._-]+$")
 ACCOUNT_TYPES = ["business", "person"]
 ADDRESS_TYPES = ["billing", "shipping", "billing-and-shipping"]
+USER_ADDRESS_TYPES = ["personal", "business", "other"]
+DATE = re.compile(r"^(19|20)\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
 MEMBERSHIP_TYPES = ["regular", "site", "space", "organization", "account", "userGroup"]
 # Domains Liferay rejects for accounts (and that are not real mail domains).
 RESERVED_TLDS = (".example", ".test", ".invalid", ".localhost", ".local")
@@ -158,8 +160,26 @@ def validate(data):
     emails = []
     for i, user in enumerate(data.get("users", []) or []):
         where = f"users[{i}]"
-        if not keys(user, {"erc", "givenName", "familyName", "email", "screenName", "jobTitle", "language", "image"}, where, problems):
+        if not keys(user, {"erc", "givenName", "familyName", "email", "screenName", "jobTitle", "language", "image", "birthDate", "addresses"}, where, problems):
             continue
+        if user.get("birthDate") is not None and not DATE.match(str(user["birthDate"])):
+            problems.add(f"{where}.birthDate", "must be a date such as '1985-04-12'")
+        primaries = 0
+        for j, address in enumerate(user.get("addresses", []) or []):
+            a_where = f"{where}.addresses[{j}]"
+            if not keys(address, {"erc", "type", "street", "street2", "postalCode", "city", "region", "country", "primary"}, a_where, problems):
+                continue
+            erc(address.get("erc"), f"{a_where}.erc", problems)
+            unique("address", address.get("erc"), a_where)
+            for field in ("street", "postalCode", "city"):
+                required_text(address, field, a_where, problems)
+            if address.get("type", "personal") not in USER_ADDRESS_TYPES:
+                problems.add(f"{a_where}.type", f"must be one of {USER_ADDRESS_TYPES}")
+            if not re.match(r"^[A-Z]{2}$", str(address.get("country", ""))):
+                problems.add(f"{a_where}.country", "must be a two-letter country code such as 'DE'")
+            primaries += bool(address.get("primary"))
+        if primaries > 1:
+            problems.add(f"{where}.addresses", "only one address can be primary")
         erc(user.get("erc"), f"{where}.erc", problems)
         unique("user", user.get("erc"), where)
         for field in ("givenName", "familyName"):
@@ -319,6 +339,26 @@ class Deployer:
             body = {"givenName": user["givenName"], "familyName": user["familyName"], "emailAddress": user["email"],
                     "alternateName": user["screenName"], "jobTitle": user.get("jobTitle", ""),
                     "languageId": user.get("language", default_language).replace("-", "_")}
+            if user.get("birthDate"):
+                body["birthDate"] = f"{user['birthDate']}T00:00:00Z"
+            # PUT replaces the contact information: the file's addresses are the user's addresses. Liferay matches
+            # existing addresses by id, not ERC (a second run without ids fails with "external reference code is
+            # already in use", 2026.Q4.1), so the ids of addresses the user already has are sent along.
+            status, existing = self.liferay.get(f"{USER_API}/user-accounts/by-external-reference-code/{quote(user['erc'])}")
+            held = {a.get("externalReferenceCode"): a.get("id") for a in
+                    ((existing or {}).get("userAccountContactInformation") or {}).get("postalAddresses") or []} if status == 200 else {}
+            addresses = []
+            for address in user.get("addresses", []) or []:
+                entry = {"externalReferenceCode": address["erc"], "addressType": address.get("type", "personal"),
+                         "streetAddressLine1": address["street"], "streetAddressLine2": address.get("street2", ""),
+                         "postalCode": address["postalCode"], "addressLocality": address["city"],
+                         "addressCountry": self.country(address["country"])["name"], "primary": bool(address.get("primary"))}
+                if address.get("region"):
+                    entry["addressRegion"] = self.region_name(address["country"], address["region"])
+                if held.get(address["erc"]):
+                    entry["id"] = held[address["erc"]]
+                addresses.append(entry)
+            body["userAccountContactInformation"] = {"postalAddresses": addresses}
             # Liferay's password policy refuses setting the current password again, so the password
             # is only sent when the demo login does not work yet (new user, or a changed password).
             if self.liferay.as_user(user["email"], data["password"]).get(f"{USER_API}/my-user-account")[0] != 200:
@@ -445,6 +485,12 @@ class Deployer:
                 problems.append(f"user '{user['erc']}' cannot be read back")
                 continue
             users[user["email"]] = stored
+            if user.get("birthDate") and not str(stored.get("birthDate") or "").startswith(user["birthDate"]):
+                problems.append(f"user '{user['erc']}' has birth date {stored.get('birthDate')}, expected {user['birthDate']}")
+            held = {a.get("externalReferenceCode") for a in (stored.get("userAccountContactInformation") or {}).get("postalAddresses") or []}
+            for address in user.get("addresses", []) or []:
+                if address["erc"] not in held:
+                    problems.append(f"user '{user['erc']}' has no address '{address['erc']}'")
             status, _ = self.liferay.as_user(user["email"], data["password"]).get(f"{USER_API}/my-user-account")
             if status != 200:
                 problems.append(f"user '{user['email']}' cannot log in with the demo password (HTTP {status})")

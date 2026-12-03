@@ -59,6 +59,8 @@ Parents before children.
 | `jobTitle` | no | Job title. |
 | `language` | no | e.g. `de-DE`. |
 | `image` | no | Profile image file, relative to the users file (e.g. `anna-berger.jpg`). A missing file is a warning, not an error. |
+| `birthDate` | no | Date of birth, e.g. `1985-04-12`. |
+| `addresses` | no | The user's own postal addresses: `[{"erc", "type", "street", "street2", "postalCode", "city", "region", "country", "primary"}]`. `type` is `personal` (default), `business` or `other`; `country` is a two-letter code (`DE`), `region` a region code; at most one is `primary`. Every run replaces the user's addresses with these. |
 
 ## `memberships`
 

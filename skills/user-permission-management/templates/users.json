@@ -81,7 +81,11 @@
       "screenName": "maria.schulz",
       "jobTitle": "Purchasing Manager",
       "language": "de-DE",
-      "image": "maria-schulz.jpg"
+      "image": "maria-schulz.jpg",
+      "birthDate": "1984-09-21",
+      "addresses": [
+        {"erc": "ACME_USR_MARIA_SCHULZ_HOME", "type": "personal", "street": "Lindenstraße 12", "postalCode": "80331", "city": "München", "region": "BY", "country": "DE", "primary": true}
+      ]
     },
     {
       "erc": "ACME_USR_ANNA_BERGER",
