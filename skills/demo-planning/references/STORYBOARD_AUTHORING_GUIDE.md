@@ -83,7 +83,7 @@ Section 3 is split into scenes: each starts with a heading `### Scene N: <title>
 
 ## 7. Before the Demo and Presenter Notes
 
-*   **Section 4, Before the Demo:** a numbered list of what the presenter does before starting: warm-up visits, a command to prepare volatile data (in backticks; the page gives it a copy button), the start URL, signed out.
+*   **Section 4, Before the Demo:** a numbered list of what the presenter does before starting: warm-up visits, the start URL, signed out. When steps show object entries relative to the demo day ("decided today", "due tomorrow"), the first item is the demo-day command in backticks, with the plugin's absolute path: `python <plugin path>/skills/liferay-objects/scripts/demo_day.py`. The page gives it a copy button. The entries and their relative dates go into the Object specs as **Demo-Day Dates**.
 *   **Section 5, Presenter Notes After Testing:** filled in after Phase 3, while the steps themselves stay locked: one row per step that needs a note, such as a wait time ("Takes 10–30 s: keep talking") or a deviation from the storyboard that the User accepted ("Opens in a new tab"). The page shows each note on its step.
 
 ---

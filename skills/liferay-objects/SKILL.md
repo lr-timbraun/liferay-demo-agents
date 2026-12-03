@@ -33,6 +33,13 @@ You MUST NOT attempt to write Object creation or population scripts from memory.
   - This script handles both the creation and publication of the Object.
 - **Step 2: Population:** Use the pattern in `OBJECT_ENTRY_POPULATION.md` to generate and submit industry-specific demo data.
 
+### 3b. Demo-Day Dates
+When the spec lists **Demo-Day Dates**, write them to `liferay/objects/<object-erc>/demo-day.json`:
+```json
+{"object": "ACME_SUPPORT_TICKET", "entries": [{"erc": "TICKET_0042", "dates": {"dueDate": "today+1", "closedAt": "today-2 14:30"}}]}
+```
+Then run, from the workspace root, `python <skill_dir>/scripts/demo_day.py liferay/objects/<object-erc>/demo-day.json --check`, and the same command without `--check`. Success ends with `Demo day ready`. The script changes only those fields, reads them back, and fails if an update changed an entry's workflow status. The presenter runs it again before every demo, for all objects at once.
+
 ### 4. Interoperability & Relationships
 - **Relationship Fields:** When linking to other entities, follow the `r_{relationshipName}_{relatedObject}Id` naming convention.
 - **Data Consistency:** Ensure that the data you populate matches the field types expected by the corresponding UI Fragments.
@@ -48,3 +55,4 @@ You MUST NOT attempt to write Object creation or population scripts from memory.
 - Reference: Object Population Guide: `references/OBJECT_ENTRY_POPULATION.md`
 - Template: Object Definition Payload: `templates/object-definition.json`
 - Automation Script: `scripts/create-object-definition.py`
+- Demo-day dates: `scripts/demo_day.py`

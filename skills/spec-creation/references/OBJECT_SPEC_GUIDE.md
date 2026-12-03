@@ -39,6 +39,7 @@ Which roles may view, add, update and delete entries (e.g. Guest: view; Customer
 ### 6. Entries
 *   **Explicit entries:** one row per entry the demo depends on: entry ERC, the value of every field (picklist keys, ISO 8601 dates), related entries by their ERC, and the owner (the user's email address) when the entry must belong to a specific user.
 *   **Generated entries:** when the demo needs volume, the number of further entries and the rules that shape them: value distribution per field (e.g. status: 60% `resolved`, 30% `open`, 10% `overdue`), date ranges, and which users or accounts they belong to. Generated entries must stay industry-realistic: real names and texts, never "test" or "lorem ipsum".
+*   **Demo-Day Dates:** the entries whose dates the storyboard shows relative to the demo day ("decided today", "due tomorrow", "in the last 7 days"). One row per entry and field: the entry ERC, the Date or DateTime field, and the value as `today`, `today+N` or `today-N` (days), optionally with a local time `HH:MM` for DateTime fields. The object-agent writes them to the object's demo-day file; the presenter runs one command before the demo to move them to that day. `None` when no date depends on the demo day. Only explicit entries can be listed, because they have fixed ERCs.
 
 ### Demo Requirements
 Concrete outcomes the demo relies on, e.g. "the user `anna.berger@acme.com` owns exactly 3 open tickets", "at least one ticket per status", "the newest ticket was created within the last 2 days".

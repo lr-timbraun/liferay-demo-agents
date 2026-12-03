@@ -41,7 +41,7 @@ This document is the click-by-click presenter storyboard. During Phase 1 plannin
 
 ## 4. Before the Demo
 1. [Each preparation step the presenter does before starting, e.g. Warm up: open the home page once.]
-2. [A command to run goes in backticks: the presenter page gives it a copy button.]
+2. [A command to run goes in backticks: the presenter page gives it a copy button. For entries relative to the demo day: the demo-day command, see the authoring guide.]
 3. Browser on the start URL, signed out.
 
 ---

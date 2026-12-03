@@ -57,6 +57,11 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Date Ranges:** [field: range]
 *   **Owners / Accounts:** [who the generated entries belong to]
 
+### Demo-Day Dates
+| Entry ERC | Field | Relative Value |
+| :--- | :--- | :--- |
+| [entry-erc, or `None`] | [dateField] | [today, today+N, today-N, optionally with HH:MM for DateTime fields] |
+
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "at least 3 entries with status Overdue", or `None`]
 
