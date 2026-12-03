@@ -152,6 +152,7 @@ Driven by the `demo-planning` and `spec-creation` skills:
 1.  **Ingests Inputs:** Reads everything you place in `liferay/input/` (customer briefs, documents, notes) and researches the prospect's public web presence for domain context. Extracting the prospect's visual brand (colors, fonts, styles) is left to the `site-design-agent`.
 2.  **Interviews You:** Asks targeted questions to confirm goals, personas, products, and storylines.
 3.  **Co-Creates the Storyboard (`liferay/specs/DEMO_PLAN.md`):** A click-by-click presenter storyboard with talking points, expected outcomes, and screenshot checkpoints. You iterate on it together until you approve it, after which it is locked.
+    Once it is locked, a presenter page (`liferay/specs/DEMO_STORYBOARD.html`) is built from it: one card per step, copy buttons for every input, the current step remembered. In Claude Code it is also published as a private Claude artifact (without passwords) that you can share with colleagues. It is rebuilt after testing with wait times and accepted deviations.
 4.  **Builds the Implementation Plan (`liferay/specs/IMPLEMENTATION_PLAN.md`):** Autonomously converts the approved storyboard into a dependency-ordered task list.
 5.  **Writes Technical Specs (`liferay/specs/`):** One specification per component for the sub-agents, after checking `REUSABLE_ASSETS.md` for existing components that can be reused.
 

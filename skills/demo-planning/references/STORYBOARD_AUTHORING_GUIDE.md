@@ -31,16 +31,15 @@ Every single interactive action taken by the presenter MUST have its own individ
 
 ---
 
-## 3. Literal Copy-Paste Values
+## 3. Literal Copy-Paste Values (Inputs Column)
 
-Whenever a step requires user input, the storyboard MUST provide the exact literal text in backticks:
-*   **Field-Value Precision:** Clearly list each field name and its exact string value:
-    *   `Field 'Asset ID': PUMP-704B`
-    *   `Field 'Urgency': High`
-    *   `Field 'Description': Hydraulic pressure loss detected during shift inspection.`
-*   **Login Credentials:** Always state the exact persona email and password:
-    *   `Email: alex.morgan@prospectdomain.com`
-    *   `Password: test`
+Whenever a step requires user input, the storyboard MUST give the exact literal value in the step's **Inputs** column. One input per line, separated by `<br>`, each in backticks:
+*   `` `Label = value` ``: a field and the exact text to type, e.g. `` `Asset ID = PUMP-704B` ``, `` `Description = Hydraulic pressure loss detected during shift inspection.` ``. The presenter page shows a copy button for it.
+*   `` `select: option` ``: a choice in a dropdown, radio group or checkbox, e.g. `` `select: Urgency: High` ``. Shown without a copy button.
+*   `` `file: <absolute path>` ``: a file to upload, e.g. `` `file: C:\demo\assets\invoice.pdf` ``. The presenter pastes the path into the file dialog.
+*   `None` when the step has no input.
+*   **Login Credentials:** always state the exact persona email and password, e.g. `` `Email = alex.morgan@prospectdomain.com`<br>`Password = Acme-Demo-2026` ``. The page built for sharing replaces passwords with "ask the presenter".
+*   Write a literal `|` inside a value as `\|`, so it does not end the table cell.
 *   **No Vague Placeholders:** Never write generic instructions like "enter customer details", "fill in mock data", or "type notes".
 *   **Live Usability:** The human presenter can copy and paste values directly from the storyboard markdown during the live presentation without hesitating or making typos.
 
@@ -66,13 +65,29 @@ Before the steps table, `DEMO_PLAN.md` must define all participating actors in a
 
 ---
 
-## 6. Table Columns Definition
+## 6. Scenes and Table Columns
+
+Section 3 is split into scenes: each starts with a heading `### Scene N: <title> (~N min)` followed by its own steps table. Step numbers run on across scenes (Scene 2 starts where Scene 1 ended).
 
 | Column | Description | Requirement |
 | :--- | :--- | :--- |
 | **Step** | Sequential number (`Step 1`, `Step 2`, ...) | Exactly one action per row |
-| **Active Persona** | The active user identity (`Guest`, `Customer Buyer`, `Internal Reviewer`) | Explicit persona indicated on every row |
-| **Presenter Click-path / Action** | Exact physical action taken (clicks, menu selections, literal text inputs in backticks) | Concrete, in-UI click path; literal copy-paste strings |
+| **Active Persona** | The active user identity: `Guest`, or the persona's role or full name from section 2 | Explicit persona indicated on every row |
+| **Presenter Click-path / Action** | Exact physical action taken (clicks, menu selections); UI labels in `**bold**` | Concrete, in-UI click path |
+| **Inputs** | Every value typed, chosen or uploaded in this step (see section 3) | `Label = value`, `select: option`, `file: <path>` or `None` |
 | **Bulleted Talking Points (No Scripts)** | High-signal bulleted points explaining the business value and Liferay features | Bulleted points only; no verbatim scripts |
 | **Expected Visual Outcome** | Specific visual state that should appear on screen | Clear, verifiable outcome description |
 | **Visual Receipt Checkpoint** | Standardized filename (`step_01_description.png`) | Unique timestamped receipt filename |
+
+---
+
+## 7. Before the Demo and Presenter Notes
+
+*   **Section 4, Before the Demo:** a numbered list of what the presenter does before starting: warm-up visits, a command to prepare volatile data (in backticks; the page gives it a copy button), the start URL, signed out.
+*   **Section 5, Presenter Notes After Testing:** filled in after Phase 3, while the steps themselves stay locked: one row per step that needs a note, such as a wait time ("Takes 10–30 s: keep talking") or a deviation from the storyboard that the User accepted ("Opens in a new tab"). The page shows each note on its step.
+
+---
+
+## 8. The Presenter Page
+
+`scripts/build_storyboard_page.py` turns `DEMO_PLAN.md` into `liferay/specs/DEMO_STORYBOARD.html`: one card per step with copy buttons for every input, the personas with their logins, the current step remembered, in the demo's brand colour. It also writes `DEMO_STORYBOARD.share.html`, the same page without passwords, for sharing. The script reports every place where `DEMO_PLAN.md` departs from this guide's structure; fix the storyboard, never the page.

@@ -1,6 +1,6 @@
 # Presenter Storyboard: [Scenario / Prospect Name]
 
-This document outlines the click-by-click presenter storyboard. During Phase 1 collaborative planning, it serves as an active working draft. Once reviewed and approved by the User, it transitions to a locked, frozen specification for Phase 2 construction and Phase 3 verification.
+This document is the click-by-click presenter storyboard. During Phase 1 planning it is a working draft. Once the User reviews and approves it, it is locked for Phase 2 construction and Phase 3 verification. `scripts/build_storyboard_page.py` turns it into the presenter page `liferay/specs/DEMO_STORYBOARD.html`, so keep the structure below exactly.
 
 ---
 
@@ -24,9 +24,33 @@ This document outlines the click-by-click presenter storyboard. During Phase 1 c
 
 ## 3. Presenter Storyboard Steps
 
-| Step | Active Persona | Presenter Click-path / Action | Bulleted Talking Points (No Scripts) | Expected Visual Outcome | Visual Receipt Checkpoint |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Step 1** | [Persona] | [Exact physical click-path action, UI button, or literal input in `backticks`] | * [Key talking point]<br>* [Liferay platform capability] | [Specific visual state rendered on screen] | `step_01_description.png` |
+### Scene 1: [Scene title, e.g. Public discovery] (~[2] min)
+
+| Step | Active Persona | Presenter Click-path / Action | Inputs | Bulleted Talking Points (No Scripts) | Expected Visual Outcome | Visual Receipt Checkpoint |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Step 1** | [Guest] | [Exact in-UI click path, e.g. Click the tile **Moving**.] | [`URL = https://acme.demo` or `None`] | * [Key talking point]<br>* [Liferay platform capability] | [Specific visual state rendered on screen] | `step_01_description.png` |
+| **Step 2** | [Customer Buyer] | [Enter the sign-in details.] | `Email = [name]@[fictitious-company.com]`<br>`Password = [demo password]`<br>`select: Remember me` | * [Talking point] | [Visual state] | `step_02_description.png` |
+
+### Scene 2: [Scene title] (~[5] min)
+
+| Step | Active Persona | Presenter Click-path / Action | Inputs | Bulleted Talking Points (No Scripts) | Expected Visual Outcome | Visual Receipt Checkpoint |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Step 3** | [Persona] | [Action] | `file: [absolute path of the file to upload]` | * [Talking point] | [Visual state] | `step_03_description.png` |
+
+---
+
+## 4. Before the Demo
+1. [Each preparation step the presenter does before starting, e.g. Warm up: open the home page once.]
+2. [A command to run goes in backticks: the presenter page gives it a copy button.]
+3. Browser on the start URL, signed out.
+
+---
+
+## 5. Presenter Notes After Testing
+
+| Step | Note |
+| :--- | :--- |
+| [Step number, e.g. 13] | [Timing or accepted deviation found in Phase 3, e.g. Takes 10–30 s: keep talking.] |
 
 ---
 *Status: Draft / In Review (Collaborative Phase 1). Shifts to 'Locked & Frozen' upon User approval prior to Phase 2.*

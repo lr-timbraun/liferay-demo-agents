@@ -54,6 +54,7 @@ You MUST NOT attempt to plan or author artifacts from memory. You MUST load and 
   * Whenever a step requires text or form input (such as typing login credentials, search keywords, form field values, triage assessment notes, or approval comments), the storyboard MUST provide the exact literal text to be entered in backticks for copy-pasting.
   * Never write vague instructions such as "enter mock details", "fill out customer fields", or "type triage notes". Explicitly specify each field name and its exact string value.
   * This enables the live presenter to seamlessly copy and paste exact values during the demo without hesitation or typos, and ensures automated browser validation (`browser-use`) enters precise, reproducible test data.
+  * Put every value in the step's **Inputs** column (`Label = value`, `select: option`, `file: <path>`), group the steps into scenes, and keep the sections of the template; the presenter page is built from exactly that structure (see the authoring guide).
 - **Interactive UI Navigation & In-UI Authentication Mandate (CRITICAL):**
   * **Start Unauthenticated (Guest):** Demos must ALWAYS begin in an unauthenticated guest state. Use cases that do not require authentication (such as public landing pages, brand exploration, or open catalog browsing) should be demonstrated as a guest as fitting for the demo.
   * **Universal No Direct URL Navigation Rule:** It should NEVER be necessary or permitted to change or type the browser URL manually during a demo. The ONLY exception is when switching between completely different, unrelated sites (such as separate virtual hosts or independent portal instances without shared navigation links).
@@ -62,6 +63,13 @@ You MUST NOT attempt to plan or author artifacts from memory. You MUST load and 
   * **Environment-Adaptive Auth (Precise in Storyboards):** The specific sign-in and sign-out mechanism depends on the target demo environment (such as a header button, dropdown modal, standard login form, or SSO/OIDC button). While this skill remains environment-agnostic, the authored storyboard (`DEMO_PLAN.md`) itself MUST be precise for the planned demo, explicitly detailing the exact UI controls clicked to log in and log out during each persona transition.
 - **Demo Excellence & Realism Heuristics:**
   * Strictly adhere to **[DEMO_EXCELLENCE_GUIDE.md](references/DEMO_EXCELLENCE_GUIDE.md)** for all qualitative criteria regarding persona realism (prospect email domains, fictitious B2B companies, no real people), narrative pacing (~60 min multi-page arc), least-privilege back-office UI, and content density minimums (where applicable).
+
+### Step 2b: Presenter Page
+Once the storyboard is locked, build the presenter page from the workspace root:
+```
+python <skill_dir>/scripts/build_storyboard_page.py
+```
+It writes `liferay/specs/DEMO_STORYBOARD.html` (for the presenter, with the personas' passwords) and `liferay/specs/DEMO_STORYBOARD.share.html` (without passwords, for sharing). Fix every problem it reports in `DEMO_PLAN.md` and run it again. Before the users file and the Style Book exist, the page has no passwords and uses a default colour; the script is run again after Phase 3, when both exist. Tell the User where the page is.
 
 ### Step 3: Technical Implementation Plan Generation (Autonomous)
 - **Autonomous & Unassisted:** This step begins ONLY after the User has reviewed and approved `DEMO_PLAN.md`. You MUST author `liferay/specs/IMPLEMENTATION_PLAN.md` autonomously without asking the User questions or requiring user input.
@@ -76,4 +84,5 @@ You MUST NOT attempt to plan or author artifacts from memory. You MUST load and 
 - Demo Excellence Guide: `references/DEMO_EXCELLENCE_GUIDE.md`
 - Storyboard Authoring Guide: `references/STORYBOARD_AUTHORING_GUIDE.md`
 - Demo Plan Template: `templates/DEMO_PLAN.template.md`
+- Presenter page: `scripts/build_storyboard_page.py` (template `templates/DEMO_STORYBOARD.template.html`)
 - Implementation Plan Template: `templates/IMPLEMENTATION_PLAN.template.md`
