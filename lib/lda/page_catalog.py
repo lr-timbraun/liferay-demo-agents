@@ -100,10 +100,11 @@ def render_markdown():
         "## Built-in Fragments",
         "",
         "Use the key in a layout element's `fragment` property. Editable ids go in `editables`, configuration fields in `config`. "
-        "Ids containing `${...}` are templates: `${index}-02-title` means `1-02-title`, `2-02-title`, and so on.",
+        "Ids containing `${...}` are templates: `${index}-02-title` means `1-02-title`, `2-02-title`, and so on. "
+        "*Embedded widgets* `nav` is a navigation widget: the element's `menu` sets the navigation menu it shows (default: the page tree).",
         "",
-        "| Key | Editables (id: type) | Configuration (field: type) | Drop zones |",
-        "| --- | --- | --- | --- |",
+        "| Key | Editables (id: type) | Configuration (field: type) | Drop zones | Embedded widgets |",
+        "| --- | --- | --- | --- | --- |",
     ]
     for key, fragment in sorted(data["fragments"].items()):
         editables = ", ".join(f"`{i}`: {t}" for i, t in fragment["editables"].items()) or "-"
@@ -112,7 +113,8 @@ def render_markdown():
             f"`{name}`: {ftype}" + (f" ({' / '.join(str(v) for v in options[name])})" if name in options else "")
             for name, ftype in configuration_fields(fragment.get("configuration")).items()) or "-"
         zones = ", ".join(f"`{z}`" for z in fragment["dropZones"]) or "-"
-        lines.append(f"| `{key}` | {editables} | {config} | {zones} |")
+        embedded = ", ".join(f"`{w}`" for w in fragment.get("widgets", [])) or "-"
+        lines.append(f"| `{key}` | {editables} | {config} | {zones} | {embedded} |")
     lines += [
         "",
         "## Built-in Widgets",

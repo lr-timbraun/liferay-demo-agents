@@ -72,6 +72,7 @@ DATA_SET_RENDERER = "com.liferay.frontend.data.set.fragment.web.internal.fragmen
 DATA_SET_CONFIGURATION = json.dumps({"fieldSets": [{"fields": [
     {"label": "data-set-view", "name": "itemSelector", "type": "itemSelector", "typeOptions": {"itemType": "FDSView"}},
     {"name": "apiURLTokenMappings", "type": "text"}], "label": "data-set-options"}]})
+NAV_WIDGET = "com_liferay_site_navigation_menu_web_portlet_SiteNavigationMenuPortlet"
 MENU_RENDERER = "com.liferay.fragment.renderer.menu.display.internal.MenuDisplayFragmentRenderer"
 MENU_SUBLEVELS = ["-1"] + [str(n) for n in range(0, 21) if n != 16]
 # The Menu Display renderer's configuration (its dependencies/configuration.json in Liferay).
@@ -899,7 +900,7 @@ class Assembler:
         return {"mapping": {"fieldKey": key, "itemReference": reference}} if key else None
 
     def fragment(self, item, erc, context, where):
-        self.check_keys(where, item, {"id", "fragment", "editables", "config", "dropZones", "style", "cssClasses"})
+        self.check_keys(where, item, {"id", "fragment", "editables", "config", "dropZones", "menu", "style", "cssClasses"})
         key = item["fragment"]
         instance = {}
         if key in self.builtin_fragments:
@@ -945,6 +946,8 @@ class Assembler:
             instance["fragmentViewports"] = viewports
         if item.get("cssClasses"):
             instance["cssClasses"] = list(item["cssClasses"])
+        if "menu" in item:
+            self.embedded_menu(item, erc, where, source, instance)
 
         children = []
         zone_ids = source.get("dropZones", [])
@@ -956,6 +959,32 @@ class Assembler:
             zone_children = self.elements(zone_items, zone_erc, context, f"{where} > drop zone {zone_id}")
             children.append(self.page_element(zone_erc, position, erc, {"type": "FragmentDropZone", "fragmentDropZoneId": str(zone_id)}, zone_children))
         return {"type": "BasicFragment", "fragmentInstance": instance}, children
+
+    def embedded_menu(self, item, erc, where, source, instance):
+        """Points the navigation widget embedded in a fragment (<lfr-widget-nav>, e.g. the header and footer
+        fragments) at a site navigation menu. Without 'menu' the widget shows the site's page tree."""
+        menu = item["menu"]
+        if "nav" not in (source.get("widgets") or []):
+            self.error(where, f"'menu' only applies to fragments with an embedded navigation widget; '{item['fragment']}' has none")
+            return
+        if not isinstance(menu, str) or not ID_PATTERN.match(menu):
+            self.error(where, "'menu' must be the navigation menu's external reference code")
+            return
+        if self.liferay and not self.liferay.exists(
+                f"{API}/sites/{urllib.parse.quote(self.layout['site'])}/navigation-menus/{urllib.parse.quote(menu)}"):
+            # The widget finds the menu by ERC when the page renders, so it may be deployed after the page.
+            self.warnings.append(f"{where}: navigation menu '{menu}' does not exist yet; the page shows it once it is deployed")
+        config = {"siteNavigationMenuExternalReferenceCode": menu, "siteNavigationMenuType": "-1", "displayDepth": "0"}
+        # The embedded widget's instance id is the fragment's namespace. As with widget elements, Liferay applies
+        # the settings only to a new instance, so every deploy uses a fresh namespace. Liferay finds the widget in
+        # the HTML stored on the page and keeps its settings only then, so the built-in HTML is sent as well
+        # (verified on 2026.Q4.1, 2026-12-03; without it the widget keeps showing the page tree).
+        namespace = "".join(chr(97 + int(c, 16)) for c in hashlib.sha1(f"{erc}|{time.time_ns()}".encode("utf-8")).hexdigest()[:6])
+        instance["namespace"] = namespace
+        if source.get("html") and not instance.get("html"):
+            instance["html"] = source["html"]
+        instance["widgetInstances"] = [{"widgetName": NAV_WIDGET, "widgetInstanceId": namespace, "widgetConfig": config}]
+        self.widget_configs[erc] = (where, config)
 
     def widget(self, item, erc, where):
         self.check_keys(where, item, {"id", "widget", "clientExtension", "config", "decoration", "properties", "style", "cssClasses"})
@@ -1224,9 +1253,13 @@ def widget_instances(elements):
     widgetInstanceId on 2026.Q4.1, but keeps the element ERCs.)"""
     found = {}
     for element in elements:
-        widget = (element.get("pageElementDefinition") or {}).get("widgetInstance")
+        definition = element.get("pageElementDefinition") or {}
+        widget = definition.get("widgetInstance")
         if widget:
             found[element.get("externalReferenceCode")] = widget.get("widgetConfig") or {}
+        for embedded in (definition.get("fragmentInstance") or {}).get("widgetInstances") or []:
+            # A widget embedded in a fragment (e.g. the header's navigation)
+            found[element.get("externalReferenceCode")] = embedded.get("widgetConfig") or {}
         found.update(widget_instances(element.get("pageElements") or []))
     return found
 

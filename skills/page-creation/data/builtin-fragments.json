@@ -2,7 +2,7 @@
   "source": {
     "repository": "liferay/liferay-portal",
     "ref": "master",
-    "fetched": "2026-11-20"
+    "fetched": "2026-12-03"
   },
   "fragments": {
     "BASIC_COMPONENT-accordion": {
@@ -157,7 +157,11 @@
       },
       "backgroundImages": [],
       "dropZones": [],
-      "configuration": null
+      "configuration": null,
+      "widgets": [
+        "nav"
+      ],
+      "html": "<header class=\"bg-dark navbar navbar-dark py-4 section-header text-white\">\n\t<div class=\"container flex-column flex-lg-row justify-content-between text-break\">\n\t\t<img alt=\"Logo Image\" class=\"section-header-logo\" data-lfr-editable-id=\"01-logo\" data-lfr-editable-type=\"image\" src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAnSURBVHgB7cwxEQAACAOxgn8fHB7wBiK6MHwEJKpnZUiZCAgIvgQHmksDKxJ1SeoAAAAASUVORK5CYII=\" />\n\n\t\t<div class=\"align-items-center d-flex flex-column flex-lg-row mt-3 mt-lg-0\">\n\t\t\t<lfr-widget-nav></lfr-widget-nav>\n\n\t\t\t<span class=\"ml-lg-3 mt-4 mt-lg-0\">\n\t\t\t\t<a class=\"btn btn-outline-light btn-sm\" data-lfr-editable-id=\"03-link\" data-lfr-editable-type=\"link\" href=\"#\" id=\"fragment-${fragmentEntryLinkNamespace}-03-link\">\n\t\t\t\t\tSign In\n\t\t\t\t</a>\n\t\t\t</span>\n\t\t</div>\n\t</div>\n</header>"
     },
     "NAVIGATION_BARS-header-light": {
       "editables": {
@@ -166,7 +170,11 @@
       },
       "backgroundImages": [],
       "dropZones": [],
-      "configuration": null
+      "configuration": null,
+      "widgets": [
+        "nav"
+      ],
+      "html": "<header\n\tclass=\"bg-white border-bottom border-light navbar navbar-light py-4 section-header\"\n>\n\t<div class=\"container flex-column flex-lg-row justify-content-between text-break\">\n\t\t<img alt=\"Logo Image\" class=\"section-header-logo\" data-lfr-editable-id=\"01-logo\" data-lfr-editable-type=\"image\" src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAnSURBVHgB7cwxEQAACAOxgn8fHB7wBiK6MHwEJKpnZUiZCAgIvgQHmksDKxJ1SeoAAAAASUVORK5CYII=\" />\n\n\t\t<div class=\"align-items-center d-flex flex-column flex-lg-row mt-3 mt-lg-0\">\n\t\t\t<lfr-widget-nav></lfr-widget-nav>\n\n\t\t\t<span class=\"ml-lg-3 mt-4 mt-lg-0\">\n\t\t\t\t<a class=\"btn btn-secondary btn-sm\" data-lfr-editable-id=\"03-link\" data-lfr-editable-type=\"link\" href=\"\" id=\"fragment-${fragmentEntryLinkNamespace}-03-link\">\n\t\t\t\t\tSign In\n\t\t\t\t</a>\n\t\t\t</span>\n\t\t</div>\n\t</div>\n</header>"
     },
     "FOOTERS-footer-nav-dark": {
       "editables": {
@@ -176,7 +184,11 @@
       },
       "backgroundImages": [],
       "dropZones": [],
-      "configuration": null
+      "configuration": null,
+      "widgets": [
+        "nav"
+      ],
+      "html": "<footer class=\"bg-dark navbar navbar-dark pb-8 pt-6 section-footer text-white\">\n\t<div class=\"container-fluid container-fluid-max-xl flex-column flex-lg-row justify-content-between text-break\">\n\t\t<div class=\"align-items-center d-flex\">\n\t\t\t<img alt=\"Logo Image\" class=\"mr-3 section-footer-logo\" data-lfr-editable-id=\"01-logo\" data-lfr-editable-type=\"image\" src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAnSURBVHgB7cwxEQAACAOxgn8fHB7wBiK6MHwEJKpnZUiZCAgIvgQHmksDKxJ1SeoAAAAASUVORK5CYII=\" />\n\n\t\t\t<div data-lfr-editable-id=\"02-copy\" data-lfr-editable-type=\"text\">\n\t\t\t\t© 2019 Sitebrand\n\t\t\t</div>\n\t\t</div>\n\n\t\t<div class=\"align-items-center d-flex flex-column flex-lg-row mt-3 mt-lg-0\">\n\t\t\t<lfr-widget-nav></lfr-widget-nav>\n\n\t\t\t<span class=\"ml-lg-3 mt-4 mt-lg-0\">\n\t\t\t\t<a class=\"btn btn-outline-light btn-sm\" data-lfr-editable-id=\"03-link\" data-lfr-editable-type=\"link\" href=\"#\" id=\"fragment-${fragmentEntryLinkNamespace}-03-link\">\n\t\t\t\t\tSign In\n\t\t\t\t</a>\n\t\t\t</span>\n\t\t</div>\n\t</div>\n</footer>"
     },
     "FOOTERS-footer-nav-light": {
       "editables": {
@@ -186,7 +198,11 @@
       },
       "backgroundImages": [],
       "dropZones": [],
-      "configuration": null
+      "configuration": null,
+      "widgets": [
+        "nav"
+      ],
+      "html": "<footer\n\tclass=\"bg-white border-light border-top navbar navbar-light pb-8 pt-6 section-footer\"\n>\n\t<div class=\"container-fluid container-fluid-max-xl flex-column flex-lg-row justify-content-between text-break\">\n\t\t<div class=\"align-items-center d-flex\">\n\t\t\t<img alt=\"Logo Image\" class=\"mr-3 section-footer-logo\" data-lfr-editable-id=\"01-logo\" data-lfr-editable-type=\"image\" src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAnSURBVHgB7cwxEQAACAOxgn8fHB7wBiK6MHwEJKpnZUiZCAgIvgQHmksDKxJ1SeoAAAAASUVORK5CYII=\" />\n\n\t\t\t<div data-lfr-editable-id=\"02-copy\" data-lfr-editable-type=\"text\">\n\t\t\t\t© 2019 Sitebrand\n\t\t\t</div>\n\t\t</div>\n\n\t\t<div class=\"align-items-center d-flex flex-column flex-lg-row mt-3 mt-lg-0\">\n\t\t\t<lfr-widget-nav></lfr-widget-nav>\n\n\t\t\t<span class=\"ml-lg-3 mt-4 mt-lg-0\">\n\t\t\t\t<a class=\"btn btn-outline-dark btn-sm\" data-lfr-editable-id=\"03-link\" data-lfr-editable-type=\"link\" href=\"#\" id=\"fragment-${fragmentEntryLinkNamespace}-03-link\">\n\t\t\t\t\tSign In\n\t\t\t\t</a>\n\t\t\t</span>\n\t\t</div>\n\t</div>\n</footer>"
     }
   }
 }

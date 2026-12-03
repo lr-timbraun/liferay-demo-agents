@@ -59,6 +59,11 @@ def fetch_fragments(ref):
                 "dropZones": drop_zones,
                 "configuration": configuration,
             }
+            widgets = re.findall(r"<lfr-widget-([a-z0-9-]+)", html)
+            if widgets:
+                # A page that configures an embedded widget must send the fragment's HTML: Liferay finds the
+                # widget instances in the HTML stored on the page, and keeps their settings only then.
+                fragments[key].update(widgets=widgets, html=html)
             print(f"  {key}")
     return fragments
 

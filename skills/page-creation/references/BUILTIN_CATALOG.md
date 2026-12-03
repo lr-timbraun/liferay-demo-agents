@@ -8,31 +8,31 @@ Fragment data source: `liferay/liferay-portal` at `master`.
 
 ## Built-in Fragments
 
-Use the key in a layout element's `fragment` property. Editable ids go in `editables`, configuration fields in `config`. Ids containing `${...}` are templates: `${index}-02-title` means `1-02-title`, `2-02-title`, and so on.
+Use the key in a layout element's `fragment` property. Editable ids go in `editables`, configuration fields in `config`. Ids containing `${...}` are templates: `${index}-02-title` means `1-02-title`, `2-02-title`, and so on. *Embedded widgets* `nav` is a navigation widget: the element's `menu` sets the navigation menu it shows (default: the page tree).
 
-| Key | Editables (id: type) | Configuration (field: type) | Drop zones |
-| --- | --- | --- | --- |
-| `BASIC_COMPONENT-accordion` | `accordion-title`: text | - | `1` |
-| `BASIC_COMPONENT-button` | `action`: action, `link`: link | `type`: select (link / action), `buttonType`: select (primary / secondary / link / outline-primary / outline-secondary), `buttonSize`: select (sm / nm / lg) | - |
-| `BASIC_COMPONENT-card` | `01-img`: image, `02-title`: rich-text, `03-content`: rich-text, `04-link`: link | `imageSize`: select (w-100 / w-0) | - |
-| `BASIC_COMPONENT-date` | `element-date`: date-time | - | - |
-| `BASIC_COMPONENT-dropdown` | `dropdown-text`: text | `buttonType`: select (primary / secondary / link / outline-primary / outline-secondary), `buttonSize`: select (sm / nm / lg), `panelType`: select (regular / full-width / mega-menu), `displayOnHover`: checkbox, `keepOpen`: checkbox | `1` |
-| `BASIC_COMPONENT-external-video` | - | `video`: videoSelector, `videoWidth`: text, `videoHeight`: text, `align`: select (flex-start / center / flex-end) | - |
-| `BASIC_COMPONENT-heading` | `element-text`: text | `headingLevel`: select (h1 / h2 / h3 / h4 / h5 / h6) | - |
-| `BASIC_COMPONENT-html` | `element-html`: html | - | - |
-| `BASIC_COMPONENT-image` | `image-square`: image | `imageSize`: select (w-100 / w-0) | - |
-| `BASIC_COMPONENT-paragraph` | `element-text`: rich-text | - | - |
-| `BASIC_COMPONENT-separator` | - | `bottomSpacing`: select (1 / 2 / 3 / 4 / 5), `separatorColor`: colorPalette | - |
-| `BASIC_COMPONENT-slider` | `${index}-01-image`: image, `${index}-02-title`: rich-text, `${index}-03-subtitle`: rich-text | `numberOfSlides`: text, `autoHidePlayButton`: checkbox | - |
-| `BASIC_COMPONENT-social` | `01-img`: image, `02-img`: image, `03-img`: image | - | - |
-| `BASIC_COMPONENT-spacer` | - | `height`: select (py-1 / py-2 / py-3 / py-4 / py-5) | - |
-| `BASIC_COMPONENT-tabs` | `title${i+1}`: text | `numberOfTabs`: text, `persistSelectedTab`: checkbox | `${i+1}` |
-| `BASIC_COMPONENT-video` | - | `url`: text, `autoPlay`: checkbox, `loop`: checkbox, `mute`: checkbox, `hideControls`: checkbox, `videoWidth`: text, `videoHeight`: text, `align`: select (flex-start / center / flex-end) | - |
-| `FEATURED_CONTENT-banner-slider` | `${index}-01-image`: image, `${index}-02-title`: rich-text, `${index}-03-subtitle`: rich-text, `${index}-04-link`: link | `numberOfSlides`: text | - |
-| `FOOTERS-footer-nav-dark` | `01-logo`: image, `02-copy`: text, `03-link`: link | - | - |
-| `FOOTERS-footer-nav-light` | `01-logo`: image, `02-copy`: text, `03-link`: link | - | - |
-| `NAVIGATION_BARS-header-dark` | `01-logo`: image, `03-link`: link | - | - |
-| `NAVIGATION_BARS-header-light` | `01-logo`: image, `03-link`: link | - | - |
+| Key | Editables (id: type) | Configuration (field: type) | Drop zones | Embedded widgets |
+| --- | --- | --- | --- | --- |
+| `BASIC_COMPONENT-accordion` | `accordion-title`: text | - | `1` | - |
+| `BASIC_COMPONENT-button` | `action`: action, `link`: link | `type`: select (link / action), `buttonType`: select (primary / secondary / link / outline-primary / outline-secondary), `buttonSize`: select (sm / nm / lg) | - | - |
+| `BASIC_COMPONENT-card` | `01-img`: image, `02-title`: rich-text, `03-content`: rich-text, `04-link`: link | `imageSize`: select (w-100 / w-0) | - | - |
+| `BASIC_COMPONENT-date` | `element-date`: date-time | - | - | - |
+| `BASIC_COMPONENT-dropdown` | `dropdown-text`: text | `buttonType`: select (primary / secondary / link / outline-primary / outline-secondary), `buttonSize`: select (sm / nm / lg), `panelType`: select (regular / full-width / mega-menu), `displayOnHover`: checkbox, `keepOpen`: checkbox | `1` | - |
+| `BASIC_COMPONENT-external-video` | - | `video`: videoSelector, `videoWidth`: text, `videoHeight`: text, `align`: select (flex-start / center / flex-end) | - | - |
+| `BASIC_COMPONENT-heading` | `element-text`: text | `headingLevel`: select (h1 / h2 / h3 / h4 / h5 / h6) | - | - |
+| `BASIC_COMPONENT-html` | `element-html`: html | - | - | - |
+| `BASIC_COMPONENT-image` | `image-square`: image | `imageSize`: select (w-100 / w-0) | - | - |
+| `BASIC_COMPONENT-paragraph` | `element-text`: rich-text | - | - | - |
+| `BASIC_COMPONENT-separator` | - | `bottomSpacing`: select (1 / 2 / 3 / 4 / 5), `separatorColor`: colorPalette | - | - |
+| `BASIC_COMPONENT-slider` | `${index}-01-image`: image, `${index}-02-title`: rich-text, `${index}-03-subtitle`: rich-text | `numberOfSlides`: text, `autoHidePlayButton`: checkbox | - | - |
+| `BASIC_COMPONENT-social` | `01-img`: image, `02-img`: image, `03-img`: image | - | - | - |
+| `BASIC_COMPONENT-spacer` | - | `height`: select (py-1 / py-2 / py-3 / py-4 / py-5) | - | - |
+| `BASIC_COMPONENT-tabs` | `title${i+1}`: text | `numberOfTabs`: text, `persistSelectedTab`: checkbox | `${i+1}` | - |
+| `BASIC_COMPONENT-video` | - | `url`: text, `autoPlay`: checkbox, `loop`: checkbox, `mute`: checkbox, `hideControls`: checkbox, `videoWidth`: text, `videoHeight`: text, `align`: select (flex-start / center / flex-end) | - | - |
+| `FEATURED_CONTENT-banner-slider` | `${index}-01-image`: image, `${index}-02-title`: rich-text, `${index}-03-subtitle`: rich-text, `${index}-04-link`: link | `numberOfSlides`: text | - | - |
+| `FOOTERS-footer-nav-dark` | `01-logo`: image, `02-copy`: text, `03-link`: link | - | - | `nav` |
+| `FOOTERS-footer-nav-light` | `01-logo`: image, `02-copy`: text, `03-link`: link | - | - | `nav` |
+| `NAVIGATION_BARS-header-dark` | `01-logo`: image, `03-link`: link | - | - | `nav` |
+| `NAVIGATION_BARS-header-light` | `01-logo`: image, `03-link`: link | - | - | `nav` |
 
 ## Built-in Widgets
 
