@@ -4,6 +4,20 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-07
+
+For contributors; LDA itself is unchanged.
+
+### Added
+
+- **Issue forms:** new issues start from a bug report, feature or improvement, or task form instead of a blank text box. Each form sets its type label, and the bug report asks for the LDA version, the Liferay version and the CLI.
+- **Pull request template** with the checklist from the contributing guide: the issue link, how the change was tested (including the Liferay version), changelog and docs.
+- **Pull request target check:** a pull request into `master` fails unless it comes from `develop`, a `release/*` or a `fix/*` branch.
+
+### Changed
+
+- `CONTRIBUTING.md` describes the issue forms, the label set, the release and hotfix branches, and how issues are closed by merges into `develop`.
+
 ## [0.3.0] - 2026-12-07
 
 A preview of LDA 1.0, and a rebuild of almost everything since 0.2.2. LDA now runs in Claude Code as well as in Gemini CLI. It builds demos through Liferay's headless APIs instead of clicking through the UI, plans them with you click by click, and verifies every component it deploys. The release is not feature-complete: the open work towards 1.0.0 is tracked in the [LDA Roadmap](https://github.com/users/lr-timbraun/projects/2).
@@ -69,5 +83,6 @@ Every builder skill has a deploy script. Each one validates its input file first
 - Master pages and display page templates are still deployed to the site, not into design libraries.
 - Several skills still work from guides without a deploy script, among them workflows and custom elements.
 
-[Unreleased]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.0...develop
+[Unreleased]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.1...develop
+[0.3.1]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.2.2...v0.3.0

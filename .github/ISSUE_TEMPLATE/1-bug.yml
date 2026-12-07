@@ -1,0 +1,68 @@
+name: Bug report
+description: Something in LDA doesn't work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please write so that someone who has only this issue and the repository can follow it. Leave out passwords, tokens, customer names and private hostnames: this repository is public. Report security problems privately, not here (see the Security section of CONTRIBUTING.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did and what LDA did. Paste error messages and the relevant output as text.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What should have happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The command, skill or agent you ran, and the input it needs (a spec, a layout file, a prompt).
+      placeholder: |
+        1. Run /lda:init in an empty folder
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: lda-version
+    attributes:
+      label: LDA version
+      description: Shown by `claude plugin list` or `gemini extensions list`.
+      placeholder: 0.3.0
+    validations:
+      required: true
+  - type: dropdown
+    id: liferay-version
+    attributes:
+      label: Liferay version
+      description: The supported versions are listed in COMPATIBILITY.md. For any other version, choose Other and name it below.
+      options:
+        - 2026.Q4.2
+        - 2026.Q3.10
+        - 2026.Q1.15 LTS
+        - Other (name it in the description)
+        - Not relevant
+    validations:
+      required: true
+  - type: dropdown
+    id: cli
+    attributes:
+      label: CLI
+      options:
+        - Claude Code
+        - Gemini CLI
+        - Both
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Operating system, LDM version, screenshots, or what you already tried.
