@@ -1,6 +1,7 @@
 <!-- Target branch: develop. Only release/* and fix/* branches (and, rarely, develop) target master. -->
 
 Closes #
+<!-- Several closely related issues: one Closes line each. -->
 
 ## What changed and why
 
@@ -17,7 +18,7 @@ Closes #
 
 ## Checklist
 
-- [ ] One issue, one branch, Conventional Commit title (`<type>(<scope>): <summary>`)
+- [ ] One concern (one issue, or closely related issues each listed with Closes), one branch, Conventional Commit title (`<type>(<scope>): <summary>`)
 - [ ] A line in the `Unreleased` section of `CHANGELOG.md`, if users will notice the change
 - [ ] Docs updated (README, the skill's guides, CONTRIBUTING), if behavior or setup changed
 - [ ] No credentials, customer names or private hostnames in code, docs or this description

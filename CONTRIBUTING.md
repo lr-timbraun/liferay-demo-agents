@@ -95,11 +95,11 @@ A setup script that does all of this in one step is planned in [#75](https://git
 | --- | --- |
 | `master` | The default branch, and released versions only. Every commit on it is a release, tagged `vX.Y.Z`. Users install from it. |
 | `develop` | All work is merged here through pull requests. Development builds come from it. |
-| `<type>/<issue>-<slug>` | One short-lived branch per issue, from `develop`. |
+| `<type>/<issue>-<slug>` | One short-lived branch per issue (or per group of closely related issues, named after the main one), from `develop`. |
 | `release/X.Y.Z` | Prepares a release: cut from `develop`, sets the release version and the changelog, merged into `master`. |
 
 - Name branches after the commit type and the issue, for example `feat/23-commerce-orders` or `fix/41-master-page-name`.
-- Keep a branch to one issue, and merge it within days, not weeks. Rebase on `develop` when it falls behind.
+- Keep a branch to one concern, and merge it within days, not weeks. Rebase on `develop` when it falls behind.
 - Branches are deleted after merging.
 - An urgent fix for a released version branches from `master` as `fix/<issue>-<slug>`, is merged into `master` and released as a patch. The fix itself (not the version change) is then cherry-picked into `develop`.
 - Never merge `master` back into `develop`: it would carry the release version into `develop`'s manifests. Bring individual changes over by cherry-picking.
@@ -139,7 +139,7 @@ Refs #<issue>
 1. Open the pull request against `develop`. GitHub proposes `master` because it is the default branch; change the base. Only `release/*` and `fix/*` branches (and, rarely, `develop`) may target `master`; the check *Pull request target* fails any other pull request into `master`.
 2. **Title:** a Conventional Commit summary. It becomes the commit title when squash-merged.
 3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)), including the Liferay version you verified on. The pull request template has this checklist.
-4. Keep pull requests small: one issue, one concern. Clean-ups unrelated to the issue go into their own issue and pull request.
+4. Keep pull requests small: one concern per pull request, normally one issue. Closely related small issues may share a pull request when splitting them would only add reviews and rebases (for example two documentation changes to the same lines). List each with its own `Closes #N`, keep the pull request easy to review, and don't group an issue that might need to be reverted alone. Unrelated changes, and code together with CI or documentation changes, stay separate. Clean-ups unrelated to the issue go into their own issue and pull request.
 5. All checks must pass, and the maintainer approves the pull request. The author answers each review comment with a change or a reason; new commits need a new approval.
 6. The pull request is squash-merged (title and description become the commit), and GitHub deletes its branch.
 
