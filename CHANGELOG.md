@@ -4,6 +4,22 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-07
+
+A security fix for both microservice templates, newer dependencies for the Python template, and lint and formatting checks for LDA's own code.
+
+### Security
+
+- The microservice templates (Python and Spring Boot) call only the Liferay instance they are configured for. Before, a workflow action posted the caller's token to any absolute `transitionURL` in the request body, so a forged payload could send it to another host. Microservices generated earlier keep the old code: in Python, replace `liferay.py` with the template's and catch `ValueError` around `portal.post(payload["transitionURL"], ...)` as the template's `app.py` does; in Spring Boot, copy the `_resolve` check from the template's `ClaimAutoApproveRestController`.
+
+### Added
+
+- Ruff lints and formats LDA's own Python code; a new `lint` check runs it on every pull request, and the pre-commit hook runs it on staged files (see CONTRIBUTING.md).
+
+### Changed
+
+- The Python microservice template uses Python 3.15, FastAPI 0.165.1, uvicorn 0.55.0, PyJWT 2.15.1 and requests 2.34.2 (tested live against Liferay 2026.Q4).
+
 ## [0.3.2] - 2026-12-07
 
 A security fix for the Python microservice template, clearer installation instructions, and the project's community and security policies.
@@ -102,7 +118,8 @@ Every builder skill has a deploy script. Each one validates its input file first
 - Master pages and display page templates are still deployed to the site, not into design libraries.
 - Several skills still work from guides without a deploy script, among them workflows and custom elements.
 
-[Unreleased]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.2...develop
+[Unreleased]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.3...develop
+[0.3.3]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.2.2...v0.3.0

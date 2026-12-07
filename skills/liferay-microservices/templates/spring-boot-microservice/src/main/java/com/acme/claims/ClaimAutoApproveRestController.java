@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Payload: entryClassPK, entryDTO (the entry, with properties), taskName, nextTransitionNames and
  * transitionURL (a relative path). Taking the transition only works when the task is assigned to
  * the user who triggered the workflow (an empty user assignment in the workflow definition).
+ * Only this Liferay's own origin is ever called: a transitionURL pointing anywhere else is refused.
  */
 @RequestMapping("/claims/auto-approve")
 @RestController
@@ -49,22 +50,66 @@ public class ClaimAutoApproveRestController extends BaseRestController {
 			return ResponseEntity.ok("{}");
 		}
 
-		String transitionURL = payload.getString("transitionURL");
+		URI transitionURI = _resolve(payload.getString("transitionURL"));
 
-		if (!transitionURL.startsWith("http")) {
-			transitionURL =
-				lxcDXPServerProtocol + "://" + lxcDXPMainDomain + transitionURL;
+		if (transitionURI == null) {
+			_log.error(
+				"WORKFLOW claim " + payload.get("entryClassPK") +
+					" refused: transitionURL is not on this microservice's " +
+						"Liferay");
+
+			return ResponseEntity.badRequest(
+			).body(
+				"{\"error\": \"transitionURL is not on this Liferay\"}"
+			);
 		}
 
 		post(
 			"Bearer " + jwt.getTokenValue(), "{\"transitionName\": \"approve\"}",
-			URI.create(transitionURL));
+			transitionURI);
 
 		_log.info(
 			"WORKFLOW claim " + payload.get("entryClassPK") +
 				" approved automatically");
 
 		return ResponseEntity.ok("{}");
+	}
+
+	/**
+	 * Returns the URI for a path on this microservice's Liferay, or null when the value points
+	 * anywhere else: the caller's token must never be sent to another host.
+	 */
+	private URI _resolve(String value) {
+		URI base = URI.create(lxcDXPServerProtocol + "://" + lxcDXPMainDomain);
+
+		try {
+			if (value.startsWith("/") && !value.startsWith("//")) {
+				return base.resolve(value);
+			}
+
+			URI uri = new URI(value);
+
+			if ((uri.getHost() != null) &&
+				uri.getScheme().equalsIgnoreCase(base.getScheme()) &&
+				uri.getHost().equalsIgnoreCase(base.getHost()) &&
+				(_port(uri) == _port(base))) {
+
+				return uri;
+			}
+		}
+		catch (Exception exception) {
+			_log.warn("Invalid transitionURL: " + exception.getMessage());
+		}
+
+		return null;
+	}
+
+	private int _port(URI uri) {
+		if (uri.getPort() != -1) {
+			return uri.getPort();
+		}
+
+		return "http".equalsIgnoreCase(uri.getScheme()) ? 80 : 443;
 	}
 
 	private static final Log _log = LogFactory.getLog(

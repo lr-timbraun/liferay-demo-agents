@@ -10,6 +10,7 @@ Maintains the page-creation skill's built-in catalog.
 builtin-widgets.json is maintained by hand: only add widgets after placing them through the API and
 seeing them render. tests/dry_run_audit.py fails while BUILTIN_CATALOG.md is out of date.
 """
+
 import argparse
 import json
 import re
@@ -19,13 +20,16 @@ from datetime import date
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
 from pathlib import Path
+
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import page_catalog
+
 
 def fetch(url):
     request = urllib.request.Request(url, headers={"User-Agent": "lda-build-page-catalog"})
     with urllib.request.urlopen(request, timeout=60) as response:
         return response.read().decode("utf-8")
+
 
 def fetch_fragments(ref):
     """Reads every built-in fragment of the selected contributor modules from Liferay's source."""
@@ -45,9 +49,11 @@ def fetch_fragments(ref):
 
         folders = sorted({p.rsplit("/", 1)[0] for p in paths if p.startswith(prefix) and p.endswith("/fragment.json")})
         for folder in folders:
-            def read(file_name):
+
+            def read(file_name, folder=folder):
                 path = f"{folder}/{file_name}"
                 return fetch(f"{raw}/{page_catalog.SOURCE_BASE}/{path}") if path in paths else None
+
             meta = json.loads(read("fragment.json"))
             html = read(meta.get("htmlPath", "index.html")) or ""
             configuration = read(meta.get("configurationPath", "configuration.json"))
@@ -67,6 +73,7 @@ def fetch_fragments(ref):
             print(f"  {key}")
     return fragments
 
+
 def main():
     parser = argparse.ArgumentParser(description="Maintain the page-creation built-in catalog.")
     parser.add_argument("--fetch", action="store_true", help="Refresh builtin-fragments.json from Liferay's source")
@@ -76,11 +83,19 @@ def main():
     if args.fetch:
         print(f"Fetching built-in fragments from {page_catalog.SOURCE_REPOSITORY}@{args.ref}...")
         data = {
-            "source": {"repository": page_catalog.SOURCE_REPOSITORY, "ref": args.ref, "fetched": date.today().isoformat()},
+            "source": {
+                "repository": page_catalog.SOURCE_REPOSITORY,
+                "ref": args.ref,
+                "fetched": date.today().isoformat(),
+            },
             "fragments": fetch_fragments(args.ref),
         }
-        page_catalog.FRAGMENTS_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
-        print(f"Wrote {len(data['fragments'])} fragments to {page_catalog.FRAGMENTS_PATH.relative_to(page_catalog.EXTENSION_ROOT).as_posix()}.")
+        page_catalog.FRAGMENTS_PATH.write_text(
+            json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+        )
+        print(
+            f"Wrote {len(data['fragments'])} fragments to {page_catalog.FRAGMENTS_PATH.relative_to(page_catalog.EXTENSION_ROOT).as_posix()}."
+        )
 
     content = page_catalog.render_markdown()
     path = page_catalog.MARKDOWN_PATH
@@ -89,6 +104,7 @@ def main():
         return
     path.write_text(content, encoding="utf-8", newline="\n")
     print(f"Wrote {path.relative_to(page_catalog.EXTENSION_ROOT).as_posix()}.")
+
 
 if __name__ == "__main__":
     main()

@@ -33,7 +33,7 @@ Some steps below depend on repository tooling that is still being set up. Those 
 
 ## Issues and the Roadmap
 
-**Every change starts with an issue.** No code, docs or configuration change is merged without one. The issue explains why the change exists, and the changelog and the Roadmap are built from issues.
+**Every change starts with an issue.** No code, docs or configuration change is merged without one. The issue explains why the change exists, and the changelog and the Roadmap are built from issues. The one exception is Dependabot's dependency update pull requests: they need no issue and no changelog line of their own (the maintainer reviews and tests them like any other change, and the release notes mention notable updates).
 
 The [LDA Roadmap](https://github.com/users/lr-timbraun/projects/2) is the master list of open work. Every issue is in it, with these fields:
 
@@ -108,7 +108,7 @@ A setup script that does all of this in one step is planned in [#75](https://git
 `develop` and `master` are protected by rulesets:
 
 - Nobody pushes to them directly, the maintainer included. Changes arrive only through pull requests.
-- **Review:** a pull request into `develop` needs the approval of the code owner, the maintainer (`.github/CODEOWNERS`). An approval no longer counts once new commits are pushed. GitHub doesn't let authors approve their own pull requests, so the maintainer merges their own with an admin bypass that skips only the review, never the checks. Until `CODEOWNERS` is on `master` (next release), only the maintainer can merge into `master`.
+- **Review:** a pull request into `develop` needs the approval of the code owner, the maintainer (`.github/CODEOWNERS`). An approval no longer counts once new commits are pushed. GitHub doesn't let authors approve their own pull requests, so the maintainer merges their own with an admin bypass that skips only the review, never the checks. Pull requests into `master` need the code owner's approval in the same way.
 - **Checks:** required checks must pass, for everyone: `audit` on both branches, and on `master` also `check` (pull request target).
 - `develop` takes squash merges only, `master` merge commits only (releases and hotfixes keep their history). Pull requests into `master` must be up to date with it.
 - No force pushes, no deleting either branch. Release tags `v*` can only be created by the maintainer and never moved or deleted.
@@ -176,10 +176,24 @@ The audit runs on every push and pull request. It checks manifests, skills, agen
 
 ### Lint and unit tests
 
-Ruff for lint and formatting ([#70](https://github.com/lr-timbraun/liferay-demo-agents/issues/70)) and pytest unit tests for `lib/lda` and the script validators ([#71](https://github.com/lr-timbraun/liferay-demo-agents/issues/71)) are being added to CI. Once they are in place:
+Ruff lints and formats LDA's Python code. Its settings are in `pyproject.toml`, its version is pinned in `requirements-dev.txt`, and the `lint` check runs it on every push and pull request. Install it and run it before you push:
 
 ```bash
-ruff check . && ruff format --check .
+python -m pip install -r requirements-dev.txt
+ruff check --fix . && ruff format .
+```
+
+The pre-commit hook runs the same checks on staged Python files when Ruff is installed. Keep findings fixed, not ignored: a `# noqa: <rule>` needs a comment that says why the rule does not apply there.
+
+Formatting-only commits are listed in `.git-blame-ignore-revs`. GitHub's blame view skips them; for local `git blame`, run once per clone:
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+
+pytest unit tests for `lib/lda` and the script validators ([#71](https://github.com/lr-timbraun/liferay-demo-agents/issues/71)) are being added to CI. Once they are in place:
+
+```bash
 python -m pytest tests/unit
 ```
 
@@ -242,7 +256,7 @@ These rules keep LDA's agents reliable. The audit enforces some of them; reviews
 - Every pull request with a user-visible change adds a line to the `Unreleased` section of `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/) format).
 - From 1.0.0 on, a release needs a passing run of the version test suite on every supported Liferay version ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)). Releases before 1.0.0 say in their notes on which versions they were checked.
 - **Releasing:**
-  1. Cut `release/X.Y.Z` from `develop`. On it, set `X.Y.Z` in `.claude-plugin/plugin.json` and `gemini-extension.json`, and move the `Unreleased` entries of `CHANGELOG.md` into a new `X.Y.Z` section with the date.
+  1. Cut `release/X.Y.Z` from `develop`. On it, set `X.Y.Z` in `.claude-plugin/plugin.json` and `gemini-extension.json`, and move the `Unreleased` entries of `CHANGELOG.md` into a new `X.Y.Z` section with the date. Then merge `master` into the release branch: `master` holds the merge commit of the previous release (and any hotfix), which `develop` lacks, and a pull request into `master` must be up to date with it. Everything on `master` is already on `develop` in its newest form, so in conflicts keep the release branch's side (`git merge -X ours master`). The release branch must then differ from `develop` only in the version and the changelog.
   2. Open a pull request from `release/X.Y.Z` into `master` and merge it with a merge commit (a release keeps its history).
   3. Tag `vX.Y.Z` on the merge commit and publish a GitHub Release with the changelog section as notes. GitHub deletes the release branch.
   4. Bring the changelog section over to `develop` (cherry-pick or a small pull request), never the version. `develop` moves on by itself: once the tag exists, the next development stamp switches to the next minor version.

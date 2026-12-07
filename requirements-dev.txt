@@ -1,0 +1,3 @@
+# Tools for developing LDA itself (not needed to use LDA). CI installs the same pinned versions.
+# Install: python -m pip install -r requirements-dev.txt
+ruff==0.17.6

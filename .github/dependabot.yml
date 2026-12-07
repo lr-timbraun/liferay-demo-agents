@@ -16,6 +16,20 @@ updates:
       github-actions:
         patterns: ["*"]
 
+  # Development tools (requirements-dev.txt: Ruff)
+  - package-ecosystem: pip
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    labels: [chore]
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      dev-tools:
+        patterns: ["*"]
+
   # Microservice templates: what agents copy into demo workspaces
   - package-ecosystem: pip
     directory: /skills/liferay-microservices/templates/python-microservice

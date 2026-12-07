@@ -10,6 +10,7 @@ The role is matched by external reference code; company-, site- and own-scoped p
 file are removed. Permissions on single items (individual scope, e.g. VIEW on one page) are never touched: other
 scripts and agents set those.
 """
+
 import argparse
 import json
 import re
@@ -24,7 +25,13 @@ ERC = re.compile(r"^[A-Z0-9][A-Z0-9_]*$")
 LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
 ACTION = re.compile(r"^[A-Z][A-Z0-9_]*$")
 # Spec role type -> Liferay roleType ("depot" is Liferay's name for Space roles).
-ROLE_TYPES = {"regular": "regular", "site": "site", "organization": "organization", "account": "account", "space": "depot"}
+ROLE_TYPES = {
+    "regular": "regular",
+    "site": "site",
+    "organization": "organization",
+    "account": "account",
+    "space": "depot",
+}
 SCOPE_COMPANY, SCOPE_GROUP, SCOPE_GROUP_TEMPLATE = 1, 2, 3
 # The scopes a role file describes. Individual scope (4) holds permissions on single items, such as a page's VIEW
 # permission set by the page script; the role file never manages those, so they are not compared or removed.
@@ -51,7 +58,7 @@ def validate(data):
         if value is None and field == "description":
             continue
         if not isinstance(value, dict) or not value or not all(isinstance(k, str) and LANGUAGE.match(k) for k in value):
-            problems.append(f"{field}: must be a map of translations, e.g. {{\"en-US\": \"...\"}}")
+            problems.append(f'{field}: must be a map of translations, e.g. {{"en-US": "..."}}')
     scoped = data.get("type") not in (None, "regular")
     for index, permission in enumerate(data.get("permissions", []) or []):
         where = f"permissions[{index}]"
@@ -64,12 +71,20 @@ def validate(data):
         if not isinstance(permission.get("resource"), str) or not permission["resource"]:
             problems.append(f"{where}.resource: required (a resource name, or 'object:<object ERC>')")
         actions = permission.get("actions")
-        if not isinstance(actions, list) or not actions or not all(isinstance(a, str) and ACTION.match(a) for a in actions):
+        if (
+            not isinstance(actions, list)
+            or not actions
+            or not all(isinstance(a, str) and ACTION.match(a) for a in actions)
+        ):
             problems.append(f"{where}.actions: must be a list of action ids such as ['VIEW', 'UPDATE']")
         scope = permission.get("scope", "own" if scoped else "company")
         if scoped and scope != "own":
-            problems.append(f"{where}.scope: {data.get('type')} roles only take 'own' (the permission applies where the user holds the role)")
-        if not scoped and not (scope == "company" or (isinstance(scope, str) and re.match(r"^(site|space):[A-Z0-9_]+$", scope))):
+            problems.append(
+                f"{where}.scope: {data.get('type')} roles only take 'own' (the permission applies where the user holds the role)"
+            )
+        if not scoped and not (
+            scope == "company" or (isinstance(scope, str) and re.match(r"^(site|space):[A-Z0-9_]+$", scope))
+        ):
             problems.append(f"{where}.scope: must be 'company', 'site:<site ERC>' or 'space:<space ERC>'")
     return problems
 
@@ -94,7 +109,11 @@ class Resolver:
         if not resource.startswith("object:"):
             return [(resource, actions)]
         erc = resource.split(":", 1)[1]
-        definition = self.lookup(("object", erc), f"/o/object-admin/v1.0/object-definitions/by-external-reference-code/{quote(erc)}", f"object '{erc}'")
+        definition = self.lookup(
+            ("object", erc),
+            f"/o/object-admin/v1.0/object-definitions/by-external-reference-code/{quote(erc)}",
+            f"object '{erc}'",
+        )
         result = []
         entry_actions = [a for a in actions if a != OBJECT_ADD_ACTION]
         if entry_actions:
@@ -112,15 +131,20 @@ class Resolver:
         if kind == "site":
             site = self.lookup(("site", erc), f"/o/headless-admin-site/v1.0/sites/{quote(erc)}", f"site '{erc}'")
             return SCOPE_GROUP, str(site["id"])
-        space = self.lookup(("space", erc), f"/o/headless-asset-library/v1.0/asset-libraries/{quote(erc)}", f"space '{erc}'")
+        space = self.lookup(
+            ("space", erc), f"/o/headless-asset-library/v1.0/asset-libraries/{quote(erc)}", f"space '{erc}'"
+        )
         return SCOPE_GROUP, str(space["siteId"])
 
 
 def stored_permissions(role):
     """The role's permissions in the scopes a role file manages (individual-scope ones are left out)."""
-    return {(p["resourceName"], int(p["scope"]), str(p["primaryKey"]), action)
-            for p in role.get("rolePermissions") or [] if int(p["scope"]) in MANAGED_SCOPES
-            for action in p.get("actionIds") or []}
+    return {
+        (p["resourceName"], int(p["scope"]), str(p["primaryKey"]), action)
+        for p in role.get("rolePermissions") or []
+        if int(p["scope"]) in MANAGED_SCOPES
+        for action in p.get("actionIds") or []
+    }
 
 
 def deploy(liferay, data):
@@ -129,10 +153,14 @@ def deploy(liferay, data):
     status, existing = liferay.get(f"{ROLES}/by-external-reference-code/{quote(erc)}")
     exists = status == 200
     if exists and existing.get("roleType") != role_type:
-        sys.exit(f"Error: role '{erc}' already exists with type {existing.get('roleType')}; a role's type cannot change.")
+        sys.exit(
+            f"Error: role '{erc}' already exists with type {existing.get('roleType')}; a role's type cannot change."
+        )
 
     # The company id is the primary key of company-scoped permissions.
-    status, company = liferay.jsonws("company/get-company-by-virtual-host", virtualHost=liferay.host.split("://", 1)[1].split("/")[0].split(":")[0])
+    status, company = liferay.jsonws(
+        "company/get-company-by-virtual-host", virtualHost=liferay.host.split("://", 1)[1].split("/")[0].split(":")[0]
+    )
     company_id = company.get("companyId") if status == 200 and isinstance(company, dict) else None
     if company_id is None:
         status, company = liferay.jsonws("company/get-companies")
@@ -147,7 +175,9 @@ def deploy(liferay, data):
         scope = permission.get("scope", "company" if data["type"] == "regular" else "own")
         scope_id, primary_key = resolver.scope(scope, company_id)
         for resource_name, actions in resolver.resources(permission["resource"], permission["actions"]):
-            request_permissions.append({"resourceName": resource_name, "actionIds": actions, "scope": scope_id, "primaryKey": primary_key})
+            request_permissions.append(
+                {"resourceName": resource_name, "actionIds": actions, "scope": scope_id, "primaryKey": primary_key}
+            )
             wanted |= {(resource_name, scope_id, primary_key, a) for a in actions}
 
     body = {
@@ -171,10 +201,19 @@ def deploy(liferay, data):
     # Liferay only adds permissions on update; remove the ones the file no longer lists (never individual-scope ones).
     for resource_name, scope_id, primary_key, action_id in sorted(stored_permissions(role) - wanted):
         status, result = liferay.jsonws(
-            "resourcepermission/remove-resource-permission", groupId=0, companyId=company_id, name=resource_name,
-            scope=scope_id, primKey=primary_key, roleId=role["id"], actionId=action_id)
+            "resourcepermission/remove-resource-permission",
+            groupId=0,
+            companyId=company_id,
+            name=resource_name,
+            scope=scope_id,
+            primKey=primary_key,
+            roleId=role["id"],
+            actionId=action_id,
+        )
         if status != 200:
-            sys.exit(f"Error: could not remove {action_id} on {resource_name} from role '{erc}' (HTTP {status}): {error_text(result)}")
+            sys.exit(
+                f"Error: could not remove {action_id} on {resource_name} from role '{erc}' (HTTP {status}): {error_text(result)}"
+            )
         print(f"Removed {action_id} on {resource_name} (not in the file).")
 
     status, role = liferay.get(f"{ROLES}/by-external-reference-code/{quote(erc)}")
@@ -202,7 +241,9 @@ def main():
             print(f"  - {problem}")
         sys.exit(1)
     if args.check:
-        print(f"OK: {args.file} is valid (role '{data['erc']}', {len(data.get('permissions') or [])} permission row(s)). Liferay was not contacted.")
+        print(
+            f"OK: {args.file} is valid (role '{data['erc']}', {len(data.get('permissions') or [])} permission row(s)). Liferay was not contacted."
+        )
         return
     problems = deploy(Liferay(), data)
     if problems:

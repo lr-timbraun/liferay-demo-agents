@@ -4,10 +4,14 @@
   every call, because Liferay rewrites the tree when the extension is redeployed.
 - verify(request): checks that a call comes from Liferay for this extension's OAuth2 application
   and returns the caller's token, its claims, and a Liferay client acting as the triggering user.
+- Liferay(...).request() calls only this extension's Liferay: an absolute URL to any other origin (for example
+  a transitionURL in a forged payload) is refused before the caller's token is sent.
 """
+
 import logging
 import os
 import pathlib
+import urllib.parse
 
 import jwt
 import requests
@@ -38,6 +42,26 @@ def portal_url(values=None):
     return f"{values.get('com.liferay.lxc.dxp.server.protocol', 'https')}://{values['com.liferay.lxc.dxp.mainDomain']}"
 
 
+def _origin(url):
+    parts = urllib.parse.urlsplit(url)
+    scheme = parts.scheme.lower()
+    try:
+        port = parts.port
+    except ValueError:
+        return None
+    return scheme, (parts.hostname or "").lower(), port or {"http": 80, "https": 443}.get(scheme)
+
+
+def resolve(base, path):
+    """Returns the URL for path on the Liferay at base; refuses anything that would leave that Liferay."""
+    if path.startswith("/") and not path.startswith("//"):
+        return base + path
+    if _origin(path) == _origin(base) and urllib.parse.urlsplit(path).hostname:
+        return path
+    host = urllib.parse.urlsplit(path).netloc or path[:80]
+    raise ValueError(f"refusing to call {host}: not this microservice's Liferay ({base})")
+
+
 class Liferay:
     """Calls Liferay's REST APIs as the user who triggered the action (with the caller's token)."""
 
@@ -46,13 +70,17 @@ class Liferay:
         self.headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
 
     def request(self, method, path, body=None):
-        target = path if path.startswith("http") else self.url + path
+        target = resolve(self.url, path)
         response = requests.request(method, target, json=body, headers=self.headers, verify=TLS_VERIFY, timeout=30)
         log.info("%s %s -> %s", method, path, response.status_code)
         if response.status_code == 403:
             # Never treat this as "no permission, skip": it is usually a missing OAuth scope grant (Liferay can drop
             # grants when it starts), and swallowing it silently breaks the demo. Fail the action instead.
-            log.error("%s %s -> 403: missing OAuth scope grant or role permission; run deploy_microservice.py --verify", method, path)
+            log.error(
+                "%s %s -> 403: missing OAuth scope grant or role permission; run deploy_microservice.py --verify",
+                method,
+                path,
+            )
         if response.status_code >= 400:
             raise RuntimeError(f"{method} {path} failed with HTTP {response.status_code}: {response.text[:300]}")
         return response.json() if response.content else None
@@ -76,14 +104,18 @@ def verify(request: Request):
     url = portal_url(values)
     try:
         jwks_path = values.get(f"{APPLICATION_ERC}.oauth2.jwks.uri", "/o/oauth2/jwks")
-        jwks = requests.get(url + jwks_path if jwks_path.startswith("/") else jwks_path, verify=TLS_VERIFY, timeout=10).json()
+        jwks = requests.get(
+            url + jwks_path if jwks_path.startswith("/") else jwks_path, verify=TLS_VERIFY, timeout=10
+        ).json()
         header_kid = jwt.get_unverified_header(token).get("kid")
         key = next((k for k in jwks["keys"] if k.get("kid") == header_kid), jwks["keys"][0])
         claims = jwt.decode(token, jwt.PyJWK(key).key, algorithms=["RS256"], options={"verify_aud": False})
-        application = requests.get(f"{url}/o/oauth2/application?externalReferenceCode={APPLICATION_ERC}", verify=TLS_VERIFY, timeout=10).json()
+        application = requests.get(
+            f"{url}/o/oauth2/application?externalReferenceCode={APPLICATION_ERC}", verify=TLS_VERIFY, timeout=10
+        ).json()
     except Exception as error:
         log.warning("token verification failed: %s", error)
-        raise HTTPException(401, "invalid token")
+        raise HTTPException(401, "invalid token") from error
     if claims.get("client_id") != application.get("client_id"):
         raise HTTPException(401, "token was not issued for this application")
     return token, claims, Liferay(url, token)

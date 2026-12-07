@@ -3,6 +3,7 @@
 Credentials and host come from the workspace .env through lda.env. Every call returns
 (status, data): data is parsed JSON when the response is JSON, otherwise text.
 """
+
 import base64
 import json
 import ssl
@@ -36,7 +37,10 @@ class Liferay:
             for name, (filename, content, content_type) in files.items():
                 parts.append(
                     f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
-                    f"Content-Type: {content_type}\r\n\r\n".encode() + content + b"\r\n")
+                    f"Content-Type: {content_type}\r\n\r\n".encode()
+                    + content
+                    + b"\r\n"
+                )
             data = b"".join(parts) + f"--{boundary}--\r\n".encode()
             headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
         elif form is not None:
@@ -52,7 +56,9 @@ class Liferay:
         except urllib.error.HTTPError as error:
             return error.code, _parse(error.read())
         except urllib.error.URLError as error:
-            raise SystemExit(f"Error: cannot reach Liferay at {self.host} ({error.reason}). Is the instance running?")
+            raise SystemExit(
+                f"Error: cannot reach Liferay at {self.host} ({error.reason}). Is the instance running?"
+            ) from None
 
     def get(self, path):
         return self.request("GET", path)

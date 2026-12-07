@@ -11,6 +11,7 @@ Planned checks (to be built and tested against this skill's own templates):
 Do not reference this script from skills or agents until it is implemented.
 The audit (tests/dry_run_audit.py) recognises the marker below and skips it.
 """
+
 import sys
 
 for _stream in (sys.stdout, sys.stderr):  # UTF-8 console output, also on Windows
@@ -20,6 +21,6 @@ for _stream in (sys.stdout, sys.stderr):  # UTF-8 console output, also on Window
 
 LDA_PLACEHOLDER = True
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     print("[LINTER] Global JS client extension linter is a placeholder; no checks performed.")
     sys.exit(0)

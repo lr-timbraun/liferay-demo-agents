@@ -10,6 +10,7 @@ Run it from the workspace root. The file format is documented in references/DATA
 The data set and its columns, views, filters, sorts and actions are matched by external reference code;
 children the file no longer lists are deleted, so the result always matches the file.
 """
+
 import argparse
 import json
 import re
@@ -26,7 +27,18 @@ FIELD = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
 LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
 VIEWS = ["table", "list", "cards"]
 SLOTS = ["title", "description", "image", "symbol"]
-RENDERERS = ["default", "label", "date", "dateTime", "boolean", "status", "link", "image", "actionLink", "quantitySelector"]
+RENDERERS = [
+    "default",
+    "label",
+    "date",
+    "dateTime",
+    "boolean",
+    "status",
+    "link",
+    "image",
+    "actionLink",
+    "quantitySelector",
+]
 TARGETS = ["link", "modal", "sidePanel"]
 CHILDREN = ["TableSections", "ListSections", "CardsSections", "SelectionFilters", "DateFilters", "Sorts", "Actions"]
 
@@ -47,15 +59,35 @@ def label_problems(value, where):
         return []
     if isinstance(value, dict) and value and all(isinstance(k, str) and LANGUAGE.match(k) for k in value):
         return []
-    return [f"{where}: a label is required (a string or a map such as {{\"en-US\": \"...\"}}); without one Liferay hides or breaks the element"]
+    return [
+        f'{where}: a label is required (a string or a map such as {{"en-US": "..."}}); without one Liferay hides or breaks the element'
+    ]
 
 
 def validate(data):
     p = []
     if not isinstance(data, dict):
         return ["file: must be a JSON object"]
-    allowed = {"erc", "label", "description", "source", "defaultView", "itemsPerPage", "itemsPerPageOptions", "search", "searchAsYouType",
-               "hideManagementBarWhenEmpty", "fixedFilter", "columns", "list", "cards", "filters", "sorts", "actions", "creationActions"}
+    allowed = {
+        "erc",
+        "label",
+        "description",
+        "source",
+        "defaultView",
+        "itemsPerPage",
+        "itemsPerPageOptions",
+        "search",
+        "searchAsYouType",
+        "hideManagementBarWhenEmpty",
+        "fixedFilter",
+        "columns",
+        "list",
+        "cards",
+        "filters",
+        "sorts",
+        "actions",
+        "creationActions",
+    }
     for key in data:
         if key not in allowed:
             p.append(f"file: unknown property '{key}' (allowed: {sorted(allowed)})")
@@ -65,11 +97,14 @@ def validate(data):
         p.append("label: the data set name is required (a plain string)")
     source = data.get("source")
     if not isinstance(source, dict) or not (
-            ("object" in source and set(source) <= {"object", "site"}) or
-            ("structure" in source and "space" in source and set(source) <= {"structure", "space"}) or
-            ("restApplication" in source and set(source) <= {"restApplication", "restEndpoint", "restSchema"})):
-        p.append("source: {\"object\": \"<ERC>\", \"site\": \"<site ERC, for a site-scoped object>\"}, "
-                 "{\"structure\": \"<CMS structure ERC>\", \"space\": \"<Space ERC>\"}, or {\"restApplication\", \"restEndpoint\", \"restSchema\"}")
+        ("object" in source and set(source) <= {"object", "site"})
+        or ("structure" in source and "space" in source and set(source) <= {"structure", "space"})
+        or ("restApplication" in source and set(source) <= {"restApplication", "restEndpoint", "restSchema"})
+    ):
+        p.append(
+            'source: {"object": "<ERC>", "site": "<site ERC, for a site-scoped object>"}, '
+            '{"structure": "<CMS structure ERC>", "space": "<Space ERC>"}, or {"restApplication", "restEndpoint", "restSchema"}'
+        )
     views = [v for v in VIEWS if (v == "table" and data.get("columns")) or (v != "table" and data.get(v))]
     if not views:
         p.append("file: define at least one view: 'columns' (table), 'list' or 'cards'")
@@ -82,22 +117,35 @@ def validate(data):
             p.append(f"{w}: needs a 'field' (a field name, dot notation for picklists and relationships)")
             continue
         if column["field"] in fields:
-            p.append(f"{w}: field '{column['field']}' is used by two columns; Liferay then shifts every following column")
+            p.append(
+                f"{w}: field '{column['field']}' is used by two columns; Liferay then shifts every following column"
+            )
         fields.append(column["field"])
         p += label_problems(column.get("label"), f"{w}.label")
-        if column.get("renderer", "default") not in RENDERERS and not str(column.get("renderer", "")).startswith("LXC:"):
+        if column.get("renderer", "default") not in RENDERERS and not str(column.get("renderer", "")).startswith(
+            "LXC:"
+        ):
             p.append(f"{w}.renderer: must be one of {RENDERERS} or 'LXC:<cell renderer client extension>'")
         if "." in column["field"] and column.get("sortable"):
             p.append(f"{w}.sortable: dotted fields cannot be sorted by the API; set it to false")
     for view in ("list", "cards"):
         slots = data.get(view)
         if slots is not None:
-            if not isinstance(slots, dict) or not slots or any(k not in SLOTS for k in slots) or not all(FIELD.match(str(v)) for v in slots.values()):
+            if (
+                not isinstance(slots, dict)
+                or not slots
+                or any(k not in SLOTS for k in slots)
+                or not all(FIELD.match(str(v)) for v in slots.values())
+            ):
                 p.append(f"{view}: must map slots {SLOTS} to field names")
     filter_fields = []
     for i, f in enumerate(data.get("filters") or []):
         w = f"filters[{i}]"
-        if not isinstance(f, dict) or f.get("type") not in ("selection", "date", "dateTime") or not FIELD.match(str(f.get("field", ""))):
+        if (
+            not isinstance(f, dict)
+            or f.get("type") not in ("selection", "date", "dateTime")
+            or not FIELD.match(str(f.get("field", "")))
+        ):
             p.append(f"{w}: needs 'type' (selection, date, dateTime) and 'field'")
             continue
         if f["field"] in filter_fields:
@@ -105,10 +153,16 @@ def validate(data):
         filter_fields.append(f["field"])
         p += label_problems(f.get("label"), f"{w}.label")
         if f["type"] == "selection" and not (f.get("picklist") or isinstance(f.get("object"), dict)):
-            p.append(f"{w}: a selection filter needs 'picklist' (picklist ERC) or 'object' ({{\"erc\": ..., \"labelField\": ...}})")
+            p.append(
+                f"{w}: a selection filter needs 'picklist' (picklist ERC) or 'object' ({{\"erc\": ..., \"labelField\": ...}})"
+            )
     for i, s in enumerate(data.get("sorts") or []):
         w = f"sorts[{i}]"
-        if not isinstance(s, dict) or not FIELD.match(str(s.get("field", ""))) or s.get("direction", "asc") not in ("asc", "desc"):
+        if (
+            not isinstance(s, dict)
+            or not FIELD.match(str(s.get("field", "")))
+            or s.get("direction", "asc") not in ("asc", "desc")
+        ):
             p.append(f"{w}: needs 'field' and 'direction' (asc or desc)")
             continue
         p += label_problems(s.get("label"), f"{w}.label")
@@ -143,7 +197,11 @@ class Deployer:
         status, definition = self.liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(erc)}")
         if status != 200:
             sys.exit(f"Error: '{erc}' does not exist; deploy the object or content structure first.")
-        application = definition["restContextPath"][2:] if definition["restContextPath"].startswith("/o/") else definition["restContextPath"]
+        application = (
+            definition["restContextPath"][2:]
+            if definition["restContextPath"].startswith("/o/")
+            else definition["restContextPath"]
+        )
         if "structure" in source:
             endpoint = f"/scopes/{source['space']}"
         elif source.get("site"):
@@ -159,37 +217,81 @@ class Deployer:
         result = {kind: [] for kind in CHILDREN}
         for column in d.get("columns") or []:
             renderer = column.get("renderer", "default")
-            entry = {"externalReferenceCode": self.child_erc("COL", column["field"]), "fieldName": column["field"], "label_i18n": i18n(column["label"]),
-                     "renderer": renderer, "rendererType": "clientExtension" if renderer.startswith("LXC:") else "internal",
-                     "sortable": bool(column.get("sortable", False)), "type": "string"}
+            entry = {
+                "externalReferenceCode": self.child_erc("COL", column["field"]),
+                "fieldName": column["field"],
+                "label_i18n": i18n(column["label"]),
+                "renderer": renderer,
+                "rendererType": "clientExtension" if renderer.startswith("LXC:") else "internal",
+                "sortable": bool(column.get("sortable", False)),
+                "type": "string",
+            }
             result["TableSections"].append(entry)
         for view, kind in (("list", "ListSections"), ("cards", "CardsSections")):
             for slot, field in (d.get(view) or {}).items():
-                result[kind].append({"externalReferenceCode": self.child_erc(view.upper(), slot), "name": slot, "fieldName": field})
+                result[kind].append(
+                    {"externalReferenceCode": self.child_erc(view.upper(), slot), "name": slot, "fieldName": field}
+                )
         for f in d.get("filters") or []:
             if f["type"] == "selection":
-                entry = {"externalReferenceCode": self.child_erc("FILTER", f["field"]), "fieldName": f["field"], "label_i18n": i18n(f["label"]),
-                         "include": True, "multiple": bool(f.get("multiple", True)), "preselectedValues": "[]"}
+                entry = {
+                    "externalReferenceCode": self.child_erc("FILTER", f["field"]),
+                    "fieldName": f["field"],
+                    "label_i18n": i18n(f["label"]),
+                    "include": True,
+                    "multiple": bool(f.get("multiple", True)),
+                    "preselectedValues": "[]",
+                }
                 if f.get("picklist"):
                     entry.update(source=f["picklist"], sourceType="OBJECT_PICKLIST")
                 else:
-                    related = self.liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(f['object']['erc'])}")[1] or {}
+                    related = (
+                        self.liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(f['object']['erc'])}")[1] or {}
+                    )
                     path = related.get("restContextPath", "")
-                    entry.update(sourceType="API_REST_APPLICATION", source=path, restApplication=path[2:], restEndpoint="/",
-                                 restSchema=related.get("name", ""), itemKey="externalReferenceCode", itemLabel=f["object"]["labelField"])
+                    entry.update(
+                        sourceType="API_REST_APPLICATION",
+                        source=path,
+                        restApplication=path[2:],
+                        restEndpoint="/",
+                        restSchema=related.get("name", ""),
+                        itemKey="externalReferenceCode",
+                        itemLabel=f["object"]["labelField"],
+                    )
                 result["SelectionFilters"].append(entry)
             else:
-                result["DateFilters"].append({"externalReferenceCode": self.child_erc("FILTER", f["field"]), "fieldName": f["field"],
-                                              "label_i18n": i18n(f["label"]), "type": "date-time" if f["type"] == "dateTime" else "date"})
+                result["DateFilters"].append(
+                    {
+                        "externalReferenceCode": self.child_erc("FILTER", f["field"]),
+                        "fieldName": f["field"],
+                        "label_i18n": i18n(f["label"]),
+                        "type": "date-time" if f["type"] == "dateTime" else "date",
+                    }
+                )
         for s in d.get("sorts") or []:
-            result["Sorts"].append({"externalReferenceCode": self.child_erc("SORT", f"{s['field']}_{s.get('direction', 'asc')}"), "fieldName": s["field"],
-                                    "label_i18n": i18n(s["label"]), "orderType": s.get("direction", "asc"), "default": bool(s.get("default"))})
+            result["Sorts"].append(
+                {
+                    "externalReferenceCode": self.child_erc("SORT", f"{s['field']}_{s.get('direction', 'asc')}"),
+                    "fieldName": s["field"],
+                    "label_i18n": i18n(s["label"]),
+                    "orderType": s.get("direction", "asc"),
+                    "default": bool(s.get("default")),
+                }
+            )
         for kind, action_type in (("actions", "item"), ("creationActions", "creation")):
             for a in d.get(kind) or []:
-                key = a.get("key") or slug(a["label"] if isinstance(a["label"], str) else next(iter(a["label"].values())))
-                entry = {"externalReferenceCode": self.child_erc("ACTION", f"{action_type}_{key}"), "label_i18n": i18n(a["label"]),
-                         "type": action_type, "target": a.get("target", "link"), "url": a["url"], "icon": a.get("icon", ""),
-                         "permissionKey": a.get("permission", "")}
+                key = a.get("key") or slug(
+                    a["label"] if isinstance(a["label"], str) else next(iter(a["label"].values()))
+                )
+                entry = {
+                    "externalReferenceCode": self.child_erc("ACTION", f"{action_type}_{key}"),
+                    "label_i18n": i18n(a["label"]),
+                    "type": action_type,
+                    "target": a.get("target", "link"),
+                    "url": a["url"],
+                    "icon": a.get("icon", ""),
+                    "permissionKey": a.get("permission", ""),
+                }
                 if a.get("confirmation"):
                     entry["confirmationMessage_i18n"] = i18n(a["confirmation"])
                 result["Actions"].append(entry)
@@ -203,38 +305,59 @@ class Deployer:
 
         # Children the file no longer lists are deleted first: a PUT that leaves one out fails, because
         # the child's link to the data set is required.
-        status, existing = self.liferay.get(f"{path}?nestedFields=" + ",".join(f"dataSetToDataSet{k}" for k in CHILDREN))
+        status, existing = self.liferay.get(
+            f"{path}?nestedFields=" + ",".join(f"dataSetToDataSet{k}" for k in CHILDREN)
+        )
         if status == 200:
             for kind in CHILDREN:
                 wanted = {c["externalReferenceCode"] for c in children[kind]}
                 for child in existing.get(f"dataSetToDataSet{kind}") or []:
                     if child.get("externalReferenceCode") not in wanted:
-                        status, data = self.liferay.request("DELETE", f"{path}/dataSetToDataSet{kind}/{quote(child['externalReferenceCode'])}")
+                        status, data = self.liferay.request(
+                            "DELETE", f"{path}/dataSetToDataSet{kind}/{quote(child['externalReferenceCode'])}"
+                        )
                         if status not in (200, 204):
-                            sys.exit(f"Error: removing {kind} '{child['externalReferenceCode']}' failed (HTTP {status}): {error_text(data)}")
+                            sys.exit(
+                                f"Error: removing {kind} '{child['externalReferenceCode']}' failed (HTTP {status}): {error_text(data)}"
+                            )
                         print(f"Removed {kind} '{child['externalReferenceCode']}' (not in the file).")
 
         views = [v for v in VIEWS if (v == "table" and d.get("columns")) or (v != "table" and d.get(v))]
         options = d.get("itemsPerPageOptions") or [10, 20, 50]
-        body = {"externalReferenceCode": self.erc, "label": d["label"], "description": d.get("description", ""), "active": True,
-                "restApplication": application, "restEndpoint": endpoint, "restSchema": schema,
-                "defaultVisualizationMode": d.get("defaultView", views[0]), "defaultItemsPerPage": d.get("itemsPerPage", 20),
-                "listOfItemsPerPage": ", ".join(str(o) for o in options), "showSearch": d.get("search", True),
-                "searchAsYouType": d.get("searchAsYouType", False), "hideManagementBarInEmptyState": d.get("hideManagementBarWhenEmpty", False),
-                "additionalAPIURLParameters": d.get("fixedFilter", ""),
-                # Column order: a comma-separated list of column ERCs.
-                "tableSectionsOrder": ",".join(c["externalReferenceCode"] for c in children["TableSections"])}
+        body = {
+            "externalReferenceCode": self.erc,
+            "label": d["label"],
+            "description": d.get("description", ""),
+            "active": True,
+            "restApplication": application,
+            "restEndpoint": endpoint,
+            "restSchema": schema,
+            "defaultVisualizationMode": d.get("defaultView", views[0]),
+            "defaultItemsPerPage": d.get("itemsPerPage", 20),
+            "listOfItemsPerPage": ", ".join(str(o) for o in options),
+            "showSearch": d.get("search", True),
+            "searchAsYouType": d.get("searchAsYouType", False),
+            "hideManagementBarInEmptyState": d.get("hideManagementBarWhenEmpty", False),
+            "additionalAPIURLParameters": d.get("fixedFilter", ""),
+            # Column order: a comma-separated list of column ERCs.
+            "tableSectionsOrder": ",".join(c["externalReferenceCode"] for c in children["TableSections"]),
+        }
         for kind in CHILDREN:
             body[f"dataSetToDataSet{kind}"] = children[kind]
         status, data = self.liferay.request("PUT", path, body)
         if status not in (200, 201):
             sys.exit(f"Error: Liferay rejected data set '{self.erc}' (HTTP {status}): {error_text(data)}")
-        print(f"Data set '{self.erc}' (id {data.get('id')}) saved: {application}{endpoint} ({', '.join(f'{len(v)} {k}' for k, v in children.items() if v)}).")
+        print(
+            f"Data set '{self.erc}' (id {data.get('id')}) saved: {application}{endpoint} ({', '.join(f'{len(v)} {k}' for k, v in children.items() if v)})."
+        )
         self.children_sent = children
 
     def verify(self):
         problems = []
-        status, stored = self.liferay.get(f"{DATA_SETS}/by-external-reference-code/{quote(self.erc)}?nestedFields=" + ",".join(f"dataSetToDataSet{k}" for k in CHILDREN))
+        status, stored = self.liferay.get(
+            f"{DATA_SETS}/by-external-reference-code/{quote(self.erc)}?nestedFields="
+            + ",".join(f"dataSetToDataSet{k}" for k in CHILDREN)
+        )
         if status != 200:
             return ["the data set cannot be read back"]
         for kind in CHILDREN:
@@ -247,7 +370,9 @@ class Deployer:
         if status != 200:
             problems.append(f"the data source {url} answers HTTP {status}")
         else:
-            print(f"Data source {url} answers with {rows.get('totalCount', 0) if isinstance(rows, dict) else '?'} item(s).")
+            print(
+                f"Data source {url} answers with {rows.get('totalCount', 0) if isinstance(rows, dict) else '?'} item(s)."
+            )
         return problems
 
 
@@ -277,7 +402,9 @@ def main():
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    print(f"Data set '{data['erc']}' deployed and verified. Place it on a page with {{\"dataSet\": \"{data['erc']}\"}} in a layout file.")
+    print(
+        f'Data set \'{data["erc"]}\' deployed and verified. Place it on a page with {{"dataSet": "{data["erc"]}"}} in a layout file.'
+    )
 
 
 if __name__ == "__main__":

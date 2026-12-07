@@ -9,7 +9,7 @@ The spec names one of two runtimes; both templates are tested end to end:
 | Runtime | Template | Choose it when |
 | --- | --- | --- |
 | **Spring Boot 3** (Java 21) | `templates/spring-boot-microservice/` | Presenters show the code or architecture, or the demo may become a POC: it is Liferay's reference stack, and Liferay's client extension library verifies tokens and provides the HTTP helpers. ~300 MB memory, starts in 10-20 s. |
-| **Python 3.12** (FastAPI) | `templates/python-microservice/` | The logic stays behind the scenes: small (~60 MB), starts in a second, rebuilds in seconds. |
+| **Python** (FastAPI; the version is set in the template's `Dockerfile`) | `templates/python-microservice/` | The logic stays behind the scenes: small (~60 MB), starts in a second, rebuilds in seconds. |
 
 ## Project layout
 
@@ -48,7 +48,7 @@ Every call carries a JWT. In Python, `liferay.verify(request)` checks its signat
 
 Write back with the object's REST API, e.g. `portal.patch(f"/o/c/claims/{payload['classPK']}", {...})`. Avoid loops: an `onAfterUpdate` action that updates its own entry triggers itself again; check a field before writing. On an object with a workflow, every write-back starts a new workflow run on the entry, which calls its workflow actions again.
 
-**Workflow action** (JSON body): `entryClassPK`, `entryClassName`, `entryType`, `taskName`, `nextTransitionNames`, `userId`, `entryDTO` (the entry, with `properties`), `workflowTaskId`, and `transitionURL`. To complete the task, POST `{"transitionName": "<transition>"}` to `transitionURL` (a relative path; `portal.post` handles it). This only works when the task is assigned to the user who triggered it (`<assignments><user/></assignments>`); with a role assignment Liferay answers 403. Liferay waits for the response, and the transition shows a moment later.
+**Workflow action** (JSON body): `entryClassPK`, `entryClassName`, `entryType`, `taskName`, `nextTransitionNames`, `userId`, `entryDTO` (the entry, with `properties`), `workflowTaskId`, and `transitionURL`. To complete the task, POST `{"transitionName": "<transition>"}` to `transitionURL` (a relative path; `portal.post` handles it). The templates call only the configured Liferay: an absolute URL to another host is refused with HTTP 400 before the caller's token is sent, so keep that check when you adapt them. This only works when the task is assigned to the user who triggered it (`<assignments><user/></assignments>`); with a role assignment Liferay answers 403. Liferay waits for the response, and the transition shows a moment later.
 
 ## External services
 

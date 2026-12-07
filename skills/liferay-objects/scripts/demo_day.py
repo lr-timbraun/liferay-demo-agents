@@ -18,6 +18,7 @@ The script changes only the listed date fields of the listed entries, then reads
 the update left each entry's workflow status as it was. This is not a reset: to restore a demo, use an LDM
 snapshot.
 """
+
 import argparse
 import datetime
 import json
@@ -40,7 +41,7 @@ def load(path):
     except (OSError, ValueError) as error:
         return None, [f"{where}: cannot read it ({error})"]
     if not isinstance(data, dict) or set(data) - {"object", "entries"}:
-        return None, [f"{where}: must be {{\"object\": \"<object ERC>\", \"entries\": [...]}}"]
+        return None, [f'{where}: must be {{"object": "<object ERC>", "entries": [...]}}']
     if not isinstance(data.get("object"), str) or not ERC.match(data["object"]):
         problems.append(f"{where}: 'object' must be the object definition's ERC")
     entries = data.get("entries")
@@ -51,7 +52,7 @@ def load(path):
     for index, entry in enumerate(entries):
         e_where = f"{where}: entries[{index}]"
         if not isinstance(entry, dict) or set(entry) - {"erc", "dates"}:
-            problems.append(f"{e_where} must be {{\"erc\": \"...\", \"dates\": {{\"<field>\": \"today+1\"}}}}")
+            problems.append(f'{e_where} must be {{"erc": "...", "dates": {{"<field>": "today+1"}}}}')
             continue
         if not isinstance(entry.get("erc"), str) or not ERC.match(entry["erc"]):
             problems.append(f"{e_where}: 'erc' must be the entry's external reference code")
@@ -64,7 +65,9 @@ def load(path):
             continue
         for field, value in dates.items():
             if not isinstance(value, str) or not VALUE.match(value):
-                problems.append(f"{e_where}: '{field}' must be 'today', 'today+N' or 'today-N', optionally with ' HH:MM', not {value!r}")
+                problems.append(
+                    f"{e_where}: '{field}' must be 'today', 'today+N' or 'today-N', optionally with ' HH:MM', not {value!r}"
+                )
     return data, problems
 
 
@@ -91,7 +94,9 @@ def apply(liferay, data, today):
         return 0, [f"object '{data['object']}' does not exist (HTTP {status})"]
     fields = {}
     for field in definition.get("objectFields") or []:
-        storage = next((s.get("value") for s in field.get("objectFieldSettings") or [] if s.get("name") == "timeStorage"), None)
+        storage = next(
+            (s.get("value") for s in field.get("objectFieldSettings") or [] if s.get("name") == "timeStorage"), None
+        )
         fields[field["name"]] = (field.get("businessType"), storage)
     base = definition["restContextPath"]
     changed = 0
@@ -101,7 +106,11 @@ def apply(liferay, data, today):
         for name, value in entry["dates"].items():
             business_type, storage = fields.get(name, (None, None))
             if business_type not in ("Date", "DateTime"):
-                problems.append(f"{data['object']}: '{name}' is not a Date or DateTime field" if business_type else f"{data['object']}: there is no field '{name}'")
+                problems.append(
+                    f"{data['object']}: '{name}' is not a Date or DateTime field"
+                    if business_type
+                    else f"{data['object']}: there is no field '{name}'"
+                )
                 continue
             if business_type == "Date" and " " in value:
                 problems.append(f"{erc}: '{name}' is a Date field; leave out the time")
@@ -127,8 +136,10 @@ def apply(liferay, data, today):
                 problems.append(f"entry '{erc}': {name} is {after.get(name)}, expected {value}")
         was, now = (before.get("status") or {}).get("label"), (after.get("status") or {}).get("label")
         if was != now:
-            problems.append(f"entry '{erc}': its workflow status changed from {was} to {now}; Liferay started the workflow "
-                            f"again, so take this entry out of the demo-day file and restore the LDM snapshot")
+            problems.append(
+                f"entry '{erc}': its workflow status changed from {was} to {now}; Liferay started the workflow "
+                f"again, so take this entry out of the demo-day file and restore the LDM snapshot"
+            )
         changed += 1
     return changed, problems
 

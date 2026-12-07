@@ -12,6 +12,7 @@ configuration, the APIs the scripts use, search, the available languages, and ea
 grants (which Liferay can drop when it starts). It changes nothing.
 Exit code 0: ready. Exit code 1: something is missing; each problem names its fix.
 """
+
 import argparse
 import re
 import sys
@@ -69,7 +70,9 @@ def main():
     if status == 200:
         print(f"  ok    admin login ({me.get('emailAddress')})")
     elif not api_down:
-        problems.append(f"admin login failed (HTTP {status}): check the credentials in .env (/lda:resume refreshes them)")
+        problems.append(
+            f"admin login failed (HTTP {status}): check the credentials in .env (/lda:resume refreshes them)"
+        )
 
     flags = page_dict(html, "FeatureFlags") or {}
     written = written_flags()
@@ -94,7 +97,9 @@ def main():
             if current == value:
                 print(f"  ok    {name.split('.')[-2]}: {key}={value}")
             else:
-                problems.append(f"{path}: {key} should be {value} (now {current or 'missing'}): run the scaffold (/lda:resume)")
+                problems.append(
+                    f"{path}: {key} should be {value} (now {current or 'missing'}): run the scaffold (/lda:resume)"
+                )
 
     failed = []
     for label, path in REQUIRED_APIS:
@@ -104,8 +109,10 @@ def main():
         else:
             failed.append((label, status))
     if failed and (api_down or len(failed) == len(REQUIRED_APIS)):
-        problems.append("pages answer but the /o/ APIs return 404: Liferay probably started before search was ready. "
-                        "Wait until search is up, then restart Liferay (`ldm restart`)")
+        problems.append(
+            "pages answer but the /o/ APIs return 404: Liferay probably started before search was ready. "
+            "Wait until search is up, then restart Liferay (`ldm restart`)"
+        )
     else:
         for label, status in failed:
             hint = " (a flag that needs a restart?)" if restart else ""
@@ -117,11 +124,15 @@ def main():
         if status == 200 and (found or {}).get("totalCount", 0) > 0:
             print("  ok    search")
         else:
-            problems.append(f"search does not answer (HTTP {status}, no hits for the admin user): check the search container, "
-                            "then restart Liferay")
+            problems.append(
+                f"search does not answer (HTTP {status}, no hits for the admin user): check the search container, "
+                "then restart Liferay"
+            )
 
     # Microservices: Liferay re-registers their OAuth applications on every start and may drop scope grants then.
-    verify_script = Path(__file__).resolve().parents[1] / "skills" / "liferay-microservices" / "scripts" / "deploy_microservice.py"
+    verify_script = (
+        Path(__file__).resolve().parents[1] / "skills" / "liferay-microservices" / "scripts" / "deploy_microservice.py"
+    )
     meta = ldm.read_meta() if Path("meta").exists() else {}
     for project in microservices.find_projects():
         try:
@@ -130,8 +141,10 @@ def main():
             print(f"  info  microservice {project.name}: scope grants not checked ({error})")
             continue
         if missing:
-            problems.append(f"microservice {project.name}: {'; '.join(missing)}. Repair: python \"{verify_script}\" "
-                            f"liferay/client-extensions/{project.name} --verify")
+            problems.append(
+                f'microservice {project.name}: {"; ".join(missing)}. Repair: python "{verify_script}" '
+                f"liferay/client-extensions/{project.name} --verify"
+            )
         else:
             print(f"  ok    microservice {project.name}: every OAuth scope granted")
 
@@ -139,9 +152,11 @@ def main():
     languages = sorted(code.replace("_", "-") for code in available)
     print(f"  info  available languages: {', '.join(languages) or 'unknown'}")
     if args.languages:
-        for language in (l.strip() for l in args.languages.split(",") if l.strip()):
+        for language in (item.strip() for item in args.languages.split(",") if item.strip()):
             if language not in languages:
-                problems.append(f"language {language} is not available in the instance (Instance Settings > Localization)")
+                problems.append(
+                    f"language {language} is not available in the instance (Instance Settings > Localization)"
+                )
 
     if problems:
         print(f"Not ready: {len(problems)} problem(s):")

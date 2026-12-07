@@ -8,12 +8,11 @@ as the user who triggered the action. Payloads (verified on Liferay 2026.Q4):
   entryDTO (the entry), transitionURL (relative path; POST {"transitionName": ...} to it to complete
   the task - only works when the task is assigned to the triggering user, e.g. <assignments><user/>).
 """
-import json
+
 import logging
 
-from fastapi import FastAPI, HTTPException, Request
-
 import liferay
+from fastapi import FastAPI, HTTPException, Request
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("acme-claims-actions")
@@ -38,7 +37,7 @@ async def triage_claim(request: Request):
         portal.patch(f"/o/c/claims/{entry_id}", {"priority": priority})
     except RuntimeError as error:
         log.error("ACTION triage claim %s failed: %s", entry_id, error)
-        raise HTTPException(500, str(error))
+        raise HTTPException(500, str(error)) from error
     log.info("ACTION triage claim %s done: priority=%s", entry_id, priority)
     return {"priority": priority}
 
@@ -52,6 +51,10 @@ async def auto_approve(request: Request):
     if amount >= 1000:
         log.info("WORKFLOW claim %s stays in review (amount %s)", payload["entryClassPK"], amount)
         return {"transition": None}
-    portal.post(payload["transitionURL"], {"transitionName": "approve"})
+    try:
+        portal.post(payload["transitionURL"], {"transitionName": "approve"})
+    except ValueError as error:  # a transitionURL outside this Liferay (see liferay.resolve)
+        log.error("WORKFLOW claim %s refused: %s", payload["entryClassPK"], error)
+        raise HTTPException(400, str(error)) from error
     log.info("WORKFLOW claim %s approved automatically (amount %s)", payload["entryClassPK"], amount)
     return {"transition": "approve"}
