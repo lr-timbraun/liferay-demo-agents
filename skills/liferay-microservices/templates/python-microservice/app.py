@@ -51,6 +51,10 @@ async def auto_approve(request: Request):
     if amount >= 1000:
         log.info("WORKFLOW claim %s stays in review (amount %s)", payload["entryClassPK"], amount)
         return {"transition": None}
-    portal.post(payload["transitionURL"], {"transitionName": "approve"})
+    try:
+        portal.post(payload["transitionURL"], {"transitionName": "approve"})
+    except ValueError as error:  # a transitionURL outside this Liferay (see liferay.resolve)
+        log.error("WORKFLOW claim %s refused: %s", payload["entryClassPK"], error)
+        raise HTTPException(400, str(error)) from error
     log.info("WORKFLOW claim %s approved automatically (amount %s)", payload["entryClassPK"], amount)
     return {"transition": "approve"}
