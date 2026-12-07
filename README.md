@@ -84,6 +84,8 @@ Before starting, ensure you have the following installed and configured locally:
 
 LDA will automatically check if these have been installed and won't initialize projects without them.
 
+**Liferay version:** use one of the versions in [COMPATIBILITY.md](COMPATIBILITY.md). LDA supports the latest two quarterly releases and the latest LTS release, each on its newest patch release.
+
 ### 2. Enable Required Feature Flags
 To use all of the advanced features of Liferay Demo Agents (such as the MCP Server, Page Management REST API, and New CMS), you must enable Liferay's developer feature flags.
 

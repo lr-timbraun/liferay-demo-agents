@@ -156,7 +156,8 @@ Most of LDA talks to Liferay, and Liferay's APIs change between releases. A chan
 - Check the result the way a demo would see it: read it back through the API, and for anything visible, in the browser.
 - Where permissions matter, check once as a non-admin demo user, not only as the administrator.
 - If the change differs per CLI (profiles, commands), check it in both Claude Code and Gemini CLI.
-- In the pull request, state what you ran and the Liferay version (for example 2026.Q4.1). A compatibility table per skill is planned in [#76](https://github.com/lr-timbraun/liferay-demo-agents/issues/76).
+- Verify on one of the supported Liferay versions in [COMPATIBILITY.md](COMPATIBILITY.md), preferably the newest. In the pull request, state what you ran and the version (for example 2026.Q4.2).
+- Before a release, and whenever the supported versions change, the version test suite runs every skill on every supported version ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)); its results go into `COMPATIBILITY.md` ([#76](https://github.com/lr-timbraun/liferay-demo-agents/issues/76)).
 
 Clean up what your test created, or use a test workspace you can reset with an LDM snapshot.
 
@@ -200,6 +201,7 @@ These rules keep LDA's agents reliable. The audit enforces some of them; reviews
 - LDA follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. Breaking changes (see [Commits](#commits)) raise MAJOR, new capabilities MINOR, fixes PATCH.
 - Development builds carry `<next version>-dev-<n>`, for example `1.0.0-dev-202`. Claude Code only updates an installed plugin when the version changes, so every change on `develop` gets a new number. Today the pre-commit hook stamps it on every commit; moving the stamp to `develop` only, so parallel branches don't conflict, is planned in [#68](https://github.com/lr-timbraun/liferay-demo-agents/issues/68).
 - Every pull request with a user-visible change adds a line to the `Unreleased` section of `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/) format).
+- A release needs a passing run of the version test suite on every supported Liferay version.
 - A release is a pull request from `develop` into `master` that sets the version and moves the changelog section, followed by a `vX.Y.Z` tag and a GitHub Release. Release candidates are tagged `vX.Y.Z-rc.N` on `develop`. The changelog, release steps and a release workflow are being set up in [#69](https://github.com/lr-timbraun/liferay-demo-agents/issues/69).
 
 ## AI-assisted contributions
