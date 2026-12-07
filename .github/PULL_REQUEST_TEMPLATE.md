@@ -1,0 +1,24 @@
+<!-- Target branch: develop. Only release/* and fix/* branches (and, rarely, develop) target master. -->
+
+Closes #
+
+## What changed and why
+
+<!-- The change in a few sentences, and why it is needed. The issue holds the background; don't repeat it. -->
+
+## How it was tested
+
+- [ ] Audit: `python tests/dry_run_audit.py` passes with no new warnings
+- [ ] Lint and unit tests, once they are in CI (#70, #71)
+- [ ] Live check against a real Liferay instance, if the change touches a script, a skill's API usage, a spec format or an agent's instructions
+  - What I ran:
+  - Liferay version (see COMPATIBILITY.md):
+  - CLI: Claude Code / Gemini CLI / both
+
+## Checklist
+
+- [ ] One issue, one branch, Conventional Commit title (`<type>(<scope>): <summary>`)
+- [ ] A line in the `Unreleased` section of `CHANGELOG.md`, if users will notice the change
+- [ ] Docs updated (README, the skill's guides, CONTRIBUTING), if behavior or setup changed
+- [ ] No credentials, customer names or private hostnames in code, docs or this description
+- [ ] Manifests' version not changed (the development version is stamped automatically)

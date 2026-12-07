@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and installation help
+    url: https://github.com/lr-timbraun/liferay-demo-agents#readme
+    about: Installation, setup and the demo lifecycle are described in the README.
+  - name: Contributing guide
+    url: https://github.com/lr-timbraun/liferay-demo-agents/blob/master/CONTRIBUTING.md
+    about: How issues, branches, pull requests and releases work.
+  - name: Security problems
+    url: https://github.com/lr-timbraun/liferay-demo-agents/blob/master/CONTRIBUTING.md#security
+    about: Don't report security problems in a public issue; see how to report them privately.
