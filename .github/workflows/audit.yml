@@ -26,5 +26,10 @@ jobs:
       - name: Install script dependencies
         run: python -m pip install playwright
 
+      # The version policy check compares the manifest version with the pull request's base branch.
+      - name: Fetch the base branch
+        if: github.event_name == 'pull_request'
+        run: git fetch --depth=1 origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
+
       - name: Run audit
         run: python tests/dry_run_audit.py

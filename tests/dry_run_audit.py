@@ -31,6 +31,9 @@ AGENTS_DIR = ROOT / "agents-src"  # the generated per-CLI agent files are checke
 PROFILES_DIR = ROOT / "profiles"
 ORCHESTRATOR = ROOT / "templates" / "ORCHESTRATOR.template.md"
 REGISTRY = ROOT / "templates" / "SWARM_REGISTRY.md"
+
+# MAJOR.MINOR.PATCH with an optional pre-release such as -dev.231 (https://semver.org)
+SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
 EXCLUDED_DIRS = {".git", "__pycache__", "node_modules", "test-projects", "plan", ".gemini", ".claude"}
 
 # Agent sections that every sub-agent definition is expected to contain.
@@ -180,11 +183,13 @@ def check_manifests(r):
     market = manifests.get(".claude-plugin/marketplace.json", {})
 
     if gemini and plugin:
-        # Claude Code refreshes an installed plugin only when its version changes: the pre-commit hook stamps
-        # 1.0.0-dev-<commit number> into both manifests (scripts/stamp-dev-version.py).
-        if "version" in plugin and gemini.get("version") != plugin.get("version"):
+        # Both CLIs update an installed copy only when the manifest version changes. Both manifests carry the same
+        # SemVer version: a release on master, <next release>-dev.<n> on develop (see check_version_policy).
+        if gemini.get("version") != plugin.get("version"):
             r.error(check, ".claude-plugin/plugin.json",
                     f"version {plugin.get('version')!r} differs from gemini-extension.json {gemini.get('version')!r}")
+        elif not SEMVER_RE.match(str(gemini.get("version", ""))):
+            r.error(check, "gemini-extension.json", f"version {gemini.get('version')!r} is not a SemVer version")
         else:
             r.ok(check)
     if plugin and market:
@@ -572,8 +577,49 @@ def check_scaffold_paths(r):
                 r.error(check, f"{rel(script)}:{lineno}", f"reads '{rel(target)}' which does not exist")
 
 
+def version_tuple(version):
+    m = re.match(r"^(\d+)\.(\d+)\.(\d+)", str(version))
+    return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+
+
+def check_version_policy(r):
+    """In a pull request, the manifest version may only change on the way into master (the release pull request).
+
+    Issue branches never change it: the Action .github/workflows/dev-version.yml stamps <next release>-dev.<n> on
+    develop after every merge, so parallel pull requests can't conflict over the version. GitHub Actions sets
+    GITHUB_BASE_REF for pull requests; locally the check is skipped.
+    """
+    check = "Version policy"
+    base = os.environ.get("GITHUB_BASE_REF")
+    if not base:
+        r.ok(check)
+        return
+    result = subprocess.run(["git", "show", f"origin/{base}:gemini-extension.json"], cwd=ROOT,
+                            capture_output=True, text=True, encoding="utf-8")
+    if result.returncode != 0:
+        r.warn(check, "gemini-extension.json", f"cannot read the version on origin/{base} (fetch the base branch)")
+        return
+    before = json.loads(result.stdout).get("version")
+    now = json.loads(read(ROOT / "gemini-extension.json")).get("version")
+    if before == now:
+        r.ok(check)
+    elif base == "master":
+        if "-" in str(now):
+            r.error(check, "gemini-extension.json", f"a pull request into master must set a release version, not {now!r}")
+        else:
+            r.ok(check)
+    elif re.fullmatch(r"\d+\.\d+\.\d+-dev", str(now)) and version_tuple(now) > version_tuple(before):
+        r.ok(check)  # planning a higher next release (a major or patch instead of the next minor)
+    else:
+        r.error(check, "gemini-extension.json",
+                f"changes the version from {before!r} to {now!r}; only the dev-version Action on develop and the "
+                "release pull request into master change it, or a pull request into develop that raises the next "
+                "release as 'X.Y.Z-dev'")
+
+
 CHECKS = [
     ("Manifests", check_manifests),
+    ("Version policy", check_version_policy),
     ("Skills", check_skills),
     ("Agents", check_agents),
     ("Swarm registry", check_registry),

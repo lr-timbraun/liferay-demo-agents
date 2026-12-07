@@ -1,6 +1,7 @@
 """Which copy of LDA is running: the version, the commit, and the folder it runs from.
 
-Development versions are 1.0.0-dev-<commit number>, stamped on every commit by scripts/stamp-dev-version.py.
+Releases carry their version (1.0.0); develop carries <next release>-dev.<n>, stamped after every merge by the
+Development version workflow (scripts/stamp-dev-version.py).
 A development checkout also reports its git commit; an installed copy has no git data, so its commit is unknown
 unless its folder is named after one.
 """
@@ -13,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def label():
-    """The version, e.g. 1.0.0-dev-192 (the same in gemini-extension.json and plugin.json)."""
+    """The version, e.g. 1.0.0 or 1.0.0-dev.231 (the same in gemini-extension.json and plugin.json)."""
     try:
         return json.loads((ROOT / "gemini-extension.json").read_text(encoding="utf-8"))["version"]
     except (OSError, ValueError, KeyError):

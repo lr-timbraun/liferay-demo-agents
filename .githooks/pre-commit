@@ -1,7 +1,7 @@
 #!/bin/sh
-# Stamps the development version (1.0.0-dev-<commit number>) and regenerates LDA's generated files before every
-# commit, and stages them, so each commit installs as a new version with agent files, registry and catalog that
-# match their sources.
+# Regenerates LDA's generated files (agent files, registry, catalog) before every commit and stages them, so each
+# commit carries generated files that match their sources. The development version is not stamped here: a GitHub
+# Action does that on develop after every merge (.github/workflows/dev-version.yml).
 #
 # Enable once per clone:   git config core.hooksPath .githooks
 # Skip for one commit:     git commit --no-verify   (the GitHub audit check still catches stale files)
@@ -21,10 +21,6 @@ if [ -z "$PYTHON" ]; then
     echo "pre-commit: Python 3.10+ not found; cannot regenerate LDA's generated files." >&2
     exit 1
 fi
-
-# Every development commit gets its own version (1.0.0-dev-<commit number>), so installs pick it up
-"$PYTHON" scripts/stamp-dev-version.py >/dev/null
-git add -- gemini-extension.json .claude-plugin/plugin.json
 
 # What the generators read (sources and the generator code), and the files they write
 SOURCES="agents-src profiles skills/page-creation/data scripts/build-agents.py scripts/build-registry.py scripts/build-page-catalog.py lib/lda/agent_build.py lib/lda/registry.py lib/lda/page_catalog.py"
