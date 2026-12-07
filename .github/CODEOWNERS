@@ -1,0 +1,3 @@
+# The maintainer reviews every change: a pull request into develop or master needs the code owner's approval
+# (enforced by the rulesets, see CONTRIBUTING.md, "Branches").
+* @lr-timbraun

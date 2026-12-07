@@ -102,10 +102,11 @@ A setup script that does all of this in one step is planned in [#75](https://git
 
 `develop` and `master` are protected by rulesets:
 
-- Nobody pushes to them directly, the maintainer included. Changes arrive only through pull requests, and only the maintainer merges them.
-- Required checks must pass: `audit` on both, and on `master` also `check` (pull request target). The maintainer can't skip them either.
+- Nobody pushes to them directly, the maintainer included. Changes arrive only through pull requests.
+- **Review:** a pull request into `develop` needs the approval of the code owner, the maintainer (`.github/CODEOWNERS`). An approval no longer counts once new commits are pushed. GitHub doesn't let authors approve their own pull requests, so the maintainer merges their own with an admin bypass that skips only the review, never the checks. Until `CODEOWNERS` is on `master` (next release), only the maintainer can merge into `master`.
+- **Checks:** required checks must pass, for everyone: `audit` on both branches, and on `master` also `check` (pull request target).
 - `develop` takes squash merges only, `master` merge commits only (releases and hotfixes keep their history). Pull requests into `master` must be up to date with it.
-- No force pushes, no deleting either branch. Release tags `v*` can only be created, and never moved or deleted, by the maintainer.
+- No force pushes, no deleting either branch. Release tags `v*` can only be created by the maintainer and never moved or deleted.
 - Merged branches are deleted automatically.
 - The *Development version* workflow pushes its version stamp to `develop` with a deploy key that only it can use: the key is a secret of the environment `dev-version`, which only `develop` may use, and it bypasses only the `develop` rulesets.
 - In an emergency the maintainer switches a ruleset off temporarily, and back on afterwards.
@@ -135,8 +136,8 @@ Refs #<issue>
 2. **Title:** a Conventional Commit summary. It becomes the commit title when squash-merged.
 3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)), including the Liferay version you verified on. The pull request template has this checklist.
 4. Keep pull requests small: one issue, one concern. Clean-ups unrelated to the issue go into their own issue and pull request.
-5. All checks must pass. The maintainer reviews every pull request; the author answers each review comment with a change or a reason.
-6. The maintainer squash-merges the pull request (title and description become the commit), and GitHub deletes its branch.
+5. All checks must pass, and the maintainer approves the pull request. The author answers each review comment with a change or a reason; new commits need a new approval.
+6. The pull request is squash-merged (title and description become the commit), and GitHub deletes its branch.
 
 ## Quality gates
 
