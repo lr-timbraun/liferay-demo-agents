@@ -1,5 +1,7 @@
 # Contributing to LDA
 
+> LDA is **not** an official Liferay product and is **not supported by Liferay**. It is a community project maintained by [@lr-timbraun](https://github.com/lr-timbraun) and its contributors. Please don't contact Liferay Support about LDA; use this repository's issues.
+
 Thank you for helping improve the Liferay Demo Agents (LDA). This guide is the standard for every change to this repository, whether a person or an AI assistant writes it. It keeps changes small, traceable and verified against a real Liferay instance.
 
 Some steps below depend on repository tooling that is still being set up. Those steps link the issue that sets them up; until it is closed, follow the step by hand.

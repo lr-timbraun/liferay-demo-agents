@@ -1,5 +1,7 @@
 # Liferay Demo Agent Framework
 
+> ℹ️ **Community project:** LDA is **not** an official Liferay product and is **not supported by Liferay**. Please don't contact Liferay Support about it; report problems in this repository's [issues](https://github.com/lr-timbraun/liferay-demo-agents/issues). See [About this project](#-about-this-project).
+
 This repository houses the configuration, specialized agent personas, custom skills, and local automation scripts designed for **Claude Code** and **Gemini CLI** to automate the development, packaging, and validation of Liferay DXP demonstrations locally using **Liferay Docker Manager (LDM)** and **Blade CLI**.
 
 It is tailored specifically for building visually stunning, "Boardroom Ready" proof-of-concepts and demos with speed, consistency, and structural integrity.
@@ -215,6 +217,12 @@ git config core.hooksPath .githooks
 **Versions.** `master` carries the release version (for example `1.0.0`); `develop` carries the development version `<next release>-dev.<n>` (for example `1.0.0-dev.231`). Claude Code and Gemini CLI update an installed copy only when this version changes, so after every merge into `develop` the **Development version** workflow stamps the next number into `.claude-plugin/plugin.json` and `gemini-extension.json` (`scripts/stamp-dev-version.py`) and commits it. After a release (a `vX.Y.Z` tag), the next stamp moves `develop` to the next minor version; a pull request may raise it to a major or patch version as `X.Y.Z-dev`. Apart from that, issue branches never change the version, so parallel pull requests can't conflict over it; the audit rejects a pull request into `develop` that does.
 
 When a commit touches agent sources, profiles, catalog data or a generator, the hook reruns `build-agents.py`, `build-registry.py` and `build-page-catalog.py` and adds their output to the commit. It refuses the commit if one of those sources has unstaged changes, since the generated files would then not match the commit. On GitHub, the **Audit** workflow runs `tests/dry_run_audit.py` on every push and pull request and fails if a generated file is out of date.
+
+---
+
+## ℹ️ About this project
+
+LDA is a community project maintained by [@lr-timbraun](https://github.com/lr-timbraun) and its contributors. It is not an official Liferay product, it is not supported by Liferay, and Liferay Support can't help with it. Questions and problems go to this repository's [issues](https://github.com/lr-timbraun/liferay-demo-agents/issues); security problems are reported privately as described in [SECURITY.md](SECURITY.md). LDA is provided as is, without warranty, under the MIT License below.
 
 ---
 
