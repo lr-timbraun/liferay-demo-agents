@@ -1,0 +1,50 @@
+#!/bin/sh
+# Regenerates LDA's generated files (agent files, registry, catalog) before every commit and stages them, so each
+# commit carries generated files that match their sources. The development version is not stamped here: a GitHub
+# Action does that on develop after every merge (.github/workflows/dev-version.yml).
+#
+# Enable once per clone:   git config core.hooksPath .githooks
+# Skip for one commit:     git commit --no-verify   (the GitHub audit check still catches stale files)
+
+set -e
+cd "$(git rev-parse --show-toplevel)"
+
+# Pick a working Python 3 (on Windows, "python3" can be a store stub that does not run)
+PYTHON=""
+for candidate in python3 python py; do
+    if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c "import sys; sys.exit(sys.version_info < (3, 10))" >/dev/null 2>&1; then
+        PYTHON="$candidate"
+        break
+    fi
+done
+if [ -z "$PYTHON" ]; then
+    echo "pre-commit: Python 3.10+ not found; cannot regenerate LDA's generated files." >&2
+    exit 1
+fi
+
+# What the generators read (sources and the generator code), and the files they write
+SOURCES="agents-src profiles skills/page-creation/data scripts/build-agents.py scripts/build-registry.py scripts/build-page-catalog.py lib/lda/agent_build.py lib/lda/registry.py lib/lda/page_catalog.py"
+GENERATED="agents build/claude/agents templates/ORCHESTRATOR.claude.md templates/ORCHESTRATOR.gemini.md .claude-plugin/plugin.json templates/SWARM_REGISTRY.md skills/page-creation/references/BUILTIN_CATALOG.md"
+
+# Commits that touch none of these leave the generated files alone
+# shellcheck disable=SC2086
+if git diff --cached --quiet -- $SOURCES $GENERATED; then
+    exit 0
+fi
+
+"$PYTHON" scripts/build-agents.py >/dev/null
+"$PYTHON" scripts/build-registry.py >/dev/null
+"$PYTHON" scripts/build-page-catalog.py >/dev/null
+
+# The generators read the working tree. If a source has unstaged changes, the generated files
+# would describe a state this commit does not contain, so stop and let the user decide.
+# shellcheck disable=SC2086
+if ! git diff --quiet -- $SOURCES; then
+    echo "pre-commit: these sources have unstaged changes, so the generated files would not match this commit:" >&2
+    git diff --name-only -- $SOURCES | sed 's/^/  /' >&2
+    echo "Stage them (git add) or stash them, then commit again." >&2
+    exit 1
+fi
+
+# shellcheck disable=SC2086
+git add -A -- $GENERATED

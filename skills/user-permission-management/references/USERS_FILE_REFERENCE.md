@@ -1,0 +1,84 @@
+# Users File Reference
+
+A users file describes organizations, accounts, user groups, users, and every membership and role assignment between them. `scripts/deploy_users.py` creates or updates everything by external reference code, adds the memberships, and verifies the result, including that every user can log in with the demo password. Write the file to `liferay/users/<slug>/users.json`; the example is `templates/users.json`.
+
+Items are created in the order organizations, accounts, user groups, users, memberships, so one file is complete on its own. Roles, sites and Spaces it refers to must be deployed first (role files, site files).
+
+## Top level
+
+| Property | Required | Description |
+| --- | --- | --- |
+| `password` | yes | The shared demo password of every user (at least 8 characters, letters and digits). |
+| `defaultLanguage` | no | Language of users without their own, e.g. `en-US` (default). |
+| `organizations`, `accounts`, `userGroups`, `users`, `memberships` | no | Lists, described below. |
+
+Login behavior (no password change at first login, no terms of use, no reminder question) is set by the LDM instance; the script checks that every user can log in.
+
+## `organizations`
+
+Parents before children.
+
+| Property | Required | Description |
+| --- | --- | --- |
+| `erc` | yes | Organization ERC (uppercase letters, digits, `_`). |
+| `name` | yes | Name. |
+| `parent` | no | ERC of an organization listed earlier. |
+| `country` | no | ISO 3166 alpha-2 code, e.g. `DE`. |
+| `region` | no | Region code within the country, e.g. `BY`. |
+| `description` | no | What the organization stands for. |
+
+## `accounts`
+
+| Property | Required | Description |
+| --- | --- | --- |
+| `erc` | yes | Account ERC. |
+| `name` | yes | Company or person name. |
+| `type` | no | `business` (default) or `person`. |
+| `description`, `taxId` | no | Text. |
+| `domains` | no | Email domains, e.g. `["alpine-logistics.com"]`. Regular domains only: Liferay rejects reserved endings such as `.example`. |
+| `parent` | no | ERC of an account listed earlier. |
+| `organizations` | no | ERCs of organizations in this file. |
+| `addresses` | no | List of addresses: `erc`, `name`, `type` (`billing`, `shipping`, `billing-and-shipping`), `street`, `postalCode`, `city`, `region` (optional code), `country` (alpha-2), and `defaultBilling` / `defaultShipping` (`true` on at most one address each). |
+
+## `accountGroups`
+
+`erc`, `name`, `description`, and `accounts` (account ERCs from this file). Commerce price lists and discounts target account groups by ERC.
+
+## `userGroups`
+
+`erc`, `name`, `description`. Users join them through memberships of type `userGroup`.
+
+## `users`
+
+| Property | Required | Description |
+| --- | --- | --- |
+| `erc` | yes | User ERC. |
+| `givenName`, `familyName` | yes | Realistic names, never "Test". |
+| `email` | yes | Lowercase, on the demo's regular domain (`firstname.lastname@<domain>`). |
+| `screenName` | yes | Lowercase letters, digits, `.`, `_`, `-`, e.g. `anna.berger`. |
+| `jobTitle` | no | Job title. |
+| `language` | no | e.g. `de-DE`. |
+| `image` | no | Profile image file, relative to the users file (e.g. `anna-berger.jpg`). A missing file is a warning, not an error. |
+| `birthDate` | no | Date of birth, e.g. `1985-04-12`. |
+| `addresses` | no | The user's own postal addresses: `[{"erc", "type", "street", "street2", "postalCode", "city", "region", "country", "primary"}]`. `type` is `personal` (default), `business` or `other`; `country` is a two-letter code (`DE`), `region` a region code; at most one is `primary`. Every run replaces the user's addresses with these. |
+
+## `memberships`
+
+One row per user (or user group) and container. `roles` are role ERCs, built-in (`L_...`) or from role files.
+
+| `type` | `container` | `roles` |
+| --- | --- | --- |
+| `regular` | none | Regular roles (at least one). |
+| `site` | Site ERC | Site roles; empty means plain membership (`L_SITE_MEMBER`). Any site role also makes the user a member. |
+| `space` | Space ERC | Space roles; default `L_ASSET_LIBRARY_MEMBER`. Also allowed for a `userGroup` instead of a `user`. |
+| `organization` | Organization ERC from this file | Organization roles (optional), e.g. `L_ORGANIZATION_ADMINISTRATOR`. |
+| `account` | Account ERC from this file | Account roles (optional), e.g. `L_ACCOUNT_ADMINISTRATOR`, `L_BUYER`. |
+| `userGroup` | User group ERC from this file | None. |
+
+Each row names `user` (an email from `users`) or, for Space memberships only, `userGroup` (an ERC from `userGroups`).
+
+## Behavior
+
+- Running the same file again updates everything in place. Memberships and roles are only added, never removed: to take one away, remove it in Liferay.
+- The password is only set when the demo login does not work yet, because Liferay refuses setting the current password again.
+- Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

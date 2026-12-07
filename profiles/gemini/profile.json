@@ -1,0 +1,9 @@
+{
+  "cli": "Gemini CLI",
+  "agentsDir": "agents",
+  "orchestrator": "templates/ORCHESTRATOR.gemini.md",
+  "frontmatter": {
+    "defaults": {},
+    "agents": {}
+  }
+}

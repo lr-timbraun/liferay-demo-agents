@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""
+Creates or updates one site, its Spaces and its design libraries from a site file, then verifies the result.
+
+  python <skill_dir>/scripts/deploy_site.py liferay/sites/<slug>/site.json           Deploy and verify.
+  python <skill_dir>/scripts/deploy_site.py liferay/sites/<slug>/site.json --check   Validate the file offline.
+
+Run it from the workspace root. The file format is documented in references/SITE_FILE_REFERENCE.md.
+Everything is matched by external reference code, so running the same file again updates in place.
+"""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda.rest import Liferay, error_text, quote
+
+SITES = "/o/headless-admin-site/v1.0/sites"
+SPACES = "/o/headless-asset-library/v1.0/asset-libraries"
+ERC = re.compile(r"^[A-Z0-9][A-Z0-9_]*$")
+LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
+FRIENDLY_URL = re.compile(r"^/[a-z0-9][a-z0-9-]*$")
+MEMBERSHIP_TYPES = ["open", "private", "restricted"]
+HOSTNAME = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$")
+
+
+class Problems(list):
+    def add(self, where, message):
+        self.append(f"{where}: {message}")
+
+
+def text_map(value, languages, default, where, problems, required=True):
+    """A text value: a plain string (stored in the default language) or a map per language."""
+    if value is None:
+        if required:
+            problems.add(where, "is required")
+        return {}
+    if isinstance(value, str):
+        return {default: value}
+    if not isinstance(value, dict) or not value:
+        problems.add(where, "must be a string or a map of translations")
+        return {}
+    for language in value:
+        if language not in languages:
+            problems.add(where, f"language '{language}' is not one of the languages {languages}")
+    if default not in value:
+        problems.add(where, f"needs a value in the default language '{default}'")
+    return value
+
+
+def languages_of(item, where, problems):
+    default = item.get("defaultLanguage")
+    languages = item.get("languages")
+    if not isinstance(default, str) or not LANGUAGE.match(default):
+        problems.add(where, "'defaultLanguage' must be a language code such as 'en-US'")
+        default = "en-US"
+    if not isinstance(languages, list) or not languages or not all(isinstance(l, str) and LANGUAGE.match(l) for l in languages):
+        problems.add(where, "'languages' must be a list of language codes such as ['en-US', 'de-DE']")
+        languages = [default]
+    if default not in languages:
+        problems.add(where, "'languages' must include the default language")
+    return default, languages
+
+
+def underscore(language):
+    return language.replace("-", "_")
+
+
+def check_erc(value, where, problems):
+    if not isinstance(value, str) or not ERC.match(value) or value.startswith("L_"):
+        problems.add(where, "must be an ERC of uppercase letters, digits and '_' (the 'L_' prefix is reserved for Liferay)")
+
+
+def unknown_keys(item, allowed, where, problems):
+    for key in item:
+        if key not in allowed:
+            problems.add(where, f"unknown property '{key}' (allowed: {sorted(allowed)})")
+
+
+def validate(data):
+    """Checks the file and builds the requests. Returns (site body, [space plans], problems).
+
+    The site body carries "virtualHost" only when the file sets it; deploy() takes it out before sending."""
+    problems = Problems()
+    if not isinstance(data, dict):
+        problems.add("file", "must be a JSON object")
+        return None, [], problems
+    unknown_keys(data, {"site", "spaces", "designLibraries"}, "file", problems)
+    site = data.get("site")
+    if not isinstance(site, dict):
+        problems.add("site", "is required")
+        return None, [], problems
+    unknown_keys(site, {"erc", "name", "friendlyUrl", "description", "membershipType", "defaultLanguage", "languages", "virtualHost"}, "site", problems)
+    check_erc(site.get("erc"), "site.erc", problems)
+    default, languages = languages_of(site, "site", problems)
+    names = text_map(site.get("name"), languages, default, "site.name", problems)
+    descriptions = text_map(site.get("description"), languages, default, "site.description", problems, required=False)
+    if not isinstance(site.get("friendlyUrl"), str) or not FRIENDLY_URL.match(site["friendlyUrl"]):
+        problems.add("site.friendlyUrl", "must be a path like '/acme' (lowercase letters, digits, '-')")
+    membership = site.get("membershipType", "private")
+    if membership not in MEMBERSHIP_TYPES:
+        problems.add("site.membershipType", f"must be one of {MEMBERSHIP_TYPES}")
+    site_body = {
+        "externalReferenceCode": site.get("erc"),
+        "name": names.get(default),
+        "name_i18n": names,
+        "description_i18n": descriptions,
+        "friendlyUrlPath": site.get("friendlyUrl"),
+        "membershipType": membership,
+        # Explicit languages: a site that inherits them can report a wrong default language.
+        "inheritLocales": False,
+        "defaultLanguageId": underscore(default),
+        "locales": [underscore(l) for l in languages],
+    }
+    if "virtualHost" in site:
+        host = site["virtualHost"]
+        if host != "" and (not isinstance(host, str) or not HOSTNAME.match(host)):
+            problems.add("site.virtualHost", "must be a lowercase hostname such as 'acme.demo', or \"\" to remove it")
+        site_body["virtualHost"] = host
+
+    spaces = []
+    seen_urls = {site.get("friendlyUrl")}
+    entries = [("Space", i, s) for i, s in enumerate(data.get("spaces", []) or [])]
+    # Design libraries hold the fragments, style books, master pages and display page templates the sites use
+    entries += [("DesignLibrary", i, s) for i, s in enumerate(data.get("designLibraries", []) or [])]
+    for kind, index, space in entries:
+        library = kind == "DesignLibrary"
+        where = f"{'designLibraries' if library else 'spaces'}[{index}]"
+        if not isinstance(space, dict):
+            problems.add(where, "must be an object")
+            continue
+        allowed = {"erc", "create", "name", "description", "connectedSites"}
+        if not library:
+            allowed |= {"friendlyUrl", "defaultLanguage", "languages"}
+        unknown_keys(space, allowed, where, problems)
+        check_erc(space.get("erc"), f"{where}.erc", problems)
+        create = space.get("create", True)
+        if not isinstance(create, bool):
+            problems.add(f"{where}.create", "must be true or false")
+        body = None
+        if create and library:
+            l_names = text_map(space.get("name"), languages, default, f"{where}.name", problems)
+            l_descriptions = text_map(space.get("description"), languages, default, f"{where}.description", problems, required=False)
+            body = {"externalReferenceCode": space.get("erc"), "type": "DesignLibrary", "name": l_names.get(default),
+                    "name_i18n": l_names, "description_i18n": l_descriptions,
+                    "settings": {}}  # without settings, updating an existing library fails in Liferay (NPE, 2026.Q4.1)
+        elif create:
+            s_default, s_languages = languages_of(space, where, problems)
+            s_names = text_map(space.get("name"), s_languages, s_default, f"{where}.name", problems)
+            s_descriptions = text_map(space.get("description"), s_languages, s_default, f"{where}.description", problems, required=False)
+            url = space.get("friendlyUrl")
+            if not isinstance(url, str) or not FRIENDLY_URL.match(url):
+                problems.add(f"{where}.friendlyUrl", "must be a path like '/acme-newsroom' (lowercase letters, digits, '-')")
+            elif url in seen_urls:
+                problems.add(f"{where}.friendlyUrl", f"'{url}' is used twice")
+            seen_urls.add(url)
+            body = {
+                "externalReferenceCode": space.get("erc"),
+                "type": "Space",
+                "name": s_names.get(s_default),
+                "name_i18n": s_names,
+                "description_i18n": s_descriptions,
+                "friendlyURL": url,
+                "settings": {
+                    "useCustomLanguages": True,
+                    "defaultLanguageId": underscore(s_default),
+                    "availableLanguageIds": [underscore(l) for l in s_languages],
+                },
+            }
+        connected = []
+        for c_index, connection in enumerate(space.get("connectedSites", [{"site": site.get("erc")}])):
+            c_where = f"{where}.connectedSites[{c_index}]"
+            if not isinstance(connection, dict) or not isinstance(connection.get("site"), str):
+                problems.add(c_where, "must be {\"site\": \"<site ERC>\", \"searchable\": true}")
+                continue
+            unknown_keys(connection, {"site"} if library else {"site", "searchable"}, c_where, problems)
+            connected.append((connection["site"], bool(connection.get("searchable", True))))
+        spaces.append({"erc": space.get("erc"), "create": create, "body": body, "connected": connected, "type": kind,
+                       "label": "design library" if library else "space"})
+    return site_body, spaces, problems
+
+
+def upsert(liferay, collection, erc, body, label):
+    status, existing = liferay.get(f"{collection}/{quote(erc)}")
+    if status == 200:
+        status, data = liferay.request("PUT", f"{collection}/{quote(erc)}", body)
+        action = "updated"
+    else:
+        create_body = body
+        if collection == SPACES and body.get("friendlyURL"):
+            # Creating a Space whose friendly URL is not the slug of its name fails with HTTP 500 (a stale group
+            # update, 2026.Q4.1, feedback U4); creating it without the URL and then setting the URL works.
+            create_body = {k: v for k, v in body.items() if k != "friendlyURL"}
+        status, data = liferay.request("POST", collection, create_body)
+        if status in (200, 201) and create_body is not body:
+            status, data = liferay.request("PUT", f"{collection}/{quote(erc)}", body)
+        action = "created"
+    if status not in (200, 201):
+        sys.exit(f"Error: Liferay rejected {label} '{erc}' (HTTP {status}): {error_text(data)}")
+    ids = f"id {data.get('id')}" + (f", group {data['siteId']}" if data.get("siteId") else "") if isinstance(data, dict) else ""
+    print(f"{label.capitalize()} '{erc}' ({ids}) {action}.")
+    return data
+
+
+def set_virtual_host(liferay, site, host):
+    """Gives the site's public pages their own hostname ("" removes it). The Site API has no field for it, so this
+    uses the JSON-WS method layoutset/update-virtual-hosts, which replaces the site's public hostnames."""
+    hostnames = {host: ""} if host else {}
+    status, data = liferay.jsonws("layoutset/update-virtual-hosts", groupId=site["id"], privateLayout="false",
+                                  virtualHostnames=json.dumps(hostnames))
+    if status != 200:
+        sys.exit(f"Error: Liferay rejected virtual host '{host}' (HTTP {status}): {error_text(data)}; "
+                 f"a hostname can belong to only one site or instance")
+    print(f"Site '{site['externalReferenceCode']}' " + (f"virtual host set to '{host}'." if host else "virtual host removed."))
+
+
+def deploy(liferay, site_body, spaces):
+    problems = []
+    site_body = dict(site_body)
+    host = site_body.pop("virtualHost", None)
+    saved = upsert(liferay, SITES, site_body["externalReferenceCode"], site_body, "site")
+    if host is not None:
+        set_virtual_host(liferay, saved, host)
+    for space in spaces:
+        erc = space["erc"]
+        label = space["label"]
+        if space["create"]:
+            upsert(liferay, SPACES, erc, space["body"], label)
+        elif liferay.get(f"{SPACES}/{quote(erc)}")[0] != 200:
+            sys.exit(f"Error: {label} '{erc}' does not exist; it must be deployed before this site connects to it.")
+        for site_erc, searchable in space["connected"]:
+            if liferay.get(f"{SITES}/{quote(site_erc)}")[0] != 200:
+                sys.exit(f"Error: site '{site_erc}' does not exist; deploy it before connecting {label} '{erc}' to it.")
+            status, data = liferay.request("PUT", f"{SPACES}/{quote(erc)}/connected-sites/{quote(site_erc)}", {"searchable": searchable})
+            if status not in (200, 201, 204):
+                sys.exit(f"Error: connecting {label} '{erc}' to site '{site_erc}' failed (HTTP {status}): {error_text(data)}")
+            print(f"{label.capitalize()} '{erc}' connected to site '{site_erc}'.")
+
+    # Verify: read everything back.
+    status, site = liferay.get(f"{SITES}/{quote(site_body['externalReferenceCode'])}")
+    if status != 200:
+        problems.append("the site cannot be read back")
+    else:
+        if site.get("friendlyUrlPath") != site_body["friendlyUrlPath"]:
+            problems.append(f"site friendly URL is {site.get('friendlyUrlPath')}, expected {site_body['friendlyUrlPath']}")
+        stored = sorted(l.replace("-", "_") for l in site.get("locales") or [])
+        if stored != sorted(site_body["locales"]):
+            problems.append(f"site languages are {stored}, expected {sorted(site_body['locales'])}")
+        if (site.get("defaultLanguageId") or "").replace("-", "_") != site_body["defaultLanguageId"]:
+            problems.append(f"site default language is {site.get('defaultLanguageId')}, expected {site_body['defaultLanguageId']}")
+        if host is not None:
+            # No API returns the hostname; the site's display URL drops /web/<friendly URL> while it has one
+            status, url = liferay.jsonws("group/get-group-display-url", groupId=site["id"], privateLayout="false", secureConnection="false")
+            has_host = status == 200 and isinstance(url, str) and not url.rstrip("/").endswith(f"/web{site_body['friendlyUrlPath']}")
+            if has_host != bool(host):
+                problems.append(f"site virtual host is not {'set' if host else 'removed'} (display URL {url})")
+    for space in spaces:
+        erc = space["erc"]
+        label = space["label"]
+        status, stored = liferay.get(f"{SPACES}/{quote(erc)}")
+        if status != 200:
+            problems.append(f"{label} '{erc}' cannot be read back")
+            continue
+        if stored.get("type") != space["type"]:
+            problems.append(f"{label} '{erc}' has type {stored.get('type')}, expected {space['type']}")
+        if space["create"] and space["type"] == "Space":
+            if stored.get("friendlyURL") != space["body"]["friendlyURL"]:
+                problems.append(f"space '{erc}' friendly URL is {stored.get('friendlyURL')}, expected {space['body']['friendlyURL']}")
+        status, sites = liferay.get(f"{SPACES}/{quote(erc)}/connected-sites?pageSize=200")
+        connected = {s.get("externalReferenceCode") for s in (sites or {}).get("items", [])} if status == 200 else set()
+        for site_erc, _ in space["connected"]:
+            if site_erc not in connected:
+                problems.append(f"{label} '{erc}' is not connected to site '{site_erc}'")
+    return problems
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("file", help="the site file (liferay/sites/<slug>/site.json)")
+    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    args = parser.parse_args()
+    try:
+        data = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        sys.exit(f"Error: cannot read {args.file}: {error}")
+    site_body, spaces, problems = validate(data)
+    if problems:
+        print(f"Error: {args.file} has {len(problems)} problem(s):")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    if args.check:
+        print(f"OK: {args.file} is valid (site '{site_body['externalReferenceCode']}', {sum(e['type'] == 'Space' for e in spaces)} Space(s), {sum(e['type'] == 'DesignLibrary' for e in spaces)} design library(ies)). Liferay was not contacted.")
+        return
+    problems = deploy(Liferay(), site_body, spaces)
+    if problems:
+        print("Error: the site was sent but does not match the file:")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    print(f"Site '{site_body['externalReferenceCode']}' deployed and verified: /web{site_body['friendlyUrlPath']}")
+
+
+if __name__ == "__main__":
+    main()

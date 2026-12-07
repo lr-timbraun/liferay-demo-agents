@@ -6,10 +6,11 @@ This document provides the mandatory field requirements and schema logic for con
 - **`name`**: The internal system name (CamelCase, e.g., `SupportTicket`).
 - **`label`**: A dictionary containing the display name: `{"en_US": "Support Ticket"}`.
 - **`pluralLabel`**: A dictionary for the plural display name.
-- **`scope`**: MUST be set to `company` for global demo availability.
+- **`scope`**: As the spec states: `company` (the default, one set of entries for the whole instance) or `site`.
 - **`active`**: MUST be `true`.
-- **`externalReferenceCode`**: MUST be a unique UUID to ensure demo portability.
-- **`panelCategoryKey`**: Set to `control_panel.users` to make it visible in the Liferay menu.
+- **`externalReferenceCode`**: The object ERC from the spec, unchanged. Pages, data sets and other specs refer to the object by it.
+- **`panelCategoryKey`**: The menu category from the spec's Menu Placement (e.g. `control_panel.users`).
+- **`friendlyURLSeparator`**: The spec's URL Separator (e.g. `tickets`), when it names one; leave it out for `None`. Set it in the creation payload: Liferay lowercases it silently, and changing it later breaks existing entry URLs without a redirect.
 
 ## Object Field Requirements
 Every field in the `objectFields` array must define the following:
@@ -48,4 +49,4 @@ To link an entry during population, the sub-agent MUST use the following naming 
 ## Implementation Workflow
 1.  Analyze the Orchestrator's spec for the required schema.
 2.  Construct a JSON payload following this schema and the `templates/object-definition.json` structure.
-3.  Execute the payload using: `python scripts/create-object-definition.py <path_to_json>`
+3.  Execute the payload using: `python <skill_dir>/scripts/create-object-definition.py <path_to_json>` (`<skill_dir>` is the `liferay-objects` skill directory)

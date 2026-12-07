@@ -1,0 +1,17 @@
+{
+  "site": "ACME_SITE",
+  "erc": "ACME_MAIN_NAVIGATION",
+  "name": "Main Navigation",
+  "role": "primary",
+  "addNewPages": false,
+  "items": [
+    {"type": "page", "page": "acme-home"},
+    {"type": "submenu", "label": {"en-US": "Services", "de-DE": "Leistungen"}, "children": [
+      {"type": "page", "page": "acme-maintenance", "label": {"en-US": "Maintenance", "de-DE": "Wartung"}},
+      {"type": "page", "page": "acme-spare-parts", "label": {"en-US": "Spare Parts", "de-DE": "Ersatzteile"}}
+    ]},
+    {"type": "content", "structure": "ACME_NEWS_ARTICLE", "item": "ACME_NEWS_PLANT_OPENING", "space": "ACME_NEWSROOM",
+     "label": {"en-US": "Our new plant", "de-DE": "Unser neues Werk"}},
+    {"type": "url", "url": "https://www.linkedin.com/company/acme", "label": "LinkedIn", "newTab": true}
+  ]
+}

@@ -1,0 +1,47 @@
+---
+id: SPEC-PAGE-[SLUG]
+title: [Page Name]
+type: page-assembly
+status: Planned
+last_updated: YYYY-MM-DDTHH:MM:SSZ
+---
+
+# Specification: [Page Name]
+
+## Build Target
+*   **Output:** `liferay/specs/pages/[page-erc].layout.json`
+*   **Depends on:** [Master page / fragment set / client extension / Style Book / content structure / object that must be deployed first, by identifier]
+
+## 1. Page Identity
+*   **Page Type:** [Master Page | Content Page | Display Page Template]
+*   **Site ERC:** [Site ERC]
+*   **Page ERC:** [Page ERC]
+*   **Page Name:** [Name, per language if needed]
+*   **Friendly URL:** [/url, per language if needed; content pages only]
+*   **Master Page ERC:** [Master Page ERC; content pages and display page templates]
+*   **Displays:** [Object or content structure ERC; default template: yes | no; display page templates only]
+*   **Style Book Key:** [Style Book key]
+*   **Navigation:** [parent page ERC or top level; shown in | hidden from navigation; content pages only]
+*   **View Permissions:** [everyone | signed-in users | role names]
+
+## 2. Page Structure
+| Section | Building Blocks (top to bottom) | Content & Styling |
+| :--- | :--- | :--- |
+| [Section] | [Container / Grid / fragment key / widget / client extension id] | [Texts, links, images, Style Book tokens] |
+
+## 3. Dynamic Content
+| Section | Content Structure or Object ERC | Space ERC (CMS content) | Item ERC (single item only) | Fields Shown | Items / Columns |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [Section] | [ERC] | [Space ERC or -] | [Item ERC or -] | [Field names] | [Count / columns] |
+
+## Demo Requirements
+*   [Concrete, verifiable outcome the demo depends on, e.g. "at least 3 entries with status Overdue", or `None`]
+
+---
+
+## Additional Instructions
+
+## History
+| Revision | Date | Author | Description of Changes |
+| :--- | :--- | :--- | :--- |
+| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |

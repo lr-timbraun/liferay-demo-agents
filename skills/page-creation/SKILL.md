@@ -1,0 +1,61 @@
+---
+name: page-creation
+description: Builds one Liferay content page, master page or display page template from a layout file (containers, grids, built-in and custom fragments, widgets, client extensions, data sets, menus, collection displays, mapped fields, translations) and deploys it with the Page Management API.
+---
+
+# Skill: Page Creation
+
+## Description
+A page is described in a **layout file** (`liferay/specs/pages/<page>.layout.json`) and deployed by `scripts/page_assembly_api.py`. The layout file holds the design decisions: structure, building blocks, texts, styles. The script handles everything Liferay's Page Management API requires on top of that, resolves every reference against Liferay, and verifies the published result.
+
+One run deploys one page. Master pages are separate pages, deployed before the content pages that use them. A display page template is a page design for one content type (an object or CMS content structure): Liferay renders it whenever an item of that type is opened, filling its mapped editables with the item's fields. It is deployed like a content page, after its master page and its content type.
+
+## STRICT EXECUTION PROTOCOL (MANDATORY READS)
+
+Before writing a layout file, read:
+- **[references/LAYOUT_FILE_REFERENCE.md](references/LAYOUT_FILE_REFERENCE.md)**: the layout file format.
+- **[references/BUILTIN_CATALOG.md](references/BUILTIN_CATALOG.md)**: the built-in fragments (keys, editable ids, configuration options, drop zones) and widgets you may use.
+- The matching example: **[templates/content-page.layout.json](templates/content-page.layout.json)**, **[templates/master-page.layout.json](templates/master-page.layout.json)** or **[templates/display-page-template.layout.json](templates/display-page-template.layout.json)**.
+
+Never write Page Management API requests by hand, and never place a building block that is not in the catalog or the workspace: Liferay accepts unknown references without an error and renders an empty block.
+
+## Workflow
+
+1. **Collect references** from the page specification and the workspace:
+   - custom fragment keys: the folder names in `liferay/fragments/<set>/<key>/`, with editable ids from each fragment's HTML;
+   - client extension ids: the top-level keys in `liferay/client-extensions/*/client-extension.yaml`;
+   - data set ERCs: the `erc` in `liferay/data-sets/*/data-set.json`;
+   - navigation menu ERCs: the `erc` in `liferay/navigation/*/navigation-menu.json`;
+   - Style Book key: the folder name in `liferay/stylebooks/`;
+   - page ERCs of the pages the page links to (from the page specifications; they may be deployed later), and the Space that stores the page's images;
+   - content structure, Space and item external reference codes and field names: from the content specifications (object codes and field names from object specifications).
+2. **Write the layout file** to `liferay/specs/pages/<page>.layout.json`.
+3. **Validate offline:**
+   ```
+   python <skill_dir>/scripts/page_assembly_api.py liferay/specs/pages/<page>.layout.json --check
+   ```
+   Fix every reported problem; the script lists them all at once.
+4. **Deploy** (from the workspace root):
+   ```
+   python <skill_dir>/scripts/page_assembly_api.py liferay/specs/pages/<page>.layout.json
+   ```
+   Before sending, the script confirms that the site, master page, Style Book, custom fragments, content structures, objects, items, entries and fields exist. After sending, it reads the page back and checks that both specifications are published with every element. Success ends with `deployed and published` (followed by the page URL for content pages, or the URL pattern of the displayed items for display page templates). Any other outcome is a failure: report the script's message, do not work around it with manual API calls.
+   - `--dry-run` resolves everything against Liferay and prints the request without sending it.
+
+Deploying the same layout file again replaces the page's layout, so redeploying is safe. Redeploy a page only when its layout file changed. **Never redeploy pages because a custom fragment changed:** importing the changed fragment updates it on every page that uses it (fragment propagation).
+
+## Design Rules
+
+- **Structure with built-in layout elements.** Use Containers for sections (spacing, background, width) and Grids for columns. Keep custom fragments for the components the design actually needs.
+- **Global elements belong to the master page.** Headers, navigation and footers go on the master page around its single DropZone; content pages reference it with `masterPage`.
+- **Repeating content uses a Collection Display** over CMS content (or, for business records, an object), never copies of the same fragment.
+- **Prefer CMS content over objects** for anything editors publish (news, offers, events, teams, testimonials): map fragments to content items instead of hardcoding texts that belong in the CMS.
+- **Link by reference, never by URL.** Links to pages use `page`, links to CMS items and object entries use `content`, images are `file` or `document` references; URLs are only for targets outside Liferay. The script rejects URLs into Liferay.
+- **Style with Style Book tokens** (`brandColor1`, spacer steps) rather than fixed values, so the page follows the site's design. Margins and paddings are only spacer steps `0`-`10`: the Style Book sets their sizes, so spacing changes go into the Style Book, not into pages.
+- **Translate texts** with language maps when the demo uses more than one language.
+
+## Available Resources
+- Deployment script: `scripts/page_assembly_api.py`
+- Layout file format: `references/LAYOUT_FILE_REFERENCE.md`
+- Built-in fragments and widgets: `references/BUILTIN_CATALOG.md` (generated from `data/builtin-fragments.json` and `data/builtin-widgets.json`)
+- Examples: `templates/content-page.layout.json`, `templates/master-page.layout.json`, `templates/display-page-template.layout.json`

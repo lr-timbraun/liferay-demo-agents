@@ -1,0 +1,47 @@
+# Data Set File Reference
+
+A data set file describes one Liferay Data Set: an interactive table, list or card view over a REST collection, with its columns, filters, sorts and actions. `scripts/deploy_data_set.py` creates or updates it by external reference code (columns, views, filters, sorts and actions included; children the file no longer lists are deleted) and checks that its data source answers. Write the file to `liferay/data-sets/<slug>/data-set.json`; the example is `templates/data-set.json`. A page shows the data set with a `{"dataSet": "<ERC>"}` element (page-creation skill).
+
+Child labels are a plain string in the default language or a map per language: `{"en-US": "Title", "de-DE": "Titel"}`. Every filter, sort and action needs a label: without one, Liferay hides the filter or breaks the whole data set.
+
+## Properties
+
+| Property | Required | Description |
+| --- | --- | --- |
+| `erc` | yes | Data set ERC, e.g. `ACME_OPEN_TICKETS`. Pages place it by this code. |
+| `label` | yes | Name in the data set admin: a plain string (Liferay stores no translations for it). |
+| `description` | no | One sentence. |
+| `source` | yes | `{"object": "<object ERC>"}` (add `"site": "<site ERC>"` for a site-scoped object), `{"structure": "<CMS structure ERC>", "space": "<Space ERC>"}`, or a headless endpoint `{"restApplication": "/headless-admin-user", "restEndpoint": "/v1.0/accounts", "restSchema": "Account"}`. The script builds the REST path from the object definition. |
+| `defaultView` | no | `table`, `list` or `cards`; default: the first one defined. |
+| `itemsPerPage`, `itemsPerPageOptions` | no | Default `20` of `[10, 20, 50]`. |
+| `search`, `searchAsYouType` | no | Show the search box (default `true`); search while typing (default `false`). |
+| `hideManagementBarWhenEmpty` | no | Hide search, filters and sorting when there are no items. |
+| `fixedFilter` | no | Parameters always added to the request, e.g. `filter=status eq 'open'`. Tokens `{siteId}`, `{scopeKey}`, `{userId}` and `{userExternalReferenceCode}` are replaced per request. |
+
+## Views
+
+- `columns` (table view), in display order: `field` (case-sensitive; `<picklist>.name` / `.key`, `<relationship>.<field>` for related entries), `label`, `renderer` (`default`, `label`, `date`, `dateTime`, `boolean`, `status`, `link`, `image`, `actionLink`, `quantitySelector`, or `LXC:<cell renderer client extension>`), `sortable` (direct fields only). One column per field.
+- `list` and `cards`: `{"title": "<field>", "description": "<field>", "image": "<field>", "symbol": "<field>"}`, slots you do not need left out.
+
+## Filters
+
+- Selection over a picklist: `{"type": "selection", "field": "status", "label": "Status", "picklist": "<picklist ERC>", "multiple": true}`.
+- Selection over related entries: `{"type": "selection", "field": "r_<relationship>_c_<object>ERC", "label": "Customer", "object": {"erc": "<related object ERC>", "labelField": "<field>"}}`.
+- Date range: `{"type": "date", "field": "dueDate", "label": "Due"}`, or `"dateTime"` for date-time fields.
+
+One filter per field. Visitors can switch a selection to exclude.
+
+## Sorts
+
+`{"field": "dateCreated", "label": "Newest first", "direction": "desc", "default": true}`. At most one default; it sorts the first request.
+
+## Actions
+
+- `actions` (per item) and `creationActions` (buttons in the management bar): `label`, `url`, `target` (`link`, `modal`, `sidePanel`; default `link`), `icon` (Lexicon name), `permission` (the item action the user must have: `get`, `update`, `delete`; `create` for creation actions; leave out to always show), `confirmation` (a question shown before the action), optional `key` (keeps the action's ERC stable when its label changes).
+- `url` replaces `{id}`, `{friendlyUrlPath}`, `{externalReferenceCode}` and other top-level fields of the item. Open an item's display page with `/web/<site>/<URL separator>/{friendlyUrlPath}` (CMS content: `/web/<site>/<URL separator>/<space friendly URL>/{friendlyUrlPath}`).
+
+## Behavior
+
+- Running the same file again updates in place. Children removed from the file are deleted, so the data set always matches the file.
+- Visitors only see rows the source returns for them: for public pages, Guest needs view permission on the entries (nothing on the data set itself).
+- Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

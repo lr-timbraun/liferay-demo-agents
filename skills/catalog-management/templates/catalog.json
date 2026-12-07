@@ -1,0 +1,330 @@
+{
+  "catalog": {
+    "erc": "EVERFLOW_PARTS",
+    "name": "Everflow Spare Parts",
+    "currency": "EUR",
+    "defaultLanguage": "en-US",
+    "languages": [
+      "en-US",
+      "de-DE"
+    ]
+  },
+  "channel": {
+    "erc": "EVERFLOW_PORTAL",
+    "name": "Everflow Partner Portal",
+    "site": "EVERFLOW_SITE",
+    "currency": "EUR"
+  },
+  "categorySpace": "EVERFLOW_PRODUCT_INFO",
+  "specificationGroups": [
+    {
+      "erc": "EVF_SPEC_GROUP_PERF",
+      "key": "evf-performance",
+      "title": {
+        "en-US": "Performance",
+        "de-DE": "Leistung"
+      },
+      "priority": 1
+    }
+  ],
+  "specifications": [
+    {
+      "erc": "EVF_SPEC_PRESSURE",
+      "key": "evf-max-pressure",
+      "title": {
+        "en-US": "Maximum Pressure",
+        "de-DE": "Maximaler Druck"
+      },
+      "group": "evf-performance",
+      "facetable": true,
+      "visible": true,
+      "priority": 1
+    },
+    {
+      "erc": "EVF_SPEC_MATERIAL",
+      "key": "evf-material",
+      "title": {
+        "en-US": "Material",
+        "de-DE": "Werkstoff"
+      },
+      "group": "evf-performance",
+      "facetable": true,
+      "priority": 2
+    }
+  ],
+  "options": [
+    {
+      "erc": "EVF_OPT_CONN",
+      "key": "evf-connection",
+      "name": {
+        "en-US": "Connection",
+        "de-DE": "Anschluss"
+      },
+      "fieldType": "select",
+      "required": true,
+      "skuContributor": true,
+      "facetable": true,
+      "values": [
+        {
+          "erc": "EVF_OPT_CONN_THREAD",
+          "key": "thread",
+          "name": {
+            "en-US": "Threaded",
+            "de-DE": "Gewinde"
+          },
+          "priority": 1
+        },
+        {
+          "erc": "EVF_OPT_CONN_FLANGE",
+          "key": "flange",
+          "name": {
+            "en-US": "Flanged",
+            "de-DE": "Flansch"
+          },
+          "priority": 2
+        }
+      ]
+    }
+  ],
+  "products": [
+    {
+      "erc": "EVF_PROD_BV300",
+      "name": {
+        "en-US": "BV-300 Ball Valve",
+        "de-DE": "BV-300 Kugelhahn"
+      },
+      "shortDescription": {
+        "en-US": "Heavy-duty ball valve."
+      },
+      "description": {
+        "en-US": "<p>Heavy-duty stainless ball valve for 63 bar.</p>"
+      },
+      "url": {
+        "en-US": "bv-300-ball-valve",
+        "de-DE": "bv-300-kugelhahn"
+      },
+      "categories": [
+        "EVERFLOW_CAT_WATER"
+      ],
+      "specifications": {
+        "evf-max-pressure": "63 bar",
+        "evf-material": {
+          "en-US": "Stainless steel 316",
+          "de-DE": "Edelstahl 1.4401"
+        }
+      },
+      "options": [
+        "evf-connection"
+      ],
+      "skus": [
+        {
+          "erc": "EVF_SKU_BV300_T",
+          "sku": "BV-300-T",
+          "options": {
+            "evf-connection": "thread"
+          },
+          "price": 289.0,
+          "cost": 140.0,
+          "weight": 2.1
+        },
+        {
+          "erc": "EVF_SKU_BV300_F",
+          "sku": "BV-300-F",
+          "options": {
+            "evf-connection": "flange"
+          },
+          "price": 349.0,
+          "promoPrice": 329.0,
+          "cost": 170.0,
+          "weight": 3.4
+        }
+      ],
+      "orderRules": {
+        "min": 1,
+        "max": 200,
+        "multiple": 1
+      },
+      "availability": {
+        "showAvailability": true,
+        "showStockQuantity": true,
+        "backOrders": false,
+        "lowStockThreshold": 10
+      },
+      "related": [
+        {
+          "product": "EVF_PROD_GASKET",
+          "type": "cross-sell"
+        }
+      ],
+      "images": [
+        {
+          "file": "bv-300-front.png",
+          "title": "BV-300"
+        }
+      ]
+    },
+    {
+      "erc": "EVF_PROD_GASKET",
+      "name": {
+        "en-US": "PTFE Gasket Set",
+        "de-DE": "PTFE-Dichtungssatz"
+      },
+      "url": "ptfe-gasket-set",
+      "skus": [
+        {
+          "erc": "EVF_SKU_GASKET",
+          "sku": "GS-PTFE-25",
+          "price": 24.5
+        }
+      ],
+      "images": [
+        {
+          "file": "gasket-set.png"
+        }
+      ]
+    },
+    {
+      "erc": "EVF_PROD_KIT",
+      "name": {
+        "en-US": "BV-300 Service Kit"
+      },
+      "type": "grouped",
+      "url": "bv-300-service-kit",
+      "skus": [
+        {
+          "erc": "EVF_SKU_KIT",
+          "sku": "KIT-BV300",
+          "price": 299.0
+        }
+      ],
+      "grouped": [
+        {
+          "product": "EVF_PROD_BV300",
+          "quantity": 1
+        },
+        {
+          "product": "EVF_PROD_GASKET",
+          "quantity": 2
+        }
+      ]
+    }
+  ],
+  "basePriceList": {
+    "net": true
+  },
+  "priceLists": [
+    {
+      "erc": "EVF_PL_PARTNER",
+      "name": "Everflow Partner Prices",
+      "type": "price-list",
+      "net": true,
+      "priority": 10,
+      "accountGroups": [
+        "EVERFLOW_AG_PARTNERS"
+      ],
+      "channels": [
+        "EVERFLOW_PORTAL"
+      ],
+      "entries": [
+        {
+          "sku": "BV-300-T",
+          "price": 265.0,
+          "tiers": [
+            {
+              "minQuantity": 25,
+              "price": 249.0
+            },
+            {
+              "minQuantity": 100,
+              "price": 235.0
+            }
+          ]
+        },
+        {
+          "sku": "GS-PTFE-25",
+          "price": 21.0
+        }
+      ]
+    },
+    {
+      "erc": "EVF_PROMO_SPRING",
+      "name": "Everflow Spring Promotion",
+      "type": "promotion",
+      "priority": 20,
+      "validFrom": "2027-03-01",
+      "validTo": "2027-03-31",
+      "entries": [
+        {
+          "sku": "EVF_SKU_BV300_F",
+          "price": 319.0
+        }
+      ]
+    }
+  ],
+  "discounts": [
+    {
+      "erc": "EVF_DISC_WATER",
+      "title": "Water partners 10%",
+      "target": "categories",
+      "appliesTo": [
+        "EVERFLOW_CAT_WATER"
+      ],
+      "percentage": 10,
+      "accountGroups": [
+        "EVERFLOW_AG_PARTNERS"
+      ],
+      "channels": [
+        "EVERFLOW_PORTAL"
+      ]
+    },
+    {
+      "erc": "EVF_DISC_GASKET5",
+      "title": "Gasket 5 EUR off",
+      "target": "products",
+      "appliesTo": [
+        "EVF_PROD_GASKET"
+      ],
+      "amount": 5,
+      "couponCode": "GASKET5",
+      "usageLimit": {
+        "total": 100,
+        "perAccount": 1
+      }
+    }
+  ],
+  "warehouses": [
+    {
+      "erc": "EVF_WH_MUC",
+      "name": {
+        "en-US": "Munich Hub"
+      },
+      "street": "Industriestraße 4",
+      "postalCode": "80939",
+      "city": "München",
+      "region": "BY",
+      "country": "DE",
+      "latitude": 48.2,
+      "longitude": 11.6,
+      "channels": [
+        "EVERFLOW_PORTAL"
+      ]
+    }
+  ],
+  "stock": [
+    {
+      "sku": "BV-300-T",
+      "warehouse": "EVF_WH_MUC",
+      "quantity": 240
+    },
+    {
+      "sku": "BV-300-F",
+      "warehouse": "EVF_WH_MUC",
+      "quantity": 6
+    },
+    {
+      "sku": "GS-PTFE-25",
+      "warehouse": "EVF_WH_MUC",
+      "quantity": 0
+    }
+  ]
+}

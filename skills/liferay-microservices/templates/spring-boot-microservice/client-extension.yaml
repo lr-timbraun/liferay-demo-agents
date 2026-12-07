@@ -1,0 +1,21 @@
+assemble:
+    -   fromTask: bootJar
+acme-claims-actions-oaua:
+    # deploy_microservice.py sets the address: the service's container on LDM's network.
+    .serviceAddress: localhost:58081
+    .serviceScheme: http
+    name: ACME Claims Actions
+    scopes:
+        -   c_claim.everything
+        -   Liferay.Headless.Admin.Workflow.everything
+    type: oAuthApplicationUserAgent
+acme-claims-triage:
+    name: ACME Claim Triage
+    oAuth2ApplicationExternalReferenceCode: acme-claims-actions-oaua
+    resourcePath: /claims/triage
+    type: objectAction
+acme-claims-auto-approve:
+    name: ACME Claim Auto Approval
+    oAuth2ApplicationExternalReferenceCode: acme-claims-actions-oaua
+    resourcePath: /claims/auto-approve
+    type: workflowAction

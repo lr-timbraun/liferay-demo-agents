@@ -1,0 +1,81 @@
+"""Minimal Liferay REST client shared by the deployment scripts.
+
+Credentials and host come from the workspace .env through lda.env. Every call returns
+(status, data): data is parsed JSON when the response is JSON, otherwise text.
+"""
+import base64
+import json
+import ssl
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+from lda import env
+
+
+class Liferay:
+    def __init__(self, email=None, password=None):
+        self.host = env.get_host().rstrip("/")
+        email = email or env.get_admin_email()
+        password = password or env.get_admin_password()
+        self._auth = "Basic " + base64.b64encode(f"{email}:{password}".encode()).decode()
+        # Local LDM instances use self-signed certificates.
+        self._ssl = ssl._create_unverified_context()
+
+    def as_user(self, email, password):
+        """A client that authenticates as another user (e.g. to check that a demo login works)."""
+        return Liferay(email, password)
+
+    def request(self, method, path, body=None, form=None, files=None):
+        headers = {"Authorization": self._auth, "Accept": "application/json"}
+        data = None
+        if files is not None:
+            boundary = uuid.uuid4().hex
+            parts = []
+            for name, (filename, content, content_type) in files.items():
+                parts.append(
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
+                    f"Content-Type: {content_type}\r\n\r\n".encode() + content + b"\r\n")
+            data = b"".join(parts) + f"--{boundary}--\r\n".encode()
+            headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+        elif form is not None:
+            data = urllib.parse.urlencode(form).encode()
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        elif body is not None:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(self.host + path, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, context=self._ssl, timeout=120) as response:
+                return response.status, _parse(response.read())
+        except urllib.error.HTTPError as error:
+            return error.code, _parse(error.read())
+        except urllib.error.URLError as error:
+            raise SystemExit(f"Error: cannot reach Liferay at {self.host} ({error.reason}). Is the instance running?")
+
+    def get(self, path):
+        return self.request("GET", path)
+
+    def jsonws(self, method_path, **params):
+        """Calls a JSON-WS service method; Liferay matches the method by its full parameter set."""
+        return self.request("POST", f"/api/jsonws/{method_path}", form={k: str(v) for k, v in params.items()})
+
+
+def quote(value):
+    return urllib.parse.quote(str(value), safe="")
+
+
+def error_text(data):
+    if isinstance(data, dict):
+        return data.get("title") or data.get("detail") or data.get("status") or json.dumps(data)[:300]
+    return str(data)[:300]
+
+
+def _parse(raw):
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return raw.decode(errors="replace")

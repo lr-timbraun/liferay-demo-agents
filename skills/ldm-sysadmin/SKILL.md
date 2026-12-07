@@ -1,65 +1,24 @@
 ---
 name: ldm-sysadmin
-description: System administration and asset deployment for Liferay Docker Manager (LDM) workspaces. Use when compiling, packaging, deploying, or verifying Page Fragments, Style Books, or client extensions inside an active local Liferay/LDM stack.
+description: Compiles client extensions (custom elements, global CSS and JS) and hot-deploys them into a Liferay Docker Manager (LDM) workspace.
 ---
 
-# Skill: LDM System Administration & Deployment
+# Skill: LDM Client Extension Deployment
 
-This skill provides specialized system administration, automated asset deployment, and feedback diagnostics guidance for local Liferay Docker Manager (LDM) workspaces.
+Run this from the workspace root, using this skill's own directory (`<skill_dir>`), i.e. the directory this `SKILL.md` was loaded from.
 
----
+## Available Script
 
-## 🛠️ Core Administrative Workflows
+- **`scripts/deploy-client-extensions.py`** — Compiles Node/React/static client extensions and hot-deploys them into the LDM stack.
 
-Always execute these workflows directly from the active project root workspace directory.
+Other items are not deployed here: each builder agent deploys and verifies its own item with its skill's script. Fragments and Style Books go into the site's design library (`deploy_fragments.py` in create-fragment, `deploy_style_book.py` in style-book-creation); microservices have `deploy_microservice.py` (liferay-microservices).
 
-### 1. Page Fragments Deployment
-*   **Action:** Package local page fragments into ZIP archives and import them globally.
-*   **Workflow:** Run the localized Playwright-powered RPA deployer script:
+## Client Extensions Deployment
+
+*   **Command:**
     ```bash
-    python scripts/deploy-fragments.py
+    python <skill_dir>/scripts/deploy-client-extensions.py
     ```
-*   **Verification:** Confirm that a green `✅ [SUCCESS]` block is printed to `stdout` with the list of successfully imported elements.
-
-### 2. Style Books Deployment
-*   **Action:** Package local Style Books with subdirectory-nesting and import them into a target Site.
-*   **Workflow:** Run the localized Playwright-powered RPA deployer script, specifying the target site's friendly URL path (defaults to `'guest'` if omitted):
-    ```bash
-    python scripts/deploy-stylebook.py --site <site_friendly_url_path>
-    ```
-*   **Verification:** Confirm that a clean success or non-blocking warning block is printed to `stdout`.
-
-### 3. Client Extensions Deployment
-*   **Action:** Compile and package local React/Node-based or static client extensions, and hot-deploy them inside the active LDM container stack.
-*   **Workflow:** Run the localized compilation and hot-deploy packaging script:
-    ```bash
-    python scripts/deploy-client-extensions.py
-    ```
-*   **Verification:** Confirm that the packaging completes and triggers `ldm deploy` successfully, outputting `"All Liferay Client Extensions deployed and synchronized successfully!"` to stdout.
-
----
-
-## 📊 Deployment Visual Receipts (Visual Audit)
-
-Every deployment run automatically creates a standardized high-resolution visual receipt screenshot to document results on-screen.
-
-### 📂 Location on Disk:
-*   Saved inside the local, `.gitignore`'d directory:
-    **`./liferay/dist/receipts/`**
-
-### 🏷️ Standardized Naming Convention:
-`receipt_{resource_type}_{resource_name}_{YYYYMMDD_HHMMSS}_{status_descriptor}.png`
-*   `resource_type`: `fragments` or `stylebook`
-*   `resource_name`: Folder name of the imported asset (e.g. `elo-components`, `elo-brand-stylebook`).
-*   `status_descriptor`: `success`, `success_warnings`, or `failure`.
-
----
-
-## 🔍 Understanding & Diagnosing Feedback
-
-Liferay DXP returns various visual feedback states inside its import modals (such as theme mismatches, duplication prompts, or validation alerts). 
-
-### 📖 Detailed Feedback Interpretation Guide:
-For complete, step-by-step instructions on understanding Liferay's visual output, handling duplication overlays, and parsing theme mismatches, you **MUST** read and load the following reference file:
-
-👉 **[references/DEPLOYMENT_GUIDE.md](references/DEPLOYMENT_GUIDE.md)**
+*   **Arguments:** `--dry-run` scans the projects and checks the build tools without building or deploying.
+*   **What it does:** finds the projects in `./liferay/client-extensions/` (each with a `client-extension.yaml`), builds them with the workspace's Gradle wrapper, copies the built ZIP files to LDM's hot-deploy folder `./client-extensions/` and runs `ldm deploy`.
+*   **Verification:** the run ends with `"All Liferay Client Extensions deployed and synchronized successfully!"`. Details and troubleshooting: [references/DEPLOYMENT_GUIDE.md](references/DEPLOYMENT_GUIDE.md).
