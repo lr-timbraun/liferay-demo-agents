@@ -4,9 +4,28 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ## [Unreleased]
 
+### Changed
+
+- The Python microservice template uses FastAPI 0.165.1, uvicorn 0.55.0, PyJWT 2.15.1 and requests 2.34.2 (tested live against Liferay 2026.Q4).
+
+## [0.3.2] - 2026-12-07
+
+A security fix for the Python microservice template, clearer installation instructions, and the project's community and security policies.
+
 ### Security
 
 - The Python microservice template uses PyJWT 2.15.0 and requests 2.33.0, which fix known vulnerabilities. PyJWT verifies Liferay's token in every generated microservice. Microservices generated earlier keep their old versions; update their `requirements.txt` the same way.
+
+### Added
+
+- **Community project notice:** the README, the contributing guide and the plugin descriptions (`claude plugin list`, `gemini extensions list`) state that LDA is a community project, not an official Liferay product and not supported by Liferay. Report problems in this repository's issues, not to Liferay Support.
+- **Code of conduct** (Contributor Covenant 2.1) and **security policy** (`SECURITY.md`): report security problems privately with "Report a vulnerability" on the repository's Security tab.
+- **Dependabot** opens weekly update pull requests for the GitHub Actions versions and the microservice templates.
+
+### Changed
+
+- **Installation:** the README describes two channels with terminal commands that work on every OS: releases from `master` (the default) and development builds from `develop`, chosen explicitly. It also covers the two-step update in Claude Code and how to check the installation.
+- **Contributing:** every change needs the maintainer's review. The guide describes branch protection, grouping closely related issues in one pull request, larger features (sub-issues; feature branches as the exception) and how Dependabot alerts are handled.
 
 ## [0.3.1] - 2026-12-07
 
@@ -87,6 +106,7 @@ Every builder skill has a deploy script. Each one validates its input file first
 - Master pages and display page templates are still deployed to the site, not into design libraries.
 - Several skills still work from guides without a deploy script, among them workflows and custom elements.
 
-[Unreleased]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.1...develop
+[Unreleased]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.2...develop
+[0.3.2]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.2.2...v0.3.0
