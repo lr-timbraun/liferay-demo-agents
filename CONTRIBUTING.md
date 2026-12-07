@@ -86,14 +86,16 @@ A setup script that does all of this in one step is planned in [#75](https://git
 
 | Branch | Purpose |
 | --- | --- |
-| `master` | Released versions only. Every commit on it is a release, tagged `vX.Y.Z`. |
-| `develop` | The default branch. All work is merged here through pull requests. |
+| `master` | The default branch, and released versions only. Every commit on it is a release, tagged `vX.Y.Z`. Users install from it. |
+| `develop` | All work is merged here through pull requests. Development builds come from it. |
 | `<type>/<issue>-<slug>` | One short-lived branch per issue, from `develop`. |
+| `release/X.Y.Z` | Prepares a release: cut from `develop`, sets the release version and the changelog, merged into `master`. |
 
 - Name branches after the commit type and the issue, for example `feat/23-commerce-orders` or `fix/41-master-page-name`.
 - Keep a branch to one issue, and merge it within days, not weeks. Rebase on `develop` when it falls behind.
 - Branches are deleted after merging.
-- An urgent fix for a released version branches from `master` as `fix/<issue>-<slug>`, is merged into `master` and released as a patch, then merged back into `develop`.
+- An urgent fix for a released version branches from `master` as `fix/<issue>-<slug>`, is merged into `master` and released as a patch. The fix itself (not the version change) is then cherry-picked into `develop`.
+- Never merge `master` back into `develop`: it would carry the release version into `develop`'s manifests. Bring individual changes over by cherry-picking.
 
 `develop` and `master` will be protected so that changes only arrive through pull requests with a passing audit ([#66](https://github.com/lr-timbraun/liferay-demo-agents/issues/66)). The v1.0.0 work still runs on the long-lived branch `v1.0.0-dev`; it moves to this model once it is merged ([#67](https://github.com/lr-timbraun/liferay-demo-agents/issues/67)).
 
@@ -118,7 +120,7 @@ Refs #<issue>
 
 ## Pull requests and review
 
-1. Open the pull request against `develop` (or `master` for an urgent fix of a release).
+1. Open the pull request against `develop`. GitHub proposes `master` because it is the default branch; change the base. Only release branches and urgent fixes of a release target `master`.
 2. **Title:** a Conventional Commit summary. It becomes the commit message when squash-merged.
 3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)), including the Liferay version you verified on. A template with this checklist is planned in [#65](https://github.com/lr-timbraun/liferay-demo-agents/issues/65).
 4. Keep pull requests small: one issue, one concern. Clean-ups unrelated to the issue go into their own issue and pull request.
@@ -203,8 +205,13 @@ These rules keep LDA's agents reliable. The audit enforces some of them; reviews
 - `<next release>` moves on by itself: once it has been released (a `vX.Y.Z` tag exists), the next stamp on `develop` switches to the next minor version, for example from `1.0.0-dev.250` to `1.1.0-dev.251` after `v1.0.0`. To plan a major or patch release instead, set `X.Y.Z-dev` (for example `2.0.0-dev`) in both manifests in a pull request into `develop`.
 - **Otherwise, never change the version in an issue branch.** The audit rejects a pull request into `develop` that does; only the release pull request into `master` sets a release version.
 - Every pull request with a user-visible change adds a line to the `Unreleased` section of `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/) format).
-- A release needs a passing run of the version test suite on every supported Liferay version.
-- A release is a pull request from `develop` into `master` that sets the version and moves the changelog section, followed by a `vX.Y.Z` tag and a GitHub Release. Release candidates are tagged `vX.Y.Z-rc.N` on `develop`. The changelog, release steps and a release workflow are being set up in [#69](https://github.com/lr-timbraun/liferay-demo-agents/issues/69).
+- From 1.0.0 on, a release needs a passing run of the version test suite on every supported Liferay version ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)). Releases before 1.0.0 say in their notes on which versions they were checked.
+- **Releasing:**
+  1. Cut `release/X.Y.Z` from `develop`. On it, set `X.Y.Z` in `.claude-plugin/plugin.json` and `gemini-extension.json`, and move the `Unreleased` entries of `CHANGELOG.md` into a new `X.Y.Z` section with the date.
+  2. Open a pull request from `release/X.Y.Z` into `master` and merge it with a merge commit (a release keeps its history).
+  3. Tag `vX.Y.Z` on the merge commit and publish a GitHub Release with the changelog section as notes. Then delete the release branch.
+  4. Bring the changelog section over to `develop` (cherry-pick or a small pull request), never the version. `develop` moves on by itself: once the tag exists, the next development stamp switches to the next minor version.
+- A release workflow that checks the tag against the manifests and publishes the GitHub Release is planned in [#69](https://github.com/lr-timbraun/liferay-demo-agents/issues/69).
 
 ## AI-assisted contributions
 
