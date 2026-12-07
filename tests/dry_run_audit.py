@@ -577,6 +577,11 @@ def check_scaffold_paths(r):
                 r.error(check, f"{rel(script)}:{lineno}", f"reads '{rel(target)}' which does not exist")
 
 
+def version_tuple(version):
+    m = re.match(r"^(\d+)\.(\d+)\.(\d+)", str(version))
+    return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+
+
 def check_version_policy(r):
     """In a pull request, the manifest version may only change on the way into master (the release pull request).
 
@@ -603,10 +608,13 @@ def check_version_policy(r):
             r.error(check, "gemini-extension.json", f"a pull request into master must set a release version, not {now!r}")
         else:
             r.ok(check)
+    elif re.fullmatch(r"\d+\.\d+\.\d+-dev", str(now)) and version_tuple(now) > version_tuple(before):
+        r.ok(check)  # planning a higher next release (a major or patch instead of the next minor)
     else:
         r.error(check, "gemini-extension.json",
                 f"changes the version from {before!r} to {now!r}; only the dev-version Action on develop and the "
-                "release pull request into master change it")
+                "release pull request into master change it, or a pull request into develop that raises the next "
+                "release as 'X.Y.Z-dev'")
 
 
 CHECKS = [
