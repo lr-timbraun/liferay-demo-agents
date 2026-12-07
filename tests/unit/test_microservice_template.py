@@ -46,7 +46,8 @@ BASE = "https://demo.example"
     [
         ("/o/c/claims/1", "https://demo.example/o/c/claims/1"),
         ("https://demo.example/o/headless-admin-workflow/v1.0/tasks/7/change-transition",) * 2,
-        ("HTTPS://Demo.Example:443/o/x", "HTTPS://Demo.Example:443/o/x"),
+        ("HTTPS://Demo.Example:443/o/x?a=1", "https://demo.example/o/x?a=1"),
+        ("https://demo.example", "https://demo.example/"),
     ],
 )
 def test_resolve_allows_this_liferay(path, expected):
@@ -70,6 +71,11 @@ def test_resolve_allows_this_liferay(path, expected):
 def test_resolve_refuses_other_origins(path):
     with pytest.raises(ValueError):
         liferay.resolve(BASE, path)
+
+
+def test_resolve_always_starts_with_the_configured_liferay():
+    for path in ("/o/x", "https://demo.example/o/x", "HTTPS://DEMO.EXAMPLE:443/o/x#f"):
+        assert liferay.resolve(BASE, path).startswith(BASE + "/")
 
 
 def test_resolve_keeps_the_configured_port():

@@ -53,12 +53,16 @@ def _origin(url):
 
 
 def resolve(base, path):
-    """Returns the URL for path on the Liferay at base; refuses anything that would leave that Liferay."""
+    """Returns the URL for path on the Liferay at base; refuses anything that would leave that Liferay.
+
+    The result always starts with base: only the path, query and fragment are taken from the given value.
+    """
+    parts = urllib.parse.urlsplit(path)
     if path.startswith("/") and not path.startswith("//"):
         return base + path
-    if _origin(path) == _origin(base) and urllib.parse.urlsplit(path).hostname:
-        return path
-    host = urllib.parse.urlsplit(path).netloc or path[:80]
+    if parts.hostname and _origin(path) == _origin(base):
+        return base + urllib.parse.urlunsplit(("", "", parts.path or "/", parts.query, parts.fragment))
+    host = parts.netloc or path[:80]
     raise ValueError(f"refusing to call {host}: not this microservice's Liferay ({base})")
 
 
