@@ -60,7 +60,7 @@ For anything beyond a small fix, write your plan as a comment on the issue first
 
 ### Closing issues
 
-- A merged pull request with `Closes #N` closes its issue and sets Status to Done.
+- A merged pull request with `Closes #N` (or `Fixes`, `Resolves`) closes its issue as completed and sets Status to Done. GitHub does this itself only for merges into the default branch (`master`); for merges into `develop` the workflow *Close issues on develop* does it and comments which pull request closed it.
 - Won't Fix, Invalid: close as "not planned" with the reason in a comment, and add the `wontfix` or `invalid` label.
 - Duplicate: close as "not planned" with the comment `Duplicate of #N`, and add the `duplicate` label.
 - Always set the Status to match. Setting it from the close reason automatically is planned in [#58](https://github.com/lr-timbraun/liferay-demo-agents/issues/58).
@@ -77,8 +77,8 @@ You need Git, Python 3.10 or newer, and for live checks [Liferay Docker Manager 
    git config core.hooksPath .githooks
    ```
 
-2. Load your clone as the plugin, as described in the README under "Load a Local Clone" (Claude Code) or "Link Local Path" (Gemini CLI).
-3. Create a test workspace for live checks in `test-projects/<name>/` (git-ignored): an LDM project with the feature flags from the README, initialized with `/lda:init`. In Claude Code, register your clone in the workspace's `.claude/settings.json` as a `directory` marketplace and enable `lda@liferay-demo-agents`.
+2. Load your clone as the plugin, as described in the README under [Installation](README.md#-installation--linking): "Load a local clone" (Claude Code) or "Link a local clone" (Gemini CLI).
+3. Create a test workspace for live checks in `test-projects/<name>/` (git-ignored): an LDM project with the feature flags from the README, initialized with `/lda:init`. In Claude Code, register your clone in the workspace's `.claude/settings.json` as a `directory` marketplace and enable `lda@liferay-demo-agents`. Note that Claude Code installs a copy of the clone, not the clone itself, and updates that copy only when the version in `.claude-plugin/plugin.json` changes. To try local changes right away, start Claude Code with `claude --plugin-dir` instead.
 
 A setup script that does all of this in one step is planned in [#75](https://github.com/lr-timbraun/liferay-demo-agents/issues/75).
 
@@ -120,7 +120,7 @@ Refs #<issue>
 
 ## Pull requests and review
 
-1. Open the pull request against `develop`. GitHub proposes `master` because it is the default branch; change the base. Only release branches and urgent fixes of a release target `master`.
+1. Open the pull request against `develop`. GitHub proposes `master` because it is the default branch; change the base. Only `release/*` and `fix/*` branches (and, rarely, `develop`) may target `master`; the check *Pull request target* fails any other pull request into `master`.
 2. **Title:** a Conventional Commit summary. It becomes the commit message when squash-merged.
 3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)), including the Liferay version you verified on. A template with this checklist is planned in [#65](https://github.com/lr-timbraun/liferay-demo-agents/issues/65).
 4. Keep pull requests small: one issue, one concern. Clean-ups unrelated to the issue go into their own issue and pull request.
