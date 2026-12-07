@@ -100,7 +100,16 @@ A setup script that does all of this in one step is planned in [#75](https://git
 - An urgent fix for a released version branches from `master` as `fix/<issue>-<slug>`, is merged into `master` and released as a patch. The fix itself (not the version change) is then cherry-picked into `develop`.
 - Never merge `master` back into `develop`: it would carry the release version into `develop`'s manifests. Bring individual changes over by cherry-picking.
 
-`develop` and `master` will be protected so that changes only arrive through pull requests with a passing audit ([#66](https://github.com/lr-timbraun/liferay-demo-agents/issues/66)).
+`develop` and `master` are protected by rulesets:
+
+- Nobody pushes to them directly, the maintainer included. Changes arrive only through pull requests.
+- **Review:** a pull request into `develop` needs the approval of the code owner, the maintainer (`.github/CODEOWNERS`). An approval no longer counts once new commits are pushed. GitHub doesn't let authors approve their own pull requests, so the maintainer merges their own with an admin bypass that skips only the review, never the checks. Until `CODEOWNERS` is on `master` (next release), only the maintainer can merge into `master`.
+- **Checks:** required checks must pass, for everyone: `audit` on both branches, and on `master` also `check` (pull request target).
+- `develop` takes squash merges only, `master` merge commits only (releases and hotfixes keep their history). Pull requests into `master` must be up to date with it.
+- No force pushes, no deleting either branch. Release tags `v*` can only be created by the maintainer and never moved or deleted.
+- Merged branches are deleted automatically.
+- The *Development version* workflow pushes its version stamp to `develop` with a deploy key that only it can use: the key is a secret of the environment `dev-version`, which only `develop` may use, and it bypasses only the `develop` rulesets.
+- In an emergency the maintainer switches a ruleset off temporarily, and back on afterwards.
 
 ## Commits
 
@@ -124,11 +133,11 @@ Refs #<issue>
 ## Pull requests and review
 
 1. Open the pull request against `develop`. GitHub proposes `master` because it is the default branch; change the base. Only `release/*` and `fix/*` branches (and, rarely, `develop`) may target `master`; the check *Pull request target* fails any other pull request into `master`.
-2. **Title:** a Conventional Commit summary. It becomes the commit message when squash-merged.
+2. **Title:** a Conventional Commit summary. It becomes the commit title when squash-merged.
 3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)), including the Liferay version you verified on. The pull request template has this checklist.
 4. Keep pull requests small: one issue, one concern. Clean-ups unrelated to the issue go into their own issue and pull request.
-5. All checks must pass. The maintainer reviews every pull request; the author answers each review comment with a change or a reason.
-6. The pull request is squash-merged and its branch deleted.
+5. All checks must pass, and the maintainer approves the pull request. The author answers each review comment with a change or a reason; new commits need a new approval.
+6. The pull request is squash-merged (title and description become the commit), and GitHub deletes its branch.
 
 ## Quality gates
 
@@ -212,7 +221,7 @@ These rules keep LDA's agents reliable. The audit enforces some of them; reviews
 - **Releasing:**
   1. Cut `release/X.Y.Z` from `develop`. On it, set `X.Y.Z` in `.claude-plugin/plugin.json` and `gemini-extension.json`, and move the `Unreleased` entries of `CHANGELOG.md` into a new `X.Y.Z` section with the date.
   2. Open a pull request from `release/X.Y.Z` into `master` and merge it with a merge commit (a release keeps its history).
-  3. Tag `vX.Y.Z` on the merge commit and publish a GitHub Release with the changelog section as notes. Then delete the release branch.
+  3. Tag `vX.Y.Z` on the merge commit and publish a GitHub Release with the changelog section as notes. GitHub deletes the release branch.
   4. Bring the changelog section over to `develop` (cherry-pick or a small pull request), never the version. `develop` moves on by itself: once the tag exists, the next development stamp switches to the next minor version.
 - A release workflow that checks the tag against the manifests and publishes the GitHub Release is planned in [#69](https://github.com/lr-timbraun/liferay-demo-agents/issues/69).
 
