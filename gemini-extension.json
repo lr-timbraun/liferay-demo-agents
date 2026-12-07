@@ -1,6 +1,6 @@
 {
   "name": "liferay-demo-agents",
-  "version": "1.0.0-dev.226",
+  "version": "1.0.0-dev.228",
   "description": "Liferay Demo Builder & Orchestrator with Blade CLI and Liferay Docker Manager (LDM). Community project, not supported by Liferay.",
   "migratedTo": "https://github.com/lr-timbraun/liferay-demo-agents",
   "contextFileName": "GEMINI.md",
