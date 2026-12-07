@@ -1,0 +1,49 @@
+# Content File Reference
+
+A content file describes one CMS content structure and the content items to create with it in one Space. `scripts/deploy_content.py` creates or extends the structure, publishes it, saves every item by external reference code (with translations, images, categories and tags), and verifies the result. Write the file to `liferay/content/<structure-erc>/content.json`, with the item images in the same folder; the example is `templates/content.json`.
+
+Text values are a plain string in the default language or a map per language: `{"en-US": "Headline", "de-DE": "Überschrift"}`.
+
+## Top level
+
+| Property | Required | Description |
+| --- | --- | --- |
+| `space` | yes | ERC of the Space that stores the items. It must exist (site file). |
+| `defaultLanguage` | no | e.g. `en-US` (default). |
+| `languages` | no | Languages the texts are written in, including the default. |
+| `guestView` | no | `true` lets visitors who are not signed in see the items (needed on public pages; Liferay does not grant it by default). Default `false`. |
+| `structure` | yes | The structure (below). |
+| `items` | no | The content items (below). |
+
+## `structure`
+
+| Property | Required | Description |
+| --- | --- | --- |
+| `erc` | yes | Structure ERC, e.g. `ACME_NEWS_ARTICLE`. Liferay's system name and REST path are derived from it (`AcmeNewsArticle`, `/o/c/acmenewsarticles`). |
+| `name`, `pluralName` | yes / no | Text values; editors see them in the CMS. The name in the default language is also how vocabularies refer to the structure. |
+| `urlSeparator` | yes | Path segment of every item URL: items open at `/web/<site>/<separator>/<space friendly URL>/<item URL title>`. A short lowercase word, unique among all structures and objects. Set once: the script refuses to change it later, because that breaks every item URL. |
+| `titleField` | yes | The `text` field used as the item title; the item URL title is derived from it. |
+| `fields` | yes | One entry per field: `name` (camelCase; pages map editables to it), `label` (text value), `type`, `required`, `translated`. |
+
+Field types: `text`, `longText`, `richText`, `image`, `date`, `dateTime`, `boolean`, `integer`, `decimal`. Only `text`, `longText` and `richText` can be `translated`.
+
+Running the file again adds fields that are new in the file. A field's type cannot change, and fields removed from the file stay in Liferay.
+
+## `items`
+
+| Property | Required | Description |
+| --- | --- | --- |
+| `erc` | yes | Item ERC; pages show one specific item by it. |
+| `values` | yes | Field name to value. Translated fields take a text value; `image` takes a file name next to the content file (`plant-opening.jpg`); `date` is `2027-03-15`; `dateTime` is `2027-03-15T09:00:00Z`; numbers and booleans are JSON values. Required fields must be present. |
+| `categories` | no | Category ERCs from a vocabulary of the same Space (taxonomy lives only in Spaces). |
+| `tags` | no | Tag names (lowercase). |
+
+Images are uploaded as CMS documents of the Space. On a re-run, the script compares each image with the stored one: the same content is kept (no copies), a changed file is uploaded again, also under the same name.
+
+## Behavior
+
+- Running the same file again updates the structure and items in place; nothing is duplicated.
+- Categories are checked before any item is saved. If one is missing, the script stops after deploying the structure: deploy the Space's taxonomy (a vocabulary limited to this structure can only be created once the structure exists), then run the file again.
+- Guest view is added to each item's existing permissions; nothing else is changed.
+- Items are visible on a site only through a display page template (page-creation skill) or a Collection Display, and only on sites connected to the Space.
+- Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

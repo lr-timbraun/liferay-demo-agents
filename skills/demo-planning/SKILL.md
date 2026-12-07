@@ -1,38 +1,88 @@
 ---
 name: demo-planning
-description: Ingesting client briefs, discovering brand identities, and co-creating live click-by-click presenter storyboards in close collaboration with the User.
+description: Ingesting client materials, researching prospect domain data, interviewing the User, and co-creating live click-by-click presenter storyboards in close collaboration with the User.
 ---
 
 # Skill: Demo Planning (Orchestrator co-creation)
 
 ## Description
-This skill defines the structured collaborative process used by the Conductor to discover corporate brand details, interview the User, and author the locked presenter storyboard (`DEMO_PLAN.md`) and the technical implementation ledger (`IMPLEMENTATION_PLAN.md`).
+This skill defines the two-stage planning process used by the Conductor:
+1. **Collaborative Storyboarding (Phase 1A):** Ingest background materials from `liferay/input/`, research the prospect domain, interview the User, and collaboratively author and iterate on the presenter storyboard (`DEMO_PLAN.md`) until approved.
+2. **Autonomous Implementation Planning (Phase 1B):** Once the storyboard is locked, autonomously convert it into the technical execution ledger (`IMPLEMENTATION_PLAN.md`) unassisted, without prompting the User.
 
 ---
 
 ## Strict Execution Protocol (Mandatory Reads)
 
-You MUST NOT attempt to run any planning loops or interview the User from memory. You MUST load and read these files BEFORE entering the Strategy or Execution phase:
-- **Demo Plan Template**: `templates/DEMO_PLAN.template.md` (Defines the standard click-by-click storyboard outline).
-- **Implementation Plan Template**: `templates/IMPLEMENTATION_PLAN.template.md` (Defines the standard technical DAG tracking ledger).
+You MUST NOT attempt to plan or author artifacts from memory. You MUST load and read the relevant reference documents at the start of each phase:
+- **Before Storyboarding (Step 1 & Step 2):**
+  * **Input Folder Materials**: Read and inspect all files located in `liferay/input/`.
+  * **Demo Excellence Guide**: Read **[DEMO_EXCELLENCE_GUIDE.md](references/DEMO_EXCELLENCE_GUIDE.md)** for core heuristics on enterprise realism, narrative pacing, boardroom readiness, and anti-patterns to avoid.
+  * **Storyboard Authoring Guide**: Read **[STORYBOARD_AUTHORING_GUIDE.md](references/STORYBOARD_AUTHORING_GUIDE.md)** for formatting standards, step granularity (one action per row), literal copy-paste values, and persona table structures.
+  * **Demo Plan Template**: `templates/DEMO_PLAN.template.md` (Defines the standard click-by-click storyboard outline).
+- **Before Technical Implementation Planning (Step 3):**
+  * **Implementation Plan Template**: `templates/IMPLEMENTATION_PLAN.template.md` (Defines the standard technical DAG tracking ledger).
+  * Only read and author this file AFTER `DEMO_PLAN.md` has been reviewed and approved by the User.
+
+- **Illustrative Examples Warning (CRITICAL):**
+  * All personas, scenarios, companies, email addresses, step descriptions, form fields, and copy-paste values appearing in this skill, reference guides, or templates are **STRICTLY NON-NORMATIVE ILLUSTRATIVE EXAMPLES** provided solely to illustrate expected formatting, granularity, and structure.
+  * You are strictly forbidden from copying or reusing these literal example names (e.g., "PUMP-704B", "Hydraulic seal", "Apex Industrial", "sam.taylor", "alex.morgan") in actual demo plans.
+  * You MUST dynamically synthesize authentic, completely original personas, steps, field values, and narratives tailored strictly to the specific prospect and use case discovered from `liferay/input/` and your domain research.
 
 ---
 
-## Collaborative Planning Workflow Steps
+## Workflow Steps
 
-### Step 1: Brand & Objective Discovery
-- Crawl and headlessly inspect the customer's actual corporate website to extract their branding parameters (primary color HEX, secondary accent HEX, logo paths, typography families, and business industry context).
-- Ask the User (SE) targeted, high-signal multiple-choice questions to confirm their presentation goals, targeted products, and desired workflow sequences.
+### Step 1: Input Ingestion & Objective Discovery
+- **Ingest `liferay/input/`:** Systematically read and analyze all user-provided materials, customer briefs, crawled pages, documents, and notes stored in `liferay/input/`. Use these gathered materials as the primary narrative, functional, and industry baseline for the demo.
+- **Prospect Domain Research (Search & Crawling Recommended):** You are explicitly permitted and strongly encouraged to perform Google searches on the prospect and crawl/fetch their public website for domain information relevant to the use case. Research real product offerings, terminology, service catalogs, industry jargon, and customer journey flows so the demo plan incorporates authentic, realistic data rather than generic placeholders.
+- **Outsource Visual Brand Discovery:** While researching business domain information and realistic data from the web is recommended, extracting granular visual brand assets (HEX color tokens, font files, CSS stylesheets, Stylebooks) remains strictly outsourced to the `site-design-agent` during subsequent phases.
+- **Interview the User (SE):** Ask targeted, high-signal multiple-choice questions to confirm presentation goals, validate target personas, confirm target products or services, and clarify desired workflow sequences or storylines based on the ingested inputs and domain research.
 
-### Step 2: Presenter Storyboard Co-Creation
-- Co-create a locked, click-by-click storyboard (`DEMO_PLAN.md` based on `templates/DEMO_PLAN.template.md`) which details each scene, standard talking points (bulleted, non-scripted), the expected visual outcomes, and timestamped Visual Receipt Checkpoint image targets.
+### Step 2: Presenter Storyboard Co-Creation (Collaborative)
+- Create the storyboard at `liferay/specs/DEMO_PLAN.md` from `templates/DEMO_PLAN.template.md` (if it does not exist yet), then co-create and iteratively refine it as a click-by-click storyboard which details each step, standard talking points (bulleted, non-scripted), the expected visual outcomes, and timestamped Visual Receipt Checkpoint image targets.
+- **Storyboard State Lifecycle (Draft to Locked):**
+  * During co-creation and interview turns, the storyboard is an **active collaborative draft**. You and the User may freely iterate, add, reorder, or modify steps, personas, and talking points.
+  * You MUST NOT author or touch `IMPLEMENTATION_PLAN.md` during this step. The demo plan must be completely finalized first.
+  * The storyboard is ONLY marked **Locked & Frozen** once the User explicitly confirms and approves the final plan at the conclusion of planning.
+- **Granular Step-by-Step Table Items (One Action Per Row Mandate - CRITICAL):**
+  * Every single user action or click-path interaction MUST be documented as its OWN individual row in the storyboard table.
+  * You are strictly forbidden from grouping multiple sequential actions into a single row (such as combining signing in, navigating to a page, and filling out a form).
+  * Break down flows into discrete individual steps: e.g., Step A: Customer signs in -> Step B: Customer clicks menu link to navigate to self-service -> Step C: Customer fills out form -> Step D: Customer clicks submit -> Step E: Customer signs out.
+  * This guarantees clear, granular click-by-click guidance for the presenter and enables automated browser validation (`browser-use`) to execute and capture visual verification receipts 1:1 for each discrete action.
+- **Literal Copy-Paste Input Values Mandate (CRITICAL):**
+  * Whenever a step requires text or form input (such as typing login credentials, search keywords, form field values, triage assessment notes, or approval comments), the storyboard MUST provide the exact literal text to be entered in backticks for copy-pasting.
+  * Never write vague instructions such as "enter mock details", "fill out customer fields", or "type triage notes". Explicitly specify each field name and its exact string value.
+  * This enables the live presenter to seamlessly copy and paste exact values during the demo without hesitation or typos, and ensures automated browser validation (`browser-use`) enters precise, reproducible test data.
+  * Put every value in the step's **Inputs** column (`Label = value`, `select: option`, `file: <path>`), group the steps into scenes, and keep the sections of the template; the presenter page is built from exactly that structure (see the authoring guide).
+- **Interactive UI Navigation & In-UI Authentication Mandate (CRITICAL):**
+  * **Start Unauthenticated (Guest):** Demos must ALWAYS begin in an unauthenticated guest state. Use cases that do not require authentication (such as public landing pages, brand exploration, or open catalog browsing) should be demonstrated as a guest as fitting for the demo.
+  * **Universal No Direct URL Navigation Rule:** It should NEVER be necessary or permitted to change or type the browser URL manually during a demo. The ONLY exception is when switching between completely different, unrelated sites (such as separate virtual hosts or independent portal instances without shared navigation links).
+  * **100% In-UI Exploration:** All pages, catalog categories, dashboards, forms, and admin views must be reachable by clicking visible interactive elements within the portal (navigation menus, CTA buttons, breadcrumbs, cards, search results, or the Liferay Product Menu).
+  * **In-UI Authentication Only (No Auth URLs):** NEVER navigate directly to `/c/portal/login`, `/c/portal/logout`, `/c/login`, or `/c/logout` URLs. Storyboards must always direct users to authenticate and log out using the regular buttons and navigation controls provided on the site.
+  * **Environment-Adaptive Auth (Precise in Storyboards):** The specific sign-in and sign-out mechanism depends on the target demo environment (such as a header button, dropdown modal, standard login form, or SSO/OIDC button). While this skill remains environment-agnostic, the authored storyboard (`DEMO_PLAN.md`) itself MUST be precise for the planned demo, explicitly detailing the exact UI controls clicked to log in and log out during each persona transition.
+- **Demo Excellence & Realism Heuristics:**
+  * Strictly adhere to **[DEMO_EXCELLENCE_GUIDE.md](references/DEMO_EXCELLENCE_GUIDE.md)** for all qualitative criteria regarding persona realism (prospect email domains, fictitious B2B companies, no real people), narrative pacing (~60 min multi-page arc), least-privilege back-office UI, and content density minimums (where applicable).
 
-### Step 3: Technical Implementation Plan Initialization
-- Co-draft the technical checklist (`IMPLEMENTATION_PLAN.md` based on `templates/IMPLEMENTATION_PLAN.template.md`) mapping the DAG execution sequence, defining what custom Objects, fragments, page templates, workflows, or client extensions must be built, compiled, and deployed by the swarm to support the storyboard scenes.
+### Step 2b: Presenter Page
+Once the storyboard is locked, build the presenter page from the workspace root:
+```
+python <skill_dir>/scripts/build_storyboard_page.py
+```
+It writes `liferay/specs/DEMO_STORYBOARD.html` (for the presenter, with the personas' passwords) and `liferay/specs/DEMO_STORYBOARD.share.html` (without passwords, for sharing). Fix every problem it reports in `DEMO_PLAN.md` and run it again. Before the users file and the Style Book exist, the page has no passwords and uses a default colour; the script is run again after Phase 3, when both exist. Tell the User where the page is.
+
+### Step 3: Technical Implementation Plan Generation (Autonomous)
+- **Autonomous & Unassisted:** This step begins ONLY after the User has reviewed and approved `DEMO_PLAN.md`. You MUST author `liferay/specs/IMPLEMENTATION_PLAN.md` autonomously without asking the User questions or requiring user input.
+- **Storyboard-to-DAG Conversion:** Read the locked `DEMO_PLAN.md` and translate each scene and requirement into a dependency-gated execution DAG based on `templates/IMPLEMENTATION_PLAN.template.md`.
+- **Spec and Storyboard Links:** Give every task the `id` of the specification it implements (`SPEC-[TYPE]-[SLUG]`, assigned now and used unchanged when the spec is drafted) and the storyboard steps it serves. The plan is the only place that links specs to the storyboard.
+- **Data Seeding & Content Population:** The implementation DAG MUST explicitly schedule dedicated tasks for data seeding and baseline population where applicable to the use case. Ensure specialized sub-agents (`object-agent` for historical object entries, `commerce-agent` for catalogs and past orders, `content-agent` for CMS content such as news, articles, offers and events, `administration-agent` for B2B accounts and user directories) are assigned to pre-populate substantial volumes before Phase 3 verification begins.
 - **Fragment Modularity Mandate (CRITICAL):** Custom Page Fragments MUST be designed as highly modular, single elements of a page (such as a Hero Banner, a specific Product Card, a Testimonial, or a dynamic Feature block). You are strictly forbidden from planning or creating "full page fragments" or bundling an entire page layout into a single monolithic fragment. A proper Liferay page is constructed by dragging and dropping multiple small, reusable modular fragments onto the layout canvas, not by rendering a single full-page fragment.
 
 ---
 
 ## Available Resources
+- Demo Excellence Guide: `references/DEMO_EXCELLENCE_GUIDE.md`
+- Storyboard Authoring Guide: `references/STORYBOARD_AUTHORING_GUIDE.md`
 - Demo Plan Template: `templates/DEMO_PLAN.template.md`
+- Presenter page: `scripts/build_storyboard_page.py` (template `templates/DEMO_STORYBOARD.template.html`)
 - Implementation Plan Template: `templates/IMPLEMENTATION_PLAN.template.md`

@@ -6,8 +6,7 @@ const https = require('https');
 
 // 1. Helper to read and parse local .env from current working directory (project root)
 function getLiferayConfig() {
-    const workspacePath = process.env.WORKSPACE_PATH || process.cwd();
-    const envPath = path.join(workspacePath, '.env');
+    const envPath = path.join(process.cwd(), '.env');
     if (!fs.existsSync(envPath)) {
         return null;
     }
@@ -65,7 +64,7 @@ function makeHttpRequest(config, endpointPath, method = 'GET', payload = null) {
             headers: {
                 'Authorization': authHeader,
                 'Accept': 'application/json',
-                'User-Agent': 'Gemini-CLI-Liferay-Proxy'
+                'User-Agent': 'Liferay-Demo-Agents-Proxy'
             }
         };
         

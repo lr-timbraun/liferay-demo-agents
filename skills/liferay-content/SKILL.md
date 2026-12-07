@@ -1,24 +1,40 @@
 ---
 name: liferay-content
-description: Modeling Liferay Web Content Structures (JSON) and FreeMarker templates, managing documents, files, and assets inside modern Spaces.
+description: Creates or updates CMS content in Spaces - one content structure with its items (translations, images, categories, tags, guest visibility) - and the taxonomy of a Space (vocabulary, category tree, tags), from content and taxonomy files deployed and verified by scripts.
 ---
 
-# Skill: Liferay Content (Structured CMS)
+# Skill: CMS Content and Taxonomy
 
 ## Description
-This skill provides guidelines and templates for modeling structured B2B content schemas (JSON Structures) and dynamic FreeMarker templates inside modern DXP Spaces.
+Content editors publish lives in **Spaces** as items of **CMS content structures** (Liferay's object-based CMS). Two file types, each deployed and verified by a script:
+- A **content file** (`liferay/content/<structure-erc>/content.json`) describes one structure and its items; `scripts/deploy_content.py` creates or extends the structure, publishes it and saves the items.
+- A **taxonomy file** (`liferay/taxonomy/<slug>/taxonomy.json`) describes the taxonomy of one Space (a vocabulary with its categories, and/or the Space's tags; taxonomy lives only in Spaces); `scripts/deploy_taxonomy.py` saves them.
+
+Both match everything by external reference code, so running a file again updates in place. Presentation is not part of this skill: items appear on pages through display page templates and Collection Displays (page-creation skill).
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
-You MUST NOT attempt to write content structures or FreeMarker scripts from memory. You MUST load and read these files BEFORE executing content creation tasks:
-- **Liferay Content Structure Guide**: Read **[references/LIFERAY_CONTENT_STRUCTURE_GUIDE.md](references/LIFERAY_CONTENT_STRUCTURE_GUIDE.md)** to obtain the exact JSON schema formats.
-- **Liferay Content Template Guide**: Read **[references/LIFERAY_CONTENT_TEMPLATE_GUIDE.md](references/LIFERAY_CONTENT_TEMPLATE_GUIDE.md)** to obtain the standard FreeMarker display helpers.
+Read the reference and example for the file you write:
+- CMS Content spec: **[references/CONTENT_FILE_REFERENCE.md](references/CONTENT_FILE_REFERENCE.md)**, example **[templates/content.json](templates/content.json)**.
+- Taxonomy spec: **[references/TAXONOMY_FILE_REFERENCE.md](references/TAXONOMY_FILE_REFERENCE.md)**, examples **[templates/taxonomy.json](templates/taxonomy.json)** and **[templates/tags.json](templates/tags.json)**.
 
-## Supplemental Guidance
+Never create structures, items, vocabularies or categories with hand-written API calls: the scripts handle Liferay's pitfalls (Space settings of a structure, translations, image uploads, merged permissions, category trees, content types by label).
 
-### 1. Modern DXP Spaces
-- Do not target legacy, classic Sites for content storage. Always structured and map assets inside global Design Libraries or modern **Spaces** to ensure separation of concerns.
+## Workflow
+
+1. **Write the file** from the specification: every ERC, field, text, category and tag exactly as the spec states.
+2. **Images (content file):** generate each image the spec describes with the `generate-images` skill (compressed, web-ready) and save it next to the content file under the name the content file uses.
+3. **Validate offline:**
+   ```
+   python <skill_dir>/scripts/deploy_content.py liferay/content/<structure-erc>/content.json --check
+   python <skill_dir>/scripts/deploy_taxonomy.py liferay/taxonomy/<slug>/taxonomy.json --check
+   ```
+   Fix every reported problem; the scripts list them all at once.
+4. **Deploy** (from the workspace root), the same commands without `--check`. Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message, do not work around it with manual API calls.
+
+The Space must exist before a content file is deployed, and the categories its items use must exist before the items are saved: if they do not, the script deploys the structure and stops, so the taxonomy can be deployed and the content file run again.
 
 ## Available Resources
-- Content Structure Template: `templates/content-structure.json`
-- Content Template Template: `templates/content-template.ftl`
+- Scripts: `scripts/deploy_content.py`, `scripts/deploy_taxonomy.py`
+- File formats: `references/CONTENT_FILE_REFERENCE.md`, `references/TAXONOMY_FILE_REFERENCE.md`
+- Examples: `templates/content.json` (with `templates/plant-opening.png`), `templates/taxonomy.json`, `templates/tags.json`

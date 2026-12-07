@@ -6,20 +6,20 @@ This reference guide provides standard Playwright locator schemas and timing seq
 
 ## 1. DXP Administrative Login Sequence
 
-Always log in using standard credentials loaded securely via the `env_utils` library:
+Always log in using standard credentials loaded securely via the shared `lda.env` library:
 
 ```python
 from playwright.sync_api import sync_playwright
 
 def login_dxp(page, host, username, password):
-    page.goto(f"{host}/web/guest/home")
-    # Click sign in if present
-    if page.locator("text=Sign In").is_visible():
-        page.locator("text=Sign In").click()
-    # Fill login form
-    page.locator("input[type='email']").fill(username)
-    page.locator("input[type='password']").fill(password)
-    page.locator("button[type='submit']").click()
+    page.goto(f"{host}/c/portal/login")
+    # Target the login portlet's own fields: a bare button[type='submit'] matches the
+    # search bar's button first, and the login silently never happens.
+    page.locator("#_com_liferay_login_web_portlet_LoginPortlet_login").fill(username)
+    page.locator("#_com_liferay_login_web_portlet_LoginPortlet_password").fill(password)
+    page.locator('button[id*="LoginPortlet_"][type="submit"]').first.click()
+    # Fails fast if the login did not work, instead of continuing as Guest.
+    page.wait_for_selector("body.signed-in", timeout=20000)
     page.wait_for_load_state("networkidle")
 ```
 

@@ -1,0 +1,33 @@
+# Specification Guide: CMS Content (`liferay/specs/content/`)
+
+A CMS Content specification describes one content structure and the content items to create with it. Content lives in a **Space**: the structure defines the fields, the items are stored in the Space, and every site connected to the Space can show them on its pages (Collection Displays and mapped fields).
+
+Prefer CMS content over custom objects for anything editors publish: news, articles, offers, events, team members, testimonials, FAQs, locations, product highlights. Use custom objects only for business records that a process creates or changes (requests, tickets, applications, orders), where workflow, relationships or forms matter more than publishing.
+
+Name the file after the structure: `liferay/specs/content/<structure-erc>-spec.md`. In a site copy scenario, use `liferay/specs/site-copy/[scenario-name]/content/<structure-erc>-spec.md`.
+
+---
+
+## Mandatory Markdown Structure
+
+### Build Target
+*   **Output:** `liferay/content/<structure-erc>/`.
+*   **Depends on:** everything that must exist first, by identifier: the Space (it must already be connected to the sites that show the items) and the vocabularies whose categories the items use.
+
+### 1. Structure Identity
+*   **Structure Name:** Display name, e.g. `News Article`.
+*   **Structure ERC:** Stable External Reference Code (uppercase letters, digits, `_`), e.g. `ACME_NEWS_ARTICLE`. Pages reference the structure by this code.
+*   **Space ERC:** The Space that stores the items, and the sites it must be connected to.
+*   **URL Separator:** The path segment in the URL of every item, set as the structure's `friendlyURLSeparator` when it is created. Items open at `/web/<site>/<separator>/<space friendly URL>/<item URL title>` through the structure's display page template, e.g. `news` gives `/web/acme/news/acme-newsroom/new-plant-opens`. Use a short, readable word in the demo's language: lowercase letters, digits and `-`. It must be unique among all content structures and objects: Liferay accepts a duplicate (e.g. `cmsblog`, used by the Blog structure) without an error. Without it, Liferay generates `c_<structurename>`. Set it at creation: changing it later breaks every existing item URL, without a redirect.
+
+### 2. Fields
+One row per field: field name (camelCase; pages map editables to it, case-sensitive), label, type (`text`, `long text`, `rich text`, `image`, `date`, `date-time`, `boolean`, `integer`, `decimal`), required, and whether it is translated (text types only). Name the field used as the item title.
+
+### 3. Content Items
+One row per item: item ERC (pages use it to show one specific item) and the value of every field, per language when the demo uses more than one. Write the real texts; never placeholders.
+*   **Image fields:** per item, the image file name (e.g. `plant-opening.jpg`) and either its source (a file in `liferay/input/`) or a description precise enough to generate it (subject, setting, style, aspect ratio). Images are stored as documents of the Space.
+*   **Categories and tags:** per item, the categories (by category ERC) and tags (lowercase names) it carries, when pages filter or group by them.
+*   **Dates that matter:** when sorting or "latest" lists depend on dates, model them as a `date` field (e.g. `publishedOn`) and give every item a value. Items are published as soon as they are saved.
+
+### 4. Visibility
+*   **Guest View:** `yes` when visitors who are not signed in must see the items (any public page), `no` for signed-in users only. Liferay does not grant Guest view by default; without it, Collection Displays show the empty message, mapped fields stay blank and display pages return 404.

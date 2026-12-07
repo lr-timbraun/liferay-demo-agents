@@ -32,13 +32,13 @@ The custom element block defines the front-end widget that Liferay will register
 | `friendlyURLMapping` | string | | **Yes** | Unique URL route mapper used by Liferay (typically matches the element ID, e.g. `react-user-profile`). |
 | `instanceable` | boolean | | **Yes** | Set to `true` to allow multiple instances of this custom element to be placed on a single page. |
 | `urls` | array | | **Yes** | List of JavaScript bundle relative paths (relative to `static/` mapping). Supports glob hashing: `js/main.*.js`. |
-| `cssUrls` | array | | No | List of CSS relative paths. Supports glob hashing: `css/main.*.css`. |
+| `cssURLs` | array | | No | List of CSS relative paths. Supports glob hashing: `css/main.*.css`. Keys are case-sensitive: Liferay silently ignores `cssUrls`, and the widget then loads no CSS. |
 | `useESM` | boolean | | No | Set to `true` if compiling the React elements to support ES modules (Modern DXP recommendation). |
 | `oAuth2ApplicationExternalReferenceCode` | string | | No | The External Reference Code (ERC) of the OAuth2 User Agent application defined in the YAML. Required if making authenticated API calls. |
 | `portletCategoryName` | string | `category.client-extensions` | No | Sets where the element appears in Liferay's Page Widget sidebar. |
 | `panelCategoryKey` | string | | No | Key of Liferay's Control Panel or Site Menu category where the custom element appears as an application (e.g., `site_administration.content`). Only takes effect when `panelAppOrder` is also set. |
 | `panelAppOrder` | integer / string | | No | Order position of the custom element among applications inside its panel category (e.g., `700`). Only takes effect when `panelCategoryKey` is also set. |
-| `properties` | string array | `[]` | No | Properties to append as attributes to the custom HTML element. Items are separated by newlines and processed as standard Java properties (e.g. `theme=dark`). |
+| `properties` | map | | No | Properties to append as attributes to the custom HTML element, as a YAML map of `key: value` (e.g. `theme: dark`). A list (`- theme=dark`) breaks the workspace build. |
 | `sourceCodeURL` | URL | `https://www.liferay.com` | No | The address to the client extension's source repository. |
 | `description` | string | | No | A clear description of the custom element client extension. |
 
@@ -55,13 +55,13 @@ react-user-profile:
     panelCategoryKey: site_administration.content
     panelAppOrder: 700
     properties:
-        - theme=dark
-        - view=compact
+        theme: dark
+        view: compact
     sourceCodeURL: https://github.com/lr-timbraun/liferay-demo-agents
     description: A secure React-based User Profile dashboard with dynamic OAuth2 authentication.
     urls:
         - js/main.*.js
-    cssUrls:
+    cssURLs:
         - css/main.*.css
     useESM: true
 ```

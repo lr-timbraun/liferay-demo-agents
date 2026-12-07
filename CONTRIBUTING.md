@@ -1,0 +1,226 @@
+# Contributing to LDA
+
+Thank you for helping improve the Liferay Demo Agents (LDA). This guide is the standard for every change to this repository, whether a person or an AI assistant writes it. It keeps changes small, traceable and verified against a real Liferay instance.
+
+Some steps below depend on repository tooling that is still being set up. Those steps link the issue that sets them up; until it is closed, follow the step by hand.
+
+## Contents
+
+1. [Ways to contribute](#ways-to-contribute)
+2. [Issues and the Roadmap](#issues-and-the-roadmap)
+3. [Development setup](#development-setup)
+4. [Branches](#branches)
+5. [Commits](#commits)
+6. [Pull requests and review](#pull-requests-and-review)
+7. [Quality gates](#quality-gates)
+8. [Engineering rules](#engineering-rules)
+9. [Documentation](#documentation)
+10. [Versions, changelog and releases](#versions-changelog-and-releases)
+11. [AI-assisted contributions](#ai-assisted-contributions)
+12. [Security](#security)
+13. [License](#license)
+
+## Ways to contribute
+
+- **Report a bug:** something LDA built was wrong, a script failed, or an agent did something its skill forbids. Search the [issues](https://github.com/lr-timbraun/liferay-demo-agents/issues) first.
+- **Send feedback from a demo build:** run `/lda:feedback` in your demo workspace. It turns the feedback files the agents wrote into a report you can attach to an issue.
+- **Suggest an improvement:** a new skill, a new spec type, a missing setting, a better default.
+- **Fix or build something:** pick an open issue from the [LDA Roadmap](https://github.com/users/lr-timbraun/projects/2) and say in the issue that you are working on it.
+
+## Issues and the Roadmap
+
+**Every change starts with an issue.** No code, docs or configuration change is merged without one. The issue explains why the change exists, and the changelog and the Roadmap are built from issues.
+
+The [LDA Roadmap](https://github.com/users/lr-timbraun/projects/2) is the master list of open work. Every issue is in it, with these fields:
+
+| Field | Values | Meaning |
+| --- | --- | --- |
+| Status | Todo, In Progress, Blocked, Done, Duplicate, Won't Fix, Invalid | Where the work stands. Blocked needs a comment saying on what. |
+| Target version | v1.0.0, 1.x | The release the work is planned for. |
+| Priority | P0 critical, P1 high, P2 medium, P3 low | P0 blocks demos or the release and is done first. |
+| Area | Orchestrator, a skill folder name, site-copy-agent, All skills, Repository / CI, Upstream: LDM, Upstream: Liferay, New skill: … | The part of the code the change lands in. |
+
+Issues are also grouped into milestones (themes such as "Design libraries and page building"). Issue forms and automatic adding to the Roadmap are being set up in [#65](https://github.com/lr-timbraun/liferay-demo-agents/issues/65).
+
+### A good issue
+
+An issue must make sense to someone who has only the issue and the repository:
+
+- **Problem** (or **Background**): what happened or what is missing, and why it matters. Spell out the facts; don't refer to private notes, chat logs or feedback codes.
+- **What to do:** the steps or rules, as concrete as you know them. Mark open questions as such.
+- **Done when:** one to three checks that prove the issue is finished.
+
+One issue covers one part of the code (one Area). If it touches several, split it.
+
+The repository is public. Never put customer or prospect names, private host names, email addresses or credentials into issues, commits or code.
+
+### Plan before you build
+
+For anything beyond a small fix, write your plan as a comment on the issue first: which files change, how, and how you will verify it. Start building once the maintainer has agreed. This catches wrong approaches before they cost a build and a review, and it matters most for AI-assisted work.
+
+### Closing issues
+
+- A merged pull request with `Closes #N` closes its issue and sets Status to Done.
+- Won't Fix, Invalid: close as "not planned" with the reason in a comment, and add the `wontfix` or `invalid` label.
+- Duplicate: close as "not planned" with the comment `Duplicate of #N`, and add the `duplicate` label.
+- Always set the Status to match. Setting it from the close reason automatically is planned in [#58](https://github.com/lr-timbraun/liferay-demo-agents/issues/58).
+
+## Development setup
+
+You need Git, Python 3.10 or newer, and for live checks [Liferay Docker Manager (LDM)](https://github.com/peterrichards-lr/liferay-docker-manager) with Docker. Node is needed for the MCP proxy (`index.js`).
+
+1. Clone the repository and enable its hooks once:
+
+   ```bash
+   git clone https://github.com/lr-timbraun/liferay-demo-agents.git
+   cd liferay-demo-agents
+   git config core.hooksPath .githooks
+   ```
+
+2. Load your clone as the plugin, as described in the README under "Load a Local Clone" (Claude Code) or "Link Local Path" (Gemini CLI).
+3. Create a test workspace for live checks in `test-projects/<name>/` (git-ignored): an LDM project with the feature flags from the README, initialized with `/lda:init`. In Claude Code, register your clone in the workspace's `.claude/settings.json` as a `directory` marketplace and enable `lda@liferay-demo-agents`.
+
+A setup script that does all of this in one step is planned in [#75](https://github.com/lr-timbraun/liferay-demo-agents/issues/75).
+
+## Branches
+
+| Branch | Purpose |
+| --- | --- |
+| `master` | Released versions only. Every commit on it is a release, tagged `vX.Y.Z`. |
+| `develop` | The default branch. All work is merged here through pull requests. |
+| `<type>/<issue>-<slug>` | One short-lived branch per issue, from `develop`. |
+
+- Name branches after the commit type and the issue, for example `feat/23-commerce-orders` or `fix/41-master-page-name`.
+- Keep a branch to one issue, and merge it within days, not weeks. Rebase on `develop` when it falls behind.
+- Branches are deleted after merging.
+- An urgent fix for a released version branches from `master` as `fix/<issue>-<slug>`, is merged into `master` and released as a patch, then merged back into `develop`.
+
+`develop` and `master` will be protected so that changes only arrive through pull requests with a passing audit ([#66](https://github.com/lr-timbraun/liferay-demo-agents/issues/66)). The v1.0.0 work still runs on the long-lived branch `v1.0.0-dev`; it moves to this model once it is merged ([#67](https://github.com/lr-timbraun/liferay-demo-agents/issues/67)).
+
+## Commits
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/):
+
+```
+<type>(<scope>): <summary>
+
+<body: what changed and why>
+
+Refs #<issue>
+```
+
+- **type:** `feat` (new capability), `fix` (bug fix), `docs` (documentation only), `refactor` (no behavior change), `test`, `ci`, `chore` (maintenance, tooling, dependencies).
+- **scope:** the Area of the issue in lower case: a skill folder name (`page-creation`, `liferay-objects`), `orchestrator`, an agent name, `repo` or `ci`.
+- **summary:** imperative, lower case, no full stop, at most 72 characters. For example: `feat(catalog-management): create orders with inline items`.
+- **body:** explain why, and anything a reviewer can't see in the diff (for example what you verified on which Liferay version).
+- **Breaking changes:** add `!` after the scope and a `BREAKING CHANGE:` footer saying what users must change. In LDA, breaking means: a spec or data file format changes incompatibly (site, users, layout, content, catalog files and so on), a script option or command is removed or renamed, or the workspace layout changes.
+- Prefer new commits over amending pushed ones. Pull requests are squash-merged, so small commits on a branch are fine.
+
+## Pull requests and review
+
+1. Open the pull request against `develop` (or `master` for an urgent fix of a release).
+2. **Title:** a Conventional Commit summary. It becomes the commit message when squash-merged.
+3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)), including the Liferay version you verified on. A template with this checklist is planned in [#65](https://github.com/lr-timbraun/liferay-demo-agents/issues/65).
+4. Keep pull requests small: one issue, one concern. Clean-ups unrelated to the issue go into their own issue and pull request.
+5. All checks must pass. The maintainer reviews every pull request; the author answers each review comment with a change or a reason.
+6. The pull request is squash-merged and its branch deleted.
+
+## Quality gates
+
+A change is ready for review when it passes all of these.
+
+### Structural audit
+
+```bash
+python tests/dry_run_audit.py
+```
+
+The audit runs on every push and pull request. It checks manifests, skills, agents, generated files, file references, Markdown hygiene, CLI neutrality, credential handling and that every script compiles and imports. Run it with `--strict` to also fail on warnings; new code must not add warnings.
+
+### Lint and unit tests
+
+Ruff for lint and formatting ([#70](https://github.com/lr-timbraun/liferay-demo-agents/issues/70)) and pytest unit tests for `lib/lda` and the script validators ([#71](https://github.com/lr-timbraun/liferay-demo-agents/issues/71)) are being added to CI. Once they are in place:
+
+```bash
+ruff check . && ruff format --check .
+python -m pytest tests/unit
+```
+
+A bug fix in a script comes with a unit test that fails without the fix, wherever the bug can be reproduced without Liferay.
+
+### Live verification
+
+Most of LDA talks to Liferay, and Liferay's APIs change between releases. A change to a script, a skill's API usage, a spec format or an agent's instructions is verified live:
+
+- Run the changed script, or the agent with the changed skill, in your test workspace against a real Liferay instance.
+- Check the result the way a demo would see it: read it back through the API, and for anything visible, in the browser.
+- Where permissions matter, check once as a non-admin demo user, not only as the administrator.
+- If the change differs per CLI (profiles, commands), check it in both Claude Code and Gemini CLI.
+- Verify on one of the supported Liferay versions in [COMPATIBILITY.md](COMPATIBILITY.md), preferably the newest. In the pull request, state what you ran and the version (for example 2026.Q4.2).
+- Before a release, and whenever the supported versions change, the version test suite runs every skill on every supported version ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)); its results go into `COMPATIBILITY.md` ([#76](https://github.com/lr-timbraun/liferay-demo-agents/issues/76)).
+
+Clean up what your test created, or use a test workspace you can reset with an LDM snapshot.
+
+## Engineering rules
+
+These rules keep LDA's agents reliable. The audit enforces some of them; reviews enforce the rest.
+
+### Skills, agents and the orchestrator
+
+- A skill lives in `skills/<name>/`: `SKILL.md` (when and how to use it), `references/` (guides and file references), `templates/` (example spec and data files) and `scripts/` (deploy and verify scripts).
+- Each sub-agent builds exactly one component per task. The orchestrator plans and delegates; it does not fix things itself. Fixes go back to the sub-agent that owns the component.
+- Agent definitions are written in `agents-src/`, execution rules in `profiles/rules.md`, and per-CLI differences in `profiles/<cli>/`. Shared text must stay CLI-neutral: no tool names of one CLI.
+- **Never edit generated files by hand:** `agents/`, `build/claude/agents/`, `templates/ORCHESTRATOR.claude.md`, `templates/ORCHESTRATOR.gemini.md`, `templates/SWARM_REGISTRY.md` and `skills/page-creation/references/BUILTIN_CATALOG.md`. Change their sources and let the pre-commit hook (or `scripts/build-agents.py`, `build-registry.py`, `build-page-catalog.py`) regenerate them.
+- Files LDA writes into a demo workspace are either plugin-owned (refreshed on every scaffold run) or user-owned (created once, never overwritten). Keep the two in separate files, and say at the top of each file which kind it is.
+
+### Scripts
+
+- A deploy script validates its input file first, deploys, then reads the result back and fails if it doesn't match. It offers a `--check` mode that only validates.
+- Scripts are idempotent: running them twice gives the same result. They find existing items by external reference code (ERC) and update them instead of creating duplicates.
+- Scripts print what they created or changed, with Liferay's ids next to the ERCs, and exit with a non-zero code on any failure. Never report success after a partial failure.
+- Identifiers that scripts or generated code create at run time (file names, ERCs of new entries, folder names) must not collide when an action is repeated ([#60](https://github.com/lr-timbraun/liferay-demo-agents/issues/60)).
+- Every script imports the shared library `lib/lda` with the standard header line and writes UTF-8 output, so it works on a Windows console.
+- Credentials come only from the workspace's `.env`, read through `lda.env`. Never print, log or commit them.
+
+### Liferay
+
+- Use the headless REST APIs. Use JSON-WS only where no headless API can do the job, and say why in a comment.
+- Verify Liferay behavior on a live instance. Don't rely on remembered or outdated documentation; record what you verified in the skill's references.
+- Version 1.0.0 covers generally available core features only: no deprecated features and no add-ons. Features that need a feature flag are listed in `lib/lda/requirements.py`.
+- Taxonomy (vocabularies, categories, tags) lives in Spaces. Fragments, style books, master pages and display page templates go into design libraries, not into sites.
+- Demo content goes into CMS content structures in Spaces; objects are for business records.
+
+## Documentation
+
+- Update the documentation in the same pull request as the behavior: the skill's `SKILL.md` and `references/`, the templates, and the README for anything users see.
+- Write plain, short sentences. Reference files describe what works today, not the history of how it got there.
+- Markdown in skills, agents and profiles must not use emoji or CLI-specific tool names (the audit checks this).
+
+## Versions, changelog and releases
+
+- LDA follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. Breaking changes (see [Commits](#commits)) raise MAJOR, new capabilities MINOR, fixes PATCH.
+- Development builds carry `<next version>-dev-<n>`, for example `1.0.0-dev-202`. Claude Code only updates an installed plugin when the version changes, so every change on `develop` gets a new number. Today the pre-commit hook stamps it on every commit; moving the stamp to `develop` only, so parallel branches don't conflict, is planned in [#68](https://github.com/lr-timbraun/liferay-demo-agents/issues/68).
+- Every pull request with a user-visible change adds a line to the `Unreleased` section of `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/) format).
+- A release needs a passing run of the version test suite on every supported Liferay version.
+- A release is a pull request from `develop` into `master` that sets the version and moves the changelog section, followed by a `vX.Y.Z` tag and a GitHub Release. Release candidates are tagged `vX.Y.Z-rc.N` on `develop`. The changelog, release steps and a release workflow are being set up in [#69](https://github.com/lr-timbraun/liferay-demo-agents/issues/69).
+
+## AI-assisted contributions
+
+LDA is largely developed with AI assistants, and they are welcome here. The rules are the same as for any other contribution:
+
+- The person who opens the pull request is responsible for it: they have read every line and stand behind it.
+- AI-written changes pass the same quality gates, including live verification. Don't trust an assistant's claim that something works; check the result.
+- Plan first: let the assistant write the plan into the issue, and agree on it before it builds.
+- Keep the scope of the issue. Assistants tend to "improve" unrelated code; that goes into a separate issue.
+- Instructions for assistants working on this repository are planned as `AGENTS.md` ([#74](https://github.com/lr-timbraun/liferay-demo-agents/issues/74)). Don't add a `GEMINI.md` to the repository root: the Gemini CLI extension loads that file into every user's demo session.
+- A `Co-Authored-By` trailer naming the assistant is welcome but not required.
+
+## Security
+
+- Never commit credentials, tokens, `.env` files or private keys. Secret scanning with push protection is being enabled ([#73](https://github.com/lr-timbraun/liferay-demo-agents/issues/73)).
+- Report security problems privately, not in a public issue. A security policy and private vulnerability reporting are being set up ([#72](https://github.com/lr-timbraun/liferay-demo-agents/issues/72)); until then, contact the maintainer directly through GitHub.
+- LDA builds demo systems. Don't use it against production instances.
+
+## License
+
+By contributing, you agree that your contributions are licensed under the repository's [MIT License](LICENSE).

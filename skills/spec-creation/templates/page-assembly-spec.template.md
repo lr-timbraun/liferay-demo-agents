@@ -1,34 +1,41 @@
 ---
-id: SPEC-[UNIQUE_UUID_OR_TASK_ID]
-title: [Title]
+id: SPEC-PAGE-[SLUG]
+title: [Page Name]
 type: page-assembly
 status: Planned
 last_updated: YYYY-MM-DDTHH:MM:SSZ
 ---
 
-# Specification: [Page Assembly Name]
+# Specification: [Page Name]
 
-## 1. Environment & Target Inputs
-*   **Target Portal Site Name:** [Site Name]
-*   **Target Portal Site ERC:** [Site ERC]
-*   **Target Design Library ERC:** [Design Library ERC]
-*   **Connected Space ERC (Spaces):** [Space ERC]
+## Build Target
+*   **Output:** `liferay/specs/pages/[page-erc].layout.json`
+*   **Depends on:** [Master page / fragment set / client extension / Style Book / content structure / object that must be deployed first, by identifier]
 
-## 2. Master Page Template Layout
-*   **Master Page Name:** [Master Page Name]
-*   **Master Page ERC:** [Master Page ERC]
-*   **Global Header Fragment:** [Header Fragment]
-*   **Global Footer Fragment:** [Footer Fragment]
+## 1. Page Identity
+*   **Page Type:** [Master Page | Content Page | Display Page Template]
+*   **Site ERC:** [Site ERC]
+*   **Page ERC:** [Page ERC]
+*   **Page Name:** [Name, per language if needed]
+*   **Friendly URL:** [/url, per language if needed; content pages only]
+*   **Master Page ERC:** [Master Page ERC; content pages and display page templates]
+*   **Displays:** [Object or content structure ERC; default template: yes | no; display page templates only]
+*   **Style Book Key:** [Style Book key]
+*   **Navigation:** [parent page ERC or top level; shown in | hidden from navigation; content pages only]
+*   **View Permissions:** [everyone | signed-in users | role names]
 
-## 3. Content Pages Hierarchy & Sequences
-| Page URL / Slug | Page Title | Page Description | Fragments Stack Sequence (Ordered Top-to-Bottom) |
-| :--- | :--- | :--- | :--- |
-| [Page Slug] | [Page Title] | [Page Description] | [Fragments Stack Sequence] |
-
-## 4. Dynamic B2B Collections Wiring
-| Target Page / Zone | Repeating Component Description | Connected Collection Provider / Object Key |
+## 2. Page Structure
+| Section | Building Blocks (top to bottom) | Content & Styling |
 | :--- | :--- | :--- |
-| [Page / Zone] | [Component Description] | [Collection Provider / Object Key] |
+| [Section] | [Container / Grid / fragment key / widget / client extension id] | [Texts, links, images, Style Book tokens] |
+
+## 3. Dynamic Content
+| Section | Content Structure or Object ERC | Space ERC (CMS content) | Item ERC (single item only) | Fields Shown | Items / Columns |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [Section] | [ERC] | [Space ERC or -] | [Item ERC or -] | [Field names] | [Count / columns] |
+
+## Demo Requirements
+*   [Concrete, verifiable outcome the demo depends on, e.g. "at least 3 entries with status Overdue", or `None`]
 
 ---
 
@@ -37,4 +44,4 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## History
 | Revision | Date | Author | Description of Changes |
 | :--- | :--- | :--- | :--- |
-| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Conductor | Initial specification draft |
+| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |

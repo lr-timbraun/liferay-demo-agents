@@ -1,5 +1,6 @@
 {
+	"designLibrary": "ACME_DESIGN",
 	"frontendTokensValuesPath": "frontend-tokens-values.json",
-	"name": "test",
+	"name": "Acme Brand",
 	"themeId": "classic_WAR_classictheme"
 }

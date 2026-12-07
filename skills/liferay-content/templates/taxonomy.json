@@ -1,0 +1,54 @@
+{
+  "space": "ACME_NEWSROOM",
+  "defaultLanguage": "en-US",
+  "vocabulary": {
+    "erc": "ACME_INDUSTRY",
+    "name": {
+      "en-US": "Industry",
+      "de-DE": "Branche"
+    },
+    "description": {
+      "en-US": "Industries Acme serves."
+    },
+    "visibility": "public",
+    "multiValued": true,
+    "contentTypes": [
+      {
+        "type": "ACME_NEWS_ARTICLE",
+        "required": false
+      }
+    ]
+  },
+  "categories": [
+    {
+      "erc": "ACME_INDUSTRY_ENERGY",
+      "name": {
+        "en-US": "Energy",
+        "de-DE": "Energie"
+      }
+    },
+    {
+      "erc": "ACME_INDUSTRY_SOLAR",
+      "parent": "ACME_INDUSTRY_ENERGY",
+      "name": {
+        "en-US": "Solar",
+        "de-DE": "Solar"
+      }
+    },
+    {
+      "erc": "ACME_INDUSTRY_STORAGE",
+      "parent": "ACME_INDUSTRY_ENERGY",
+      "name": {
+        "en-US": "Energy Storage",
+        "de-DE": "Energiespeicher"
+      }
+    },
+    {
+      "erc": "ACME_INDUSTRY_MOBILITY",
+      "name": {
+        "en-US": "Mobility",
+        "de-DE": "Mobilität"
+      }
+    }
+  ]
+}

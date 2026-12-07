@@ -6,13 +6,18 @@ This reference document defines the mandatory sections and visual schemas for au
 
 ## Mandatory Markdown Structure
 
-Every Site Design specification file MUST implement the following sections:
+Every Site Design specification file MUST implement the following sections. The site-design-agent derives the Style Book and global styles from the brand material listed here; the spec fixes what must be produced and covered, and the brand facts it must stay true to.
 
-### 1. Environment, Sources & Target Inputs
-*   **Target Portal Site Name:** Friendly, human-readable name of the destination site.
-*   **Target Portal Site ERC:** Stable, persistent External Reference Code of the destination site.
-*   **Target Design Library ERC:** Stable, persistent External Reference Code of the shared Design Library.
-*   **Sourced Branding Assets Workspace Reference:** The relative path inside the local liferay/input/ directory where the original crawled logo, stylesheets, and style guides are stored.
+### Build Target
+*   **Output:** `liferay/stylebooks/<stylebook-key>/` and, for global styles or scripts, `liferay/client-extensions/<extension-name>/`.
+*   **Depends on:** the site the design is applied to, by ERC.
+
+### 1. Target and Deliverables
+*   **Target Site:** name and ERC of the site the design is applied to.
+*   **Style Book:** key (its folder name; pages refer to it by this key), display name, and the ERC of the design library it is deployed into (from the site spec).
+*   **Global CSS / JS Extensions:** id and purpose of each global CSS or JS client extension to build, or `None`.
+*   **Brand Files:** logo, favicon and fonts to install, each with its source path in `liferay/input/` and where it is used.
+*   **Sourced Branding Assets:** the folder in `liferay/input/` that holds the crawled logo, stylesheets and style guides.
 
 ### 2. Extracted Original Brand Assets (Tabular Schema)
 The specification must list all pre-existing crawled assets using a single unified markdown table. Each entry must define:
@@ -21,6 +26,11 @@ The specification must list all pre-existing crawled assets using a single unifi
 *   `Description`: Detailed textual description of where the asset was located or its visual role, for human readers.
 *   **CRITICAL BOUNDARY RULE:** The spec-authoring agent is strictly forbidden from injecting, inventing, or designing any custom styles, colors, or visual overloads into this original brand assets list. This section must strictly and exclusively contain only the literal, unmodified assets and parameters physically extracted from the original crawled site.
 
-### 3. Brand Identity & Design Brief (Aesthetic & User Personas)
-*   **Aesthetic & Archetype Brief:** Provide a verbose, descriptive brief of the target visual brand design. This area has less enforced structure, allowing for a detailed narrative describing the overall styling directions, theme feel, archetype styling guidelines, color mood, and typographical goals.
-*   **User Personas:** Outline and define all the different users and personas of the platform who will interact with this site layout (such as B2B buyers, administrative users, field operators, or support staff), detailing their respective roles and user-experience expectations.
+### 3. Design Brief
+*   **Aesthetic & Archetype Brief:** A descriptive brief of the target visual design: overall styling direction, theme feel, color mood and typographic goals.
+*   **Audience:** who uses the site (e.g. B2B buyers, field operators, support staff) and what that means for the design (density, tone, accessibility needs).
+
+### 4. Required Coverage
+*   **Token Groups:** the Style Book token groups that must be set from the brand: brand and neutral colors, state colors (success, warning, danger, info), typography (families, scale, weights), spacing, radius, shadows, buttons, forms.
+*   **UI Overrides:** elements that need styling beyond tokens (e.g. header, footer, navigation, cards), each with the intended result.
+*   **Constraints:** accessibility (e.g. WCAG AA contrast for text and buttons), dark areas, and anything that must not change.

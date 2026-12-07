@@ -2,23 +2,23 @@
 import os
 import sys
 import json
-import base64
 import argparse
+import urllib.parse
 import urllib.request
 import urllib.error
 
-# Append scripts directory to path to ensure env_utils import succeeds
-sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from scripts import env_utils
+# Locate the extension's shared library (lib/lda) from wherever this script lives
+from pathlib import Path
+sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import env
 
-def make_request(url, payload=None, method='POST', auth_header=None):
-    """Helper to perform urllib JSON requests."""
+def make_request(url, payload=None, method='POST'):
+    """Helper to perform urllib JSON requests, authenticated with the admin account from .env."""
     headers = {
         'Accept': 'application/json',
     }
-    if auth_header:
-        headers['Authorization'] = auth_header
-    
+    headers.update(env.get_auth_headers())
+
     data_bytes = None
     if payload is not None:
         headers['Content-Type'] = 'application/json'
@@ -42,25 +42,37 @@ def make_request(url, payload=None, method='POST', auth_header=None):
     except Exception as e:
         return 500, {"title": str(e)}
 
+def find_existing_definition(host, payload):
+    """Returns the ID of an existing Object Definition matching the payload's ERC or name, or None."""
+    base_url = f"{host}/o/object-admin/v1.0/object-definitions"
+    erc = payload.get("externalReferenceCode")
+    if erc:
+        code, res = make_request(f"{base_url}/by-external-reference-code/{urllib.parse.quote(erc, safe='')}", method='GET')
+        if code == 200 and res.get("id"):
+            return res["id"]
+
+    # No ERC match: page through every definition (the API returns 20 per page by default).
+    page, last_page = 1, 1
+    while page <= last_page:
+        code, res = make_request(f"{base_url}?page={page}&pageSize=100", method='GET')
+        if code != 200:
+            return None
+        for item in res.get("items", []):
+            if item.get("name") == payload.get("name") or (erc and item.get("externalReferenceCode") == erc):
+                return item.get("id")
+        last_page = res.get("lastPage", 1)
+        page += 1
+    return None
+
 def main():
-    parser = argparse.ArgumentParser(description="Create and publish a Liferay Object Definition.")
+    parser = argparse.ArgumentParser(
+        description="Create and publish a Liferay Object Definition. Credentials are read from the workspace .env.")
     parser.add_argument("payload_path", type=str, help="Path to the object-definition.json payload")
     parser.add_argument("--host", help="Override Liferay host URL")
-    parser.add_argument("--email", help="Override admin email")
-    parser.add_argument("--password", help="Override admin password")
-    
+
     args = parser.parse_args()
-    
-    # Resolve credentials
-    host = args.host or env_utils.get_host()
-    email = args.email or env_utils.get_admin_email()
-    password = args.password or env_utils.get_admin_password()
-    
-    if not host or not email or not password:
-        print("Error: Missing target host or administrator credentials.")
-        sys.exit(1)
-        
-    host = host.rstrip('/')
+
+    host = (args.host or env.get_host()).rstrip('/')
     
     # Check payload file
     if not os.path.exists(args.payload_path):
@@ -74,38 +86,23 @@ def main():
             print(f"Error: Failed to parse JSON payload ({e})")
             sys.exit(1)
             
-    # Basic Auth Setup
-    auth_str = f"{email}:{password}"
-    auth_header = "Basic " + base64.b64encode(auth_str.encode('utf-8')).decode('utf-8')
-    
     print(f"Connecting to Liferay instance at {host}...")
     
     # 1. Create the Object Definition
     create_url = f"{host}/o/object-admin/v1.0/object-definitions"
     print(f"Submitting Object Definition creation request for: {payload.get('name', 'Unnamed Object')}")
     
-    code, res = make_request(create_url, payload=payload, method='POST', auth_header=auth_header)
-    
+    code, res = make_request(create_url, payload=payload, method='POST')
+
     if code in (200, 201):
         definition_id = res.get("id")
-        definition_key = res.get("externalReferenceCode") or res.get("externalReferenceCode") or res.get("externalReferenceCode")
         print(f"[SUCCESS] Object Definition created! ID: {definition_id}")
     elif code == 409: # Conflict - Object already exists
-        # Attempt to search for existing definition by ERC or key
-        object_key = payload.get("externalReferenceCode") or payload.get("externalReferenceCode")
         print(f"[INFO] Object already exists (Conflict 409). Attempting to resolve details...")
-        
-        # Search URL
-        search_url = f"{host}/o/object-admin/v1.0/object-definitions"
-        search_code, search_res = make_request(search_url, method='GET', auth_header=auth_header)
-        definition_id = None
-        if search_code == 200:
-            for item in search_res.get("items", []):
-                if item.get("name") == payload.get("name") or item.get("externalReferenceCode") == payload.get("externalReferenceCode"):
-                    definition_id = item.get("id")
-                    print(f"Found existing Object Definition ID: {definition_id}")
-                    break
-        if not definition_id:
+        definition_id = find_existing_definition(host, payload)
+        if definition_id:
+            print(f"Found existing Object Definition ID: {definition_id}")
+        else:
             print("Error: Conflict detected but could not resolve existing definition ID.")
             sys.exit(1)
     else:
@@ -116,7 +113,7 @@ def main():
     publish_url = f"{host}/o/object-admin/v1.0/object-definitions/{definition_id}/publish"
     print(f"Publishing Object Definition (ID: {definition_id})...")
     
-    pub_code, pub_res = make_request(publish_url, method='POST', auth_header=auth_header)
+    pub_code, pub_res = make_request(publish_url, method='POST')
     
     if pub_code in (200, 202):
          print("[SUCCESS] Object Definition published and synchronized successfully!")

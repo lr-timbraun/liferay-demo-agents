@@ -1,6 +1,6 @@
 # Liferay Demo Agent Framework
 
-This repository houses the configuration, specialized agent personas, custom skills, and local automation scripts designed for **Gemini CLI** (and other compatible AI tools) to automate the development, packaging, and validation of Liferay DXP demonstrations locally using **Liferay Docker Manager (LDM)** and **Blade CLI**.
+This repository houses the configuration, specialized agent personas, custom skills, and local automation scripts designed for **Claude Code** and **Gemini CLI** to automate the development, packaging, and validation of Liferay DXP demonstrations locally using **Liferay Docker Manager (LDM)** and **Blade CLI**.
 
 It is tailored specifically for building visually stunning, "Boardroom Ready" proof-of-concepts and demos with speed, consistency, and structural integrity.
 
@@ -9,20 +9,47 @@ It is tailored specifically for building visually stunning, "Boardroom Ready" pr
 ## 🚀 Key Features
 
 *   **Orchestrator/Sub-Agent Workflow:** Separates strategic planning (Phase 1) from granular implementation (Phase 2) and final delivery/validation (Phase 3).
-*   **Specialized Agent Personas:** Dedicated configurations for `site-design`, `fragment`, `object`, and `custom-element` development. Further agents are in development.
+*   **Specialized Agent Personas:** Dedicated sub-agents, each with its own skills, for the building blocks of a Liferay demo (see the [Swarm Registry](templates/SWARM_REGISTRY.md)).
 *   **Concurrently Isolated Execution:** Sub-agents are restricted to their assigned directories, enabling multiple agents to run in parallel without file collisions.
-*   **Automated Deployment Scripts:** A suite of local Python scripts that automate compiling, packaging, and hot-deploying Stylebooks, Fragments, and Client Extensions.
-*   **Zero-Dependency Native Liferay API Proxy:** Registers the three core universal Liferay API tools (`liferay_get_openapis`, `liferay_get_openapi`, `liferay_call_http_endpoint`) natively inside your Gemini CLI at session startup. Dynamically resolves credentials from your local `.env` file at execution time to securely route requests to your active LDM container, **bypassing session restarts completely**.
-*   **End-to-End Persona Validation:** Mandates the creation of a `liferay/specs/TEST_PLAN.md` which performs visual, interactive, in-session browser testing on the live site.
+*   **Automated Deployment Scripts:** Deploy-and-verify scripts for every buildable item (sites, design libraries, Style Books, fragments, pages, content, objects, users, catalogs and more), plus a script that compiles and hot-deploys client extensions.
+*   **Zero-Dependency Native Liferay API Proxy:** Registers the three core universal Liferay API tools (`liferay_get_openapis`, `liferay_get_openapi`, `liferay_call_http_endpoint`) natively inside Claude Code or Gemini CLI at session startup. Dynamically resolves credentials from your local `.env` file at execution time to securely route requests to your active LDM container, **bypassing session restarts completely**.
+*   **End-to-End Persona Validation:** Clicks through the approved storyboard (`liferay/specs/DEMO_PLAN.md`) in a headless browser on the live site like a real presenter, capturing screenshots at every checkpoint.
 
 ---
 
 ## 📥 Installation & Linking
 
-You can install and register this extension in your global **Gemini CLI** configuration using one of the following methods:
+LDA works with both **Claude Code** (as the `lda` plugin) and **Gemini CLI** (as the `liferay-demo-agents` extension). Both share the same agents, skills, scripts, and Liferay API proxy, so you can switch between them on the same project.
 
-### Option A: Link Local Path (Recommended if you want to develop LDA)
-If you are developing or modifying the extension, you should link it locally so that any changes are instantly reflected in your active CLI sessions:
+### Claude Code
+
+#### Option A: Install from Git (Recommended for general use)
+Inside Claude Code, add this repository as a plugin marketplace and install the plugin:
+```bash
+/plugin marketplace add lr-timbraun/liferay-demo-agents
+/plugin install lda@liferay-demo-agents
+```
+
+#### Option B: Load a Local Clone (Recommended if you want to develop LDA)
+Clone the repository, then start Claude Code from your demo project with the plugin directory pointing at your clone. Changes are picked up the next time you start a session:
+```bash
+git clone https://github.com/lr-timbraun/liferay-demo-agents.git
+claude --plugin-dir /path/to/liferay-demo-agents
+```
+
+#### 🔍 Verify Installation
+Run `/plugin` to confirm `lda` is installed and enabled, and `/mcp` to confirm the `liferay-api-proxy` server is connected.
+
+### Gemini CLI
+
+#### Option A: Install from Git (Recommended for general use)
+To install the extension directly from the remote GitHub repository without a local clone:
+```bash
+gemini extensions install https://github.com/lr-timbraun/liferay-demo-agents
+```
+
+#### Option B: Link Local Path (Recommended if you want to develop LDA)
+If you are developing or modifying the extension, link it locally so that any changes are instantly reflected in your active CLI sessions:
 
 1.  **Clone the Repository:**
     Clone/check out the repository to your local machine and navigate into the folder:
@@ -36,13 +63,7 @@ If you are developing or modifying the extension, you should link it locally so 
     gemini extensions link .
     ```
 
-### Option B: Install from Git (Recommended for general use)
-To install the extension directly from the remote GitHub repository without a local clone:
-```bash
-gemini extensions install https://github.com/lr-timbraun/liferay-demo-agents
-```
-
-### 🔍 Verify Installation
+#### 🔍 Verify Installation
 Verify that the extension has been successfully registered and enabled:
 ```bash
 gemini extensions list
@@ -63,6 +84,8 @@ Before starting, ensure you have the following installed and configured locally:
 
 LDA will automatically check if these have been installed and won't initialize projects without them.
 
+**Liferay version:** use one of the versions in [COMPATIBILITY.md](COMPATIBILITY.md). LDA supports the latest two quarterly releases and the latest LTS release, each on its newest patch release.
+
 ### 2. Enable Required Feature Flags
 To use all of the advanced features of Liferay Demo Agents (such as the MCP Server, Page Management REST API, and New CMS), you must enable Liferay's developer feature flags.
 
@@ -79,7 +102,7 @@ feature.flag.LPD-35443=true
 ```
 
 ### 3. Auto-Initialization
-Create an empty directory, open your Gemini CLI in it, and run the following command:
+Create an empty directory, open Claude Code or Gemini CLI in it, and run the following command (it is the same in both):
 
 ```bash
 /lda:init
@@ -91,42 +114,94 @@ If you already have an LDM Project, you can add LDA to it by using
 /lda:activate
 ```
 
+Always start your CLI from the project root, where LDA keeps the `.env` file the Liferay API proxy reads its connection details from.
+
+The scaffolding writes the orchestrator instructions into the project root: `ORCHESTRATOR.md`, one addendum per CLI (`ORCHESTRATOR.claude.md`, `ORCHESTRATOR.gemini.md`) and `SWARM_REGISTRY.md`. These belong to LDA and are replaced on every `/lda:init`, `/lda:activate` and `/lda:resume`, so a plugin update reaches existing projects. Put project-specific rules into `ORCHESTRATOR.local.md`: LDA creates it once and never changes it. `CLAUDE.md` and `GEMINI.md` import the plugin's files first and `ORCHESTRATOR.local.md` last, so your rules refine or override the plugin's.
+
+The scaffolding also sets the feature flags LDA needs in `files/portal-ext.properties` and enables automatic fragment propagation. After Liferay has booted, and on every `/lda:resume`, a read-only preflight confirms that every flag, setting and API is active and names the fix (usually a restart) when one is not.
+
+Planning and building run in separate sessions. Once all specs are written, the orchestrator records the project state in `liferay/specs/PROJECT_STATE.md` and asks you to start a new session and run `/lda:resume`. Resume reads that file, says what it will continue with, and starts the build after you confirm.
+
 ### 4. Continuing your work (Experimental)
 > ⚠️ **EXPERIMENTAL:** This feature is currently experimental and in active development.
 
 To continue where you left off before, you can run:
 
 ```bash
-/resume     # This will resume your previous gemini session
+/resume     # This will resume your previous Claude Code or Gemini CLI session
 /lda:resume # This will bring back up the LDM containers
 ```
+
+In Claude Code you can also start with `claude --continue` to pick up your most recent session directly.
+
+### 5. Sending feedback on LDA
+While they work, the orchestrator and every sub-agent record issues with LDA itself, one file per issue in `liferay/feedback/`: documentation they had to discover on their own, work they had to do by hand that a script should do, bugs in a script or guide, Liferay or LDM behaviour the skills don't warn about, and friction with the orchestration rules. They also note work that succeeded but that they did step by step and a script could do on every run; the report lists those in a separate "Could Be Scripted" section. To turn them into one report, run:
+
+```bash
+/lda:feedback
+```
+
+It writes `liferay/feedback/LDA_FEEDBACK_REPORT.md` with the LDA, Liferay and LDM versions. Host names, credentials, e-mail addresses, tokens and local paths are replaced with placeholders. Read the report and remove anything confidential about the prospect, then send it to the LDA maintainer.
 
 ---
 
 ## 🔄 The Demo Lifecycle Workflow
 
-### Phase 1: Centralized Planning (Orchestrator)
-The primary agent acts as the solution architect and does NOT write any code:
-1.  **Scrapes Homepage:** Uses the `playwright-scraper` skill to fetch the customer's homepage for style and brand context.
-2.  **Interviews User:** Asks for the prospect's identity, narrative, personas, and key "Wow" moments.
-3.  **Drafts `DEMO_PLAN.md`:** Creates a high-level roadmap covering the full site experience (homepage, global elements, menu, login) inside `liferay/specs/DEMO_PLAN.md`.
-4.  **Writes Technical Specs (`liferay/specs/`):** Defines the strict schemas, CSS tokens, and interface contracts for the sub-agents.
-5.  **Defines `liferay/specs/TEST_PLAN.md`:** Outlines the exact frontend validation flows to be executed post-deployment.
+The main agent acts as the **Orchestrator**: it plans, writes specifications, deploys, and tests, but never writes deployable code itself. All code and Liferay configuration is produced by specialized sub-agents. The full rules live in the workspace's `ORCHESTRATOR.md`.
 
-### Phase 2: Independent Execution (Delegation)
-The Orchestrator invokes the `generalist` sub-agent for each independent component, instructing it to adopt a specific persona:
-*   **`site-design-agent`:** Establishes the visual identity (Stylebook JSONs, Global CSS).
-*   **`fragment-agent`:** Builds the layout and form fragments (`index.html`, `index.css`, `index.js`, `configuration.json`).
-*   **`object-agent`:** Creates Liferay Objects and populates them with realistic, industry-specific data.
-*   **`custom-element-agent`:** Implements React-based Custom Element Client Extensions.
+### Phase 1: Planning (Orchestrator)
+Driven by the `demo-planning` and `spec-creation` skills:
+1.  **Ingests Inputs:** Reads everything you place in `liferay/input/` (customer briefs, documents, notes) and researches the prospect's public web presence for domain context. Extracting the prospect's visual brand (colors, fonts, styles) is left to the `site-design-agent`.
+2.  **Interviews You:** Asks targeted questions to confirm goals, personas, products, and storylines.
+3.  **Co-Creates the Storyboard (`liferay/specs/DEMO_PLAN.md`):** A click-by-click presenter storyboard with talking points, expected outcomes, and screenshot checkpoints. You iterate on it together until you approve it, after which it is locked.
+    Once it is locked, a presenter page (`liferay/specs/DEMO_STORYBOARD.html`) is built from it: one card per step, copy buttons for every input, the current step remembered. In Claude Code it is also published as a private Claude artifact (without passwords) that you can share with colleagues. It is rebuilt after testing with wait times and accepted deviations.
+4.  **Builds the Implementation Plan (`liferay/specs/IMPLEMENTATION_PLAN.md`):** Autonomously converts the approved storyboard into a dependency-ordered task list.
+5.  **Writes Technical Specs (`liferay/specs/`):** One specification per component for the sub-agents, after checking `REUSABLE_ASSETS.md` for existing components that can be reused.
 
-### Phase 3: Build, Validation & Delivery (Orchestrator)
-The Orchestrator resumes control to deliver and verify the solution:
-1.  **Compiles & Hot-Deploys Client Extensions:** Runs `python scripts/deploy-client-extensions.py` from the project directory. This compiles any custom frontend extensions locally for maximum speed and hot-deploys them into LDM's mounted directories.
-2.  **Packages & Imports Page Fragments:** Runs `python scripts/deploy-fragments.py` to package fragment collections into ZIPs and automates their browser-based UI import into Liferay's **Global Site** via Playwright.
-3.  **Packages & Imports Stylebooks:** Runs `python scripts/deploy-stylebook.py` to package Stylebook token JSONs into ZIPs and automates their browser-based UI import into Liferay's **target Site** via Playwright.
-4.  **Verifies Total Setup:** Writes and executes Playwright scripts (`frontend-validation` skill) on the live site, capturing in-flow screenshots of key interaction and data states.
-5.  **Generates `tests/TEST_REPORT_<timestamp>.md`:** Delivers a complete validation audit containing descriptions and screenshots of every persona use case.
+### Phase 2: Implementation (Delegation & Deployment)
+The Orchestrator works through `IMPLEMENTATION_PLAN.md` as a dependency graph, delegating each component to one sub-agent instance and running independent components in parallel:
+
+The available sub-agents and their skills are listed in the [Swarm Registry](templates/SWARM_REGISTRY.md).
+
+As soon as a component producing files is finished, the Orchestrator deploys it with the `ldm-sysadmin` skill's scripts (in `skills/ldm-sysadmin/scripts/`):
+*   **`deploy-client-extensions.py`:** Compiles client extensions locally and hot-deploys them into the LDM stack.
+
+Page fragments and Style Books are not deployed by the Orchestrator: the fragment-agent and the site-design-agent deploy and verify them with `deploy_fragments.py` (create-fragment) and `deploy_style_book.py` (style-book-creation), into the design library the site file creates. Changed fragments reach every page that uses them (fragment propagation), so pages are never redeployed for them.
+
+Progress is tracked live in `IMPLEMENTATION_PLAN.md`.
+
+### Phase 3: Testing (Orchestrator)
+1.  **Backs Up the Pristine State:** Takes a timestamped `ldm snapshot` so test interactions can't corrupt the demo data.
+2.  **Clicks Through the Storyboard:** Uses the `browser-use` skill to walk through every step of the locked `DEMO_PLAN.md` like a human presenter, checking each expected outcome and saving screenshots to `tests/receipts/<timestamp>/`.
+3.  **Self-Heals:** If a step fails, restores the backup, hands the fix back to the responsible sub-agent, redeploys, and re-tests until everything passes.
+4.  **Reports:** Writes a timestamped `TEST_REPORT.md` in `tests/` with the pass/fail status of every step and links to its screenshots.
+
+---
+
+## 🧩 Developing LDA: Agents for Claude Code and Gemini CLI
+
+How to contribute (issues, branches, commits, pull requests, testing and releases) is described in [CONTRIBUTING.md](CONTRIBUTING.md). This section explains how the agent files are built.
+
+The sub-agents run in both CLIs, which reward different habits: Gemini CLI caps how many turns a sub-agent may take, Claude Code does not. Each CLI therefore gets its own generated agent files and orchestrator addendum, built from one shared source:
+
+| Edit this | For |
+| --- | --- |
+| `agents-src/<agent>.md` | An agent's persona, skills and contract (CLI-neutral). |
+| `profiles/rules.md` | The execution rules, shared or with one variant per CLI. |
+| `profiles/<cli>/profile.json` | Frontmatter fields added for that CLI (for example a model choice). |
+| `profiles/<cli>/orchestrator.md` | The orchestrator rules that differ per CLI. |
+
+Then run `python scripts/build-agents.py`. It writes `agents/` (Gemini CLI), `build/claude/agents/` (Claude Code, listed in `.claude-plugin/plugin.json`) and `templates/ORCHESTRATOR.<cli>.md`. Never edit those by hand: `python tests/dry_run_audit.py` fails when they are out of date. A workspace's `CLAUDE.md` and `GEMINI.md` import the shared `ORCHESTRATOR.md` plus their CLI's addendum, which `/lda:init` and `/lda:activate` refresh.
+
+**Regenerate automatically on commit.** Enable the repository's pre-commit hook once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+On every commit, the hook stamps the development version `1.0.0-dev-<commit number>` into `.claude-plugin/plugin.json` and `gemini-extension.json` (`scripts/stamp-dev-version.py`). Claude Code updates an installed plugin only when its version changes, so a fixed `1.0.0-dev` would keep users on an old copy. Release versions without `-dev` are left alone. Prefer new commits over `git commit --amend`: an amended commit gets the number of the commit after it.
+
+When a commit touches agent sources, profiles, catalog data or a generator, the hook reruns `build-agents.py`, `build-registry.py` and `build-page-catalog.py` and adds their output to the commit. It refuses the commit if one of those sources has unstaged changes, since the generated files would then not match the commit. On GitHub, the **Audit** workflow runs `tests/dry_run_audit.py` on every push and pull request and fails if a generated file is out of date.
 
 ---
 

@@ -3,10 +3,10 @@
 This guide outlines the mandatory requirements for creating fragments that can be used within Liferay Form Containers to submit data to Liferay Objects.
 
 ## Mandatory `fragment.json` Configuration
-*   **Type:** The `type` property MUST be set to `"form-fragment"`.
-*   **Field Types:** You must define which Object field types this fragment supports in the `fieldTypes` array.
-    *   **Valid Strings:** `text`, `string`, `number`, `integer`, `decimal`, `date`, `date-time`, `boolean`, `rich-text`, `multiselect`.
-    *   **Example:** `"fieldTypes": ["text", "string", "rich-text"]`
+*   **Type:** The `type` property MUST be set to `"input"`. A fragment's type cannot change later; a new type needs a new fragment key.
+*   **Field Types:** `fieldTypes` lists the form field types this fragment can serve (Liferay offers it for object fields of those types).
+    *   **Valid Strings:** `boolean`, `date`, `date-time`, `email`, `file`, `friendly-url`, `html`, `localizationSelect`, `long-text`, `multiselect`, `number`, `phone-number`, `relationship`, `select`, `text`. `captcha`, `stepper` and `formButton` stand alone (no other type with them). `deploy_fragments.py` refuses any other value.
+    *   **Example:** `{"name": "Acme Text Input", "type": "input", "fieldTypes": ["text", "long-text"]}`
 
 ## HTML Structure & Binding
 Form fragments rely on the global `\${input}` variable provided by the Form Container. You MUST bind HTML attributes to this variable for mapping to function.

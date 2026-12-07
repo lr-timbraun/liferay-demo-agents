@@ -1,0 +1,118 @@
+{
+  "erc": "ACME_OPEN_TICKETS",
+  "label": "Open Support Tickets",
+  "description": "Open tickets of the signed-in customer's account.",
+  "source": {
+    "object": "ACME_SUPPORT_TICKET"
+  },
+  "defaultView": "table",
+  "itemsPerPage": 20,
+  "itemsPerPageOptions": [
+    10,
+    20,
+    50
+  ],
+  "search": true,
+  "searchAsYouType": true,
+  "fixedFilter": "filter=status ne 'closed'",
+  "columns": [
+    {
+      "field": "subject",
+      "label": {
+        "en-US": "Subject",
+        "de-DE": "Betreff"
+      },
+      "sortable": true
+    },
+    {
+      "field": "status.name",
+      "label": {
+        "en-US": "Status",
+        "de-DE": "Status"
+      },
+      "renderer": "label"
+    },
+    {
+      "field": "priority.name",
+      "label": {
+        "en-US": "Priority",
+        "de-DE": "Priorität"
+      },
+      "renderer": "label"
+    },
+    {
+      "field": "dueDate",
+      "label": {
+        "en-US": "Due",
+        "de-DE": "Fällig"
+      },
+      "renderer": "date",
+      "sortable": true
+    }
+  ],
+  "cards": {
+    "title": "subject",
+    "description": "status.name"
+  },
+  "filters": [
+    {
+      "type": "selection",
+      "field": "status",
+      "label": {
+        "en-US": "Status",
+        "de-DE": "Status"
+      },
+      "picklist": "ACME_TICKET_STATUS",
+      "multiple": true
+    },
+    {
+      "type": "date",
+      "field": "dueDate",
+      "label": {
+        "en-US": "Due",
+        "de-DE": "Fällig"
+      }
+    }
+  ],
+  "sorts": [
+    {
+      "field": "dueDate",
+      "label": {
+        "en-US": "Due soonest",
+        "de-DE": "Bald fällig"
+      },
+      "direction": "asc",
+      "default": true
+    },
+    {
+      "field": "dateCreated",
+      "label": {
+        "en-US": "Newest",
+        "de-DE": "Neueste"
+      },
+      "direction": "desc"
+    }
+  ],
+  "actions": [
+    {
+      "label": {
+        "en-US": "Open",
+        "de-DE": "Öffnen"
+      },
+      "icon": "view",
+      "url": "/web/acme/tickets/{friendlyUrlPath}",
+      "permission": "get"
+    }
+  ],
+  "creationActions": [
+    {
+      "label": {
+        "en-US": "New Ticket",
+        "de-DE": "Neues Ticket"
+      },
+      "icon": "plus",
+      "url": "/web/acme/new-ticket",
+      "permission": "create"
+    }
+  ]
+}

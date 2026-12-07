@@ -1,6 +1,6 @@
 {
   "name": "liferay-demo-agents",
-  "version": "1.0.0-dev",
+  "version": "1.0.0-dev-205",
   "description": "Liferay Demo Builder & Orchestrator with Blade CLI and Liferay Docker Manager (LDM).",
   "migratedTo": "https://github.com/lr-timbraun/liferay-demo-agents",
   "contextFileName": "GEMINI.md",
@@ -11,9 +11,7 @@
       "args": [
         "${extensionPath}${/}index.js"
       ],
-      "cwd": "${extensionPath}",
       "env": {
-        "WORKSPACE_PATH": "${workspacePath}",
         "NODE_TLS_REJECT_UNAUTHORIZED": "0"
       },
       "timeout": 60000

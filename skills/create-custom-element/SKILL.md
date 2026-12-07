@@ -10,7 +10,7 @@ This skill provides implementation guidance for creating sophisticated, decouple
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
-You MUST NOT attempt to build React-based client extensions from memory. You MUST use the `read_file` tool to read the following reference documents BEFORE generating any code:
+You MUST NOT attempt to build React-based client extensions from memory. You MUST read the following reference documents BEFORE generating any code:
 
 - **React CX Guide**: Read **[REACT_CUSTOM_ELEMENT_GUIDE.md](references/REACT_CUSTOM_ELEMENT_GUIDE.md)** to obtain the verified project structure, `client-extension.yaml` configuration, and React mounting logic.
 - **YAML Configuration Schema**: Read **[LIFERAY_CUSTOM_ELEMENT_YAML_REFERENCE.md](references/LIFERAY_CUSTOM_ELEMENT_YAML_REFERENCE.md)** to obtain the validated properties, options, scopes, and structures for both custom elements and OAuth2 user agent applications.
@@ -20,6 +20,7 @@ You MUST NOT attempt to build React-based client extensions from memory. You MUS
 
 ### 1. Spec Ingestion
 - **Read the Spec:** Locate and read the provided technical specification (e.g., `specs/client-extensions/user-dashboard.md`).
+- **Build From the Spec Alone:** The spec is complete: take the project name, extension id, element name, properties, UI texts and API calls from it exactly, because pages place the element by its id and set its properties by key.
 - **Identify Technology:** Unless otherwise specified, you MUST use **React** for all custom element development.
 
 ### 2. Implementation: Project Structure

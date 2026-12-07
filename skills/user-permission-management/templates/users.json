@@ -1,0 +1,148 @@
+{
+  "password": "Acme-Demo-2026",
+  "defaultLanguage": "en-US",
+  "organizations": [
+    {
+      "erc": "ACME_ORG_EMEA",
+      "name": "Acme EMEA",
+      "country": "DE",
+      "description": "Sales region Europe, Middle East and Africa"
+    },
+    {
+      "erc": "ACME_ORG_BAVARIA",
+      "name": "Acme Bavaria",
+      "parent": "ACME_ORG_EMEA",
+      "country": "DE",
+      "region": "BY",
+      "description": "Field office Munich"
+    }
+  ],
+  "accounts": [
+    {
+      "erc": "ACME_ACC_ALPINE",
+      "name": "Alpine Logistics GmbH",
+      "type": "business",
+      "description": "Key account for spare parts.",
+      "taxId": "DE811234567",
+      "domains": [
+        "alpine-logistics.com"
+      ],
+      "organizations": [
+        "ACME_ORG_BAVARIA"
+      ],
+      "addresses": [
+        {
+          "erc": "ACME_ADDR_ALPINE_HQ",
+          "name": "Head Office",
+          "type": "billing-and-shipping",
+          "street": "Leopoldstraße 12",
+          "postalCode": "80802",
+          "city": "München",
+          "region": "BY",
+          "country": "DE",
+          "defaultBilling": true
+        },
+        {
+          "erc": "ACME_ADDR_ALPINE_WH",
+          "name": "Warehouse Hamburg",
+          "type": "shipping",
+          "street": "Hafenstraße 5",
+          "postalCode": "20457",
+          "city": "Hamburg",
+          "country": "DE",
+          "defaultShipping": true
+        }
+      ]
+    }
+  ],
+  "accountGroups": [
+    {
+      "erc": "ACME_AG_GOLD_PARTNERS",
+      "name": "Gold Partners",
+      "description": "Accounts with contract prices.",
+      "accounts": [
+        "ACME_ACC_ALPINE"
+      ]
+    }
+  ],
+  "userGroups": [
+    {
+      "erc": "ACME_UG_NEWSROOM_EDITORS",
+      "name": "Newsroom Editors",
+      "description": "Write and publish news in the Acme Newsroom."
+    }
+  ],
+  "users": [
+    {
+      "erc": "ACME_USR_MARIA_SCHULZ",
+      "givenName": "Maria",
+      "familyName": "Schulz",
+      "email": "maria.schulz@alpine-logistics.com",
+      "screenName": "maria.schulz",
+      "jobTitle": "Purchasing Manager",
+      "language": "de-DE",
+      "image": "maria-schulz.jpg",
+      "birthDate": "1984-09-21",
+      "addresses": [
+        {"erc": "ACME_USR_MARIA_SCHULZ_HOME", "type": "personal", "street": "Lindenstraße 12", "postalCode": "80331", "city": "München", "region": "BY", "country": "DE", "primary": true}
+      ]
+    },
+    {
+      "erc": "ACME_USR_ANNA_BERGER",
+      "givenName": "Anna",
+      "familyName": "Berger",
+      "email": "anna.berger@acme-industries.com",
+      "screenName": "anna.berger",
+      "jobTitle": "Content Editor"
+    }
+  ],
+  "memberships": [
+    {
+      "user": "anna.berger@acme-industries.com",
+      "type": "regular",
+      "roles": [
+        "ACME_CLAIMS_REVIEWER"
+      ]
+    },
+    {
+      "user": "anna.berger@acme-industries.com",
+      "type": "site",
+      "container": "ACME_SITE",
+      "roles": [
+        "ACME_PORTAL_EDITOR"
+      ]
+    },
+    {
+      "user": "maria.schulz@alpine-logistics.com",
+      "type": "site",
+      "container": "ACME_SITE"
+    },
+    {
+      "user": "anna.berger@acme-industries.com",
+      "type": "userGroup",
+      "container": "ACME_UG_NEWSROOM_EDITORS"
+    },
+    {
+      "userGroup": "ACME_UG_NEWSROOM_EDITORS",
+      "type": "space",
+      "container": "ACME_NEWSROOM",
+      "roles": [
+        "L_ASSET_LIBRARY_CONTENT_REVIEWER"
+      ]
+    },
+    {
+      "user": "anna.berger@acme-industries.com",
+      "type": "organization",
+      "container": "ACME_ORG_EMEA"
+    },
+    {
+      "user": "maria.schulz@alpine-logistics.com",
+      "type": "account",
+      "container": "ACME_ACC_ALPINE",
+      "roles": [
+        "L_ACCOUNT_ADMINISTRATOR",
+        "L_BUYER"
+      ]
+    }
+  ]
+}

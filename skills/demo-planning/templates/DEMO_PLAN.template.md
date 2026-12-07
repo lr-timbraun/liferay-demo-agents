@@ -1,24 +1,56 @@
 # Presenter Storyboard: [Scenario / Prospect Name]
 
-This document serves as the frozen, locked click-by-click presenter storyboard. Each scene maps out what the presenter clicks, their standard bulleted talking points (no scripting), the expected visual outcomes, and the target image checkpoint files captured during automated verification.
+This document is the click-by-click presenter storyboard. During Phase 1 planning it is a working draft. Once the User reviews and approves it, it is locked for Phase 2 construction and Phase 3 verification. `scripts/build_storyboard_page.py` turns it into the presenter page `liferay/specs/DEMO_STORYBOARD.html`, so keep the structure below exactly.
 
 ---
 
 ## 1. Demo Narrative Overview
 *   **Target Prospect:** [Customer Name]
 *   **Industry Context:** [e.g. B2B Manufacturing, Healthcare, FinTech]
-*   **Visual Persona / Theme:** [e.g. Modern Minimalist, Dark Tech, Clean Professional]
-*   **Primary User Persona:** [e.g. B2B Purchaser, Field Technician, Support Agent]
+*   **Estimated Duration:** [e.g. ~60 minutes]
+*   **Visual Persona / Theme:** [e.g. Clean Professional, Modern Tech, Warm Corporate]
+*   **Narrative Focus:** [e.g. Self-service procurement, automated case resolution]
 
 ---
 
-## 2. Presenter Storyboard Scenes
+## 2. Personas, User Accounts & Organizations
 
-| Scene | Presenter Click-path / Action | Bulleted Talking Points (No Scripts) | Expected Visual Outcome | Visual Receipt Checkpoint |
-| :--- | :--- | :--- | :--- | :--- |
-| **Scene 1** | Navigate to landing page, hover over the hero banner | * Outline the landing page structure<br>* Explain the corporate brand colors mapped from Stylebooks | Landing page renders, displaying exact brand colors, typography, and hover effects. | `scene_1_landing_page.png` |
-| **Scene 2** | Click on 'Service Catalog', select product 'Metric Widget' | * Describe the B2B catalog boundaries<br>* Outline dynamic variant SKUs and price lists | Catalog loads, showing filtered B2B product items and tiered prices. | `scene_2_product_catalog.png` |
-| **Scene 3** | Submit custom feedback form, entering mock customer details | * Discuss the modern object-based data model<br>* Explain the validation rule action handlers | Form submits successfully, showing a success receipt message. | `scene_3_form_submission.png` |
+| Persona / Role | Full Name | Email Address | Organization / Account | Entity Type | Scoped Role(s) (Least Privilege) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [e.g. Customer Buyer] | [Fictional Name] | [name]@[fictitious-company.com] | [Fictitious Customer Company] | Fictitious B2B Customer | [Scoped Role(s)] |
+| [e.g. Internal Specialist] | [Fictional Name] | [name]@[prospect-domain.com] | [Prospect Department] | Internal / Prospect | [Scoped Role(s)] |
 
 ---
-*Status: Locked & Frozen. All subsequent Phase 2 build-outs must support this click-path strictly.*
+
+## 3. Presenter Storyboard Steps
+
+### Scene 1: [Scene title, e.g. Public discovery] (~[2] min)
+
+| Step | Active Persona | Presenter Click-path / Action | Inputs | Bulleted Talking Points (No Scripts) | Expected Visual Outcome | Visual Receipt Checkpoint |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Step 1** | [Guest] | [Exact in-UI click path, e.g. Click the tile **Moving**.] | [`URL = https://acme.demo` or `None`] | * [Key talking point]<br>* [Liferay platform capability] | [Specific visual state rendered on screen] | `step_01_description.png` |
+| **Step 2** | [Customer Buyer] | [Enter the sign-in details.] | `Email = [name]@[fictitious-company.com]`<br>`Password = [demo password]`<br>`select: Remember me` | * [Talking point] | [Visual state] | `step_02_description.png` |
+
+### Scene 2: [Scene title] (~[5] min)
+
+| Step | Active Persona | Presenter Click-path / Action | Inputs | Bulleted Talking Points (No Scripts) | Expected Visual Outcome | Visual Receipt Checkpoint |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Step 3** | [Persona] | [Action] | `file: [absolute path of the file to upload]` | * [Talking point] | [Visual state] | `step_03_description.png` |
+
+---
+
+## 4. Before the Demo
+1. [Each preparation step the presenter does before starting, e.g. Warm up: open the home page once.]
+2. [A command to run goes in backticks: the presenter page gives it a copy button. For entries relative to the demo day: the demo-day command, see the authoring guide.]
+3. Browser on the start URL, signed out.
+
+---
+
+## 5. Presenter Notes After Testing
+
+| Step | Note |
+| :--- | :--- |
+| [Step number, e.g. 13] | [Timing or accepted deviation found in Phase 3, e.g. Takes 10–30 s: keep talking.] |
+
+---
+*Status: Draft / In Review (Collaborative Phase 1). Shifts to 'Locked & Frozen' upon User approval prior to Phase 2.*

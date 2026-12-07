@@ -1,17 +1,42 @@
 ---
 name: space-site-management
-description: Programmatic creation of Liferay Sites and Asset Libraries (Spaces) and connecting them.
+description: Creates or updates one Liferay site and its Spaces (languages, friendly URLs, virtual host, connections), one site navigation menu (pages, URLs, submenus, CMS items), or the instance landing and logout pages, from a site, navigation menu or instance file deployed and verified by a script.
 ---
 
-# Skill: Space & Site Management (Spaces Provisioning)
+# Skill: Sites and Spaces
 
 ## Description
-This skill provides implementation details and Headless endpoints for programmatically provisioning modern Liferay Spaces/Asset Libraries and connecting them to child sites.
+A site and the Spaces it uses are described in a **site file** (`liferay/sites/<site-slug>/site.json`) and deployed by `scripts/deploy_site.py`. The script creates or updates everything by external reference code, connects each Space to its sites, and reads the result back.
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
-You MUST NOT attempt to provision Spaces from memory. You MUST load and read these files BEFORE executing space site management tasks:
-- **Space & Site Management Guide**: Read **[references/SPACE_SITE_MANAGEMENT_GUIDE.md](references/SPACE_SITE_MANAGEMENT_GUIDE.md)** to obtain the exact provisioning endpoints and JSON payload structures.
+Before writing a site file, read:
+- **[references/SITE_FILE_REFERENCE.md](references/SITE_FILE_REFERENCE.md)**: the file format.
+- **[templates/site.json](templates/site.json)**: the example.
+
+For a Navigation Menu specification, read **[references/NAVIGATION_MENU_FILE_REFERENCE.md](references/NAVIGATION_MENU_FILE_REFERENCE.md)** and **[templates/navigation-menu.json](templates/navigation-menu.json)** instead, and use `scripts/deploy_navigation_menu.py` (same `--check` / deploy steps, file in `liferay/navigation/<slug>/navigation-menu.json`).
+
+For the instance settings (the landing page after sign-in and the page after sign-out), read **[references/INSTANCE_FILE_REFERENCE.md](references/INSTANCE_FILE_REFERENCE.md)** and **[templates/instance.json](templates/instance.json)** instead. Use `scripts/deploy_instance_settings.py` with the same `--check` and deploy steps; the file is `liferay/instance.json`. Success ends with `saved`. A warning that a page doesn't exist yet is fine when that page is built later.
+
+Never create sites, Spaces or menus with hand-written API calls: the script handles Liferay's pitfalls (explicit site languages, the `Space` type, upserts by ERC).
+
+## Workflow
+
+1. **Write the site file** from the Site & Space specification: every name, ERC, friendly URL and language as the spec states.
+2. **Validate offline:**
+   ```
+   python <skill_dir>/scripts/deploy_site.py liferay/sites/<site-slug>/site.json --check
+   ```
+   Fix every reported problem; the script lists them all at once.
+3. **Deploy** (from the workspace root):
+   ```
+   python <skill_dir>/scripts/deploy_site.py liferay/sites/<site-slug>/site.json
+   ```
+   Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message, do not work around it with manual API calls.
+
+Running the same file again updates in place, so redeploying is safe.
 
 ## Available Resources
-- Space & Site Management Guide: `references/SPACE_SITE_MANAGEMENT_GUIDE.md`
+- Deployment scripts: `scripts/deploy_site.py`, `scripts/deploy_navigation_menu.py`, `scripts/deploy_instance_settings.py`
+- File formats: `references/SITE_FILE_REFERENCE.md`, `references/NAVIGATION_MENU_FILE_REFERENCE.md`, `references/INSTANCE_FILE_REFERENCE.md`
+- Examples: `templates/site.json`, `templates/navigation-menu.json`, `templates/instance.json`

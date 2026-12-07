@@ -9,11 +9,11 @@ This comprehensive guide provides best practices, architectural patterns, and op
 **CRITICAL:** All fragment files (HTML, CSS, JS, JSON) must be encoded in **UTF-8 without BOM**.
 
 - **The Problem:** PowerShell's `echo` or `>` redirection often defaults to UTF-16, which introduces null bytes (`0x00`). This causes `SqlExceptionHelper` errors during database insertion in Liferay.
-- **The Fix:** ALWAYS use internal agent tools (`write_file`) or verified Python scripts to generate files. Never trust shell-level file creation for JSON or HTML assets.
+- **The Fix:** ALWAYS use your built-in file-writing tool or verified Python scripts to generate files. Never trust shell-level file creation for JSON or HTML assets.
 
-## Common Fragment Import Errors
+## Common Fragment Errors
 
-This section details the most common errors encountered when importing fragments and how to solve them. **If you are having trouble importing a fragment, check here first.**
+`scripts/deploy_fragments.py` checks the files before it sends anything and names the problem. This section covers errors that come from the fragment's own code.
 
 ---
 
@@ -142,27 +142,15 @@ For booleans used in `[#if]` conditions, wrap the variable in parentheses and pr
 
 ---
 
-### 5. Error: `java.lang.NullPointerException` related to Fragment Configuration or ZIP Packaging
+### 5. Error: `java.lang.NullPointerException` related to Fragment Configuration
 
 This is a common, multi-faceted error that can prevent fragment collections from importing successfully. The stack trace often points to `com.liferay.fragment.internal.util.configuration.FragmentEntryConfigurationParserImpl` or issues with ZIP file parsing.
 
 #### Root Causes & Solutions:
 
-1.  **Missing `collection.json`**:
-    *   **Problem**: The fragment collection ZIP did not contain a `collection.json` file in the root of the collection directory. Liferay's importer requires this for basic collection metadata.
-    *   **Solution**: Create `collection.json` (e.g., `o2-fragment-collection/collection.json`) with `name` and `description` properties, and ensure it's included at the root of the ZIP.
-        ```json
-        {
-          "name": "My Fragment Collection",
-          "description": "Description of my fragments."
-        }
-        ```
+1.  **Missing `collection.json`**: every set folder needs a `collection.json` with `name`, `description` and `designLibrary`; `deploy_fragments.py` refuses the set without it.
 
-2.  **Sensitive ZIP Archiving Method**:
-    *   **Problem**: Liferay's importer is highly sensitive to the internal structure and metadata of the `.zip` archive. Using standard shell utilities (like `Compress-Archive` or `tar`) or even Python's `zipfile` module with implicit path handling (e.g., `os.path.relpath`) can introduce subtle differences that cause import failures.
-    *   **Solution**: Always use a dedicated Python script that explicitly adds each file to the ZIP archive. This means iterating through known fragment and resource files, and carefully constructing the `arcname` (the internal path within the ZIP) to ensure it matches Liferay's expected `collection-name/path/to/file` structure. Avoid generic directory traversal or implicit path derivation where possible.
-
-3.  **`url` Field `defaultValue` Issues & Redundant Configuration**:
+2.  **`url` Field `defaultValue` Issues & Redundant Configuration**:
     *   **Problem**: A `java.lang.NullPointerException` (e.g., `Cannot invoke \"com.liferay.portal.kernel.json.JSONObject.getJSONObject(String)\" because \"jsonObject\" is null` at `_getURLValue`) can occur during parsing of `configuration.json` for `url` type fields. This often happens if the `defaultValue` is `null`, empty, or a relative path that Liferay interprets as something other than a simple string. Additionally, duplicating configuration for editable content (like button text/links) in both `configuration.json` and `index.html` is a common anti-pattern.
     *   **Solution**:
         *   For `url` type fields, ensure `defaultValue` is always a non-empty, simple string (e.g., `"#"` or a full URL). Avoid relative paths in `defaultValue` within `configuration.json` as they can be problematic.
@@ -213,10 +201,10 @@ if (Liferay.CommerceContext && Liferay.CommerceContext.account) {
 
 If your deployment fails, use these specific checks to identify the root cause.
 
-#### Fragment Import Issues
+#### Fragment Issues
 1.  **Check Fragment Library**: Verify all fragments appear with thumbnails in the Site Builder.
 2.  **Inspect Configuration**: Test each fragment's configuration panel in the Page Editor to ensure all fields are available and functioning.
-3.  **Verify Asset Links**: If resources (images/SVGs) are missing, ensure you used the `[resources:filename.ext]` syntax and that the files are in the `resources/` folder of the ZIP.
+3.  **Verify Images**: Fragments carry no image files; every image is an image editable that the page sets from a Space document.
 
 #### Client Extension Issues
 1.  **Check Direct URLs**: Verify if the CSS/JS files are accessible via their direct URLs (e.g., `[domain]/o/[extension-id]/css/global.css`).
@@ -241,4 +229,4 @@ If your deployment fails, use these specific checks to identify the root cause.
 
 ### Conclusion
 
-Addressing these issues collectively should provide a robust and Liferay-compliant fragment collection ZIP file. The key takeaways are: strict adherence to the `collection.json` structure, using explicit Python `zipfile` operations, and following best practices for `configuration.json` and `data-lfr-editable-type` for URL and button fields.
+The key takeaways: keep the set and fragment folder structure exact, follow the configuration and editable type references, and let pages set images and links as references.

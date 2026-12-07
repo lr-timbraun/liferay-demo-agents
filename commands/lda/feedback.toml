@@ -1,0 +1,7 @@
+description = "Collect the feedback LDA agents recorded about the plugin into one report to share with the plugin maintainer."
+
+prompt = """
+Activate the `feedback` skill from the liferay-demo-agents extension and execute its protocol exactly, step by step.
+
+Arguments: {{args}}
+"""
