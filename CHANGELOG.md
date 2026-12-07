@@ -10,7 +10,9 @@ A preview of LDA 1.0. It is the first release that runs in Claude Code as well a
 
 ### Upgrading from 0.2.x
 
-There is no automatic upgrade. The workspace layout, the specs and the scripts changed completely. Start a new demo workspace with `/lda:init`.
+Start a new demo workspace with `/lda:init`. Workspaces created with 0.2.x contain copies of the old scripts and use the old spec formats, which 0.3.0 doesn't read.
+
+From 0.3.0 on, no upgrade step is needed: scripts, skills and agents are no longer copied into demo workspaces but run from the plugin, so updating the plugin updates every workspace.
 
 ### Added
 
@@ -36,7 +38,8 @@ There is no automatic upgrade. The workspace layout, the specs and the scripts c
 
 ### Removed
 
-- The 0.2.x project upgrader (`upgrades/`) and the Playwright-based fragment and style book import.
+- The project upgrader (`upgrades/`): it copied new script versions into each workspace, which is unnecessary now that everything runs from the plugin.
+- The Playwright-based fragment and style book import, replaced by API-based deploy scripts.
 
 ### Known limits
 
