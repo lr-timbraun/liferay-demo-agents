@@ -1,0 +1,25 @@
+name: Task
+description: A work item for maintainers (repository, CI, refactoring, docs).
+labels: [chore]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What needs to change and why. Spell out the facts; no references to private notes, chats or feedback codes.
+    validations:
+      required: true
+  - type: textarea
+    id: what-to-do
+    attributes:
+      label: What to do
+      description: The steps or rules, as concrete as you know them. Name the files or components it lands in.
+    validations:
+      required: true
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: Checkable results.
+    validations:
+      required: true

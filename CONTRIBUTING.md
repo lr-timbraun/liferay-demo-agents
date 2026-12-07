@@ -40,7 +40,9 @@ The [LDA Roadmap](https://github.com/users/lr-timbraun/projects/2) is the master
 | Priority | P0 critical, P1 high, P2 medium, P3 low | P0 blocks demos or the release and is done first. |
 | Area | Orchestrator, a skill folder name, site-copy-agent, All skills, Repository / CI, Upstream: LDM, Upstream: Liferay, New skill: … | The part of the code the change lands in. |
 
-Issues are also grouped into milestones (themes such as "Design libraries and page building"). Issue forms and automatic adding to the Roadmap are being set up in [#65](https://github.com/lr-timbraun/liferay-demo-agents/issues/65).
+Issues are also grouped into milestones (themes such as "Design libraries and page building"). New issues start from one of three forms (bug report, feature or improvement, task) and land in the Roadmap automatically; the maintainer then sets the milestone and the fields.
+
+Labels give the type: `bug`, `enhancement`, `documentation` or `chore` (the forms set it), plus `duplicate`, `wontfix` and `invalid` for issues closed as not planned.
 
 ### A good issue
 
@@ -60,7 +62,7 @@ For anything beyond a small fix, write your plan as a comment on the issue first
 
 ### Closing issues
 
-- A merged pull request with `Closes #N` closes its issue and sets Status to Done.
+- A merged pull request with `Closes #N` (or `Fixes`, `Resolves`) closes its issue as completed and sets Status to Done. GitHub does this itself only for merges into the default branch (`master`); for merges into `develop` the workflow *Close issues on develop* does it and comments which pull request closed it.
 - Won't Fix, Invalid: close as "not planned" with the reason in a comment, and add the `wontfix` or `invalid` label.
 - Duplicate: close as "not planned" with the comment `Duplicate of #N`, and add the `duplicate` label.
 - Always set the Status to match. Setting it from the close reason automatically is planned in [#58](https://github.com/lr-timbraun/liferay-demo-agents/issues/58).
@@ -69,16 +71,17 @@ For anything beyond a small fix, write your plan as a comment on the issue first
 
 You need Git, Python 3.10 or newer, and for live checks [Liferay Docker Manager (LDM)](https://github.com/peterrichards-lr/liferay-docker-manager) with Docker. Node is needed for the MCP proxy (`index.js`).
 
-1. Clone the repository and enable its hooks once:
+1. Clone the repository, switch to `develop` (a fresh clone checks out `master`, the release branch; all work starts from `develop`) and enable the hooks once:
 
    ```bash
    git clone https://github.com/lr-timbraun/liferay-demo-agents.git
    cd liferay-demo-agents
+   git switch develop
    git config core.hooksPath .githooks
    ```
 
-2. Load your clone as the plugin, as described in the README under "Load a Local Clone" (Claude Code) or "Link Local Path" (Gemini CLI).
-3. Create a test workspace for live checks in `test-projects/<name>/` (git-ignored): an LDM project with the feature flags from the README, initialized with `/lda:init`. In Claude Code, register your clone in the workspace's `.claude/settings.json` as a `directory` marketplace and enable `lda@liferay-demo-agents`.
+2. Load your clone as the plugin, as described in the README under [Installation](README.md#-installation--linking): "Load a local clone" (Claude Code) or "Link a local clone" (Gemini CLI).
+3. Create a test workspace for live checks in `test-projects/<name>/` (git-ignored): an LDM project with the feature flags from the README, initialized with `/lda:init`. In Claude Code, register your clone in the workspace's `.claude/settings.json` as a `directory` marketplace and enable `lda@liferay-demo-agents`. Note that Claude Code installs a copy of the clone, not the clone itself, and updates that copy only when the version in `.claude-plugin/plugin.json` changes. To try local changes right away, start Claude Code with `claude --plugin-dir` instead.
 
 A setup script that does all of this in one step is planned in [#75](https://github.com/lr-timbraun/liferay-demo-agents/issues/75).
 
@@ -86,16 +89,18 @@ A setup script that does all of this in one step is planned in [#75](https://git
 
 | Branch | Purpose |
 | --- | --- |
-| `master` | Released versions only. Every commit on it is a release, tagged `vX.Y.Z`. |
-| `develop` | The default branch. All work is merged here through pull requests. |
+| `master` | The default branch, and released versions only. Every commit on it is a release, tagged `vX.Y.Z`. Users install from it. |
+| `develop` | All work is merged here through pull requests. Development builds come from it. |
 | `<type>/<issue>-<slug>` | One short-lived branch per issue, from `develop`. |
+| `release/X.Y.Z` | Prepares a release: cut from `develop`, sets the release version and the changelog, merged into `master`. |
 
 - Name branches after the commit type and the issue, for example `feat/23-commerce-orders` or `fix/41-master-page-name`.
 - Keep a branch to one issue, and merge it within days, not weeks. Rebase on `develop` when it falls behind.
 - Branches are deleted after merging.
-- An urgent fix for a released version branches from `master` as `fix/<issue>-<slug>`, is merged into `master` and released as a patch, then merged back into `develop`.
+- An urgent fix for a released version branches from `master` as `fix/<issue>-<slug>`, is merged into `master` and released as a patch. The fix itself (not the version change) is then cherry-picked into `develop`.
+- Never merge `master` back into `develop`: it would carry the release version into `develop`'s manifests. Bring individual changes over by cherry-picking.
 
-`develop` and `master` will be protected so that changes only arrive through pull requests with a passing audit ([#66](https://github.com/lr-timbraun/liferay-demo-agents/issues/66)). The v1.0.0 work still runs on the long-lived branch `v1.0.0-dev`; it moves to this model once it is merged ([#67](https://github.com/lr-timbraun/liferay-demo-agents/issues/67)).
+`develop` and `master` will be protected so that changes only arrive through pull requests with a passing audit ([#66](https://github.com/lr-timbraun/liferay-demo-agents/issues/66)).
 
 ## Commits
 
@@ -118,9 +123,9 @@ Refs #<issue>
 
 ## Pull requests and review
 
-1. Open the pull request against `develop` (or `master` for an urgent fix of a release).
+1. Open the pull request against `develop`. GitHub proposes `master` because it is the default branch; change the base. Only `release/*` and `fix/*` branches (and, rarely, `develop`) may target `master`; the check *Pull request target* fails any other pull request into `master`.
 2. **Title:** a Conventional Commit summary. It becomes the commit message when squash-merged.
-3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)), including the Liferay version you verified on. A template with this checklist is planned in [#65](https://github.com/lr-timbraun/liferay-demo-agents/issues/65).
+3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)), including the Liferay version you verified on. The pull request template has this checklist.
 4. Keep pull requests small: one issue, one concern. Clean-ups unrelated to the issue go into their own issue and pull request.
 5. All checks must pass. The maintainer reviews every pull request; the author answers each review comment with a change or a reason.
 6. The pull request is squash-merged and its branch deleted.
@@ -203,8 +208,13 @@ These rules keep LDA's agents reliable. The audit enforces some of them; reviews
 - `<next release>` moves on by itself: once it has been released (a `vX.Y.Z` tag exists), the next stamp on `develop` switches to the next minor version, for example from `1.0.0-dev.250` to `1.1.0-dev.251` after `v1.0.0`. To plan a major or patch release instead, set `X.Y.Z-dev` (for example `2.0.0-dev`) in both manifests in a pull request into `develop`.
 - **Otherwise, never change the version in an issue branch.** The audit rejects a pull request into `develop` that does; only the release pull request into `master` sets a release version.
 - Every pull request with a user-visible change adds a line to the `Unreleased` section of `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/) format).
-- A release needs a passing run of the version test suite on every supported Liferay version.
-- A release is a pull request from `develop` into `master` that sets the version and moves the changelog section, followed by a `vX.Y.Z` tag and a GitHub Release. Release candidates are tagged `vX.Y.Z-rc.N` on `develop`. The changelog, release steps and a release workflow are being set up in [#69](https://github.com/lr-timbraun/liferay-demo-agents/issues/69).
+- From 1.0.0 on, a release needs a passing run of the version test suite on every supported Liferay version ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)). Releases before 1.0.0 say in their notes on which versions they were checked.
+- **Releasing:**
+  1. Cut `release/X.Y.Z` from `develop`. On it, set `X.Y.Z` in `.claude-plugin/plugin.json` and `gemini-extension.json`, and move the `Unreleased` entries of `CHANGELOG.md` into a new `X.Y.Z` section with the date.
+  2. Open a pull request from `release/X.Y.Z` into `master` and merge it with a merge commit (a release keeps its history).
+  3. Tag `vX.Y.Z` on the merge commit and publish a GitHub Release with the changelog section as notes. Then delete the release branch.
+  4. Bring the changelog section over to `develop` (cherry-pick or a small pull request), never the version. `develop` moves on by itself: once the tag exists, the next development stamp switches to the next minor version.
+- A release workflow that checks the tag against the manifests and publishes the GitHub Release is planned in [#69](https://github.com/lr-timbraun/liferay-demo-agents/issues/69).
 
 ## AI-assisted contributions
 
