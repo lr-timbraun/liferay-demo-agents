@@ -48,7 +48,7 @@ Every call carries a JWT. In Python, `liferay.verify(request)` checks its signat
 
 Write back with the object's REST API, e.g. `portal.patch(f"/o/c/claims/{payload['classPK']}", {...})`. Avoid loops: an `onAfterUpdate` action that updates its own entry triggers itself again; check a field before writing. On an object with a workflow, every write-back starts a new workflow run on the entry, which calls its workflow actions again.
 
-**Workflow action** (JSON body): `entryClassPK`, `entryClassName`, `entryType`, `taskName`, `nextTransitionNames`, `userId`, `entryDTO` (the entry, with `properties`), `workflowTaskId`, and `transitionURL`. To complete the task, POST `{"transitionName": "<transition>"}` to `transitionURL` (a relative path; `portal.post` handles it). This only works when the task is assigned to the user who triggered it (`<assignments><user/></assignments>`); with a role assignment Liferay answers 403. Liferay waits for the response, and the transition shows a moment later.
+**Workflow action** (JSON body): `entryClassPK`, `entryClassName`, `entryType`, `taskName`, `nextTransitionNames`, `userId`, `entryDTO` (the entry, with `properties`), `workflowTaskId`, and `transitionURL`. To complete the task, POST `{"transitionName": "<transition>"}` to `transitionURL` (a relative path; `portal.post` handles it). The templates call only the configured Liferay: an absolute URL to another host is refused with HTTP 400 before the caller's token is sent, so keep that check when you adapt them. This only works when the task is assigned to the user who triggered it (`<assignments><user/></assignments>`); with a role assignment Liferay answers 403. Liferay waits for the response, and the transition shows a moment later.
 
 ## External services
 

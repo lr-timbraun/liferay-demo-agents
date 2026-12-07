@@ -4,6 +4,10 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ## [Unreleased]
 
+### Security
+
+- The microservice templates (Python and Spring Boot) call only the Liferay instance they are configured for. Before, a workflow action posted the caller's token to any absolute `transitionURL` in the request body, so a forged payload could send it to another host. Microservices generated earlier keep the old code: in Python, replace `liferay.py` with the template's and catch `ValueError` around `portal.post(payload["transitionURL"], ...)` as the template's `app.py` does; in Spring Boot, copy the `_resolve` check from the template's `ClaimAutoApproveRestController`.
+
 ### Added
 
 - Ruff lints and formats LDA's own Python code; a new `lint` check runs it on every pull request, and the pre-commit hook runs it on staged files (see CONTRIBUTING.md).
