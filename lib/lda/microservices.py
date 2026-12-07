@@ -80,7 +80,7 @@ def stored_grants(meta, application_erc):
             timeout=30,
         )
     except (OSError, subprocess.SubprocessError) as error:
-        raise RuntimeError(f"cannot run psql in {container}: {error}")
+        raise RuntimeError(f"cannot run psql in {container}: {error}") from error
     if result.returncode != 0:
         raise RuntimeError(f"cannot read the database in {container}: {result.stderr.strip()[:200]}")
     grants, registered = {}, False

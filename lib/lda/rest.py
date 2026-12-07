@@ -56,7 +56,9 @@ class Liferay:
         except urllib.error.HTTPError as error:
             return error.code, _parse(error.read())
         except urllib.error.URLError as error:
-            raise SystemExit(f"Error: cannot reach Liferay at {self.host} ({error.reason}). Is the instance running?")
+            raise SystemExit(
+                f"Error: cannot reach Liferay at {self.host} ({error.reason}). Is the instance running?"
+            ) from None
 
     def get(self, path):
         return self.request("GET", path)

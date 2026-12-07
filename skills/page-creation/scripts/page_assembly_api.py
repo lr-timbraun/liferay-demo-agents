@@ -338,7 +338,7 @@ def workspace_fragments():
         except ValueError:
             continue
 
-        def read(key, default):
+        def read(key, default, folder=folder, meta=meta):
             path = folder / meta.get(key, default)
             return path.read_text(encoding="utf-8") if path.is_file() else ""
 
@@ -1607,7 +1607,7 @@ class Assembler:
             },
             "pageSpecifications": specifications,
         }
-        for language, url in body["friendlyUrlPath_i18n"].items():
+        for url in body["friendlyUrlPath_i18n"].values():
             if not url.startswith("/"):
                 self.error("friendlyUrl", f"'{url}' must start with '/'")
         if layout.get("parentPage"):

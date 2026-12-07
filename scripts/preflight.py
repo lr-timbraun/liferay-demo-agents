@@ -152,7 +152,7 @@ def main():
     languages = sorted(code.replace("_", "-") for code in available)
     print(f"  info  available languages: {', '.join(languages) or 'unknown'}")
     if args.languages:
-        for language in (l.strip() for l in args.languages.split(",") if l.strip()):
+        for language in (item.strip() for item in args.languages.split(",") if item.strip()):
             if language not in languages:
                 problems.append(
                     f"language {language} is not available in the instance (Instance Settings > Localization)"

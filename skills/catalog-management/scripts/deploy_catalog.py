@@ -192,7 +192,7 @@ class Validator:
                 options[option.get("key")] = {"values": values, "skuContributor": bool(option.get("skuContributor"))}
 
         products, skus = set(), {}
-        for i, product in enumerate(d.get("products") or []):
+        for product in d.get("products") or []:
             products.add(product.get("erc") if isinstance(product, dict) else None)
         for i, product in enumerate(d.get("products") or []):
             w = f"products[{i}]"

@@ -447,7 +447,7 @@ def check_markdown_hygiene(r):
     check = "Markdown hygiene"
     for path in markdown_files():
         text = read(path)
-        fences = [i for i, l in enumerate(text.splitlines(), 1) if l.lstrip().startswith("```")]
+        fences = [i for i, line in enumerate(text.splitlines(), 1) if line.lstrip().startswith("```")]
         if len(fences) % 2:
             r.error(check, f"{rel(path)}:{fences[-1]}", "unclosed code fence")
         for tag in ("```markdown", "```text"):

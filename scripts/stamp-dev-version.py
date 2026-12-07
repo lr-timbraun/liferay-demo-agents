@@ -58,7 +58,7 @@ def next_base(current):
     released = latest_release()
     if released and base <= released:
         base = (released[0], released[1] + 1, 0)
-    return "%d.%d.%d" % base
+    return "{}.{}.{}".format(*base)
 
 
 def set_version(path, version):

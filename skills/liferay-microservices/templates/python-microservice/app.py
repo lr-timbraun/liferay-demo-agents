@@ -37,7 +37,7 @@ async def triage_claim(request: Request):
         portal.patch(f"/o/c/claims/{entry_id}", {"priority": priority})
     except RuntimeError as error:
         log.error("ACTION triage claim %s failed: %s", entry_id, error)
-        raise HTTPException(500, str(error))
+        raise HTTPException(500, str(error)) from error
     log.info("ACTION triage claim %s done: priority=%s", entry_id, priority)
     return {"priority": priority}
 

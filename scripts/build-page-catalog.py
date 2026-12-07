@@ -50,7 +50,7 @@ def fetch_fragments(ref):
         folders = sorted({p.rsplit("/", 1)[0] for p in paths if p.startswith(prefix) and p.endswith("/fragment.json")})
         for folder in folders:
 
-            def read(file_name):
+            def read(file_name, folder=folder):
                 path = f"{folder}/{file_name}"
                 return fetch(f"{raw}/{page_catalog.SOURCE_BASE}/{path}") if path in paths else None
 

@@ -146,7 +146,10 @@ def parse(text, problems, warnings):
             if cols["ins"] is None:
                 problems.append(f"{heading}: the table has no Inputs column (see templates/DEMO_PLAN.template.md)")
             for row in rows:
-                get = lambda key: row[cols[key]] if cols[key] is not None and cols[key] < len(row) else ""
+
+                def get(key, row=row, cols=cols):
+                    return row[cols[key]] if cols[key] is not None and cols[key] < len(row) else ""
+
                 number = re.search(r"\d+", get("step"))
                 where = f"{heading}, row '{get('step')}'"
                 if not number:

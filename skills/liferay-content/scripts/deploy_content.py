@@ -108,7 +108,7 @@ def validate(data, base_dir):
     if (
         not isinstance(languages, list)
         or default not in languages
-        or not all(isinstance(l, str) and LANGUAGE.match(l) for l in languages)
+        or not all(isinstance(lang, str) and LANGUAGE.match(lang) for lang in languages)
     ):
         problems.add("languages", "must list language codes such as ['en-US', 'de-DE'], including the default")
         languages = [default]
