@@ -6,7 +6,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ## [0.3.0] - 2026-12-07
 
-A preview of LDA 1.0. It is the first release that runs in Claude Code as well as in Gemini CLI. It is not feature-complete: the open work towards 1.0.0 is tracked in the [LDA Roadmap](https://github.com/users/lr-timbraun/projects/2).
+A preview of LDA 1.0, and a rebuild of almost everything since 0.2.2. LDA now runs in Claude Code as well as in Gemini CLI. It builds demos through Liferay's headless APIs instead of clicking through the UI, plans them with you click by click, and verifies every component it deploys. The release is not feature-complete: the open work towards 1.0.0 is tracked in the [LDA Roadmap](https://github.com/users/lr-timbraun/projects/2).
 
 ### Upgrading from 0.2.x
 
@@ -14,27 +14,49 @@ Start a new demo workspace with `/lda:init`. Workspaces created with 0.2.x conta
 
 From 0.3.0 on, no upgrade step is needed: scripts, skills and agents are no longer copied into demo workspaces but run from the plugin, so updating the plugin updates every workspace.
 
-### Added
+### Two CLIs, one plugin
 
-- **Claude Code plugin** next to the Gemini CLI extension, with the same agents, skills, scripts and Liferay API proxy. The agent files for each CLI are generated from one source.
-- **Deploy-and-verify scripts** for the agents. Each validates its input file, deploys it through Liferay's headless APIs, reads the result back and prints Liferay's ids:
-  - sites and Spaces (any friendly URL, virtual host), navigation menus, and the instance's landing and logout pages;
-  - roles, organizations, accounts, user groups and demo users (birth dates, personal addresses, account groups);
-  - CMS content structures with their items, and Space taxonomy (vocabularies, categories, tags);
-  - Commerce catalogs: channel, products, SKUs, price lists, discounts, warehouses and stock;
-  - microservice client extensions in Python or Spring Boot for object and workflow actions;
-  - data sets, fragments and style books (into design libraries), and pages through the Page Management API: master pages, content pages and display page templates.
-- **Specs for every buildable item**, self-contained and linked to the storyboard by the implementation plan.
-- **Presenter storyboard page** built from `DEMO_PLAN.md`, with a copy without passwords that can be shared.
-- **Demo-day dates:** one command moves time-relative object entries to the day of the demo.
-- **`/lda:resume`** hands the work over between sessions; **`/lda:feedback`** turns the agents' feedback files into a report for the LDA maintainer.
-- **Preflight** that checks feature flags, APIs and OSGi settings before building.
+- **Claude Code plugin** next to the Gemini CLI extension, sharing the same 11 sub-agents, 25 skills, scripts and Liferay API proxy. The agent files and orchestrator rules for each CLI are generated from one CLI-neutral source, so both stay in step.
+- **Liferay API proxy** as an MCP server in both CLIs: agents can list and read Liferay's OpenAPI specs and call any endpoint of the running instance, with credentials read from the workspace at call time.
+- **Plugin-owned workspace files** (orchestrator rules, agent registry) are refreshed on every run; your own additions live in separate files that LDA never overwrites.
+
+### Planning with you, building in parallel, testing like a presenter
+
+- **Storyboard co-creation:** the orchestrator reads your briefs, researches the prospect, interviews you and writes a click-by-click presenter storyboard (`DEMO_PLAN.md`) with you until you approve and lock it.
+- **Presenter page:** the locked storyboard becomes an HTML page with one card per step, copy buttons for every input and the current step remembered. In Claude Code it can be shared as a private Claude artifact, without passwords.
+- **Self-contained specs:** one spec per component, complete enough for a sub-agent to build it from the spec alone, linked to the storyboard by a dependency-ordered implementation plan. Spec types cover sites and Spaces, users and accounts, roles, taxonomy, CMS content, objects, workflows, fragments, pages, site design, custom elements, catalogs, backend actions, data sets and navigation menus.
+- **One component per agent, in parallel:** independent components are built at the same time by isolated sub-agents. In Claude Code, specs are written in forks of the orchestrator, and fixes go back to the sub-agent that built the component.
+- **Testing against the storyboard:** the orchestrator clicks through every step in a headless browser like a presenter and saves a screenshot per checkpoint.
+- **Session handoff and feedback:** `/lda:resume` picks up where the last session stopped (`PROJECT_STATE.md`). Agents record problems with LDA itself in feedback files, and `/lda:feedback` turns them into a report for the LDA maintainer.
+- **Demo-day dates:** one command moves time-relative object entries (due dates, appointments) to the day of the demo.
+
+### Everything deployed through Liferay's APIs, and verified
+
+Every builder skill has a deploy script. Each one validates its input file first, deploys through the headless REST APIs, reads the result back, fails on any difference, runs again safely, and prints Liferay's ids next to the external reference codes.
+
+- **Sites and Spaces:** sites with languages, friendly URLs and virtual host; Spaces with any friendly URL, connected to their sites; navigation menus with pages, URLs, submenus and CMS items; the instance's landing and logout pages.
+- **Users and permissions:** roles with exact permissions; organizations, accounts with addresses, user groups and demo users with birth dates and personal addresses, and all their site, Space, organization, account and role memberships.
+- **The new CMS:** content structures with their items in Spaces (translations, images, categories, tags, guest visibility), and each Space's taxonomy. Vocabularies, categories and tags live only in Spaces.
+- **Objects** for business records, with field rules and demo data.
+- **Pages through the Page Management API:** master pages, content pages and display page templates built from a layout file, with containers, grids, built-in and custom fragments, widgets and their settings, client extensions, data sets, menus, collection displays with filters, mapped fields and images, permissions, priority and translations. Header and footer fragments show a chosen navigation menu.
+- **Design libraries:** fragments and style books are deployed into design libraries and verified; fragment changes reach every page that uses them, so pages are never rebuilt for a fragment change.
+- **Data sets:** table, list and card views over object entries, CMS content or any headless endpoint.
+- **Commerce:** catalogs with channel, specifications, options, products with SKUs, images and categories, price lists with tier prices, discounts, warehouses and stock; account groups in the users file.
+- **Microservices:** Python and Spring Boot templates for object and workflow actions. They verify Liferay's token, call back into Liferay as the user who triggered the action, run as containers next to the LDM stack, and get their OAuth grants repaired when Liferay drops them at boot.
+
+### Workspace and tooling
+
+- **`/lda:init`** offers the LDM update first, runs `ldm init` and `blade init` in parallel, and writes the feature flags and settings LDA needs.
+- **Preflight** checks the instance before building: feature flags, the APIs the scripts call, OSGi settings and microservice OAuth scopes.
+- **Credentials** are read only from the workspace's `.env`; no agent or skill reads it directly.
+- **Images:** every agent looks at each image before using it, and changed files are uploaded again.
+- **Structural audit in CI:** manifests, skills, agents, generated files, file references, CLI neutrality, credential handling and that every script compiles and imports.
 - `CONTRIBUTING.md` (the development standard) and `COMPATIBILITY.md` (supported Liferay versions).
 
 ### Changed
 
-- `/lda:init` offers the LDM update first and runs `ldm init` and `blade init` in parallel.
-- Taxonomy lives only in Spaces. Fragments and style books go into design libraries.
+- The monolithic skills of 0.2.x are split into focused skills, one per kind of component, each with its own reference guides, templates and scripts.
+- Fragments and style books go into design libraries instead of the site.
 
 ### Removed
 
