@@ -77,7 +77,8 @@ public class ClaimAutoApproveRestController extends BaseRestController {
 
 	/**
 	 * Returns the URI for a path on this microservice's Liferay, or null when the value points
-	 * anywhere else: the caller's token must never be sent to another host.
+	 * anywhere else: the caller's token must never be sent to another host. The result always
+	 * starts with Liferay's configured address; only path, query and fragment come from the value.
 	 */
 	private URI _resolve(String value) {
 		URI base = URI.create(lxcDXPServerProtocol + "://" + lxcDXPMainDomain);
@@ -94,7 +95,12 @@ public class ClaimAutoApproveRestController extends BaseRestController {
 				uri.getHost().equalsIgnoreCase(base.getHost()) &&
 				(_port(uri) == _port(base))) {
 
-				return uri;
+				// Build the URI from Liferay's configured address, never from the payload's host
+
+				return new URI(
+					base.getScheme(), base.getAuthority(),
+					(uri.getPath() == null) || uri.getPath().isEmpty() ? "/" : uri.getPath(),
+					uri.getQuery(), uri.getFragment());
 			}
 		}
 		catch (Exception exception) {
