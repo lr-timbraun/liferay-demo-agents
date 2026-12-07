@@ -1,5 +1,7 @@
 # Liferay Demo Agent Framework
 
+> ℹ️ **Community project:** LDA is **not** an official Liferay product and is **not supported by Liferay**. Please don't contact Liferay Support about it; report problems in this repository's [issues](https://github.com/lr-timbraun/liferay-demo-agents/issues). See [About this project](#-about-this-project).
+
 This repository houses the configuration, specialized agent personas, custom skills, and local automation scripts designed for **Claude Code** and **Gemini CLI** to automate the development, packaging, and validation of Liferay DXP demonstrations locally using **Liferay Docker Manager (LDM)** and **Blade CLI**.
 
 It is tailored specifically for building visually stunning, "Boardroom Ready" proof-of-concepts and demos with speed, consistency, and structural integrity.
@@ -21,54 +23,67 @@ It is tailored specifically for building visually stunning, "Boardroom Ready" pr
 
 LDA works with both **Claude Code** (as the `lda` plugin) and **Gemini CLI** (as the `liferay-demo-agents` extension). Both share the same agents, skills, scripts, and Liferay API proxy, so you can switch between them on the same project.
 
+LDA has two channels:
+
+*   **Releases** (recommended) come from the `master` branch. They change only when a new version is released (see [CHANGELOG.md](CHANGELOG.md)).
+*   **Development builds** come from the `develop` branch and change with every merged change. Use them only if you want to try unreleased work, and choose them explicitly as shown below.
+
+All commands below run in a terminal and are the same on Windows, macOS and Linux.
+
 ### Claude Code
 
-#### Option A: Install from Git (Recommended for general use)
-Inside Claude Code, add this repository as a plugin marketplace and install the plugin:
+**Install a release:**
 ```bash
-/plugin marketplace add lr-timbraun/liferay-demo-agents
-/plugin install lda@liferay-demo-agents
+claude plugin marketplace add lr-timbraun/liferay-demo-agents
+claude plugin install lda@liferay-demo-agents
 ```
 
-#### Option B: Load a Local Clone (Recommended if you want to develop LDA)
-Clone the repository, then start Claude Code from your demo project with the plugin directory pointing at your clone. Changes are picked up the next time you start a session:
+**Install a development build instead** (the `#develop` selects the branch):
+```bash
+claude plugin marketplace add lr-timbraun/liferay-demo-agents#develop
+claude plugin install lda@liferay-demo-agents
+```
+To switch channels later, remove the marketplace with `claude plugin marketplace remove liferay-demo-agents` and add it again with or without `#develop`.
+
+**Update** (both steps are needed: the first refreshes the marketplace, the second updates the plugin), then restart Claude Code:
+```bash
+claude plugin marketplace update liferay-demo-agents
+claude plugin update lda@liferay-demo-agents
+```
+
+**Verify:** `claude plugin list` shows `lda` with its version, and `claude mcp list` shows the `liferay-api-proxy` server.
+
+**Load a local clone** (if you develop LDA): start Claude Code from your demo project with the plugin directory pointing at your clone:
 ```bash
 git clone https://github.com/lr-timbraun/liferay-demo-agents.git
 claude --plugin-dir /path/to/liferay-demo-agents
 ```
 
-#### 🔍 Verify Installation
-Run `/plugin` to confirm `lda` is installed and enabled, and `/mcp` to confirm the `liferay-api-proxy` server is connected.
-
 ### Gemini CLI
 
-#### Option A: Install from Git (Recommended for general use)
-To install the extension directly from the remote GitHub repository without a local clone:
+**Install a release:**
 ```bash
 gemini extensions install https://github.com/lr-timbraun/liferay-demo-agents
 ```
 
-#### Option B: Link Local Path (Recommended if you want to develop LDA)
-If you are developing or modifying the extension, link it locally so that any changes are instantly reflected in your active CLI sessions:
-
-1.  **Clone the Repository:**
-    Clone/check out the repository to your local machine and navigate into the folder:
-    ```bash
-    git clone https://github.com/lr-timbraun/liferay-demo-agents.git
-    cd liferay-demo-agents
-    ```
-2.  **Link the Extension:**
-    Execute the link command using a relative path (`.`) from inside the cloned directory (or provide the absolute path of your custom local clone):
-    ```bash
-    gemini extensions link .
-    ```
-
-#### 🔍 Verify Installation
-Verify that the extension has been successfully registered and enabled:
+**Install a development build instead:**
 ```bash
-gemini extensions list
+gemini extensions install https://github.com/lr-timbraun/liferay-demo-agents --ref develop
 ```
-You should see `liferay-demo-agents` listed in the output!
+
+**Update:**
+```bash
+gemini extensions update liferay-demo-agents
+```
+
+**Verify:** `gemini extensions list` shows `liferay-demo-agents` with its version.
+
+**Link a local clone** (if you develop LDA), so changes are picked up in new sessions:
+```bash
+git clone https://github.com/lr-timbraun/liferay-demo-agents.git
+cd liferay-demo-agents
+gemini extensions link .
+```
 
 ---
 
@@ -202,6 +217,12 @@ git config core.hooksPath .githooks
 **Versions.** `master` carries the release version (for example `1.0.0`); `develop` carries the development version `<next release>-dev.<n>` (for example `1.0.0-dev.231`). Claude Code and Gemini CLI update an installed copy only when this version changes, so after every merge into `develop` the **Development version** workflow stamps the next number into `.claude-plugin/plugin.json` and `gemini-extension.json` (`scripts/stamp-dev-version.py`) and commits it. After a release (a `vX.Y.Z` tag), the next stamp moves `develop` to the next minor version; a pull request may raise it to a major or patch version as `X.Y.Z-dev`. Apart from that, issue branches never change the version, so parallel pull requests can't conflict over it; the audit rejects a pull request into `develop` that does.
 
 When a commit touches agent sources, profiles, catalog data or a generator, the hook reruns `build-agents.py`, `build-registry.py` and `build-page-catalog.py` and adds their output to the commit. It refuses the commit if one of those sources has unstaged changes, since the generated files would then not match the commit. On GitHub, the **Audit** workflow runs `tests/dry_run_audit.py` on every push and pull request and fails if a generated file is out of date.
+
+---
+
+## ℹ️ About this project
+
+LDA is a community project maintained by [@lr-timbraun](https://github.com/lr-timbraun) and its contributors. It is not an official Liferay product, it is not supported by Liferay, and Liferay Support can't help with it. Questions and problems go to this repository's [issues](https://github.com/lr-timbraun/liferay-demo-agents/issues); security problems are reported privately as described in [SECURITY.md](SECURITY.md). LDA is provided as is, without warranty, under the MIT License below.
 
 ---
 

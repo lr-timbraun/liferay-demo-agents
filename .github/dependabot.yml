@@ -1,0 +1,67 @@
+# Weekly, grouped dependency updates as pull requests into develop (see CONTRIBUTING.md, "Security").
+# GitHub reads this file from the default branch (master).
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    labels: [chore]
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # Microservice templates: what agents copy into demo workspaces
+  - package-ecosystem: pip
+    directory: /skills/liferay-microservices/templates/python-microservice
+    target-branch: develop
+    schedule:
+      interval: weekly
+    labels: [chore]
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      python-microservice:
+        patterns: ["*"]
+
+  - package-ecosystem: gradle
+    directory: /skills/liferay-microservices/templates/spring-boot-microservice
+    target-branch: develop
+    schedule:
+      interval: weekly
+    labels: [chore]
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      # Liferay's com.liferay.client.extension.util.spring.boot3 needs Spring Boot 3
+      - dependency-name: "org.springframework.boot*"
+        update-types: [version-update:semver-major]
+    groups:
+      spring-boot-microservice:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories:
+      - /skills/liferay-microservices/templates/python-microservice
+      - /skills/liferay-microservices/templates/spring-boot-microservice
+    target-branch: develop
+    schedule:
+      interval: weekly
+    labels: [chore]
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      # The Spring Boot template builds for Java 21 (toolchain); a new Java major is a deliberate change
+      - dependency-name: eclipse-temurin
+        update-types: [version-update:semver-major]
+    groups:
+      microservice-images:
+        patterns: ["*"]
