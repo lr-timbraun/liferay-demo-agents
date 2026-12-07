@@ -40,7 +40,9 @@ The [LDA Roadmap](https://github.com/users/lr-timbraun/projects/2) is the master
 | Priority | P0 critical, P1 high, P2 medium, P3 low | P0 blocks demos or the release and is done first. |
 | Area | Orchestrator, a skill folder name, site-copy-agent, All skills, Repository / CI, Upstream: LDM, Upstream: Liferay, New skill: … | The part of the code the change lands in. |
 
-Issues are also grouped into milestones (themes such as "Design libraries and page building"). Issue forms and automatic adding to the Roadmap are being set up in [#65](https://github.com/lr-timbraun/liferay-demo-agents/issues/65).
+Issues are also grouped into milestones (themes such as "Design libraries and page building"). New issues start from one of three forms (bug report, feature or improvement, task) and land in the Roadmap automatically; the maintainer then sets the milestone and the fields.
+
+Labels give the type: `bug`, `enhancement`, `documentation` or `chore` (the forms set it), plus `duplicate`, `wontfix` and `invalid` for issues closed as not planned.
 
 ### A good issue
 
@@ -123,7 +125,7 @@ Refs #<issue>
 
 1. Open the pull request against `develop`. GitHub proposes `master` because it is the default branch; change the base. Only `release/*` and `fix/*` branches (and, rarely, `develop`) may target `master`; the check *Pull request target* fails any other pull request into `master`.
 2. **Title:** a Conventional Commit summary. It becomes the commit message when squash-merged.
-3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)), including the Liferay version you verified on. A template with this checklist is planned in [#65](https://github.com/lr-timbraun/liferay-demo-agents/issues/65).
+3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)), including the Liferay version you verified on. The pull request template has this checklist.
 4. Keep pull requests small: one issue, one concern. Clean-ups unrelated to the issue go into their own issue and pull request.
 5. All checks must pass. The maintainer reviews every pull request; the author answers each review comment with a change or a reason.
 6. The pull request is squash-merged and its branch deleted.
