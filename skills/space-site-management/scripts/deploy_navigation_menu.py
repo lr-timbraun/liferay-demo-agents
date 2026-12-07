@@ -8,6 +8,7 @@ Creates or updates one site navigation menu from a navigation menu file, then ve
 Run it from the workspace root. The file format is documented in references/NAVIGATION_MENU_FILE_REFERENCE.md.
 The menu is matched by external reference code; its item tree is replaced by the file's on every run.
 """
+
 import argparse
 import json
 import re
@@ -72,20 +73,35 @@ def validate(data):
             if "erc" in item and not (isinstance(item["erc"], str) and ERC.match(item["erc"])):
                 p.append(f"{w}.erc: letters, digits, '_' and '-'")
             if kind != "page" and not label_ok(item.get("label")):
-                p.append(f"{w}.label: required (a string or a map such as {{\"en-US\": \"...\"}})")
+                p.append(f'{w}.label: required (a string or a map such as {{"en-US": "..."}})')
             if "label" in item and not label_ok(item["label"]):
                 p.append(f"{w}.label: must be a string or a map of translations")
             if kind == "page" and not isinstance(item.get("page"), str):
                 p.append(f"{w}.page: the page ERC is required")
             # Targets inside Liferay are 'page' or 'content' items (references survive renamed pages and new hosts)
-            if kind == "url" and not (isinstance(item.get("url"), str) and re.match(r"^(https?://|mailto:|tel:)", item["url"])):
-                p.append(f"{w}.url: an external URL (https://..., mailto: or tel:); link pages and content inside Liferay with a 'page' or 'content' item")
+            if kind == "url" and not (
+                isinstance(item.get("url"), str) and re.match(r"^(https?://|mailto:|tel:)", item["url"])
+            ):
+                p.append(
+                    f"{w}.url: an external URL (https://..., mailto: or tel:); link pages and content inside Liferay with a 'page' or 'content' item"
+                )
             if kind == "content":
-                cms = all(isinstance(item.get(k), str) for k in ("structure", "item", "space")) and "object" not in item and "site" not in item
-                entry = isinstance(item.get("object"), str) and isinstance(item.get("item"), str) and "structure" not in item and "space" not in item
+                cms = (
+                    all(isinstance(item.get(k), str) for k in ("structure", "item", "space"))
+                    and "object" not in item
+                    and "site" not in item
+                )
+                entry = (
+                    isinstance(item.get("object"), str)
+                    and isinstance(item.get("item"), str)
+                    and "structure" not in item
+                    and "space" not in item
+                )
                 if not (cms or entry):
-                    p.append(f"{w}: a content item needs 'structure', 'item' and 'space' (CMS content) or 'object' and 'item' "
-                             "(an object entry; add 'site' for a site-scoped object)")
+                    p.append(
+                        f"{w}: a content item needs 'structure', 'item' and 'space' (CMS content) or 'object' and 'item' "
+                        "(an object entry; add 'site' for a site-scoped object)"
+                    )
             erc = item_erc(data.get("erc", ""), item)
             if erc in ercs:
                 p.append(f"{w}: two items resolve to the ERC '{erc}'; give one an explicit 'erc'")
@@ -100,8 +116,16 @@ def validate(data):
 def item_erc(menu_erc, item):
     if item.get("erc"):
         return item["erc"]
-    name = item.get("page") or item.get("item") or item.get("url") or (
-        item["label"] if isinstance(item.get("label"), str) else next(iter((item.get("label") or {"x": "item"}).values())))
+    name = (
+        item.get("page")
+        or item.get("item")
+        or item.get("url")
+        or (
+            item["label"]
+            if isinstance(item.get("label"), str)
+            else next(iter((item.get("label") or {"x": "item"}).values()))
+        )
+    )
     return f"{menu_erc}_{slug(name)}"[:75]
 
 
@@ -132,26 +156,48 @@ class Deployer:
             entry["name_i18n"] = i18n(item["label"])
             entry["useCustomName"] = True
         if kind == "page":
-            self.require(f"{SITE_API}/{quote(self.data['site'])}/site-pages/{quote(item['page'])}", f"page '{item['page']}'")
-            entry.update(type="layout", navigationMenuItemSettings={"externalReferenceCode": item["page"], "privatePage": False})
+            self.require(
+                f"{SITE_API}/{quote(self.data['site'])}/site-pages/{quote(item['page'])}", f"page '{item['page']}'"
+            )
+            entry.update(
+                type="layout", navigationMenuItemSettings={"externalReferenceCode": item["page"], "privatePage": False}
+            )
         elif kind == "url":
-            entry.update(type="url", navigationMenuItemSettings={"url": item["url"], "useNewTab": bool(item.get("newTab"))})
+            entry.update(
+                type="url", navigationMenuItemSettings={"url": item["url"], "useNewTab": bool(item.get("newTab"))}
+            )
         elif kind == "submenu":
             entry["type"] = "node"
         elif kind == "content":
             source = item.get("structure") or item["object"]
-            definition = self.require(f"{OBJECTS}/by-external-reference-code/{quote(source)}", f"content structure or object '{source}'")
+            definition = self.require(
+                f"{OBJECTS}/by-external-reference-code/{quote(source)}", f"content structure or object '{source}'"
+            )
             rest = definition["restContextPath"]
             scope = item.get("space") or item.get("site")
             if scope:
-                self.require(f"{rest}/scopes/{quote(scope)}/by-external-reference-code/{quote(item['item'])}", f"item '{item['item']}' in '{scope}'")
+                self.require(
+                    f"{rest}/scopes/{quote(scope)}/by-external-reference-code/{quote(item['item'])}",
+                    f"item '{item['item']}' in '{scope}'",
+                )
             elif definition.get("scope") != "company":
-                sys.exit(f"Error: '{source}' is {definition.get('scope')}-scoped; name the site (or Space) that holds '{item['item']}'.")
+                sys.exit(
+                    f"Error: '{source}' is {definition.get('scope')}-scoped; name the site (or Space) that holds '{item['item']}'."
+                )
             else:
-                self.require(f"{rest}/by-external-reference-code/{quote(item['item'])}", f"entry '{item['item']}' of '{source}'")
-            label = definition["label"].get(definition.get("defaultLanguageId", "en_US")) or next(iter(definition["label"].values()))
+                self.require(
+                    f"{rest}/by-external-reference-code/{quote(item['item'])}", f"entry '{item['item']}' of '{source}'"
+                )
+            label = definition["label"].get(definition.get("defaultLanguageId", "en_US")) or next(
+                iter(definition["label"].values())
+            )
             title = item["label"] if isinstance(item.get("label"), str) else item["item"]
-            settings = {"className": definition["className"], "externalReferenceCode": item["item"], "title": title, "type": label}
+            settings = {
+                "className": definition["className"],
+                "externalReferenceCode": item["item"],
+                "title": title,
+                "type": label,
+            }
             if scope:
                 settings["scopeExternalReferenceCode"] = scope
             entry.update(type=definition["className"], navigationMenuItemSettings=settings)
@@ -162,8 +208,12 @@ class Deployer:
     def deploy(self):
         d = self.data
         self.require(f"{SITE_API}/{quote(d['site'])}", f"site '{d['site']}'")
-        body = {"externalReferenceCode": d["erc"], "name": d["name"], "auto": bool(d.get("addNewPages")),
-                "navigationMenuItems": [self.build(item) for item in d.get("items") or []]}
+        body = {
+            "externalReferenceCode": d["erc"],
+            "name": d["name"],
+            "auto": bool(d.get("addNewPages")),
+            "navigationMenuItems": [self.build(item) for item in d.get("items") or []],
+        }
         role = ROLES[d.get("role", "none")]
         if role:
             body["navigationType"] = role
@@ -180,7 +230,9 @@ class Deployer:
             return ["the menu cannot be read back"]
 
         def tree(items):
-            return [(i.get("externalReferenceCode"), i.get("type"), tree(i.get("navigationMenuItems"))) for i in items or []]
+            return [
+                (i.get("externalReferenceCode"), i.get("type"), tree(i.get("navigationMenuItems"))) for i in items or []
+            ]
 
         problems = []
         if tree(stored.get("navigationMenuItems")) != tree(self.sent["navigationMenuItems"]):
@@ -217,7 +269,9 @@ def main():
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    print(f"Navigation menu '{data['erc']}' deployed and verified. Show it on a page with {{\"menu\": \"{data['erc']}\"}} in a layout file.")
+    print(
+        f'Navigation menu \'{data["erc"]}\' deployed and verified. Show it on a page with {{"menu": "{data["erc"]}"}} in a layout file.'
+    )
 
 
 if __name__ == "__main__":

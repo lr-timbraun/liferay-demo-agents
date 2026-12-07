@@ -10,6 +10,7 @@ Usage:
     python tests/dry_run_audit.py            # exit 1 if any ERROR
     python tests/dry_run_audit.py --strict   # exit 1 if any ERROR or WARN
 """
+
 import argparse
 import ast
 import json
@@ -42,11 +43,27 @@ AGENT_SECTIONS = ["Skills Portfolio", "Core Mindset", "Isolation Mandate", "Deli
 # Tool names specific to one CLI. Shared agent/skill/orchestrator text must not use them.
 CLI_SPECIFIC_TERMS = [
     # Gemini CLI
-    "read_file", "write_file", "list_directory", "activate_skill", "invoke_agent", "ask_user",
-    "run_shell_command", "read_many_files", "search_file_content", "save_memory", "google_web_search",
-    "web_fetch", "${extensionPath}", "is_background",
+    "read_file",
+    "write_file",
+    "list_directory",
+    "activate_skill",
+    "invoke_agent",
+    "ask_user",
+    "run_shell_command",
+    "read_many_files",
+    "search_file_content",
+    "save_memory",
+    "google_web_search",
+    "web_fetch",
+    "${extensionPath}",
+    "is_background",
     # Claude Code
-    "AskUserQuestion", "TodoWrite", "WebFetch", "WebSearch", "NotebookEdit", "${CLAUDE_PLUGIN_ROOT}",
+    "AskUserQuestion",
+    "TodoWrite",
+    "WebFetch",
+    "WebSearch",
+    "NotebookEdit",
+    "${CLAUDE_PLUGIN_ROOT}",
 ]
 
 EMOJI_RE = re.compile(
@@ -66,7 +83,9 @@ PATH_RE = re.compile(
 MD_LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
 
 # Every script that uses the shared library must locate it with this exact line (see lib/lda/__init__.py).
-LDA_HEADER = 'sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))'
+LDA_HEADER = (
+    'sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))'
+)
 # Ad-hoc ways of finding shared code that the standard header replaces.
 LEGACY_IMPORT_RE = re.compile(r"import env_utils|from scripts import|sys\.path\.(append|insert)\(")
 PYTHON_CMD_RE = re.compile(r"\bpython3?\s+(?:-\w+\s+)*\"?([^\s\"`]+\.py)")
@@ -109,7 +128,7 @@ def rel(path):
 
 
 def read(path):
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         return f.read()
 
 
@@ -143,7 +162,12 @@ def skill_names():
 
 
 def markdown_files():
-    files = [ORCHESTRATOR] + sorted(AGENTS_DIR.glob("*.md")) + sorted(PROFILES_DIR.rglob("*.md")) + sorted(SKILLS_DIR.rglob("*.md"))
+    files = (
+        [ORCHESTRATOR]
+        + sorted(AGENTS_DIR.glob("*.md"))
+        + sorted(PROFILES_DIR.rglob("*.md"))
+        + sorted(SKILLS_DIR.rglob("*.md"))
+    )
     return [f for f in files if f.exists()]
 
 
@@ -163,6 +187,7 @@ def agent_portfolio(path):
 # --------------------------------------------------------------------------------------------
 # Checks
 # --------------------------------------------------------------------------------------------
+
 
 def check_manifests(r):
     check = "Manifests"
@@ -186,8 +211,11 @@ def check_manifests(r):
         # Both CLIs update an installed copy only when the manifest version changes. Both manifests carry the same
         # SemVer version: a release on master, <next release>-dev.<n> on develop (see check_version_policy).
         if gemini.get("version") != plugin.get("version"):
-            r.error(check, ".claude-plugin/plugin.json",
-                    f"version {plugin.get('version')!r} differs from gemini-extension.json {gemini.get('version')!r}")
+            r.error(
+                check,
+                ".claude-plugin/plugin.json",
+                f"version {plugin.get('version')!r} differs from gemini-extension.json {gemini.get('version')!r}",
+            )
         elif not SEMVER_RE.match(str(gemini.get("version", ""))):
             r.error(check, "gemini-extension.json", f"version {gemini.get('version')!r} is not a SemVer version")
         else:
@@ -311,8 +339,13 @@ def check_page_layouts(r):
         r.ok(check)
     script = page_catalog.SKILL_DIR / "scripts" / "page_assembly_api.py"
     for layout in sorted((page_catalog.SKILL_DIR / "templates").glob("*.layout.json")):
-        result = subprocess.run([sys.executable, str(script), str(layout), "--check"], cwd=ROOT,
-                                capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        result = subprocess.run(
+            [sys.executable, str(script), str(layout), "--check"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+        )
         if result.returncode == 0:
             r.ok(check)
         else:
@@ -382,8 +415,12 @@ def check_references(r):
                     continue  # a file the agent writes itself, e.g. `python app.py`
                 if not script.lstrip('"').startswith(("<skill_dir>/", "<extension_root>/")):
                     unrunnable.add(script)
-                    r.error(check, where, f"`python {script}` is run from the demo workspace, where this path does "
-                                          f"not exist; prefix it with <skill_dir>/ or <extension_root>/")
+                    r.error(
+                        check,
+                        where,
+                        f"`python {script}` is run from the demo workspace, where this path does "
+                        f"not exist; prefix it with <skill_dir>/ or <extension_root>/",
+                    )
 
             for prefix, target in PATH_RE.findall(line):
                 target = target.rstrip(".")
@@ -436,12 +473,17 @@ def check_credentials(r):
     """Agents and skills must never be told to read .env directly; lda.env or the proxy tools do that."""
     check = "Credentials"
     allowed = re.compile(r"NOT|never|Never|forbidden|FORBIDDEN|exclu|gitignore|lda\.env|proxy|\.env\.example", re.I)
-    reading = re.compile(r"(read|load|pars|open|recover|defined in|from (the|your) )[^.]{0,60}`?\.env\b"
-                         r"|`?\.env`?\s+(file\s+)?to\s+(get|obtain|recover|read)", re.I)
+    reading = re.compile(
+        r"(read|load|pars|open|recover|defined in|from (the|your) )[^.]{0,60}`?\.env\b"
+        r"|`?\.env`?\s+(file\s+)?to\s+(get|obtain|recover|read)",
+        re.I,
+    )
     for path in markdown_files():
         for lineno, line in enumerate(read(path).splitlines(), 1):
             if reading.search(line) and not allowed.search(line):
-                r.error(check, f"{rel(path)}:{lineno}", "instructs reading .env directly; use lda.env or the proxy tools")
+                r.error(
+                    check, f"{rel(path)}:{lineno}", "instructs reading .env directly; use lda.env or the proxy tools"
+                )
         r.ok(check)
 
 
@@ -457,16 +499,17 @@ def check_python(r):
     env_lib = ROOT / "lib" / "lda" / "env.py"
     env_api = set()
     if env_lib.exists():
-        env_api = {n.name for n in ast.walk(ast.parse(read(env_lib)))
-                   if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
+        env_api = {n.name for n in ast.walk(ast.parse(read(env_lib))) if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
     else:
         r.error(check, rel(env_lib) if env_lib.parent.exists() else "lib/lda/env.py", "shared library missing")
 
-    importer = ("import importlib.util, os, sys\n"
-                "p = sys.argv[1]\n"
-                "sys.path.insert(0, os.path.dirname(p))\n"
-                "spec = importlib.util.spec_from_file_location('_audit_target', p)\n"
-                "spec.loader.exec_module(importlib.util.module_from_spec(spec))\n")
+    importer = (
+        "import importlib.util, os, sys\n"
+        "p = sys.argv[1]\n"
+        "sys.path.insert(0, os.path.dirname(p))\n"
+        "spec = importlib.util.spec_from_file_location('_audit_target', p)\n"
+        "spec.loader.exec_module(importlib.util.module_from_spec(spec))\n"
+    )
     local_modules = {p.stem for p in python_files()} | {p.name for p in ROOT.iterdir() if p.is_dir()}
 
     with tempfile.TemporaryDirectory() as scratch:
@@ -483,27 +526,48 @@ def check_python(r):
             if not in_lib:
                 for lineno, line in enumerate(source.splitlines(), 1):
                     if LEGACY_IMPORT_RE.search(line) and line.strip() != LDA_HEADER:
-                        r.error(check, f"{where}:{lineno}", "locates shared code by hand; use the standard lib/lda header")
+                        r.error(
+                            check, f"{where}:{lineno}", "locates shared code by hand; use the standard lib/lda header"
+                        )
                 if "from lda import" in source and LDA_HEADER not in source:
                     r.error(check, where, "imports lda without the standard header line (see lib/lda/__init__.py)")
-                is_script = "scripts" in path.relative_to(ROOT).parts and "templates" not in path.relative_to(ROOT).parts
-                if is_script and not re.search(r"^from lda(\.\w+)? import", source, re.MULTILINE) and ".reconfigure(encoding=\"utf-8\"" not in source:
-                    r.error(check, where, "neither imports lda nor switches stdout/stderr to UTF-8 (crashes on non-ASCII "
-                                          "output on a Windows console)")
+                is_script = (
+                    "scripts" in path.relative_to(ROOT).parts and "templates" not in path.relative_to(ROOT).parts
+                )
+                if (
+                    is_script
+                    and not re.search(r"^from lda(\.\w+)? import", source, re.MULTILINE)
+                    and '.reconfigure(encoding="utf-8"' not in source
+                ):
+                    r.error(
+                        check,
+                        where,
+                        "neither imports lda nor switches stdout/stderr to UTF-8 (crashes on non-ASCII "
+                        "output on a Windows console)",
+                    )
 
             uses_env = re.search(r"^\s*from lda import .*\benv\b", source, re.MULTILINE)
             for node in ast.walk(tree):
-                if (uses_env and isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
-                        and node.value.id == "env" and env_api and node.attr not in env_api):
-                    r.error(check, f"{where}:{node.lineno}", f"calls env.{node.attr}(), which does not exist in lda.env")
+                if (
+                    uses_env
+                    and isinstance(node, ast.Attribute)
+                    and isinstance(node.value, ast.Name)
+                    and node.value.id == "env"
+                    and env_api
+                    and node.attr not in env_api
+                ):
+                    r.error(
+                        check, f"{where}:{node.lineno}", f"calls env.{node.attr}(), which does not exist in lda.env"
+                    )
 
             # Only import-check runnable scripts; templates are copied into projects, not executed here.
             if "scripts" not in path.relative_to(ROOT).parts or path.name == "dry_run_audit.py":
                 r.ok(check)
                 continue
             try:
-                result = subprocess.run([sys.executable, "-c", importer, str(path)], cwd=scratch,
-                                        capture_output=True, text=True, timeout=30)
+                result = subprocess.run(
+                    [sys.executable, "-c", importer, str(path)], cwd=scratch, capture_output=True, text=True, timeout=30
+                )
             except subprocess.TimeoutExpired:
                 r.error(check, where, "import timed out (module-level code may be doing real work)")
                 continue
@@ -531,7 +595,9 @@ def check_linters(r):
         skill_dir = linter.parent.parent
         if is_placeholder(linter):
             if linter.name in docs:
-                r.error(check, rel(linter), "is a placeholder but is referenced from the docs; agents would run a no-op")
+                r.error(
+                    check, rel(linter), "is a placeholder but is referenced from the docs; agents would run a no-op"
+                )
             else:
                 r.ok(check)
             continue
@@ -541,8 +607,9 @@ def check_linters(r):
         if not templates.is_dir():
             r.warn(check, rel(linter), "skill has no templates/ folder to verify the linter against")
             continue
-        result = subprocess.run([sys.executable, str(linter), str(templates)], cwd=ROOT,
-                                capture_output=True, text=True, timeout=60)
+        result = subprocess.run(
+            [sys.executable, str(linter), str(templates)], cwd=ROOT, capture_output=True, text=True, timeout=60
+        )
         if result.returncode == 0:
             r.ok(check)
         else:
@@ -567,10 +634,10 @@ def check_scaffold_paths(r):
     check = "Scaffold paths"
     for script in sorted((ROOT / "scripts").glob("*.py")):
         for lineno, line in enumerate(read(script).splitlines(), 1):
-            m = re.search(r"os\.path\.join\(\s*extension_dir\s*,((?:\s*'[^']+'\s*,?)+)\)", line)
+            m = re.search(r"os\.path\.join\(\s*extension_dir\s*,([^)]*)\)", line)
             if not m:
                 continue
-            target = ROOT.joinpath(*re.findall(r"'([^']+)'", m.group(1)))
+            target = ROOT.joinpath(*re.findall(r"""['"]([^'"]+)['"]""", m.group(1)))
             if target.exists():
                 r.ok(check)
             else:
@@ -594,8 +661,13 @@ def check_version_policy(r):
     if not base:
         r.ok(check)
         return
-    result = subprocess.run(["git", "show", f"origin/{base}:gemini-extension.json"], cwd=ROOT,
-                            capture_output=True, text=True, encoding="utf-8")
+    result = subprocess.run(
+        ["git", "show", f"origin/{base}:gemini-extension.json"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
     if result.returncode != 0:
         r.warn(check, "gemini-extension.json", f"cannot read the version on origin/{base} (fetch the base branch)")
         return
@@ -605,16 +677,21 @@ def check_version_policy(r):
         r.ok(check)
     elif base == "master":
         if "-" in str(now):
-            r.error(check, "gemini-extension.json", f"a pull request into master must set a release version, not {now!r}")
+            r.error(
+                check, "gemini-extension.json", f"a pull request into master must set a release version, not {now!r}"
+            )
         else:
             r.ok(check)
     elif re.fullmatch(r"\d+\.\d+\.\d+-dev", str(now)) and version_tuple(now) > version_tuple(before):
         r.ok(check)  # planning a higher next release (a major or patch instead of the next minor)
     else:
-        r.error(check, "gemini-extension.json",
-                f"changes the version from {before!r} to {now!r}; only the dev-version Action on develop and the "
-                "release pull request into master change it, or a pull request into develop that raises the next "
-                "release as 'X.Y.Z-dev'")
+        r.error(
+            check,
+            "gemini-extension.json",
+            f"changes the version from {before!r} to {now!r}; only the dev-version Action on develop and the "
+            "release pull request into master change it, or a pull request into develop that raises the next "
+            "release as 'X.Y.Z-dev'",
+        )
 
 
 CHECKS = [

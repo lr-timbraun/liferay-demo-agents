@@ -17,6 +17,7 @@ request into master sets the release version; this script never runs on master.
   python scripts/stamp-dev-version.py           Write the next development version into both manifests.
   python scripts/stamp-dev-version.py --print   Only print the version it would write.
 """
+
 import json
 import re
 import subprocess
@@ -66,7 +67,9 @@ def set_version(path, version):
         text = re.sub(r'^(\s*)"version"\s*:\s*"[^"]*"', rf'\g<1>"version": "{version}"', text, count=1, flags=re.M)
     else:
         # Insert it after "name", keeping the file's formatting
-        text = re.sub(r'^(\s*)("name"\s*:\s*"[^"]*",)', rf'\g<1>\g<2>\n\g<1>"version": "{version}",', text, count=1, flags=re.M)
+        text = re.sub(
+            r'^(\s*)("name"\s*:\s*"[^"]*",)', rf'\g<1>\g<2>\n\g<1>"version": "{version}",', text, count=1, flags=re.M
+        )
     json.loads(text)
     path.write_text(text, encoding="utf-8")
 

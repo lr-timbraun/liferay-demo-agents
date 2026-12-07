@@ -5,6 +5,7 @@ Development version workflow (scripts/stamp-dev-version.py).
 A development checkout also reports its git commit; an installed copy has no git data, so its commit is unknown
 unless its folder is named after one.
 """
+
 import json
 import re
 import subprocess
@@ -24,8 +25,15 @@ def label():
 def commit():
     if (ROOT / ".git").exists():
         try:
-            result = subprocess.run(["git", "rev-parse", "--short=12", "HEAD"], cwd=ROOT, capture_output=True,
-                                    text=True, encoding="utf-8", errors="replace", timeout=10)
+            result = subprocess.run(
+                ["git", "rev-parse", "--short=12", "HEAD"],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=10,
+            )
             if result.returncode == 0 and result.stdout.strip():
                 return result.stdout.strip()
         except (OSError, subprocess.SubprocessError):

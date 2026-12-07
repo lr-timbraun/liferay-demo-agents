@@ -8,6 +8,7 @@ Two data files in skills/page-creation/data/ hold the catalog:
 
 references/BUILTIN_CATALOG.md, the version agents read, is rendered from both files by scripts/build-page-catalog.py.
 """
+
 import json
 import re
 from pathlib import Path
@@ -23,16 +24,20 @@ SOURCE_REPOSITORY = "liferay/liferay-portal"
 SOURCE_BASE = "modules/apps/fragment/fragment-collection-contributor"
 SOURCE_MODULES = ["basic-component", "featured-content", "navigation-bars", "footers"]
 
+
 def load_fragments():
     return json.loads(FRAGMENTS_PATH.read_text(encoding="utf-8"))["fragments"]
 
+
 def load_widgets():
     return json.loads(WIDGETS_PATH.read_text(encoding="utf-8"))["widgets"]
+
 
 def editable_pattern(editable_id):
     """Turns a templated editable id such as '${index}-01-image' into a regex that matches '1-01-image'."""
     parts = re.split(r"\$\{[^}]*\}", editable_id)
     return re.compile("^" + r"\d+".join(re.escape(p) for p in parts) + "$")
+
 
 def find_editable(editables, editable_id):
     """Returns the editable type for an id, also resolving templated ids. None if unknown."""
@@ -42,6 +47,7 @@ def find_editable(editables, editable_id):
         if "${" in pattern and editable_pattern(pattern).match(editable_id):
             return editable_type
     return None
+
 
 def parse_fragment_html(html):
     """Extracts editables {id: type}, background image ids and drop zone ids from fragment HTML."""
@@ -60,6 +66,7 @@ def parse_fragment_html(html):
     drop_zones = re.findall(r'data-lfr-drop-zone-id="([^"]+)"', html)
     return editables, background_images, drop_zones
 
+
 def configuration_fields(configuration):
     """Returns {field name: field type} from a fragment configuration.json string."""
     if not configuration or not configuration.strip():
@@ -69,6 +76,7 @@ def configuration_fields(configuration):
         for field in field_set.get("fields", []):
             fields[field["name"]] = field["type"]
     return fields
+
 
 def configuration_options(configuration):
     """Returns {field name: [valid values]} for select fields, for the documentation."""
@@ -81,6 +89,7 @@ def configuration_options(configuration):
             if values:
                 options[field["name"]] = values
     return options
+
 
 def render_markdown():
     """Renders BUILTIN_CATALOG.md from the two catalog data files."""
@@ -109,9 +118,13 @@ def render_markdown():
     for key, fragment in sorted(data["fragments"].items()):
         editables = ", ".join(f"`{i}`: {t}" for i, t in fragment["editables"].items()) or "-"
         options = configuration_options(fragment.get("configuration"))
-        config = ", ".join(
-            f"`{name}`: {ftype}" + (f" ({' / '.join(str(v) for v in options[name])})" if name in options else "")
-            for name, ftype in configuration_fields(fragment.get("configuration")).items()) or "-"
+        config = (
+            ", ".join(
+                f"`{name}`: {ftype}" + (f" ({' / '.join(str(v) for v in options[name])})" if name in options else "")
+                for name, ftype in configuration_fields(fragment.get("configuration")).items()
+            )
+            or "-"
+        )
         zones = ", ".join(f"`{z}`" for z in fragment["dropZones"]) or "-"
         embedded = ", ".join(f"`{w}`" for w in fragment.get("widgets", [])) or "-"
         lines.append(f"| `{key}` | {editables} | {config} | {zones} | {embedded} |")
@@ -127,7 +140,9 @@ def render_markdown():
         "| --- | --- | --- | --- |",
     ]
     for name, widget in sorted(widgets.items(), key=lambda item: item[1]["label"]):
-        notes = "; ".join(filter(None, ["needs setup" if widget.get("needsSetup") else "", widget.get("notes", "")])) or "-"
+        notes = (
+            "; ".join(filter(None, ["needs setup" if widget.get("needsSetup") else "", widget.get("notes", "")])) or "-"
+        )
         config_keys = ", ".join(f"`{key}`" for key in widget.get("configKeys", [])) or "-"
         lines.append(f"| {widget['label']} | `{name}` | {config_keys} | {notes} |")
     return "\n".join(lines) + "\n"

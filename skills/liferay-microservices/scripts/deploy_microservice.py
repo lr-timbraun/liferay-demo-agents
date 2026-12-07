@@ -16,6 +16,7 @@ reports which projects need it).
 Run it from the LDM project root (the folder with `meta`). The project layout is documented in
 references/MICROSERVICE_GUIDE.md.
 """
+
 import argparse
 import json
 import re
@@ -52,7 +53,9 @@ def validate(project):
     if "type: oAuthApplicationUserAgent" not in descriptor:
         problems.append("client-extension.yaml needs an oAuthApplicationUserAgent (the actions authenticate with it)")
     if not re.search(r"type: (objectAction|workflowAction|objectValidationRule|notificationType)", descriptor):
-        problems.append("client-extension.yaml declares no objectAction, workflowAction, objectValidationRule or notificationType")
+        problems.append(
+            "client-extension.yaml declares no objectAction, workflowAction, objectValidationRule or notificationType"
+        )
     if ".serviceAddress:" not in descriptor:
         problems.append("the oAuthApplicationUserAgent needs a .serviceAddress line")
     if "curl" not in (project / "Dockerfile").read_text(encoding="utf-8"):
@@ -66,11 +69,17 @@ def validate(project):
     if not isinstance((lcp.get("loadBalancer") or {}).get("targetPort"), int):
         problems.append("LCP.json needs loadBalancer.targetPort (the port the service listens on)")
     if not (lcp.get("env") or {}).get("LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES"):
-        problems.append("LCP.json env needs LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES (the OAuth application ERC)")
+        problems.append(
+            "LCP.json env needs LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES (the OAuth application ERC)"
+        )
     if (project / "build.gradle").is_file():
         properties = project / "src" / "main" / "resources" / "application-default.properties"
-        if not properties.is_file() or "liferay.oauth.application.external.reference.codes" not in properties.read_text(encoding="utf-8"):
-            problems.append("Spring Boot: src/main/resources/application-default.properties needs liferay.oauth.application.external.reference.codes")
+        if not properties.is_file() or "liferay.oauth.application.external.reference.codes" not in properties.read_text(
+            encoding="utf-8"
+        ):
+            problems.append(
+                "Spring Boot: src/main/resources/application-default.properties needs liferay.oauth.application.external.reference.codes"
+            )
         if "fromTask: bootJar" not in descriptor:
             problems.append("Spring Boot: client-extension.yaml must assemble 'fromTask: bootJar'")
     elif not (project / "app.py").is_file():
@@ -98,30 +107,48 @@ def validate(project):
             if action.get("trigger") not in TRIGGERS:
                 problems.append(f"{where}.trigger: must be one of {TRIGGERS}")
             if action.get("action") not in executors:
-                problems.append(f"{where}.action: '{action.get('action')}' is not an objectAction in client-extension.yaml ({sorted(executors)})")
+                problems.append(
+                    f"{where}.action: '{action.get('action')}' is not an objectAction in client-extension.yaml ({sorted(executors)})"
+                )
     return problems, lcp, actions
 
 
 def run(command, cwd, what, timeout=900):
-    result = subprocess.run(command, cwd=cwd, shell=sys.platform == "win32", capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    result = subprocess.run(
+        command,
+        cwd=cwd,
+        shell=sys.platform == "win32",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+    )
     if result.returncode != 0:
         fail(f"{what} failed:\n{(result.stdout + result.stderr)[-2000:]}")
     return result.stdout
 
 
 def docker(*args):
-    return subprocess.run(["docker", *args], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
+    return subprocess.run(
+        ["docker", *args], capture_output=True, text=True, encoding="utf-8", errors="replace"
+    ).stdout.strip()
 
 
 def local_certificate_authority():
     """The public certificate of the local mkcert CA that signs LDM's https certificates (never the key)."""
     try:
-        root = subprocess.run(["mkcert", "-CAROOT"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10).stdout.strip()
+        root = subprocess.run(
+            ["mkcert", "-CAROOT"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10
+        ).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         root = ""
     candidates = [Path(root)] if root else []
-    candidates += [Path.home() / "AppData" / "Local" / "mkcert", Path.home() / "Library" / "Application Support" / "mkcert",
-                   Path.home() / ".local" / "share" / "mkcert"]
+    candidates += [
+        Path.home() / "AppData" / "Local" / "mkcert",
+        Path.home() / "Library" / "Application Support" / "mkcert",
+        Path.home() / ".local" / "share" / "mkcert",
+    ]
     for folder in candidates:
         if (folder / "rootCA.pem").is_file():
             return folder / "rootCA.pem"
@@ -139,8 +166,13 @@ def grant_problems(meta, project):
 def reachable_from_liferay(meta, address, readiness):
     """Whether the Liferay container reaches the service (the path Liferay itself uses for actions)."""
     container = meta.get("liferay_container_name") or meta.get("container_name")
-    result = subprocess.run(["docker", "exec", container, "curl", "-fsS", "-m", "10", f"http://{address}{readiness}"],
-                            capture_output=True, text=True, encoding="utf-8", errors="replace")
+    result = subprocess.run(
+        ["docker", "exec", container, "curl", "-fsS", "-m", "10", f"http://{address}{readiness}"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     return result.returncode == 0, (result.stderr or result.stdout).strip()[:200]
 
 
@@ -156,16 +188,24 @@ def verify(project, lcp):
     ok, detail = reachable_from_liferay(meta, address, readiness)
     print(f"{'ok   ' if ok else 'FAIL '} Liferay reaches {address}{readiness}" + ("" if ok else f": {detail}"))
     if not ok:
-        problems.append(f"Liferay cannot reach {address}{readiness} (container {service}: `docker ps`, `docker logs {service}`); "
-                        "workflow runs started meanwhile stay pending at their action node")
+        problems.append(
+            f"Liferay cannot reach {address}{readiness} (container {service}: `docker ps`, `docker logs {service}`); "
+            "workflow runs started meanwhile stay pending at their action node"
+        )
     missing = grant_problems(meta, project)
     if missing:
         print("Missing OAuth scope grants (Liferay registered the application before the object APIs were up):")
         for problem in missing:
             print(f"  - {problem}")
         deployed = workspace / "osgi" / "client-extensions" / f"{name}.zip"
-        source = next((z for z in (workspace / "client-extensions" / f"{name}.zip", project / "dist" / f"{name}.zip", deployed)
-                       if z.is_file()), None)
+        source = next(
+            (
+                z
+                for z in (workspace / "client-extensions" / f"{name}.zip", project / "dist" / f"{name}.zip", deployed)
+                if z.is_file()
+            ),
+            None,
+        )
         if source is None:
             fail(f"no {name}.zip to redeploy; run this script without --verify")
         if source != deployed:
@@ -197,7 +237,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", help="the client extension folder (liferay/client-extensions/<project>)")
     parser.add_argument("--check", action="store_true", help="validate the project offline")
-    parser.add_argument("--verify", action="store_true", help="check reachability and OAuth scope grants; repair the grants")
+    parser.add_argument(
+        "--verify", action="store_true", help="check reachability and OAuth scope grants; repair the grants"
+    )
     args = parser.parse_args()
     project = Path(args.project).resolve()
     name = project.name
@@ -260,13 +302,23 @@ def main():
         shutil.copy2(built, workspace / folder / f"{name}.zip")
     print(f"Deployed {name}.zip to Liferay.")
 
-    application = next((pid.split("~", 1)[1] for pid, c in config.items() if c.get("type") == "oAuthApplicationUserAgent"), None)
+    application = next(
+        (pid.split("~", 1)[1] for pid, c in config.items() if c.get("type") == "oAuthApplicationUserAgent"), None
+    )
     workflow_actions = [pid.split("~", 1)[1] for pid, c in config.items() if c.get("type") == "workflowAction"]
 
-    compose = (workspace / "docker-compose.yml").read_text(encoding="utf-8") if (workspace / "docker-compose.yml").is_file() else ""
+    compose = (
+        (workspace / "docker-compose.yml").read_text(encoding="utf-8")
+        if (workspace / "docker-compose.yml").is_file()
+        else ""
+    )
     if not re.search(rf"^  {re.escape(service)}:\s*$", compose, flags=re.M):
-        print(f"\nFirst deployment of '{name}': LDM must add its container ({service}) to the stack, which needs a restart.")
-        print(f"Ask the user to run, in {workspace}:  ldm stop  then  ldm run   (approve the administrator prompt for the hosts entry)")
+        print(
+            f"\nFirst deployment of '{name}': LDM must add its container ({service}) to the stack, which needs a restart."
+        )
+        print(
+            f"Ask the user to run, in {workspace}:  ldm stop  then  ldm run   (approve the administrator prompt for the hosts entry)"
+        )
         print("Then run this script again to finish wiring and verification.")
         sys.exit(2)
     print(f"Rebuilding the {service} container ...")
@@ -284,7 +336,9 @@ def main():
     while time.time() < deadline and not (home_page.is_file() and address in home_page.read_text(encoding="utf-8")):
         time.sleep(5)
     if not (home_page.is_file() and address in home_page.read_text(encoding="utf-8")):
-        fail(f"Liferay has not registered the OAuth application '{application}' with {address} yet; check the Liferay log.")
+        fail(
+            f"Liferay has not registered the OAuth application '{application}' with {address} yet; check the Liferay log."
+        )
 
     liferay = Liferay()
     status, data = liferay.get(f"/o/oauth2/application?externalReferenceCode={quote(application)}")
@@ -295,9 +349,15 @@ def main():
         status, definition = liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(action['object'])}")
         if status != 200:
             fail(f"object '{action['object']}' does not exist; deploy it before wiring its action.")
-        body = {"active": True, "name": action["name"], "label": {k.replace("-", "_"): v for k, v in (action.get("label") or {"en-US": action["name"]}).items()},
-                "objectActionTriggerKey": action["trigger"], "objectActionExecutorKey": f"function#{action['action']}",
-                "conditionExpression": action.get("condition") or "", "parameters": {}}
+        body = {
+            "active": True,
+            "name": action["name"],
+            "label": {k.replace("-", "_"): v for k, v in (action.get("label") or {"en-US": action["name"]}).items()},
+            "objectActionTriggerKey": action["trigger"],
+            "objectActionExecutorKey": f"function#{action['action']}",
+            "conditionExpression": action.get("condition") or "",
+            "parameters": {},
+        }
         if action.get("errorMessage"):
             body["errorMessage"] = {k.replace("-", "_"): v for k, v in action["errorMessage"].items()}
         status, existing = liferay.get(f"{OBJECTS}/{definition['id']}/object-actions?pageSize=200")
@@ -307,10 +367,20 @@ def main():
         else:
             status, saved = liferay.request("POST", f"{OBJECTS}/{definition['id']}/object-actions", body)
         if status not in (200, 201):
-            fail(f"saving object action '{action['name']}' on '{action['object']}' failed (HTTP {status}): {error_text(saved)}")
-        print(f"Object action '{action['name']}' on '{action['object']}' ({action['trigger']}) wired to {action['action']}.")
+            fail(
+                f"saving object action '{action['name']}' on '{action['object']}' failed (HTTP {status}): {error_text(saved)}"
+            )
+        print(
+            f"Object action '{action['name']}' on '{action['object']}' ({action['trigger']}) wired to {action['action']}."
+        )
 
-    ready = subprocess.run(["docker", "exec", service, "curl", "-fsS", f"http://localhost:{port}{readiness}"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    ready = subprocess.run(
+        ["docker", "exec", service, "curl", "-fsS", f"http://localhost:{port}{readiness}"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     if ready.returncode != 0:
         fail(f"{service} does not answer {readiness}: {ready.stderr.strip()}")
     ok, detail = reachable_from_liferay(meta, address, readiness)
@@ -318,12 +388,19 @@ def main():
         fail(f"Liferay cannot reach {address}{readiness}: {detail}")
     missing = grant_problems(meta, project)
     if missing:
-        fail("the OAuth application lacks scope grants; run this script with --verify to repair them:\n  - " + "\n  - ".join(missing))
-    print(f"\nMicroservice '{name}' deployed and verified: container {service} is healthy, reachable from Liferay as {address}, "
-          "and its OAuth application holds every scope.")
+        fail(
+            "the OAuth application lacks scope grants; run this script with --verify to repair them:\n  - "
+            + "\n  - ".join(missing)
+        )
+    print(
+        f"\nMicroservice '{name}' deployed and verified: container {service} is healthy, reachable from Liferay as {address}, "
+        "and its OAuth application holds every scope."
+    )
     print("After every Liferay restart, run this script with --verify (the preflight lists the projects).")
     for erc in workflow_actions:
-        print(f"Workflow action '{erc}': reference it in a workflow task action as <script-language>function#{erc}</script-language>.")
+        print(
+            f"Workflow action '{erc}': reference it in a workflow task action as <script-language>function#{erc}</script-language>."
+        )
     print(f"Follow its log with: docker logs -f {service}")
 
 

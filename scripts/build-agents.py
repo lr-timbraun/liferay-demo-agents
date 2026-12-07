@@ -8,6 +8,7 @@ See lib/lda/agent_build.py for the source and output layout.
   python scripts/build-agents.py           write the generated files
   python scripts/build-agents.py --check   exit 1 if any generated file is out of date
 """
+
 import argparse
 import sys
 from pathlib import Path
