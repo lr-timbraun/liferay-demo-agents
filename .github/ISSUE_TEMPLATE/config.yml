@@ -6,6 +6,6 @@ contact_links:
   - name: Contributing guide
     url: https://github.com/lr-timbraun/liferay-demo-agents/blob/master/CONTRIBUTING.md
     about: How issues, branches, pull requests and releases work.
-  - name: Security problems
-    url: https://github.com/lr-timbraun/liferay-demo-agents/blob/master/CONTRIBUTING.md#security
-    about: Don't report security problems in a public issue; see how to report them privately.
+  - name: Report a security problem
+    url: https://github.com/lr-timbraun/liferay-demo-agents/security/advisories/new
+    about: Don't report security problems in a public issue. Report them privately here (see SECURITY.md).

@@ -1,6 +1,10 @@
 # Contributing to LDA
 
+> LDA is **not** an official Liferay product and is **not supported by Liferay**. It is a community project maintained by [@lr-timbraun](https://github.com/lr-timbraun) and its contributors. Please don't contact Liferay Support about LDA; use this repository's issues.
+
 Thank you for helping improve the Liferay Demo Agents (LDA). This guide is the standard for every change to this repository, whether a person or an AI assistant writes it. It keeps changes small, traceable and verified against a real Liferay instance.
+
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 Some steps below depend on repository tooling that is still being set up. Those steps link the issue that sets them up; until it is closed, follow the step by hand.
 
@@ -91,11 +95,12 @@ A setup script that does all of this in one step is planned in [#75](https://git
 | --- | --- |
 | `master` | The default branch, and released versions only. Every commit on it is a release, tagged `vX.Y.Z`. Users install from it. |
 | `develop` | All work is merged here through pull requests. Development builds come from it. |
-| `<type>/<issue>-<slug>` | One short-lived branch per issue, from `develop`. |
+| `<type>/<issue>-<slug>` | One short-lived branch per issue (or per group of closely related issues, named after the main one), from `develop`. |
+| `feature/<issue>-<slug>` | The exception for a larger feature whose steps can't keep `develop` working in between; see [Larger features](#larger-features). |
 | `release/X.Y.Z` | Prepares a release: cut from `develop`, sets the release version and the changelog, merged into `master`. |
 
 - Name branches after the commit type and the issue, for example `feat/23-commerce-orders` or `fix/41-master-page-name`.
-- Keep a branch to one issue, and merge it within days, not weeks. Rebase on `develop` when it falls behind.
+- Keep a branch to one concern, and merge it within days, not weeks. Rebase on `develop` when it falls behind.
 - Branches are deleted after merging.
 - An urgent fix for a released version branches from `master` as `fix/<issue>-<slug>`, is merged into `master` and released as a patch. The fix itself (not the version change) is then cherry-picked into `develop`.
 - Never merge `master` back into `develop`: it would carry the release version into `develop`'s manifests. Bring individual changes over by cherry-picking.
@@ -110,6 +115,24 @@ A setup script that does all of this in one step is planned in [#75](https://git
 - Merged branches are deleted automatically.
 - The *Development version* workflow pushes its version stamp to `develop` with a deploy key that only it can use: the key is a secret of the environment `dev-version`, which only `develop` may use, and it bypasses only the `develop` rulesets.
 - In an emergency the maintainer switches a ruleset off temporarily, and back on afterwards.
+
+### Larger features
+
+A feature that is too big for one pull request is planned as a **parent issue** (the goal and the "done when" of the whole feature) with **sub-issues** for its steps. GitHub links them, and the Roadmap adds sub-issues automatically.
+
+**Default: small pull requests straight into `develop`.** Each sub-issue gets its own branch and pull request, merged one after another; the parent issue is closed with the last one.
+
+- Every merge leaves `develop` working. Development builds are installed from `develop`, and agents use whatever skills and scripts the plugin contains, so nothing half-finished may be reachable.
+- Order the steps so that holds: for example the script first, then the skill's guides, then the orchestrator wiring. A new skill or agent is registered in the last step.
+- Steps that can't work separately (a spec format and the script that reads it) are one concern: put them in one pull request with a `Closes` line each. If that happens often, the issues were cut too fine.
+
+**Exception: a feature branch,** when the steps can't keep `develop` working in between (for example a spec format change across many skills).
+
+- Name it after the parent issue, `feature/<issue>-<slug>`, from `develop`, and keep it short-lived: aim for two weeks at most.
+- Each sub-issue still gets its own branch and pull request, into the feature branch. These pull requests say `Refs #N`: issues close only on merges into `develop`.
+- Merge `develop` into the feature branch at least weekly (merge, don't rebase: others build on the branch).
+- The final pull request into `develop` lists every sub-issue and the parent with `Closes`. It is squash-merged like any other; the individual steps stay visible in the merged sub-pull requests.
+- Feature branches aren't protected by a ruleset and don't close issues automatically yet ([#103](https://github.com/lr-timbraun/liferay-demo-agents/issues/103)); until then, keep to pull requests and passing checks by hand.
 
 ## Commits
 
@@ -135,7 +158,7 @@ Refs #<issue>
 1. Open the pull request against `develop`. GitHub proposes `master` because it is the default branch; change the base. Only `release/*` and `fix/*` branches (and, rarely, `develop`) may target `master`; the check *Pull request target* fails any other pull request into `master`.
 2. **Title:** a Conventional Commit summary. It becomes the commit title when squash-merged.
 3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)), including the Liferay version you verified on. The pull request template has this checklist.
-4. Keep pull requests small: one issue, one concern. Clean-ups unrelated to the issue go into their own issue and pull request.
+4. Keep pull requests small: one concern per pull request, normally one issue. Closely related small issues may share a pull request when splitting them would only add reviews and rebases (for example two documentation changes to the same lines). List each with its own `Closes #N`, keep the pull request easy to review, and don't group an issue that might need to be reverted alone. Unrelated changes, and code together with CI or documentation changes, stay separate. Clean-ups unrelated to the issue go into their own issue and pull request.
 5. All checks must pass, and the maintainer approves the pull request. The author answers each review comment with a change or a reason; new commits need a new approval.
 6. The pull request is squash-merged (title and description become the commit), and GitHub deletes its branch.
 
@@ -239,7 +262,7 @@ LDA is largely developed with AI assistants, and they are welcome here. The rule
 ## Security
 
 - Never commit credentials, tokens, `.env` files or private keys. Secret scanning with push protection is being enabled ([#73](https://github.com/lr-timbraun/liferay-demo-agents/issues/73)).
-- Report security problems privately, not in a public issue. A security policy and private vulnerability reporting are being set up ([#72](https://github.com/lr-timbraun/liferay-demo-agents/issues/72)); until then, contact the maintainer directly through GitHub.
+- Report security problems privately, not in a public issue: use **Report a vulnerability** on the repository's Security tab. [SECURITY.md](SECURITY.md) describes what is in scope, what to include and what to expect.
 - LDA builds demo systems. Don't use it against production instances.
 
 ## License
