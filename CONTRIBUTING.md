@@ -69,11 +69,12 @@ For anything beyond a small fix, write your plan as a comment on the issue first
 
 You need Git, Python 3.10 or newer, and for live checks [Liferay Docker Manager (LDM)](https://github.com/peterrichards-lr/liferay-docker-manager) with Docker. Node is needed for the MCP proxy (`index.js`).
 
-1. Clone the repository and enable its hooks once:
+1. Clone the repository, switch to `develop` (a fresh clone checks out `master`, the release branch; all work starts from `develop`) and enable the hooks once:
 
    ```bash
    git clone https://github.com/lr-timbraun/liferay-demo-agents.git
    cd liferay-demo-agents
+   git switch develop
    git config core.hooksPath .githooks
    ```
 
@@ -97,7 +98,7 @@ A setup script that does all of this in one step is planned in [#75](https://git
 - An urgent fix for a released version branches from `master` as `fix/<issue>-<slug>`, is merged into `master` and released as a patch. The fix itself (not the version change) is then cherry-picked into `develop`.
 - Never merge `master` back into `develop`: it would carry the release version into `develop`'s manifests. Bring individual changes over by cherry-picking.
 
-`develop` and `master` will be protected so that changes only arrive through pull requests with a passing audit ([#66](https://github.com/lr-timbraun/liferay-demo-agents/issues/66)). The v1.0.0 work still runs on the long-lived branch `v1.0.0-dev`; it moves to this model once it is merged ([#67](https://github.com/lr-timbraun/liferay-demo-agents/issues/67)).
+`develop` and `master` will be protected so that changes only arrive through pull requests with a passing audit ([#66](https://github.com/lr-timbraun/liferay-demo-agents/issues/66)).
 
 ## Commits
 
