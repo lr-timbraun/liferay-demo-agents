@@ -4,14 +4,17 @@ name: Development version
 # .claude-plugin/plugin.json and gemini-extension.json and commits it. Claude Code and Gemini CLI update an
 # installed copy only when that version changes, so everyone who follows develop gets each merge. Issue branches
 # never change the version (the audit checks this), so parallel pull requests can't conflict over it.
-# Commits pushed with the default token don't start workflows, so the stamp commit doesn't trigger this again.
+# develop is protected: only pull requests merged by the maintainer change it. The stamp commit is pushed with a deploy
+# key that may bypass the develop rulesets (and only those). The private key is a secret of the environment
+# dev-version, which only develop can use, and only the final push step gets it, so no repository code runs while the
+# key is available. The stamp commit carries the skip-ci marker, so it doesn't trigger this workflow again.
 
 on:
   push:
     branches: [develop]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: dev-version
@@ -21,36 +24,54 @@ jobs:
   stamp:
     if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
+    environment: dev-version
     steps:
       - uses: actions/checkout@v4
         with:
           ref: develop
           fetch-depth: 0  # the commit count gives n
           fetch-tags: true  # the newest release tag decides <next release>
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Stamp and push
+      - name: Stamp
+        id: stamp
         run: |
+          python scripts/stamp-dev-version.py
+          if git diff --quiet -- gemini-extension.json .claude-plugin/plugin.json; then
+            echo "Nothing to stamp"
+            exit 0
+          fi
+          version=$(python -c "import json; print(json.load(open('gemini-extension.json'))['version'])")
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # develop may move while this runs: start again from its newest commit, up to three times
-          for attempt in 1 2 3; do
-            git fetch --tags origin develop
-            git reset --hard origin/develop
-            python scripts/stamp-dev-version.py
-            if git diff --quiet -- gemini-extension.json .claude-plugin/plugin.json; then
-              echo "Nothing to stamp"
-              exit 0
-            fi
-            version=$(python -c "import json; print(json.load(open('gemini-extension.json'))['version'])")
-            git commit -m "chore(release): ${version} [skip ci]" -- gemini-extension.json .claude-plugin/plugin.json
-            if git push origin HEAD:develop; then
-              exit 0
-            fi
-            echo "develop moved; trying again"
-          done
-          echo "Could not push the version stamp" >&2
+          git commit -m "chore(release): ${version} [skip ci]" -- gemini-extension.json .claude-plugin/plugin.json
+          echo "commit=true" >> "$GITHUB_OUTPUT"
+
+      # Only this step gets the key, and it runs no repository code (no hooks: core.hooksPath points nowhere).
+      - name: Push
+        if: steps.stamp.outputs.commit == 'true'
+        env:
+          DEPLOY_KEY: ${{ secrets.DEV_VERSION_DEPLOY_KEY }}
+        run: |
+          key="$RUNNER_TEMP/deploy_key"
+          hosts="$RUNNER_TEMP/known_hosts"
+          trap 'rm -f "$key" "$hosts"' EXIT
+          (umask 077; printf '%s\n' "$DEPLOY_KEY" > "$key")
+          # GitHub's published host key (gh api meta), so the push can't go to anyone else
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$hosts"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$hosts -o StrictHostKeyChecking=yes"
+          if git -c core.hooksPath=/dev/null push "git@github.com:${GITHUB_REPOSITORY}.git" HEAD:develop; then
+            exit 0
+          fi
+          # develop moved since checkout: the run for the newer push stamps the newest commit instead
+          git fetch -q origin develop
+          if [ "$(git rev-parse origin/develop)" != "$(git rev-parse HEAD~1)" ]; then
+            echo "::notice::develop moved on; the next run stamps it"
+            exit 0
+          fi
+          echo "::error::Could not push the version stamp" >&2
           exit 1
