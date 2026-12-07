@@ -4,6 +4,10 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ## [Unreleased]
 
+### Security
+
+- The Python microservice template uses PyJWT 2.15.0 and requests 2.33.0, which fix known vulnerabilities. PyJWT verifies Liferay's token in every generated microservice. Microservices generated earlier keep their old versions; update their `requirements.txt` the same way.
+
 ## [0.3.1] - 2026-12-07
 
 For contributors; LDA itself is unchanged.
