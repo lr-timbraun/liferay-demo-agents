@@ -176,10 +176,24 @@ The audit runs on every push and pull request. It checks manifests, skills, agen
 
 ### Lint and unit tests
 
-Ruff for lint and formatting ([#70](https://github.com/lr-timbraun/liferay-demo-agents/issues/70)) and pytest unit tests for `lib/lda` and the script validators ([#71](https://github.com/lr-timbraun/liferay-demo-agents/issues/71)) are being added to CI. Once they are in place:
+Ruff lints and formats LDA's Python code. Its settings are in `pyproject.toml`, its version is pinned in `requirements-dev.txt`, and the `lint` check runs it on every push and pull request. Install it and run it before you push:
 
 ```bash
-ruff check . && ruff format --check .
+python -m pip install -r requirements-dev.txt
+ruff check --fix . && ruff format .
+```
+
+The pre-commit hook runs the same checks on staged Python files when Ruff is installed. Keep findings fixed, not ignored: a `# noqa: <rule>` needs a comment that says why the rule does not apply there.
+
+Formatting-only commits are listed in `.git-blame-ignore-revs`. GitHub's blame view skips them; for local `git blame`, run once per clone:
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+
+pytest unit tests for `lib/lda` and the script validators ([#71](https://github.com/lr-timbraun/liferay-demo-agents/issues/71)) are being added to CI. Once they are in place:
+
+```bash
 python -m pytest tests/unit
 ```
 
