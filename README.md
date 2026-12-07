@@ -178,6 +178,8 @@ Progress is tracked live in `IMPLEMENTATION_PLAN.md`.
 
 ## 🧩 Developing LDA: Agents for Claude Code and Gemini CLI
 
+How to contribute (issues, branches, commits, pull requests, testing and releases) is described in [CONTRIBUTING.md](CONTRIBUTING.md). This section explains how the agent files are built.
+
 The sub-agents run in both CLIs, which reward different habits: Gemini CLI caps how many turns a sub-agent may take, Claude Code does not. Each CLI therefore gets its own generated agent files and orchestrator addendum, built from one shared source:
 
 | Edit this | For |
