@@ -1,0 +1,55 @@
+name: Development version
+
+# After every push to develop, stamps the next development version (<next release>-dev.<n>) into
+# .claude-plugin/plugin.json and gemini-extension.json and commits it. Claude Code and Gemini CLI update an
+# installed copy only when that version changes, so everyone who follows develop gets each merge. Issue branches
+# never change the version (the audit checks this), so parallel pull requests can't conflict over it.
+# Commits pushed with the default token don't start workflows, so the stamp commit doesn't trigger this again.
+
+on:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dev-version
+  cancel-in-progress: false
+
+jobs:
+  stamp:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Stamp and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # develop may move while this runs: start again from its newest commit, up to three times
+          for attempt in 1 2 3; do
+            git fetch origin develop
+            git reset --hard origin/develop
+            python scripts/stamp-dev-version.py
+            if git diff --quiet -- gemini-extension.json .claude-plugin/plugin.json; then
+              echo "Nothing to stamp"
+              exit 0
+            fi
+            version=$(python -c "import json; print(json.load(open('gemini-extension.json'))['version'])")
+            git commit -m "chore(release): ${version} [skip ci]" -- gemini-extension.json .claude-plugin/plugin.json
+            if git push origin HEAD:develop; then
+              exit 0
+            fi
+            echo "develop moved; trying again"
+          done
+          echo "Could not push the version stamp" >&2
+          exit 1

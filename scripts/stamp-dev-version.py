@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """
-Gives every development commit its own version: 1.0.0-dev-<n>, where n is the number of this commit on the branch
-(the commit it describes is `git rev-list --reverse HEAD | sed -n <n>p`).
+Stamps LDA's development version into both manifests: <next release>-dev.<n>, for example 1.0.0-dev.231, where n is
+the number of the stamp commit on the branch (`git rev-list --count HEAD` plus one).
 
-The pre-commit hook (.githooks/pre-commit) runs it and stages the result. It writes the same version into
-.claude-plugin/plugin.json and gemini-extension.json. Claude Code refreshes an installed plugin only when its
-version changes, so a fixed "1.0.0-dev" would keep every install on an old copy. Release versions (without "-dev")
-are left alone. A commit cannot contain its own commit id, hence the counter.
+Only the GitHub Action .github/workflows/dev-version.yml runs it, after every push to develop: Claude Code and Gemini
+CLI update an installed copy only when the manifest version changes, so everyone who follows develop needs a new
+number per merge. Issue branches never change the version, so parallel pull requests can't conflict over it, and the
+audit rejects a pull request into develop that does. Release versions (without "-dev") are left alone; the release
+pull request into master sets them.
 
-  python scripts/stamp-dev-version.py           Stamp the version for the commit being made.
-  python scripts/stamp-dev-version.py --print   Only print the version the next commit would get.
+  python scripts/stamp-dev-version.py           Write the next development version into both manifests.
+  python scripts/stamp-dev-version.py --print   Only print the version it would write.
 """
 import json
 import re
@@ -27,7 +28,9 @@ MANIFESTS = [ROOT / "gemini-extension.json", ROOT / ".claude-plugin" / "plugin.j
 
 def next_commit_number():
     result = subprocess.run(["git", "rev-list", "--count", "HEAD"], cwd=ROOT, capture_output=True, text=True)
-    return (int(result.stdout.strip()) if result.returncode == 0 and result.stdout.strip().isdigit() else 0) + 1
+    if result.returncode != 0 or not result.stdout.strip().isdigit():
+        sys.exit("stamp-dev-version: cannot count the commits (needs the full history: fetch-depth 0)")
+    return int(result.stdout.strip()) + 1
 
 
 def set_version(path, version):
@@ -44,9 +47,10 @@ def set_version(path, version):
 def main():
     current = json.loads(MANIFESTS[0].read_text(encoding="utf-8")).get("version", "")
     if "-dev" not in current:
-        return  # a release version: leave it as it is
-    base = re.sub(r"-\d+$", "", current)
-    version = f"{base}-{next_commit_number()}"
+        print(f"Version {current} is a release version; left as it is")
+        return
+    base = current.split("-dev", 1)[0]  # also reads the older form 1.0.0-dev-205
+    version = f"{base}-dev.{next_commit_number()}"
     if "--print" in sys.argv:
         print(version)
         return

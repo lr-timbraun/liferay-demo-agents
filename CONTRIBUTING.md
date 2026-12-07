@@ -199,7 +199,8 @@ These rules keep LDA's agents reliable. The audit enforces some of them; reviews
 ## Versions, changelog and releases
 
 - LDA follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. Breaking changes (see [Commits](#commits)) raise MAJOR, new capabilities MINOR, fixes PATCH.
-- Development builds carry `<next version>-dev-<n>`, for example `1.0.0-dev-202`. Claude Code only updates an installed plugin when the version changes, so every change on `develop` gets a new number. Today the pre-commit hook stamps it on every commit; moving the stamp to `develop` only, so parallel branches don't conflict, is planned in [#68](https://github.com/lr-timbraun/liferay-demo-agents/issues/68).
+- `master` carries the release version, for example `1.0.0`. `develop` carries the development version `<next release>-dev.<n>`, for example `1.0.0-dev.231`, where `n` counts the commits on `develop`. Claude Code and Gemini CLI update an installed copy only when the version changes, so after every merge into `develop` a GitHub Action stamps the next number into both manifests and commits it.
+- **Never change the version in an issue branch.** The audit rejects a pull request into `develop` that does; only the release pull request into `master` sets a release version.
 - Every pull request with a user-visible change adds a line to the `Unreleased` section of `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/) format).
 - A release needs a passing run of the version test suite on every supported Liferay version.
 - A release is a pull request from `develop` into `master` that sets the version and moves the changelog section, followed by a `vX.Y.Z` tag and a GitHub Release. Release candidates are tagged `vX.Y.Z-rc.N` on `develop`. The changelog, release steps and a release workflow are being set up in [#69](https://github.com/lr-timbraun/liferay-demo-agents/issues/69).
