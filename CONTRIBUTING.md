@@ -261,7 +261,8 @@ LDA is largely developed with AI assistants, and they are welcome here. The rule
 
 ## Security
 
-- Never commit credentials, tokens, `.env` files or private keys. Secret scanning with push protection is being enabled ([#73](https://github.com/lr-timbraun/liferay-demo-agents/issues/73)).
+- Never commit credentials, tokens, `.env` files or private keys. Secret scanning with push protection blocks pushes that contain known secret formats; if it blocks yours, remove the secret from the commit, don't bypass the block.
+- Dependabot opens weekly, grouped pull requests into `develop` for the GitHub Actions versions and the microservice templates (pip, Gradle, Docker images). They are reviewed like any other pull request; major updates of Spring Boot and of the Java image are ignored, because the template depends on them.
 - Report security problems privately, not in a public issue: use **Report a vulnerability** on the repository's Security tab. [SECURITY.md](SECURITY.md) describes what is in scope, what to include and what to expect.
 - LDA builds demo systems. Don't use it against production instances.
 
