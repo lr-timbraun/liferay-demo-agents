@@ -96,6 +96,7 @@ A setup script that does all of this in one step is planned in [#75](https://git
 | `master` | The default branch, and released versions only. Every commit on it is a release, tagged `vX.Y.Z`. Users install from it. |
 | `develop` | All work is merged here through pull requests. Development builds come from it. |
 | `<type>/<issue>-<slug>` | One short-lived branch per issue (or per group of closely related issues, named after the main one), from `develop`. |
+| `feature/<issue>-<slug>` | The exception for a larger feature whose steps can't keep `develop` working in between; see [Larger features](#larger-features). |
 | `release/X.Y.Z` | Prepares a release: cut from `develop`, sets the release version and the changelog, merged into `master`. |
 
 - Name branches after the commit type and the issue, for example `feat/23-commerce-orders` or `fix/41-master-page-name`.
@@ -114,6 +115,24 @@ A setup script that does all of this in one step is planned in [#75](https://git
 - Merged branches are deleted automatically.
 - The *Development version* workflow pushes its version stamp to `develop` with a deploy key that only it can use: the key is a secret of the environment `dev-version`, which only `develop` may use, and it bypasses only the `develop` rulesets.
 - In an emergency the maintainer switches a ruleset off temporarily, and back on afterwards.
+
+### Larger features
+
+A feature that is too big for one pull request is planned as a **parent issue** (the goal and the "done when" of the whole feature) with **sub-issues** for its steps. GitHub links them, and the Roadmap adds sub-issues automatically.
+
+**Default: small pull requests straight into `develop`.** Each sub-issue gets its own branch and pull request, merged one after another; the parent issue is closed with the last one.
+
+- Every merge leaves `develop` working. Development builds are installed from `develop`, and agents use whatever skills and scripts the plugin contains, so nothing half-finished may be reachable.
+- Order the steps so that holds: for example the script first, then the skill's guides, then the orchestrator wiring. A new skill or agent is registered in the last step.
+- Steps that can't work separately (a spec format and the script that reads it) are one concern: put them in one pull request with a `Closes` line each. If that happens often, the issues were cut too fine.
+
+**Exception: a feature branch,** when the steps can't keep `develop` working in between (for example a spec format change across many skills).
+
+- Name it after the parent issue, `feature/<issue>-<slug>`, from `develop`, and keep it short-lived: aim for two weeks at most.
+- Each sub-issue still gets its own branch and pull request, into the feature branch. These pull requests say `Refs #N`: issues close only on merges into `develop`.
+- Merge `develop` into the feature branch at least weekly (merge, don't rebase: others build on the branch).
+- The final pull request into `develop` lists every sub-issue and the parent with `Closes`. It is squash-merged like any other; the individual steps stay visible in the merged sub-pull requests.
+- Feature branches aren't protected by a ruleset and don't close issues automatically yet ([#103](https://github.com/lr-timbraun/liferay-demo-agents/issues/103)); until then, keep to pull requests and passing checks by hand.
 
 ## Commits
 
