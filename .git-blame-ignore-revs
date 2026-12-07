@@ -1,0 +1,6 @@
+# Commits that only reformat code. git blame skips them when configured once per clone:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# GitHub's blame view reads this file automatically.
+
+# style(repo): format Python with Ruff and apply its safe fixes (#127)
+2e494b05eed126634724e029ada95cfbe77e4b4a

@@ -4,6 +4,10 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+
+- Ruff lints and formats LDA's own Python code; a new `lint` check runs it on every pull request, and the pre-commit hook runs it on staged files (see CONTRIBUTING.md).
+
 ### Changed
 
 - The Python microservice template uses FastAPI 0.165.1, uvicorn 0.55.0, PyJWT 2.15.1 and requests 2.34.2 (tested live against Liferay 2026.Q4).

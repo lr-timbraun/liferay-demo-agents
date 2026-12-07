@@ -147,10 +147,10 @@ def add_frontmatter(lines, fields, where):
     """Appends profile fields to the source frontmatter (which must not already set them)."""
     if not fields:
         return lines
-    if not lines or lines[0].strip() != "---" or "---" not in [l.strip() for l in lines[1:]]:
+    if not lines or lines[0].strip() != "---" or "---" not in [line.strip() for line in lines[1:]]:
         raise BuildError(f"{where}: missing frontmatter")
-    end = 1 + [l.strip() for l in lines[1:]].index("---")
-    present = {re.match(r"^([\w.-]+):", l).group(1) for l in lines[1:end] if re.match(r"^([\w.-]+):", l)}
+    end = 1 + [line.strip() for line in lines[1:]].index("---")
+    present = {re.match(r"^([\w.-]+):", line).group(1) for line in lines[1:end] if re.match(r"^([\w.-]+):", line)}
     clash = sorted(set(fields) & present)
     if clash:
         raise BuildError(f"{where}: profile sets {clash}, which the source frontmatter already defines")

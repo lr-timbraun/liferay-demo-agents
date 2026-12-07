@@ -141,7 +141,10 @@ def render(entries, env, meta):
         for number, entry in enumerate(group, 1):
             entry["id"] = f"{prefix}{number}"
     dates = [datetime.fromtimestamp(e["modified"]).strftime("%Y-%m-%d") for e in entries]
-    count = lambda field, value: sum(1 for e in entries if e[field] == value)
+
+    def count(field, value):
+        return sum(1 for e in entries if e[field] == value)
+
     lines = [
         "# LDA Feedback Report",
         "",
@@ -171,7 +174,10 @@ def render(entries, env, meta):
         "| ID | Impact | Type | Area | Title |",
         "| --- | --- | --- | --- | --- |",
     ]
-    cell = lambda value: scrub(value).replace("|", "\\|")
+
+    def cell(value):
+        return scrub(value).replace("|", "\\|")
+
     for e in findings + scriptable:
         lines.append(f"| {e['id']} | {e['impact']} | {e['type']} | {cell(e['area'])} | {cell(e['title'])} |")
 

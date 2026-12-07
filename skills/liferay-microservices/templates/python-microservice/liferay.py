@@ -92,7 +92,7 @@ def verify(request: Request):
         ).json()
     except Exception as error:
         log.warning("token verification failed: %s", error)
-        raise HTTPException(401, "invalid token")
+        raise HTTPException(401, "invalid token") from error
     if claims.get("client_id") != application.get("client_id"):
         raise HTTPException(401, "token was not issued for this application")
     return token, claims, Liferay(url, token)

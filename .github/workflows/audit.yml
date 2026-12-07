@@ -1,6 +1,6 @@
 name: Audit
 
-# Runs the LDA structural audit on every push and pull request. Among other checks, it fails when a
+# Runs Ruff (lint job) and the LDA structural audit (audit job) on every push and pull request. Among other checks, it fails when a
 # generated file (per-CLI agent files, swarm registry, built-in catalog) is out of date with its
 # sources: run the generators locally, or enable the pre-commit hook (see README), and push again.
 
@@ -33,3 +33,23 @@ jobs:
 
       - name: Run audit
         run: python tests/dry_run_audit.py
+
+  # Ruff lint and format check, with the version pinned in requirements-dev.txt (see CONTRIBUTING.md,
+  # "Lint and unit tests"). Fix locally with: ruff check --fix . && ruff format .
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install Ruff
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Ruff check
+        run: ruff check --output-format=github .
+
+      - name: Ruff format
+        run: ruff format --check .

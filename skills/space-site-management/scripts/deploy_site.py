@@ -60,7 +60,7 @@ def languages_of(item, where, problems):
     if (
         not isinstance(languages, list)
         or not languages
-        or not all(isinstance(l, str) and LANGUAGE.match(l) for l in languages)
+        or not all(isinstance(lang, str) and LANGUAGE.match(lang) for lang in languages)
     ):
         problems.add(where, "'languages' must be a list of language codes such as ['en-US', 'de-DE']")
         languages = [default]
@@ -124,7 +124,7 @@ def validate(data):
         # Explicit languages: a site that inherits them can report a wrong default language.
         "inheritLocales": False,
         "defaultLanguageId": underscore(default),
-        "locales": [underscore(l) for l in languages],
+        "locales": [underscore(lang) for lang in languages],
     }
     if "virtualHost" in site:
         host = site["virtualHost"]
@@ -189,7 +189,7 @@ def validate(data):
                 "settings": {
                     "useCustomLanguages": True,
                     "defaultLanguageId": underscore(s_default),
-                    "availableLanguageIds": [underscore(l) for l in s_languages],
+                    "availableLanguageIds": [underscore(lang) for lang in s_languages],
                 },
             }
         connected = []
@@ -295,7 +295,7 @@ def deploy(liferay, site_body, spaces):
             problems.append(
                 f"site friendly URL is {site.get('friendlyUrlPath')}, expected {site_body['friendlyUrlPath']}"
             )
-        stored = sorted(l.replace("-", "_") for l in site.get("locales") or [])
+        stored = sorted(lang.replace("-", "_") for lang in site.get("locales") or [])
         if stored != sorted(site_body["locales"]):
             problems.append(f"site languages are {stored}, expected {sorted(site_body['locales'])}")
         if (site.get("defaultLanguageId") or "").replace("-", "_") != site_body["defaultLanguageId"]:

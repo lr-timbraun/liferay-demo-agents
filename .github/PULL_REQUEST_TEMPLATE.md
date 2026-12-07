@@ -10,7 +10,8 @@ Closes #
 ## How it was tested
 
 - [ ] Audit: `python tests/dry_run_audit.py` passes with no new warnings
-- [ ] Lint and unit tests, once they are in CI (#70, #71)
+- [ ] Lint: `ruff check . && ruff format --check .` passes
+- [ ] Unit tests, once they are in CI (#71)
 - [ ] Live check against a real Liferay instance, if the change touches a script, a skill's API usage, a spec format or an agent's instructions
   - What I ran:
   - Liferay version (see COMPATIBILITY.md):
