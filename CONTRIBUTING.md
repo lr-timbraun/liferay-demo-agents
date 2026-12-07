@@ -2,6 +2,8 @@
 
 Thank you for helping improve the Liferay Demo Agents (LDA). This guide is the standard for every change to this repository, whether a person or an AI assistant writes it. It keeps changes small, traceable and verified against a real Liferay instance.
 
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 Some steps below depend on repository tooling that is still being set up. Those steps link the issue that sets them up; until it is closed, follow the step by hand.
 
 ## Contents
@@ -239,7 +241,7 @@ LDA is largely developed with AI assistants, and they are welcome here. The rule
 ## Security
 
 - Never commit credentials, tokens, `.env` files or private keys. Secret scanning with push protection is being enabled ([#73](https://github.com/lr-timbraun/liferay-demo-agents/issues/73)).
-- Report security problems privately, not in a public issue. A security policy and private vulnerability reporting are being set up ([#72](https://github.com/lr-timbraun/liferay-demo-agents/issues/72)); until then, contact the maintainer directly through GitHub.
+- Report security problems privately, not in a public issue: use **Report a vulnerability** on the repository's Security tab. [SECURITY.md](SECURITY.md) describes what is in scope, what to include and what to expect.
 - LDA builds demo systems. Don't use it against production instances.
 
 ## License
