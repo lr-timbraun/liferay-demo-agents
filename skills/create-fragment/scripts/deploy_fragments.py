@@ -17,6 +17,7 @@ Liferay's Fragment Management API (headless-admin-fragment) can read design libr
 (verified on 2026.Q4.1 and in the master source, 2026-12-03), so the script writes through Liferay's fragment
 services (JSON-WS) and reads back through both.
 """
+
 import argparse
 import json
 import re
@@ -34,16 +35,55 @@ ERC = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 FIELD_NAME = re.compile(r"^[A-Za-z0-9]+$")
 # Liferay's FragmentConstants: component fragments are type 1, form (input) fragments type 3
 TYPES = {"component": 1, "input": 3}
-FIELD_TYPES = {"categoryTreeNodeSelector", "checkbox", "collectionSelector", "colorPalette", "colorPicker", "itemSelector",
-               "length", "navigationMenuSelector", "select", "targetCollectionDisplay", "text", "url", "videoSelector"}
+FIELD_TYPES = {
+    "categoryTreeNodeSelector",
+    "checkbox",
+    "collectionSelector",
+    "colorPalette",
+    "colorPicker",
+    "itemSelector",
+    "length",
+    "navigationMenuSelector",
+    "select",
+    "targetCollectionDisplay",
+    "text",
+    "url",
+    "videoSelector",
+}
 # The field types a form fragment can serve, as Liferay stores them (read back from the Fragment Management API,
 # 2026.Q4.1). captcha, stepper and formButton stand alone. Liferay's services accept any string, so check here.
-INPUT_FIELD_TYPES = {"boolean", "date", "date-time", "email", "file", "friendly-url", "html", "localizationSelect", "long-text",
-                     "multiselect", "number", "phone-number", "relationship", "select", "text"}
+INPUT_FIELD_TYPES = {
+    "boolean",
+    "date",
+    "date-time",
+    "email",
+    "file",
+    "friendly-url",
+    "html",
+    "localizationSelect",
+    "long-text",
+    "multiselect",
+    "number",
+    "phone-number",
+    "relationship",
+    "select",
+    "text",
+}
 SOLO_FIELD_TYPES = {"captcha", "stepper", "formButton"}
 SET_KEYS = {"name", "description", "designLibrary"}
-FRAGMENT_KEYS = {"name", "type", "icon", "fieldTypes", "htmlPath", "cssPath", "jsPath", "configurationPath", "cacheable",
-                 "fragmentEntryKey", "thumbnailPath"}
+FRAGMENT_KEYS = {
+    "name",
+    "type",
+    "icon",
+    "fieldTypes",
+    "htmlPath",
+    "cssPath",
+    "jsPath",
+    "configurationPath",
+    "cacheable",
+    "fragmentEntryKey",
+    "thumbnailPath",
+}
 INTERNAL_LINK = re.compile(r"""(?:href|src)\s*=\s*["'](/web/|/group/|/documents/|/o/|/c/)""")
 
 
@@ -78,7 +118,9 @@ def check_configuration(text, where, problems):
                 problems.append(f"{where}: configuration field '{name}' is defined twice")
             names.add(name)
             if field_type not in FIELD_TYPES:
-                problems.append(f"{where}: configuration field '{name}' has type {field_type!r}; use one of {sorted(FIELD_TYPES)}")
+                problems.append(
+                    f"{where}: configuration field '{name}' has type {field_type!r}; use one of {sorted(FIELD_TYPES)}"
+                )
 
 
 def load_fragment(folder, problems):
@@ -103,12 +145,16 @@ def load_fragment(folder, problems):
     if fragment_type == "input":
         field_types = meta.get("fieldTypes")
         if not isinstance(field_types, list) or not field_types:
-            problems.append(f"{where}: an input fragment needs 'fieldTypes', e.g. [\"text\", \"long-text\"]")
+            problems.append(f'{where}: an input fragment needs \'fieldTypes\', e.g. ["text", "long-text"]')
         elif not set(field_types) <= INPUT_FIELD_TYPES | SOLO_FIELD_TYPES:
-            problems.append(f"{where}: unknown fieldTypes {sorted(set(field_types) - INPUT_FIELD_TYPES - SOLO_FIELD_TYPES)}; "
-                            f"use {sorted(INPUT_FIELD_TYPES)}, or one of {sorted(SOLO_FIELD_TYPES)} alone")
+            problems.append(
+                f"{where}: unknown fieldTypes {sorted(set(field_types) - INPUT_FIELD_TYPES - SOLO_FIELD_TYPES)}; "
+                f"use {sorted(INPUT_FIELD_TYPES)}, or one of {sorted(SOLO_FIELD_TYPES)} alone"
+            )
         elif set(field_types) & SOLO_FIELD_TYPES and len(field_types) > 1:
-            problems.append(f"{where}: {sorted(set(field_types) & SOLO_FIELD_TYPES)} cannot be combined with other field types")
+            problems.append(
+                f"{where}: {sorted(set(field_types) & SOLO_FIELD_TYPES)} cannot be combined with other field types"
+            )
         else:
             type_options = json.dumps({"fieldTypes": field_types})
     elif "fieldTypes" in meta:
@@ -121,27 +167,41 @@ def load_fragment(folder, problems):
         if required:
             problems.append(f"{where}: {path.name} is missing")
         return ""
+
     html = read("htmlPath", "index.html", True)
     css = read("cssPath", "index.css", False)
     js = read("jsPath", "index.js", False)
     configuration = read("configurationPath", "configuration.json", False)
     check_configuration(configuration, where, problems)
     if "[resources:" in html + css:
-        problems.append(f"{where}: [resources:...] files are not supported; make the image an image editable (the page sets it "
-                        "from a Space document) and give it a neutral placeholder")
+        problems.append(
+            f"{where}: [resources:...] files are not supported; make the image an image editable (the page sets it "
+            "from a Space document) and give it a neutral placeholder"
+        )
     if (folder / "resources").is_dir() or (folder.parent / "resources").is_dir():
         problems.append(f"{where}: a resources folder is not supported (see [resources:...] above)")
     match = INTERNAL_LINK.search(html)
     if match:
-        problems.append(f"{where}: index.html links into Liferay by URL ({match.group(1)}...); use a link or image editable, "
-                        "or a url configuration field, so the page sets it as a reference")
+        problems.append(
+            f"{where}: index.html links into Liferay by URL ({match.group(1)}...); use a link or image editable, "
+            "or a url configuration field, so the page sets it as a reference"
+        )
     ids = re.findall(r'data-lfr-editable-id="([^"]+)"', html)
     duplicates = sorted({i for i in ids if ids.count(i) > 1})
     if duplicates:
         problems.append(f"{where}: editable ids {duplicates} are used twice")
-    return {"key": folder.name, "name": meta.get("name", ""), "type": TYPES.get(fragment_type, 1), "typeOptions": type_options,
-            "html": html, "css": css, "js": js, "configuration": configuration, "icon": meta.get("icon", "code"),
-            "cacheable": bool(meta.get("cacheable", False))}
+    return {
+        "key": folder.name,
+        "name": meta.get("name", ""),
+        "type": TYPES.get(fragment_type, 1),
+        "typeOptions": type_options,
+        "html": html,
+        "css": css,
+        "js": js,
+        "configuration": configuration,
+        "icon": meta.get("icon", "code"),
+        "cacheable": bool(meta.get("cacheable", False)),
+    }
 
 
 def load(path):
@@ -153,9 +213,17 @@ def load(path):
     elif (path / "fragment.json").is_file() and (path.parent / "collection.json").is_file():
         set_dir, folders = path.parent, [path]
     else:
-        return None, [], [f"{path.as_posix()} is neither a fragment set folder (with collection.json) nor a fragment folder inside one"]
+        return (
+            None,
+            [],
+            [
+                f"{path.as_posix()} is neither a fragment set folder (with collection.json) nor a fragment folder inside one"
+            ],
+        )
     if (set_dir / "fragments").is_dir():
-        problems.append(f"{set_dir.as_posix()}: a fragment set has no 'fragments' subfolder; put each fragment folder next to collection.json")
+        problems.append(
+            f"{set_dir.as_posix()}: a fragment set has no 'fragments' subfolder; put each fragment folder next to collection.json"
+        )
     meta = read_json(set_dir / "collection.json", problems, set_dir.as_posix()) or {}
     unknown = sorted(set(meta) - SET_KEYS)
     if unknown:
@@ -166,11 +234,18 @@ def load(path):
         problems.append(f"{set_dir.as_posix()}: collection.json needs a 'name'")
     library = meta.get("designLibrary")
     if not isinstance(library, str) or not ERC.match(library):
-        problems.append(f"{set_dir.as_posix()}: collection.json needs 'designLibrary': the ERC of the design library from the site file")
+        problems.append(
+            f"{set_dir.as_posix()}: collection.json needs 'designLibrary': the ERC of the design library from the site file"
+        )
     if not folders:
         problems.append(f"{set_dir.as_posix()}: no fragment folders (each needs a fragment.json)")
     fragments = [f for f in (load_fragment(folder, problems) for folder in folders) if f]
-    fragment_set = {"key": set_dir.name, "name": meta.get("name", ""), "description": meta.get("description", ""), "library": library}
+    fragment_set = {
+        "key": set_dir.name,
+        "name": meta.get("name", ""),
+        "description": meta.get("description", ""),
+        "library": library,
+    }
     return fragment_set, fragments, problems
 
 
@@ -204,7 +279,9 @@ class Deployer:
             sys.exit(f"Error: '{erc}' is an asset library of type {library.get('type')}, not a design library")
         status, sites = self.liferay.get(f"{LIBRARIES}/{quote(erc)}/connected-sites?pageSize=500")
         if status == 200 and not sites.get("items"):
-            self.warnings.append(f"design library '{erc}' is connected to no site, so no page can use these fragments yet")
+            self.warnings.append(
+                f"design library '{erc}' is connected to no site, so no page can use these fragments yet"
+            )
         status, group = self.liferay.get(f"{SITES}/{quote(erc)}")
         if status != 200:
             sys.exit(f"Error: cannot read the group of design library '{erc}' (HTTP {status}): {error_text(group)}")
@@ -212,10 +289,19 @@ class Deployer:
 
     def existing(self, group_id):
         """Maps set keys to collections and fragment keys to entries, across the library."""
-        collections = {c["fragmentCollectionKey"]: c for c in self.call("fragment.fragmentcollection/get-fragment-collections", groupId=group_id) or []}
+        collections = {
+            c["fragmentCollectionKey"]: c
+            for c in self.call("fragment.fragmentcollection/get-fragment-collections", groupId=group_id) or []
+        }
         entries = {}
         for collection in collections.values():
-            for entry in self.call("fragment.fragmententry/get-fragment-entries", fragmentCollectionId=collection["fragmentCollectionId"]) or []:
+            for entry in (
+                self.call(
+                    "fragment.fragmententry/get-fragment-entries",
+                    fragmentCollectionId=collection["fragmentCollectionId"],
+                )
+                or []
+            ):
                 entries[entry["fragmentEntryKey"]] = entry
         return collections, entries
 
@@ -225,35 +311,72 @@ class Deployer:
         for fragment in self.fragments:
             entry = entries.get(fragment["key"])
             if entry and int(entry["type"]) != fragment["type"]:
-                sys.exit(f"Error: fragment '{fragment['key']}' exists with another type; Liferay cannot change a fragment's type. "
-                         "Give the new fragment a new key (folder name). Nothing was changed.")
+                sys.exit(
+                    f"Error: fragment '{fragment['key']}' exists with another type; Liferay cannot change a fragment's type. "
+                    "Give the new fragment a new key (folder name). Nothing was changed."
+                )
         collection = collections.get(self.set["key"])
         if collection:
-            collection = self.call("fragment.fragmentcollection/update-fragment-collection", fragmentCollectionId=collection["fragmentCollectionId"],
-                                   name=self.set["name"], description=self.set["description"])
+            collection = self.call(
+                "fragment.fragmentcollection/update-fragment-collection",
+                fragmentCollectionId=collection["fragmentCollectionId"],
+                name=self.set["name"],
+                description=self.set["description"],
+            )
         else:
-            collection = self.call("fragment.fragmentcollection/add-fragment-collection", soft=True, externalReferenceCode=self.set["key"],
-                                   groupId=self.group_id, fragmentCollectionKey=self.set["key"], name=self.set["name"],
-                                   description=self.set["description"], marketplace="false", serviceContext="{}")
+            collection = self.call(
+                "fragment.fragmentcollection/add-fragment-collection",
+                soft=True,
+                externalReferenceCode=self.set["key"],
+                groupId=self.group_id,
+                fragmentCollectionKey=self.set["key"],
+                name=self.set["name"],
+                description=self.set["description"],
+                marketplace="false",
+                serviceContext="{}",
+            )
             if collection is None:
                 # Fragment agents run in parallel and deploy their own fragment: another run may have created the set
                 collection = self.existing(self.group_id)[0].get(self.set["key"])
                 if collection is None:
-                    sys.exit(f"Error: Liferay refused to create fragment set '{self.set['key']}' in design library '{self.set['library']}'")
+                    sys.exit(
+                        f"Error: Liferay refused to create fragment set '{self.set['key']}' in design library '{self.set['library']}'"
+                    )
         self.collection_id = collection["fragmentCollectionId"]
         for fragment in self.fragments:
             entry = entries.get(fragment["key"])
-            common = dict(name=fragment["name"], css=fragment["css"], html=fragment["html"], js=fragment["js"],
-                          cacheable=str(fragment["cacheable"]).lower(), configuration=fragment["configuration"], icon=fragment["icon"],
-                          previewFileEntryId=0, readOnly="false", typeOptions=fragment["typeOptions"], status=0)
+            common = dict(
+                name=fragment["name"],
+                css=fragment["css"],
+                html=fragment["html"],
+                js=fragment["js"],
+                cacheable=str(fragment["cacheable"]).lower(),
+                configuration=fragment["configuration"],
+                icon=fragment["icon"],
+                previewFileEntryId=0,
+                readOnly="false",
+                typeOptions=fragment["typeOptions"],
+                status=0,
+            )
             if entry:
                 # status 0 publishes the new version; with propagation on, Liferay updates every page that uses it
-                self.call("fragment.fragmententry/update-fragment-entry", fragmentEntryId=entry["fragmentEntryId"],
-                          fragmentCollectionId=self.collection_id, **common)
+                self.call(
+                    "fragment.fragmententry/update-fragment-entry",
+                    fragmentEntryId=entry["fragmentEntryId"],
+                    fragmentCollectionId=self.collection_id,
+                    **common,
+                )
             else:
-                self.call("fragment.fragmententry/add-fragment-entry", externalReferenceCode=fragment["key"], groupId=self.group_id,
-                          fragmentCollectionId=self.collection_id, fragmentEntryKey=fragment["key"], type=fragment["type"],
-                          serviceContext="{}", **common)
+                self.call(
+                    "fragment.fragmententry/add-fragment-entry",
+                    externalReferenceCode=fragment["key"],
+                    groupId=self.group_id,
+                    fragmentCollectionId=self.collection_id,
+                    fragmentEntryKey=fragment["key"],
+                    type=fragment["type"],
+                    serviceContext="{}",
+                    **common,
+                )
 
     def verify(self):
         problems = []
@@ -262,7 +385,9 @@ class Deployer:
         if not collection:
             return [f"fragment set '{self.set['key']}' is missing from design library '{self.set['library']}'"]
         if collection.get("name") != self.set["name"]:
-            problems.append(f"fragment set '{self.set['key']}' is named {collection.get('name')!r}, expected {self.set['name']!r}")
+            problems.append(
+                f"fragment set '{self.set['key']}' is named {collection.get('name')!r}, expected {self.set['name']!r}"
+            )
         for fragment in self.fragments:
             entry = entries.get(fragment["key"])
             if not entry:
@@ -279,9 +404,15 @@ class Deployer:
             if normalized(entry.get("configuration") or "") != normalized(fragment["configuration"]):
                 problems.append(f"fragment '{fragment['key']}': Liferay stored a different configuration")
         # The Fragment Management API sees the set in the library (what pages and the page editor use)
-        status, data = self.liferay.get(f"{FRAGMENT_API}/design-libraries/{quote(self.set['library'])}/fragment-sets?pageSize=500")
-        if status == 200 and collection.get("externalReferenceCode") not in [s.get("externalReferenceCode") for s in data.get("items", [])]:
-            problems.append(f"the Fragment Management API does not list fragment set '{self.set['key']}' in design library '{self.set['library']}'")
+        status, data = self.liferay.get(
+            f"{FRAGMENT_API}/design-libraries/{quote(self.set['library'])}/fragment-sets?pageSize=500"
+        )
+        if status == 200 and collection.get("externalReferenceCode") not in [
+            s.get("externalReferenceCode") for s in data.get("items", [])
+        ]:
+            problems.append(
+                f"the Fragment Management API does not list fragment set '{self.set['key']}' in design library '{self.set['library']}'"
+            )
         return problems
 
 
@@ -311,8 +442,10 @@ def main():
             print(f"  - {problem}")
         sys.exit(1)
     keys = ", ".join(f"{f['key']} (id {f.get('id')})" for f in fragments)
-    print(f"Fragment set '{fragment_set['key']}' (id {deployer.collection_id}) deployed and verified in design library '{fragment_set['library']}': {keys}. "
-          "Pages that use these fragments show the new version; do not redeploy them.")
+    print(
+        f"Fragment set '{fragment_set['key']}' (id {deployer.collection_id}) deployed and verified in design library '{fragment_set['library']}': {keys}. "
+        "Pages that use these fragments show the new version; do not redeploy them."
+    )
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@
 - verify(request): checks that a call comes from Liferay for this extension's OAuth2 application
   and returns the caller's token, its claims, and a Liferay client acting as the triggering user.
 """
+
 import logging
 import os
 import pathlib
@@ -52,7 +53,11 @@ class Liferay:
         if response.status_code == 403:
             # Never treat this as "no permission, skip": it is usually a missing OAuth scope grant (Liferay can drop
             # grants when it starts), and swallowing it silently breaks the demo. Fail the action instead.
-            log.error("%s %s -> 403: missing OAuth scope grant or role permission; run deploy_microservice.py --verify", method, path)
+            log.error(
+                "%s %s -> 403: missing OAuth scope grant or role permission; run deploy_microservice.py --verify",
+                method,
+                path,
+            )
         if response.status_code >= 400:
             raise RuntimeError(f"{method} {path} failed with HTTP {response.status_code}: {response.text[:300]}")
         return response.json() if response.content else None
@@ -76,11 +81,15 @@ def verify(request: Request):
     url = portal_url(values)
     try:
         jwks_path = values.get(f"{APPLICATION_ERC}.oauth2.jwks.uri", "/o/oauth2/jwks")
-        jwks = requests.get(url + jwks_path if jwks_path.startswith("/") else jwks_path, verify=TLS_VERIFY, timeout=10).json()
+        jwks = requests.get(
+            url + jwks_path if jwks_path.startswith("/") else jwks_path, verify=TLS_VERIFY, timeout=10
+        ).json()
         header_kid = jwt.get_unverified_header(token).get("kid")
         key = next((k for k in jwks["keys"] if k.get("kid") == header_kid), jwks["keys"][0])
         claims = jwt.decode(token, jwt.PyJWK(key).key, algorithms=["RS256"], options={"verify_aud": False})
-        application = requests.get(f"{url}/o/oauth2/application?externalReferenceCode={APPLICATION_ERC}", verify=TLS_VERIFY, timeout=10).json()
+        application = requests.get(
+            f"{url}/o/oauth2/application?externalReferenceCode={APPLICATION_ERC}", verify=TLS_VERIFY, timeout=10
+        ).json()
     except Exception as error:
         log.warning("token verification failed: %s", error)
         raise HTTPException(401, "invalid token")

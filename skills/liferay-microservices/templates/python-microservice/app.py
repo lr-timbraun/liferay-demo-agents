@@ -8,12 +8,11 @@ as the user who triggered the action. Payloads (verified on Liferay 2026.Q4):
   entryDTO (the entry), transitionURL (relative path; POST {"transitionName": ...} to it to complete
   the task - only works when the task is assigned to the triggering user, e.g. <assignments><user/>).
 """
-import json
+
 import logging
 
-from fastapi import FastAPI, HTTPException, Request
-
 import liferay
+from fastapi import FastAPI, HTTPException, Request
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("acme-claims-actions")

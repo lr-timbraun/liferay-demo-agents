@@ -17,6 +17,7 @@ Outputs (generated, committed, never edited by hand):
 - Claude Code: build/claude/agents/<agent>.md, listed in .claude-plugin/plugin.json under
   "agents" (that list replaces Claude's scan of agents/), and templates/ORCHESTRATOR.claude.md.
 """
+
 import json
 import re
 from pathlib import Path
@@ -129,7 +130,15 @@ def yaml_scalar(value):
         return "[" + ", ".join(yaml_scalar(v) for v in value) + "]"
     text = str(value)
     # Plain words stay unquoted (model: sonnet); anything YAML could read differently is quoted
-    if re.fullmatch(r"[A-Za-z][A-Za-z0-9._/-]*", text) and text.lower() not in {"true", "false", "yes", "no", "on", "off", "null"}:
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9._/-]*", text) and text.lower() not in {
+        "true",
+        "false",
+        "yes",
+        "no",
+        "on",
+        "off",
+        "null",
+    }:
         return text
     return json.dumps(text)
 
@@ -197,8 +206,11 @@ def stale_outputs():
     """Returns the generated files that are missing or differ from what the sources produce,
     and the generated agent files no source produces any more."""
     outputs = build_outputs()
-    stale = [path for path, content in outputs.items()
-             if not path.exists() or normalize(path.read_text(encoding="utf-8")) != content]
+    stale = [
+        path
+        for path, content in outputs.items()
+        if not path.exists() or normalize(path.read_text(encoding="utf-8")) != content
+    ]
     for cli in CLIS:
         agents_dir = EXTENSION_ROOT / load_profile(cli)["agentsDir"]
         stale += [path for path in agents_dir.glob("*.md") if path not in outputs]

@@ -16,6 +16,7 @@ The page shows one card per step with copy buttons for every input, remembers th
 offline. The template (templates/DEMO_STORYBOARD.template.html) holds all rendering; this script only fills in
 the data.
 """
+
 import argparse
 import datetime
 import json
@@ -121,14 +122,26 @@ def parse(text, problems, warnings):
     for h_index, (start, heading) in enumerate(headings):
         end = headings[h_index + 1][0] if h_index + 1 < len(headings) else len(body)
         minutes = re.search(r"\(([^()]*min[^()]*)\)\s*$", heading)
-        scene_title = heading[:minutes.start()].strip() if minutes else heading
+        scene_title = heading[: minutes.start()].strip() if minutes else heading
         scene_title = re.sub(r"^Scene\s+\d+\s*[:–-]\s*", "", scene_title)
-        scene = {"title": f"Scene {len(scenes) + 1} – {scene_title}", "minutes": minutes.group(1) if minutes else "", "steps": []}
+        scene = {
+            "title": f"Scene {len(scenes) + 1} – {scene_title}",
+            "minutes": minutes.group(1) if minutes else "",
+            "steps": [],
+        }
         for _, header, rows in tables(body[start:end]):
-            cols = {"step": column(header, "step"), "who": column(header, "persona"), "act": column(header, "action"),
-                    "ins": column(header, "input"), "tips": column(header, "talking"), "exp": column(header, "expected")}
+            cols = {
+                "step": column(header, "step"),
+                "who": column(header, "persona"),
+                "act": column(header, "action"),
+                "ins": column(header, "input"),
+                "tips": column(header, "talking"),
+                "exp": column(header, "expected"),
+            }
             if cols["step"] is None or cols["act"] is None:
-                problems.append(f"{heading}: the table needs at least the columns Step and Presenter Click-path / Action")
+                problems.append(
+                    f"{heading}: the table needs at least the columns Step and Presenter Click-path / Action"
+                )
                 continue
             if cols["ins"] is None:
                 problems.append(f"{heading}: the table has no Inputs column (see templates/DEMO_PLAN.template.md)")
@@ -160,13 +173,24 @@ def parse(text, problems, warnings):
                         label, value = item.split("=", 1)
                         inputs.append({"label": label.strip(), "value": value.strip()})
                     else:
-                        problems.append(f"step {n}: input {item!r} must be `Label = value`, `select: option` or `file: <path>`")
+                        problems.append(
+                            f"step {n}: input {item!r} must be `Label = value`, `select: option` or `file: <path>`"
+                        )
                 who = get("who").strip("* ")
                 if who and who not in personas and not GUEST.match(who):
                     warnings.append(f"step {n}: persona '{who}' is not in the persona table (shown without a colour)")
                 tips = [re.sub(r"^[*-]\s*", "", t) for t in split_br(get("tips"))]
-                scene["steps"].append({"n": n, "who": who or "Guest", "act": get("act"), "ins": inputs,
-                                       "tips": [t for t in tips if t], "exp": get("exp"), "notes": []})
+                scene["steps"].append(
+                    {
+                        "n": n,
+                        "who": who or "Guest",
+                        "act": get("act"),
+                        "ins": inputs,
+                        "tips": [t for t in tips if t],
+                        "exp": get("exp"),
+                        "notes": [],
+                    }
+                )
         if not scene["steps"]:
             problems.append(f"{heading}: no steps")
         scenes.append(scene)
@@ -229,13 +253,14 @@ def brand(style_book):
 
 
 def rgb(hex_value):
-    return [int(hex_value[i:i + 2], 16) for i in (1, 3, 5)]
+    return [int(hex_value[i : i + 2], 16) for i in (1, 3, 5)]
 
 
 def luminance(hex_value):
     def channel(c):
         c /= 255
         return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
     r, g, b = (channel(c) for c in rgb(hex_value))
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
@@ -250,8 +275,13 @@ def render(data, colour):
     ink = "#ffffff" if (1.05 / (luminance(colour) + 0.05)) >= 4.5 else "#071420"
     html = TEMPLATE.read_text(encoding="utf-8")
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    for key, value in (("{{BRAND}}", colour), ("{{BRAND_DARK}}", dark), ("{{BRAND_INK}}", ink),
-                       ("{{TITLE}}", data["title"].replace("&", "&amp;").replace("<", "&lt;")), ("{{DATA}}", payload)):
+    for key, value in (
+        ("{{BRAND}}", colour),
+        ("{{BRAND_DARK}}", dark),
+        ("{{BRAND_INK}}", ink),
+        ("{{TITLE}}", data["title"].replace("&", "&amp;").replace("<", "&lt;")),
+        ("{{DATA}}", payload),
+    ):
         html = html.replace(key, value)
     leftover = re.findall(r"\{\{[A-Z_]+\}\}", html)
     if leftover:
@@ -281,7 +311,9 @@ def without_passwords(data, secrets):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="only check DEMO_PLAN.md; write nothing")
-    parser.add_argument("--style-book", help="the Style Book key whose brand colour to use (default: the first with one)")
+    parser.add_argument(
+        "--style-book", help="the Style Book key whose brand colour to use (default: the first with one)"
+    )
     args = parser.parse_args()
     try:
         text = PLAN.read_text(encoding="utf-8")
@@ -314,8 +346,11 @@ def main():
     data["passwordsLeftOut"] = False
     OUT.write_text(render(data, colour), encoding="utf-8")
     SHARE.write_text(render(without_passwords(data, set(known.values())), colour), encoding="utf-8")
-    print(f"Storyboard page written: {OUT_NAME} (for the presenter) and {SHARE_NAME} (without passwords, for sharing); "
-          f"{len(data['scenes'])} scenes, {count} steps, brand colour {colour}" + (f" from Style Book '{source}'." if source else "."))
+    print(
+        f"Storyboard page written: {OUT_NAME} (for the presenter) and {SHARE_NAME} (without passwords, for sharing); "
+        f"{len(data['scenes'])} scenes, {count} steps, brand colour {colour}"
+        + (f" from Style Book '{source}'." if source else ".")
+    )
 
 
 if __name__ == "__main__":

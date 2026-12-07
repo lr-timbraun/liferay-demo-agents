@@ -10,6 +10,7 @@ Run it from the workspace root. The file format is documented in references/TAXO
 Everything is matched by external reference code, so running the file again updates in place.
 Taxonomy lives only in Spaces: vocabularies and tags are created in the Space the file names.
 """
+
 import argparse
 import json
 import re
@@ -34,7 +35,7 @@ def text_map(value, where, problems, default, required=True):
     if isinstance(value, str) and value.strip():
         return
     if not isinstance(value, dict) or not value or not all(isinstance(k, str) and LANGUAGE.match(k) for k in value):
-        problems.append(f"{where}: must be a string or a map of translations such as {{\"en-US\": \"...\"}}")
+        problems.append(f'{where}: must be a string or a map of translations such as {{"en-US": "..."}}')
     elif default not in value:
         problems.append(f"{where}: needs a value in the default language '{default}'")
 
@@ -61,7 +62,11 @@ def validate(data):
         for key in vocabulary:
             if key not in {"erc", "name", "description", "visibility", "multiValued", "contentTypes"}:
                 problems.append(f"vocabulary: unknown property '{key}'")
-        if not isinstance(vocabulary.get("erc"), str) or not ERC.match(vocabulary["erc"]) or vocabulary["erc"].startswith("L_"):
+        if (
+            not isinstance(vocabulary.get("erc"), str)
+            or not ERC.match(vocabulary["erc"])
+            or vocabulary["erc"].startswith("L_")
+        ):
             problems.append("vocabulary.erc: must be uppercase letters, digits and '_' ('L_' is reserved)")
         text_map(vocabulary.get("name"), "vocabulary.name", problems, default)
         text_map(vocabulary.get("description"), "vocabulary.description", problems, default, required=False)
@@ -70,8 +75,15 @@ def validate(data):
         if not isinstance(vocabulary.get("multiValued", True), bool):
             problems.append("vocabulary.multiValued: must be true or false")
         for index, entry in enumerate(vocabulary.get("contentTypes") or []):
-            if not isinstance(entry, dict) or not isinstance(entry.get("type"), str) or not ERC.match(entry["type"]) or not isinstance(entry.get("required", False), bool):
-                problems.append(f"vocabulary.contentTypes[{index}]: must be {{\"type\": \"<structure or object ERC>\", \"required\": false}}")
+            if (
+                not isinstance(entry, dict)
+                or not isinstance(entry.get("type"), str)
+                or not ERC.match(entry["type"])
+                or not isinstance(entry.get("required", False), bool)
+            ):
+                problems.append(
+                    f'vocabulary.contentTypes[{index}]: must be {{"type": "<structure or object ERC>", "required": false}}'
+                )
     seen = set()
     for index, category in enumerate(data.get("categories") or []):
         where = f"categories[{index}]"
@@ -94,7 +106,11 @@ def validate(data):
         text_map(category.get("description"), f"{where}.description", problems, default, required=False)
         seen.add(category.get("erc"))
     tags = data.get("tags")
-    if tags is not None and (not isinstance(tags, list) or not tags or not all(isinstance(n, str) and n.strip() and n == n.lower() for n in tags)):
+    if tags is not None and (
+        not isinstance(tags, list)
+        or not tags
+        or not all(isinstance(n, str) and n.strip() and n == n.lower() for n in tags)
+    ):
         problems.append("tags: must be a list of lowercase tag names")
     return problems
 
@@ -131,7 +147,12 @@ class Deployer:
         if "tags" in self.data:
             for name in self.data["tags"]:
                 erc = tag_erc(name)
-                self.call("PUT", f"{self.base}/keywords/by-external-reference-code/{quote(erc)}", {"externalReferenceCode": erc, "name": name}, f"saving tag '{name}'")
+                self.call(
+                    "PUT",
+                    f"{self.base}/keywords/by-external-reference-code/{quote(erc)}",
+                    {"externalReferenceCode": erc, "name": name},
+                    f"saving tag '{name}'",
+                )
             print(f"{len(self.data['tags'])} tags saved in space '{space}'.")
 
     def content_type(self, entry):
@@ -141,17 +162,26 @@ class Deployer:
             sys.exit(f"Error: content type '{entry['type']}' does not exist; deploy the structure or object first.")
         if not definition.get("enableCategorization", False):
             sys.exit(f"Error: '{entry['type']}' does not allow categories (enableCategorization is off).")
-        label = definition["label"].get(definition.get("defaultLanguageId", "en_US")) or next(iter(definition["label"].values()))
+        label = definition["label"].get(definition.get("defaultLanguageId", "en_US")) or next(
+            iter(definition["label"].values())
+        )
         return {"type": label, "subtype": "AllAssetSubtypes", "typeId": 0, "required": bool(entry.get("required"))}
 
     def deploy_vocabulary(self):
         v = self.data["vocabulary"]
         names = i18n(v["name"], self.default)
-        types = [self.content_type(t) for t in v.get("contentTypes") or []] or \
-                [{"type": "AllAssetTypes", "subtype": "AllAssetSubtypes", "typeId": 0, "required": False}]
-        body = {"externalReferenceCode": v["erc"], "name": names.get(self.default), "name_i18n": names,
-                "description_i18n": i18n(v.get("description"), self.default),
-                "visibilityType": v.get("visibility", "public").upper(), "multiValued": v.get("multiValued", True), "assetTypes": types}
+        types = [self.content_type(t) for t in v.get("contentTypes") or []] or [
+            {"type": "AllAssetTypes", "subtype": "AllAssetSubtypes", "typeId": 0, "required": False}
+        ]
+        body = {
+            "externalReferenceCode": v["erc"],
+            "name": names.get(self.default),
+            "name_i18n": names,
+            "description_i18n": i18n(v.get("description"), self.default),
+            "visibilityType": v.get("visibility", "public").upper(),
+            "multiValued": v.get("multiValued", True),
+            "assetTypes": types,
+        }
         self.vocabulary_path = f"{self.base}/taxonomy-vocabularies/by-external-reference-code/{quote(v['erc'])}"
         vocabulary = self.call("PUT", self.vocabulary_path, body, f"saving vocabulary '{v['erc']}'")
         self.vocabulary_id = vocabulary["id"]
@@ -161,19 +191,31 @@ class Deployer:
         ids = {}
         for category in self.data.get("categories") or []:
             names = i18n(category["name"], self.default)
-            body = {"externalReferenceCode": category["erc"], "name": names.get(self.default) or next(iter(names.values())),
-                    "name_i18n": names, "description_i18n": i18n(category.get("description"), self.default)}
+            body = {
+                "externalReferenceCode": category["erc"],
+                "name": names.get(self.default) or next(iter(names.values())),
+                "name_i18n": names,
+                "description_i18n": i18n(category.get("description"), self.default),
+            }
             path = f"{TAXONOMY}/taxonomy-vocabularies/{self.vocabulary_id}/taxonomy-categories/by-external-reference-code/{quote(category['erc'])}"
             status, existing = self.liferay.get(path)
             if status == 200:
                 saved = self.call("PUT", path, body, f"updating category '{category['erc']}'")
             elif category.get("parent"):
                 # PUT ignores the parent when creating, so children are created under their parent.
-                saved = self.call("POST", f"{TAXONOMY}/taxonomy-categories/{ids[category['parent']]}/taxonomy-categories", body,
-                                  f"creating category '{category['erc']}'")
+                saved = self.call(
+                    "POST",
+                    f"{TAXONOMY}/taxonomy-categories/{ids[category['parent']]}/taxonomy-categories",
+                    body,
+                    f"creating category '{category['erc']}'",
+                )
             else:
-                saved = self.call("POST", f"{TAXONOMY}/taxonomy-vocabularies/{self.vocabulary_id}/taxonomy-categories", body,
-                                  f"creating category '{category['erc']}'")
+                saved = self.call(
+                    "POST",
+                    f"{TAXONOMY}/taxonomy-vocabularies/{self.vocabulary_id}/taxonomy-categories",
+                    body,
+                    f"creating category '{category['erc']}'",
+                )
             ids[category["erc"]] = saved["id"]
         if ids:
             print(f"{len(ids)} categories saved: " + ", ".join(f"{erc} ({cid})" for erc, cid in ids.items()))
@@ -186,15 +228,21 @@ class Deployer:
                 return ["the vocabulary cannot be read back"]
             stored_types = {t.get("type") for t in vocabulary.get("assetTypes") or []}
             if stored_types != self.expected_types:
-                problems.append(f"vocabulary content types are {sorted(stored_types)}, expected {sorted(self.expected_types)}")
+                problems.append(
+                    f"vocabulary content types are {sorted(stored_types)}, expected {sorted(self.expected_types)}"
+                )
             for category in self.data.get("categories") or []:
-                status, stored = self.liferay.get(f"{TAXONOMY}/taxonomy-vocabularies/{self.vocabulary_id}/taxonomy-categories/by-external-reference-code/{quote(category['erc'])}")
+                status, stored = self.liferay.get(
+                    f"{TAXONOMY}/taxonomy-vocabularies/{self.vocabulary_id}/taxonomy-categories/by-external-reference-code/{quote(category['erc'])}"
+                )
                 if status != 200:
                     problems.append(f"category '{category['erc']}' cannot be read back")
                     continue
                 parent = (stored.get("parentTaxonomyCategory") or {}).get("externalReferenceCode")
                 if parent != category.get("parent"):
-                    problems.append(f"category '{category['erc']}' is below {parent or 'the vocabulary'}, expected {category.get('parent') or 'the vocabulary'}")
+                    problems.append(
+                        f"category '{category['erc']}' is below {parent or 'the vocabulary'}, expected {category.get('parent') or 'the vocabulary'}"
+                    )
         for name in self.data.get("tags") or []:
             if self.liferay.get(f"{self.base}/keywords/by-external-reference-code/{quote(tag_erc(name))}")[0] != 200:
                 problems.append(f"tag '{name}' cannot be read back")

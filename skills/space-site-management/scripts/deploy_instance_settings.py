@@ -12,6 +12,7 @@ company/update-preferences. That call changes only the keys it sends and keeps e
 Liferay offers no remote way to read the values back, so the script checks that each target page answers
 instead and warns when one does not exist yet (pages are often built after the site).
 """
+
 import argparse
 import json
 import re
@@ -46,7 +47,9 @@ def validate(data):
         if value == "":
             values[preference] = ""  # an empty value resets the setting to Liferay's default
         elif not isinstance(value, str) or not PATH.match(value) or "//" in value:
-            problems.append(f"{key}: must be a path on this instance such as '/web/acme/home', or \"\" for Liferay's default")
+            problems.append(
+                f"{key}: must be a path on this instance such as '/web/acme/home', or \"\" for Liferay's default"
+            )
         else:
             values[preference] = value
     if not values and not problems:
@@ -56,10 +59,14 @@ def validate(data):
 
 def page_status(liferay, path):
     """HTTP status of a page as a guest, without following redirects (a private page redirects to sign in)."""
+
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *args, **kwargs):
             return None
-    opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=ssl._create_unverified_context()))
+
+    opener = urllib.request.build_opener(
+        NoRedirect, urllib.request.HTTPSHandler(context=ssl._create_unverified_context())
+    )
     try:
         with opener.open(liferay.host + path, timeout=60) as response:
             return response.status
@@ -77,7 +84,9 @@ def deploy(liferay, values):
     changed = {k: v for k, v in values.items() if v}
     reset = [k for k, v in values.items() if not v]
     if changed:
-        status, data = liferay.jsonws("company/update-preferences", companyId=company, unicodeProperties=json.dumps(changed))
+        status, data = liferay.jsonws(
+            "company/update-preferences", companyId=company, unicodeProperties=json.dumps(changed)
+        )
         if status != 200:
             sys.exit(f"Error: Liferay rejected the instance settings (HTTP {status}): {error_text(data)}")
     if reset:
@@ -91,7 +100,9 @@ def deploy(liferay, values):
             continue
         code = page_status(liferay, path)
         if code == 404:
-            warnings.append(f"{key} '{path}' does not exist yet (HTTP 404): it works once that page is deployed; check the path if it should exist")
+            warnings.append(
+                f"{key} '{path}' does not exist yet (HTTP 404): it works once that page is deployed; check the path if it should exist"
+            )
         elif code >= 400:
             warnings.append(f"{key} '{path}' answers with HTTP {code}")
     return company, warnings

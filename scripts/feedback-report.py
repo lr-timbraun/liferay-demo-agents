@@ -11,9 +11,9 @@ then the sections What happened, Workaround and Suggestion. The report numbers e
 adds the LDA, Liferay and LDM versions, and replaces the host, credentials, e-mail addresses, tokens and
 local paths with placeholders, so it can be sent to the plugin maintainer after the user has read it.
 """
+
 import argparse
 import json
-import os
 import platform
 import re
 import sys
@@ -66,8 +66,12 @@ def parse(path):
         problems.append("the 'What happened' section is missing or empty")
         if not sections and body.strip():
             sections["What happened"] = body.strip()
-    entry = {"file": path.name, "modified": path.stat().st_mtime, "sections": sections,
-             **{field: header.get(field) or "unknown" for field in FIELDS}}
+    entry = {
+        "file": path.name,
+        "modified": path.stat().st_mtime,
+        "sections": sections,
+        **{field: header.get(field) or "unknown" for field in FIELDS},
+    }
     if entry["title"] == "unknown":
         entry["title"] = (sections.get("What happened") or path.stem).splitlines()[0][:100]
     return entry, problems
@@ -109,7 +113,12 @@ class Scrubber:
         self.literals.sort(key=lambda pair: len(pair[0]), reverse=True)
         self.patterns = [
             (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 <token>"),
-            (re.compile(r"(?i)(\"?(?:password|passwd|secret|client_secret|access_token|refresh_token)\"?\s*[:=]\s*)\"?[^\s\",}]+\"?"), r"\1<redacted>"),
+            (
+                re.compile(
+                    r"(?i)(\"?(?:password|passwd|secret|client_secret|access_token|refresh_token)\"?\s*[:=]\s*)\"?[^\s\",}]+\"?"
+                ),
+                r"\1<redacted>",
+            ),
             (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "<email>"),
             (re.compile(r"(?i)\b([A-Z]:[\\/]+Users[\\/]+|/[a-z]/Users/|/Users/|/home/)[^\\/\s]+"), "<home>"),
         ]
@@ -149,8 +158,8 @@ def render(entries, env, meta):
         f"| LDM | {meta.get('ldm_version', 'unknown')} |",
         f"| Database / search | {meta.get('db_type', 'unknown')}, Elasticsearch {meta.get('last_run_elasticsearch_major', 'unknown')} |",
         f"| Host system | {platform.system()} {platform.release()}, Python {platform.python_version()} |",
-        f"| By impact | " + ", ".join(f"{count('impact', i)} {i}" for i in IMPACTS if count("impact", i)) + " |",
-        f"| By type | " + ", ".join(f"{count('type', t)} {t}" for t in TYPES if count("type", t)) + " |",
+        "| By impact | " + ", ".join(f"{count('impact', i)} {i}" for i in IMPACTS if count("impact", i)) + " |",
+        "| By type | " + ", ".join(f"{count('type', t)} {t}" for t in TYPES if count("type", t)) + " |",
         "",
         "Types: **bug** a script or doc is wrong; **tool-gap** a script or file format lacks a capability, so the work was done"
         " by hand; **knowledge-gap** information missing from the skill's docs had to be discovered; **quirk** Liferay or LDM"
@@ -172,8 +181,14 @@ def render(entries, env, meta):
             if e["area"] != area:
                 area = e["area"]
                 out.extend([f"### {scrub(area)}", ""])
-            out.extend([f"#### {e['id']}: {scrub(e['title'])}", "",
-                        f"{e['impact']} · {e['type']} · reported by {scrub(e['agent'])}", ""])
+            out.extend(
+                [
+                    f"#### {e['id']}: {scrub(e['title'])}",
+                    "",
+                    f"{e['impact']} · {e['type']} · reported by {scrub(e['agent'])}",
+                    "",
+                ]
+            )
             sections = dict(e["sections"])
             for name in SECTIONS + [n for n in sections if n not in SECTIONS]:
                 if sections.get(name):
@@ -183,11 +198,18 @@ def render(entries, env, meta):
     if findings:
         lines += ["", "## Findings by Area", ""] + details(findings, {})
     if scriptable:
-        lines += ["", "## Could Be Scripted", "",
-                  "Work that succeeded but that agents did step by step, spending turns and tokens on every run."
-                  " Impact rates how much a script would save.", ""]
-        lines += details(scriptable, {"What happened": "Steps done by hand", "Workaround": "How it was done",
-                                      "Suggestion": "Proposed script"})
+        lines += [
+            "",
+            "## Could Be Scripted",
+            "",
+            "Work that succeeded but that agents did step by step, spending turns and tokens on every run."
+            " Impact rates how much a script would save.",
+            "",
+        ]
+        lines += details(
+            scriptable,
+            {"What happened": "Steps done by hand", "Workaround": "How it was done", "Suggestion": "Proposed script"},
+        )
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -210,9 +232,11 @@ def main():
         print(f"{len(entries)} feedback file(s). Nothing written.")
         return
     REPORT.write_text(render(entries, read_env(), read_meta()), encoding="utf-8")
-    print(f"Wrote {REPORT} with {len(entries)} entr{'y' if len(entries) == 1 else 'ies'}. "
-          "Read it before sharing: placeholders cover hosts, credentials, e-mails, tokens and local paths, "
-          "but not names or details from the demo itself.")
+    print(
+        f"Wrote {REPORT} with {len(entries)} entr{'y' if len(entries) == 1 else 'ies'}. "
+        "Read it before sharing: placeholders cover hosts, credentials, e-mails, tokens and local paths, "
+        "but not names or details from the demo itself."
+    )
 
 
 if __name__ == "__main__":

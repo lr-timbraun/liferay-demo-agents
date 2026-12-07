@@ -5,6 +5,7 @@ application is up, the application keeps only some of that object's methods (e.g
 call that writes the object fails with 403 while Liferay reports healthy. There is no API for an application's scope
 grants, so this reads them from the database, read-only (PostgreSQL, LDM's default).
 """
+
 import re
 import subprocess
 from pathlib import Path
@@ -18,9 +19,13 @@ def find_projects(workspace=Path(".")):
     root = Path(workspace) / "liferay" / "client-extensions"
     if not root.is_dir():
         return []
-    return sorted(p for p in root.iterdir()
-                  if (p / "LCP.json").is_file() and (p / "client-extension.yaml").is_file()
-                  and "type: oAuthApplicationUserAgent" in (p / "client-extension.yaml").read_text(encoding="utf-8"))
+    return sorted(
+        p
+        for p in root.iterdir()
+        if (p / "LCP.json").is_file()
+        and (p / "client-extension.yaml").is_file()
+        and "type: oAuthApplicationUserAgent" in (p / "client-extension.yaml").read_text(encoding="utf-8")
+    )
 
 
 def oauth_applications(descriptor_text):
@@ -29,7 +34,9 @@ def oauth_applications(descriptor_text):
     blocks = re.split(r"^(?=[A-Za-z0-9][\w.-]*:\s*$)", descriptor_text, flags=re.M)
     for block in blocks:
         header = re.match(r"^([A-Za-z0-9][\w.-]*):\s*$", block, flags=re.M)
-        if not header or not re.search(r"^\s+type:\s*oAuthApplication(UserAgent|HeadlessServer)\s*$", block, flags=re.M):
+        if not header or not re.search(
+            r"^\s+type:\s*oAuthApplication(UserAgent|HeadlessServer)\s*$", block, flags=re.M
+        ):
             continue
         scopes = []
         listing = re.search(r"^(\s+)scopes:\s*\n((?:\1\s+-.*\n?)+)", block, flags=re.M)
@@ -58,12 +65,20 @@ def stored_grants(meta, application_erc):
         raise RuntimeError(f"scope grants can only be read from PostgreSQL (this project uses {meta.get('db_type')})")
     container = meta.get("db_container_name") or f"{meta.get('container_name')}-db"
     erc = application_erc.replace("'", "''")
-    sql = ("select g.scope, g.scopealiases from oauth2scopegrant g join oauth2application a "
-           f"on a.oa2ascopealiasesid = g.oa2ascopealiasesid where a.externalreferencecode = '{erc}' "
-           f"union all select '#registered', '' from oauth2application where externalreferencecode = '{erc}'")
+    sql = (
+        "select g.scope, g.scopealiases from oauth2scopegrant g join oauth2application a "
+        f"on a.oa2ascopealiasesid = g.oa2ascopealiasesid where a.externalreferencecode = '{erc}' "
+        f"union all select '#registered', '' from oauth2application where externalreferencecode = '{erc}'"
+    )
     try:
-        result = subprocess.run(["docker", "exec", container, "psql", "-U", "lportal", "-d", "lportal", "-tAF", "|", "-c", sql],
-                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        result = subprocess.run(
+            ["docker", "exec", container, "psql", "-U", "lportal", "-d", "lportal", "-tAF", "|", "-c", sql],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
     except (OSError, subprocess.SubprocessError) as error:
         raise RuntimeError(f"cannot run psql in {container}: {error}")
     if result.returncode != 0:
@@ -100,5 +115,7 @@ def check_scope_grants(meta, project):
             if "WRITE" in wanted and not granted & WRITE_METHODS:
                 missing.append("any write method")
             if missing:
-                problems.append(f"'{erc}': scope {alias} lacks {', '.join(missing)} (granted: {', '.join(sorted(granted))})")
+                problems.append(
+                    f"'{erc}': scope {alias} lacks {', '.join(missing)} (granted: {', '.join(sorted(granted))})"
+                )
     return problems

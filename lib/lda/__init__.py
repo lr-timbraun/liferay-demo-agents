@@ -10,6 +10,7 @@ Importing lda also switches the console output to UTF-8, so non-ASCII text (arro
 crash a script on a Windows console, and prints which LDA copy runs (to stderr, once), so a stale plugin copy shows
 up at once. Set LDA_QUIET=1 to suppress that line.
 """
+
 import os
 import sys
 

@@ -11,6 +11,7 @@ external reference code, so running it again updates the Style Book in place. Pa
 ("styleBook" in a layout file); a changed Style Book reaches every page that uses it, so pages are never redeployed
 for it.
 """
+
 import argparse
 import json
 import re
@@ -25,7 +26,9 @@ STYLE_BOOKS = "/o/headless-admin-site/v1.0/design-libraries/{library}/style-book
 TOKENS_PATH = Path(__file__).resolve().parents[1] / "data" / "classic-tokens.json"
 KEY = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ERC = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
-COLOR = re.compile(r"^(#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?([0-9A-Fa-f]{2})?|var\(--[a-z0-9-]+\)|rgba?\([^)]*\)|transparent)$")
+COLOR = re.compile(
+    r"^(#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?([0-9A-Fa-f]{2})?|var\(--[a-z0-9-]+\)|rgba?\([^)]*\)|transparent)$"
+)
 LENGTH = re.compile(r"^(0|-?\d*\.?\d+(px|rem|em|%|vw|vh|ch)|var\(--[a-z0-9-]+\)|auto|calc\(.+\))$")
 BOOK_KEYS = {"name", "themeId", "frontendTokensValuesPath", "designLibrary"}
 
@@ -50,10 +53,14 @@ def load(path):
         problems.append(f"{where}: style-book.json needs a 'name'")
     theme = meta.get("themeId", definition["themeId"])
     if theme != definition["themeId"]:
-        problems.append(f"{where}: themeId must be '{definition['themeId']}' (the Classic theme; its tokens are checked here)")
+        problems.append(
+            f"{where}: themeId must be '{definition['themeId']}' (the Classic theme; its tokens are checked here)"
+        )
     library = meta.get("designLibrary")
     if not isinstance(library, str) or not ERC.match(library):
-        problems.append(f"{where}: style-book.json needs 'designLibrary': the ERC of the design library from the site file")
+        problems.append(
+            f"{where}: style-book.json needs 'designLibrary': the ERC of the design library from the site file"
+        )
     tokens_file = folder / meta.get("frontendTokensValuesPath", "frontend-tokens-values.json")
     try:
         values = json.loads(tokens_file.read_text(encoding="utf-8"))
@@ -70,18 +77,32 @@ def load(path):
             problems.append(f"{where}: unknown token '{name}' (see references/TOKEN_MAPPING_GUIDE.md)")
             continue
         if not isinstance(entry, dict) or not isinstance(entry.get("value"), str) or not entry["value"].strip():
-            problems.append(f"{where}: token '{name}' needs {{\"cssVariableMapping\": \"{token['cssVariable']}\", \"value\": \"...\"}}")
+            problems.append(
+                f'{where}: token \'{name}\' needs {{"cssVariableMapping": "{token["cssVariable"]}", "value": "..."}}'
+            )
             continue
         if entry.get("cssVariableMapping") != token["cssVariable"]:
-            problems.append(f"{where}: token '{name}' maps to the CSS variable '{token['cssVariable']}', not {entry.get('cssVariableMapping')!r}")
+            problems.append(
+                f"{where}: token '{name}' maps to the CSS variable '{token['cssVariable']}', not {entry.get('cssVariableMapping')!r}"
+            )
         value = entry["value"].strip()
         if token["editor"] == "ColorPicker" and not COLOR.match(value):
-            problems.append(f"{where}: token '{name}' is a color: use a hex value such as #0B5FFF or var(--other-token), not {value!r}")
+            problems.append(
+                f"{where}: token '{name}' is a color: use a hex value such as #0B5FFF or var(--other-token), not {value!r}"
+            )
         if token["editor"] == "Length" and not LENGTH.match(value):
             problems.append(f"{where}: token '{name}' is a length: use a CSS length such as 1rem, not {value!r}")
-    book = {"key": folder.name, "name": meta.get("name", ""), "themeId": theme, "library": library,
-            "tokens": {name: {"cssVariableMapping": e.get("cssVariableMapping"), "value": e.get("value")}
-                       for name, e in values.items() if isinstance(e, dict)}}
+    book = {
+        "key": folder.name,
+        "name": meta.get("name", ""),
+        "themeId": theme,
+        "library": library,
+        "tokens": {
+            name: {"cssVariableMapping": e.get("cssVariableMapping"), "value": e.get("value")}
+            for name, e in values.items()
+            if isinstance(e, dict)
+        },
+    }
     return book, problems
 
 
@@ -91,8 +112,10 @@ def stored_tokens(text):
         data = json.loads(text or "{}")
     except ValueError:
         return {}
-    return {name.split(":", 1)[-1]: {"cssVariableMapping": v.get("cssVariableMapping"), "value": v.get("value")}
-            for name, v in data.items()}
+    return {
+        name.split(":", 1)[-1]: {"cssVariableMapping": v.get("cssVariableMapping"), "value": v.get("value")}
+        for name, v in data.items()
+    }
 
 
 def deploy(liferay, book):
@@ -107,8 +130,13 @@ def deploy(liferay, book):
     if status == 200 and not sites.get("items"):
         warnings.append(f"design library '{erc}' is connected to no site, so no page can use this Style Book yet")
     path = f"{STYLE_BOOKS.format(library=quote(erc))}/{quote(book['key'])}"
-    body = {"externalReferenceCode": book["key"], "key": book["key"], "name": book["name"], "themeId": book["themeId"],
-            "frontendTokensValues": json.dumps(book["tokens"])}
+    body = {
+        "externalReferenceCode": book["key"],
+        "key": book["key"],
+        "name": book["name"],
+        "themeId": book["themeId"],
+        "frontendTokensValues": json.dumps(book["tokens"]),
+    }
     status, data = liferay.request("PUT", path, body)
     if status not in (200, 201):
         sys.exit(f"Error: Liferay rejected Style Book '{book['key']}' (HTTP {status}): {error_text(data)}")
@@ -148,8 +176,10 @@ def main():
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    print(f"Style Book '{book['key']}' (id {book.get('id')}) deployed and verified in design library '{book['library']}' ({len(book['tokens'])} tokens). "
-          f"Pages use it with \"styleBook\": \"{book['key']}\" in their layout file; pages already using it show the change, do not redeploy them.")
+    print(
+        f"Style Book '{book['key']}' (id {book.get('id')}) deployed and verified in design library '{book['library']}' ({len(book['tokens'])} tokens). "
+        f'Pages use it with "styleBook": "{book["key"]}" in their layout file; pages already using it show the change, do not redeploy them.'
+    )
 
 
 if __name__ == "__main__":
