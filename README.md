@@ -179,7 +179,7 @@ The Orchestrator works through `IMPLEMENTATION_PLAN.md` as a dependency graph, d
 The available sub-agents and their skills are listed in the [Swarm Registry](templates/SWARM_REGISTRY.md).
 
 As soon as a component producing files is finished, the Orchestrator deploys it with the `ldm-sysadmin` skill's scripts (in `skills/ldm-sysadmin/scripts/`):
-*   **`deploy-client-extensions.py`:** Compiles client extensions locally and hot-deploys them into the LDM stack.
+*   **`deploy-client-extensions.py`:** Builds the frontend client extensions (custom elements, global CSS and JS), hot-deploys them through LDM's `deploy/` folder without containers, and verifies that Liferay serves them.
 
 Page fragments and Style Books are not deployed by the Orchestrator: the fragment-agent and the site-design-agent deploy and verify them with `deploy_fragments.py` (create-fragment) and `deploy_style_book.py` (style-book-creation), into the design library the site file creates. Changed fragments reach every page that uses them (fragment propagation), so pages are never redeployed for them.
 

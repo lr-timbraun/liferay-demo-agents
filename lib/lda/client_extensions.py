@@ -1,0 +1,284 @@
+"""
+Builds, checks, hot-deploys and verifies client extensions in an LDM workspace.
+
+Frontend and configuration-only client extensions (custom elements, global CSS, global JS) are deployed by placing
+their zip in LDM's hot deploy folder `<LDM project>/deploy`. Liferay picks them up there, moves the zip to
+`osgi/modules/` and serves the files itself under `/o/<project>/`: no container and no `ldm deploy`. Microservice
+client extensions need a container and are deployed by the liferay-microservices skill instead.
+
+The packaging rules this module checks are documented in skills/ldm-sysadmin/references/DEPLOYMENT_GUIDE.md.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+
+# Client extension types by group (Liferay's workspace plugin, client-extension.properties). A project may combine
+# configuration types with one other group, never two of the others.
+FRONTEND_TYPES = {
+    "customElement",
+    "editorConfigContributor",
+    "fdsCellRenderer",
+    "fdsFilter",
+    "fdsVisualizationMode",
+    "globalCSS",
+    "globalJS",
+    "jsImportMapsEntry",
+    "staticContent",
+    "themeCSS",
+    "themeFavicon",
+    "themeSpritemap",
+    "commerceCheckoutStep",
+}
+CONFIGURATION_TYPES = {"iframe", "instanceSettings", "oAuthApplicationHeadlessServer", "oAuthApplicationUserAgent"}
+MICROSERVICE_TYPES = {
+    "captcha",
+    "commercePaymentIntegration",
+    "commerceShippingEngine",
+    "commerceTaxEngine",
+    "notificationType",
+    "objectAction",
+    "objectEntryManager",
+    "objectValidationRule",
+    "workflowAction",
+}
+BATCH_TYPES = {"batch", "siteInitializer"}
+
+# Type settings that hold file names relative to the zip's static/ folder
+URL_SETTINGS = ("url", "urls", "cssURLs")
+
+
+class ClientExtensionError(Exception):
+    """A build, packaging or deploy problem, with a message meant for the user."""
+
+
+def gradle_wrapper(workspace):
+    liferay_dir = Path(workspace) / "liferay"
+    wrapper = liferay_dir / ("gradlew.bat" if sys.platform == "win32" else "gradlew")
+    if not wrapper.is_file():
+        raise ClientExtensionError(f"no Gradle wrapper at {wrapper}: run this from the LDM project root")
+    return liferay_dir, wrapper
+
+
+def gradle_project_path(workspace, project_dir):
+    """`liferay/client-extensions/my-cx` -> `:client-extensions:my-cx` (the workspace's Gradle project path)."""
+    liferay_dir = (Path(workspace) / "liferay").resolve()
+    relative = Path(project_dir).resolve().relative_to(liferay_dir)
+    return ":" + ":".join(relative.parts)
+
+
+def build(workspace, project_dirs):
+    """Builds the given client extension projects with one Gradle run; returns {project_dir: zip path}."""
+    liferay_dir, wrapper = gradle_wrapper(workspace)
+    tasks = [f"{gradle_project_path(workspace, p)}:build" for p in project_dirs]
+    result = subprocess.run(
+        [str(wrapper), *tasks, "-q"],
+        cwd=liferay_dir,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=900,
+        shell=sys.platform == "win32",
+    )
+    if result.returncode != 0:
+        output = (result.stdout + result.stderr).strip().splitlines()
+        raise ClientExtensionError("the Gradle build failed:\n" + "\n".join(output[-30:]))
+    zips = {}
+    for project_dir in project_dirs:
+        built = Path(project_dir) / "dist" / f"{Path(project_dir).name}.zip"
+        if not built.is_file():
+            raise ClientExtensionError(f"the build produced no {built} (is the assemble block right?)")
+        zips[project_dir] = built
+    return zips
+
+
+def read_config(zip_path):
+    """
+    Returns the client extension entries of a built zip, from its *.client-extension-config.json:
+    [{"erc", "type", "name", "projectId", "projectName", "webContextPath", "settings": {key: [values]}}].
+    """
+    entries = []
+    with zipfile.ZipFile(zip_path) as archive:
+        for member in archive.namelist():
+            if "/" in member or not member.endswith(".client-extension-config.json"):
+                continue
+            for pid, config in json.loads(archive.read(member)).items():
+                settings = {}
+                for setting in config.get("typeSettings") or []:
+                    key, _, value = setting.partition("=")
+                    settings.setdefault(key, []).append(value)
+                entries.append(
+                    {
+                        "erc": pid.split("~", 1)[1] if "~" in pid else pid,
+                        "type": config.get("type"),
+                        "name": config.get("name"),
+                        "projectId": config.get("projectId"),
+                        "projectName": config.get("projectName"),
+                        "webContextPath": config.get("webContextPath"),
+                        "settings": settings,
+                    }
+                )
+    return entries
+
+
+def zip_problems(zip_path):
+    """
+    Checks a client extension zip before it is deployed: forward slashes only, a directory entry for every
+    folder, a client extension config at the root, and every file that a frontend entry names under static/.
+    Returns a list of problems (empty when the zip is fine).
+    """
+    problems = []
+    with zipfile.ZipFile(zip_path) as archive:
+        # orig_filename: on Windows, zipfile turns backslashes into slashes when it reads the names
+        originals = [info.orig_filename for info in archive.infolist()]
+        names = archive.namelist()
+    backslashes = [n for n in originals if "\\" in n]
+    if backslashes:
+        problems.append(f"paths with backslashes (use forward slashes): {', '.join(backslashes[:5])}")
+    present = set(names)
+    for name in names:
+        parts = name.rstrip("/").split("/")[:-1]
+        for depth in range(1, len(parts) + 1):
+            folder = "/".join(parts[:depth]) + "/"
+            if folder not in present:
+                problems.append(
+                    f"no directory entry for {folder} (Liferay's hot deploy fails with NoSuchFileException)"
+                )
+                present.add(folder)
+    if not any("/" not in n and n.endswith(".client-extension-config.json") for n in names):
+        problems.append("no *.client-extension-config.json at the zip root")
+        return problems
+    for entry in read_config(zip_path):
+        if entry["type"] not in FRONTEND_TYPES:
+            continue
+        for key in URL_SETTINGS:
+            for value in entry["settings"].get(key, []):
+                if "://" in value:
+                    continue
+                path = "static/" + value.split("?", 1)[0].lstrip("/")
+                if path not in present:
+                    problems.append(f"{entry['erc']}: {key} '{value}' is not in the zip ({path})")
+    return problems
+
+
+def group_of(entry_type):
+    for group, types in (
+        ("frontend", FRONTEND_TYPES),
+        ("configuration", CONFIGURATION_TYPES),
+        ("microservice", MICROSERVICE_TYPES),
+        ("batch", BATCH_TYPES),
+    ):
+        if entry_type in types:
+            return group
+    return "unknown"
+
+
+def asset_paths(entries):
+    """The URL paths (`/o/<project>/<file>`) of the files frontend entries name, for verification."""
+    paths = []
+    for entry in entries:
+        if entry["type"] not in FRONTEND_TYPES:
+            continue
+        for key in URL_SETTINGS:
+            for value in entry["settings"].get(key, []):
+                if "://" not in value:
+                    paths.append(f"/o{entry['webContextPath']}/{value.split('?', 1)[0].lstrip('/')}")
+    return paths
+
+
+def remove_stale_copies(workspace, name):
+    """
+    Removes copies of a frontend client extension that would compete with the hot-deployed one: LDM's own copy in
+    `client-extensions/` (LDM copies it over the deployed one on run and restore, and runs it as a container) and a
+    zip placed directly in `osgi/client-extensions/`. Returns what was removed.
+    """
+    workspace = Path(workspace)
+    removed = []
+    for path in (
+        workspace / "client-extensions" / f"{name}.zip",
+        workspace / "client-extensions" / name,
+        workspace / "osgi" / "client-extensions" / f"{name}.zip",
+    ):
+        if path.is_dir():
+            shutil.rmtree(path)
+            removed.append(path)
+        elif path.is_file():
+            path.unlink()
+            removed.append(path)
+    return removed
+
+
+def hot_deploy(workspace, zip_path):
+    """Places a zip in LDM's hot deploy folder; Liferay picks it up from there. Returns the target path."""
+    deploy_dir = Path(workspace) / "deploy"
+    deploy_dir.mkdir(parents=True, exist_ok=True)
+    target = deploy_dir / Path(zip_path).name
+    # Copy next to the folder first and rename, so Liferay's scanner never sees a half-written zip
+    staging = Path(workspace) / f".{Path(zip_path).name}.part"
+    shutil.copy2(zip_path, staging)
+    os.replace(staging, target)
+    return target
+
+
+def _started_count(container, project_id):
+    result = subprocess.run(
+        ["docker", "logs", "--since", "30m", container],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    return (result.stdout + result.stderr).count(f"STARTED {project_id}_")
+
+
+def started_marker(container, project_id):
+    """How often Liferay has logged `STARTED <projectId>_` lately; call before deploying, pass to wait_started."""
+    return _started_count(container, project_id)
+
+
+def wait_started(container, project_id, before, timeout=180):
+    """Waits until Liferay logs `STARTED <projectId>_` once more than `before`. Returns True when it did."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if _started_count(container, project_id) > before:
+            return True
+        time.sleep(3)
+    return False
+
+
+def url_status(url, timeout=20):
+    """HTTP status of a GET (LDM's local certificates are self-signed, so they are not verified)."""
+    import ssl
+
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, method="GET"), context=context, timeout=timeout) as r:
+            return r.status
+    except urllib.error.HTTPError as error:
+        return error.code
+    except (urllib.error.URLError, OSError):
+        return None
+
+
+def verify_assets(host, entries, timeout=60):
+    """Waits until every file the frontend entries name answers 200. Returns the problems (empty when fine)."""
+    problems = []
+    for path in asset_paths(entries):
+        deadline = time.time() + timeout
+        status = url_status(host + path)
+        while status != 200 and time.time() < deadline:
+            time.sleep(3)
+            status = url_status(host + path)
+        if status != 200:
+            problems.append(f"{host}{path} answers {status or 'nothing'}")
+    return problems
