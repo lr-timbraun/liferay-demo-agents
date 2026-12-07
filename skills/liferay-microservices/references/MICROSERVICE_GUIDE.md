@@ -9,7 +9,7 @@ The spec names one of two runtimes; both templates are tested end to end:
 | Runtime | Template | Choose it when |
 | --- | --- | --- |
 | **Spring Boot 3** (Java 21) | `templates/spring-boot-microservice/` | Presenters show the code or architecture, or the demo may become a POC: it is Liferay's reference stack, and Liferay's client extension library verifies tokens and provides the HTTP helpers. ~300 MB memory, starts in 10-20 s. |
-| **Python 3.12** (FastAPI) | `templates/python-microservice/` | The logic stays behind the scenes: small (~60 MB), starts in a second, rebuilds in seconds. |
+| **Python** (FastAPI; the version is set in the template's `Dockerfile`) | `templates/python-microservice/` | The logic stays behind the scenes: small (~60 MB), starts in a second, rebuilds in seconds. |
 
 ## Project layout
 

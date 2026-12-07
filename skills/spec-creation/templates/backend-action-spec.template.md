@@ -15,7 +15,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 1. Identity
 *   **Project Name:** [project-name]
 *   **Display Name and Description:** [Display name] / [One-line description]
-*   **Runtime:** [Spring Boot 3 (Java 21) | Python 3.12 (FastAPI)]
+*   **Runtime:** [Spring Boot 3 (Java 21) | Python (FastAPI)]
 
 ## 2. Triggers
 | Extension ID | Type | Route | Trigger | Condition | Label (per language) | Error Message (per language) |
