@@ -7,6 +7,7 @@ Liferay can reach it.
   python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project>           Deploy and verify.
   python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --check   Validate offline.
   python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --verify  Check, and repair, after a Liferay start.
+  python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --remove  Unwire and remove a deployed microservice.
 
 --verify builds nothing. It checks that Liferay reaches the service and that the extension's OAuth application holds
 every scope client-extension.yaml asks for. Liferay re-registers the application on every start, and if that runs
@@ -14,11 +15,16 @@ before an object's REST application is up, the application silently loses method
 Missing grants are repaired by redeploying the extension's zip. Run it after every Liferay start (the preflight
 reports which projects need it).
 
+Workarounds for LDM bugs, each tracked in an LDA issue until LDM fixes it: deploy and --verify strip Liferay's
+container port from routes/default/dxp (#158), and give microservices of an LDM project with an uppercase name a
+lowercase image name in docker-compose.override.yml (#159). --remove does what LDM has no command for (#160).
+
 Run it from the LDM project root (the folder with `meta`). The project layout is documented in
 references/MICROSERVICE_GUIDE.md.
 """
 
 import argparse
+import datetime
 import json
 import re
 import shutil
@@ -33,6 +39,10 @@ sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents 
 from lda import client_extensions, ldm
 from lda.microservices import (
     check_scope_grants,
+    needs_image_override,
+    read_image_overrides,
+    render_image_overrides,
+    repair_dxp_routes,
     validation_rule_body,
     validation_rule_problems,
     wire_addresses,
@@ -40,6 +50,8 @@ from lda.microservices import (
 from lda.rest import Liferay, error_text, quote
 
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
+WORKFLOWS = "/o/headless-admin-workflow/v1.0/workflow-definitions"
+FUNCTION_TYPES = {"objectAction", "objectValidationRule", "workflowAction"}
 TRIGGERS = ["onAfterAdd", "onAfterUpdate", "onAfterDelete", "standalone"]
 REQUIRED_FILES = ["client-extension.yaml", "Dockerfile", "LCP.json"]
 ERC = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -171,6 +183,96 @@ def local_certificate_authority():
     return None
 
 
+def started_before(container, folders):
+    """Whether the container started before a file in these folders was last written (it may hold old content)."""
+    started = docker("inspect", "--format", "{{.State.StartedAt}}", container)
+    match = re.match(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", started)
+    times = [f.stat().st_mtime for folder in folders if folder.is_dir() for f in folder.iterdir() if f.is_file()]
+    if not match or not times:
+        return False
+    when = datetime.datetime.fromisoformat(match[1]).replace(tzinfo=datetime.timezone.utc).timestamp()
+    return when < max(times)
+
+
+def wait_healthy(service, timeout=240):
+    deadline = time.time() + timeout
+    while time.time() < deadline and docker("inspect", "--format", "{{.State.Health.Status}}", service) != "healthy":
+        time.sleep(5)
+    return docker("inspect", "--format", "{{.State.Health.Status}}", service)
+
+
+def repair_routes(workspace):
+    """LDM workaround (#158): strips Liferay's container port from routes/default/dxp."""
+    routes = workspace / "routes" / "default" / "dxp"
+    try:
+        changed = repair_dxp_routes(routes)
+    except OSError as error:
+        print(f"Warning: could not repair {routes} (#158): {error}")
+        return
+    if changed:
+        print(f"Repaired {', '.join(changed)}: removed Liferay's container port :8080 (LDM bug, LDA #158).")
+
+
+def restart_if_stale(workspace, service, name):
+    """
+    Restarts the service if Liferay (or repair_routes) rewrote its routes after it started: the instance's domains in
+    routes/default/dxp, and its OAuth application in routes/default/<project>, which Liferay writes again whenever it
+    registers the application. The Spring Boot library reads them once at startup (the Python template reads them on
+    every call), and `ldm deploy --rebuild` keeps a container whose image didn't change.
+    """
+    routes = workspace / "routes" / "default"
+    # Stopped containers too: the Spring Boot service exits at startup when it can't reach Liferay's keys.
+    if not docker("ps", "-aq", "--filter", f"name=^{service}$") or not started_before(
+        service, [routes / "dxp", routes / name]
+    ):
+        return
+    print(f"Restarting {service}: Liferay rewrote its routes after it started ...")
+    docker("restart", service)
+    health = wait_healthy(service)
+    if health != "healthy":
+        fail(
+            f"container {service} is '{health or 'missing'}' after the restart. "
+            f"Its log:\n{docker('logs', '--tail', '40', service)}"
+        )
+
+
+def set_image_override(workspace, service, context=None):
+    """
+    LDM workaround (#159): Docker rejects LDM's image name for a service of an LDM project whose name has an uppercase
+    letter. LDM runs Docker Compose without -f, so Compose merges docker-compose.override.yml into LDM's file; LDA
+    writes the service there with a lowercase image and LDM's build context. context=None removes the entry.
+    """
+    path = workspace / "docker-compose.override.yml"
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    entries = read_image_overrides(text) if text else {}
+    if entries is None:
+        if context is None:
+            return
+        fail(
+            f"{path} exists and wasn't written by LDA. Add this service to it by hand (LDM bug, LDA #159):\n"
+            f"  {service}:\n    image: {service.lower()}:latest\n    build:\n      context: {context.as_posix()}"
+        )
+    if context is None:
+        if service not in entries:
+            return
+        del entries[service]
+    else:
+        wanted = (f"{service.lower()}:latest", context.as_posix())
+        if entries.get(service) == wanted:
+            return
+        entries[service] = wanted
+    rendered = render_image_overrides(entries)
+    if rendered:
+        path.write_text(rendered, encoding="utf-8")
+    elif path.is_file():
+        path.unlink()
+    if context is not None:
+        print(
+            f"Wrote {path.name}: image {service.lower()}:latest for {service}, because Docker rejects uppercase image "
+            "names (LDM bug, LDA #159)."
+        )
+
+
 def grant_problems(meta, project):
     try:
         return check_scope_grants(meta, project)
@@ -200,6 +302,10 @@ def verify(project, lcp):
     service = f"{meta.get('project_name') or workspace.name}-{lcp['id']}"
     address = f"{service}:{lcp['loadBalancer']['targetPort']}"
     readiness = lcp["readinessProbe"]["httpGet"]["path"]
+    if needs_image_override(service):
+        set_image_override(workspace, service, workspace / "client-extensions" / name)
+    repair_routes(workspace)
+    restart_if_stale(workspace, service, name)
     problems = []
     ok, detail = reachable_from_liferay(meta, address, readiness)
     print(f"{'ok   ' if ok else 'FAIL '} Liferay reaches {address}{readiness}" + ("" if ok else f": {detail}"))
@@ -249,16 +355,147 @@ def verify(project, lcp):
     print(f"Microservice '{name}' verified: reachable from Liferay, all scopes granted.")
 
 
+def all_items(liferay, path):
+    """Every item of a paged headless collection."""
+    items, page = [], 1
+    while True:
+        separator = "&" if "?" in path else "?"
+        status, data = liferay.get(f"{path}{separator}page={page}&pageSize=100")
+        if status != 200:
+            fail(f"GET {path} failed (HTTP {status}): {error_text(data)}")
+        items += data.get("items") or []
+        if page >= (data.get("lastPage") or 1):
+            return items
+        page += 1
+
+
+def deployed_entries(workspace, project):
+    """{ERC: type} of the extension's entries, from its built zip or else its client-extension.yaml."""
+    name = project.name
+    for archive in (
+        workspace / "osgi" / "client-extensions" / f"{name}.zip",
+        workspace / "client-extensions" / f"{name}.zip",
+        project / "dist" / f"{name}.zip",
+    ):
+        if archive.is_file():
+            with zipfile.ZipFile(archive) as zipped:
+                config = json.loads(zipped.read(f"{name}.client-extension-config.json"))
+            return {pid.split("~", 1)[1]: c.get("type") for pid, c in config.items() if "~" in pid}
+    descriptor = client_extensions.read_descriptor((project / "client-extension.yaml").read_text(encoding="utf-8"))
+    return {erc: entry.get("type") for erc, entry in descriptor.items() if isinstance(entry, dict)}
+
+
+def remove(project, lcp):
+    """
+    --remove (LDM has no command for it, #160): unwires a deployed microservice in Liferay, undeploys it, and removes
+    LDM's copy, container and image, in the order that keeps its objects working.
+    """
+    workspace = Path.cwd()
+    meta = ldm.read_meta()
+    name = project.name
+    service = f"{meta.get('project_name') or workspace.name}-{lcp['id']}"
+    entries = deployed_entries(workspace, project)
+    functions = {f"function#{erc}" for erc, kind in entries.items() if kind in FUNCTION_TYPES}
+    applications = [erc for erc, kind in entries.items() if kind == "oAuthApplicationUserAgent"]
+    liferay = Liferay()
+
+    # 1. A workflow task action whose extension is gone fails and leaves entries pending: refuse while one calls it.
+    callers = sorted(
+        {
+            f"'{w.get('title') or w.get('name')}' calls {f}"
+            for w in all_items(liferay, WORKFLOWS)
+            for f in functions
+            if w.get("active") and f in (w.get("content") or "")
+        }
+    )
+    if callers:
+        fail(
+            "active workflow definitions still call this microservice; change or deactivate them first (Workflow > Process Builder), "
+            "then run --remove again:\n  - " + "\n  - ".join(callers)
+        )
+
+    # 2. A validation rule whose extension is gone blocks every save of its object: delete rules and actions first.
+    removed = 0
+    for definition in all_items(liferay, OBJECTS):
+        base = f"{OBJECTS}/{definition['id']}"
+        for action in all_items(liferay, f"{base}/object-actions"):
+            if action.get("objectActionExecutorKey") in functions:
+                status, data = liferay.request("DELETE", f"/o/object-admin/v1.0/object-actions/{action['id']}")
+                if status not in (200, 204):
+                    fail(f"deleting object action '{action.get('name')}' failed (HTTP {status}): {error_text(data)}")
+                print(f"Deleted object action '{action.get('name')}' on '{definition.get('externalReferenceCode')}'.")
+                removed += 1
+        for rule in all_items(liferay, f"{base}/object-validation-rules"):
+            if rule.get("engine") in functions:
+                status, data = liferay.request("DELETE", f"/o/object-admin/v1.0/object-validation-rules/{rule['id']}")
+                if status not in (200, 204):
+                    fail(
+                        f"deleting validation rule '{rule.get('externalReferenceCode')}' failed (HTTP {status}): "
+                        f"{error_text(data)}"
+                    )
+                print(
+                    f"Deleted validation rule '{rule.get('externalReferenceCode')}' on "
+                    f"'{definition.get('externalReferenceCode')}'."
+                )
+                removed += 1
+    if not removed:
+        print("No object actions or validation rules use it.")
+
+    # 3. Undeploy: Liferay stops the extension and removes its OAuth application.
+    deployed = workspace / "osgi" / "client-extensions" / f"{name}.zip"
+    if deployed.is_file():
+        deployed.unlink()
+        print(f"Undeployed {name}.zip; waiting for Liferay to remove its OAuth application ...")
+        deadline = time.time() + 180
+        remaining = applications
+        while remaining and time.time() < deadline:
+            time.sleep(5)
+            remaining = [
+                erc
+                for erc in applications
+                if (data := liferay.get(f"/o/oauth2/application?externalReferenceCode={quote(erc)}")[1])
+                and data.get("client_id")
+            ]
+        if remaining:
+            fail(f"Liferay still has the OAuth application(s) {remaining}; check the Liferay log.")
+
+    # 4. LDM's copy, container and image (LDM builds a container from every folder in client-extensions/).
+    for path in (workspace / "client-extensions" / f"{name}.zip", workspace / "client-extensions" / name):
+        if path.is_dir():
+            shutil.rmtree(path)
+        elif path.is_file():
+            path.unlink()
+    if docker("ps", "-aq", "--filter", f"name=^{service}$"):
+        docker("rm", "-f", service)
+        print(f"Removed container {service}.")
+    if docker("image", "ls", "-q", f"{service.lower()}:latest"):
+        docker("image", "rm", "-f", f"{service.lower()}:latest")
+    set_image_override(workspace, service, None)
+    print(
+        f"\nMicroservice '{name}' removed. docker-compose.yml still names {service} until the next `ldm run`, which "
+        "is harmless: Docker Compose skips a service without a container."
+    )
+    print(f"Delete {project.relative_to(workspace).as_posix()} too if it should not be deployed again.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", help="the client extension folder (liferay/client-extensions/<project>)")
-    parser.add_argument("--check", action="store_true", help="validate the project offline")
-    parser.add_argument(
-        "--verify", action="store_true", help="check reachability and OAuth scope grants; repair the grants"
-    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate the project offline")
+    mode.add_argument("--verify", action="store_true", help="check reachability and OAuth scope grants; repair them")
+    mode.add_argument("--remove", action="store_true", help="unwire and remove a deployed microservice")
     args = parser.parse_args()
     project = Path(args.project).resolve()
     name = project.name
+    if args.remove:
+        # Needs only the LCP id; the sources may be outdated, which must not block removing what is deployed.
+        try:
+            lcp = json.loads((project / "LCP.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            fail(f"{project / 'LCP.json'} can't be read ({error}); --remove needs the project's LCP.json")
+        remove(project, lcp)
+        return
     problems, lcp, actions, rules = validate(project)
     if problems:
         print(f"Error: {args.project} has {len(problems)} problem(s):")
@@ -313,10 +550,13 @@ def main():
     authority = local_certificate_authority()
     if authority and "ldm-root-ca.pem" in (context / "Dockerfile").read_text(encoding="utf-8", errors="ignore"):
         shutil.copy2(authority, context / "ldm-root-ca.pem")
+    deployed_at = time.time()
     for folder in ("client-extensions", "osgi/client-extensions"):
         (workspace / folder).mkdir(parents=True, exist_ok=True)
         shutil.copy2(built, workspace / folder / f"{name}.zip")
     print(f"Deployed {name}.zip to Liferay.")
+    if needs_image_override(service):
+        set_image_override(workspace, service, context)
 
     application = next(
         (pid.split("~", 1)[1] for pid, c in config.items() if c.get("type") == "oAuthApplicationUserAgent"), None
@@ -337,25 +577,30 @@ def main():
         )
         print("Then run this script again to finish wiring and verification.")
         sys.exit(2)
+    repair_routes(workspace)
     print(f"Rebuilding the {service} container ...")
     run(["ldm", "deploy", "-y", "--rebuild", ldm_project, service], workspace, "ldm deploy")
 
-    deadline = time.time() + 240
-    while time.time() < deadline and "healthy" != docker("inspect", "--format", "{{.State.Health.Status}}", service):
-        time.sleep(5)
-    health = docker("inspect", "--format", "{{.State.Health.Status}}", service)
+    health = wait_healthy(service)
     if health != "healthy":
         fail(f"container {service} is '{health or 'missing'}'. Its log:\n{docker('logs', '--tail', '40', service)}")
 
+    # Liferay registers the application again for the new zip and rewrites its routes; wait for that write, not for
+    # the previous deployment's file.
     home_page = workspace / "routes" / "default" / name / f"{application}.oauth2.home.page.uri"
+
+    def registered():
+        return home_page.is_file() and public_host in home_page.read_text(encoding="utf-8")
+
     deadline = time.time() + 240
-    while time.time() < deadline and not (home_page.is_file() and public_host in home_page.read_text(encoding="utf-8")):
+    while time.time() < deadline and not (registered() and home_page.stat().st_mtime >= deployed_at - 2):
         time.sleep(5)
-    if not (home_page.is_file() and public_host in home_page.read_text(encoding="utf-8")):
+    if not registered():
         fail(
             f"Liferay has not registered the OAuth application '{application}' with {public_host} yet; "
             "check the Liferay log."
         )
+    restart_if_stale(workspace, service, name)
 
     liferay = Liferay()
     status, data = liferay.get(f"/o/oauth2/application?externalReferenceCode={quote(application)}")

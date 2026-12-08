@@ -5,7 +5,8 @@ application is up, the application keeps only some of that object's methods (e.g
 call that writes the object fails with 403 while Liferay reports healthy. There is no API for an application's scope
 grants, so this reads them from the database, read-only (PostgreSQL, LDM's default).
 
-It also wires a built extension's addresses for LDM (wire_addresses).
+It also wires a built extension's addresses for LDM (wire_addresses), and holds the workarounds for LDM bugs that
+deploy_microservice.py applies (repair_dxp_routes, the image override), each tracked in its own LDA issue.
 """
 
 import re
@@ -212,3 +213,68 @@ def validation_rule_body(rule):
         "outputType": "fullValidation",
         "script": "",
     }
+
+
+# ---- Workarounds for LDM bugs, each tracked in its own LDA issue; remove them once LDM has the fix --------------
+
+#: The route files that carry the instance's domains (routes/default/dxp in the LDM project).
+DXP_DOMAIN_FILES = ("com.liferay.lxc.dxp.domains", "com.liferay.lxc.dxp.main.domain", "com.liferay.lxc.dxp.mainDomain")
+_CONTAINER_PORT = re.compile(r"(?<=[A-Za-z0-9.-]):8080(?![0-9])")
+
+
+def repair_dxp_routes(routes_dir):
+    """
+    LDM workaround (#158, peterrichards-lr/liferay-docker-manager#2344): on Liferay 2026.Q4, after `ldm run` of an
+    existing project, routes/default/dxp publishes `<host>:8080`, Liferay's container port, which nothing serves over
+    https. Microservices then call `https://<host>:8080` and fail. Strips `:8080` from the domain files when the
+    protocol is https. Returns the names of the files it changed.
+    """
+    routes_dir = Path(routes_dir)
+    protocol = routes_dir / "com.liferay.lxc.dxp.server.protocol"
+    if not protocol.is_file() or protocol.read_text(encoding="utf-8").strip() != "https":
+        return []
+    changed = []
+    for name in DXP_DOMAIN_FILES:
+        path = routes_dir / name
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        fixed = _CONTAINER_PORT.sub("", text)
+        if fixed != text:
+            path.write_text(fixed, encoding="utf-8")
+            changed.append(name)
+    return changed
+
+
+#: First line of the docker-compose.override.yml that LDA writes; LDA never touches an override without it.
+OVERRIDE_HEADER = "# Written by LDA's deploy_microservice.py. Do not edit: the script rewrites it."
+_OVERRIDE_NOTE = (
+    "# Lowercase image names for microservices of an LDM project whose name has an uppercase letter; Docker rejects\n"
+    "# the names LDM writes. Remove once LDM lowercases them: peterrichards-lr/liferay-docker-manager#2653 (LDA #159).\n"
+)
+_OVERRIDE_ENTRY = re.compile(
+    r"^  (?P<service>\S+):\n    image: (?P<image>\S+)\n    build:\n      context: (?P<context>.+)$", flags=re.M
+)
+
+
+def needs_image_override(service):
+    """Whether Docker would reject LDM's image name `<service>:latest` (#159): image names must be lowercase."""
+    return service != service.lower()
+
+
+def read_image_overrides(text):
+    """{service: (image, build context)} of an override LDA wrote, or None if the text isn't LDA's."""
+    if not text.startswith(OVERRIDE_HEADER):
+        return None
+    return {m["service"]: (m["image"], m["context"].strip()) for m in _OVERRIDE_ENTRY.finditer(text)}
+
+
+def render_image_overrides(entries):
+    """The override file for {service: (image, build context)}; '' when there are no entries."""
+    if not entries:
+        return ""
+    lines = [OVERRIDE_HEADER, _OVERRIDE_NOTE.rstrip("\n"), "services:"]
+    for service in sorted(entries):
+        image, context = entries[service]
+        lines += [f"  {service}:", f"    image: {image}", "    build:", f"      context: {context}"]
+    return "\n".join(lines) + "\n"

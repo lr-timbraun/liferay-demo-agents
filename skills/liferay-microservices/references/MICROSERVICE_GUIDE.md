@@ -177,6 +177,8 @@ Run from the LDM project root. The script:
 6. checks that Liferay's container reaches the service and that the OAuth application holds every scope `client-extension.yaml` asks for;
 7. ends with `deployed and verified` and prints the `function#...` value of each workflow action.
 
+It also works around two LDM bugs, each tracked in an LDA issue until LDM fixes it (see [LDM workarounds](#ldm-workarounds)).
+
 Liferay marks an object action as successful even when the service was unreachable (see [What Liferay does with your answer](#what-liferay-does-with-your-answer)), so check the service log (`docker logs <container>`) for the action's log line when testing.
 
 ## After Every Liferay Start
@@ -187,18 +189,33 @@ python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<pro
 
 This is the scope grant race described in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md). When Liferay starts, it registers each client extension's OAuth application again. If that runs before an object's REST application is up, the application keeps only some of that object's methods (for example GET without PATCH): every action that writes the object then fails with 403, while Liferay reports healthy. `--verify` builds nothing: it checks that Liferay reaches the service and that every scope is granted, and when grants are missing it redeploys the zip and waits until they are back. The preflight (run by `/lda:resume`) lists projects that need it. Entries saved while the service was unreachable stay pending at their workflow action node; saving them again does not restart them.
 
+`--verify` also repairs the routes LDM breaks on Liferay 2026.Q4 (see [LDM workarounds](#ldm-workarounds)).
+
+## LDM workarounds
+
+The script works around these LDM bugs. Each LDA issue tracks the LDM fix; remove the workaround once LDM has it.
+
+| LDM bug | What the script does | Issue |
+|---|---|---|
+| Inside Liferay's container, the address LDM gives the OAuth application doesn't reach the service. | Sets each action's `resourcePath` to the container's address (see [Deployment](#deployment)). | #157 |
+| On Liferay 2026.Q4, after `ldm run` of an existing project, `routes/default/dxp` publishes `<host>:8080`, so microservices call `https://<host>:8080`, where nothing listens. | Deploy and `--verify` strip `:8080` from the domain files when the protocol is https, and restart a service that started before the repair (the Spring Boot library reads the routes once). | #158 |
+| LDM names a microservice's image after the LDM project, keeping uppercase letters, and Docker rejects uppercase image names: `ldm run` fails. | For an LDM project with an uppercase letter in its name, writes the service into `docker-compose.override.yml` with a lowercase image. LDM runs Docker Compose without `-f`, so Compose merges that file. The script never edits an override it didn't write. | #159 |
+| LDM has no command to remove a microservice. | `--remove` (see [Removing a Microservice](#removing-a-microservice)). | #160 |
+
 ## Removing a Microservice
 
-Remove it in this order; each step was checked on Liferay 2026.Q4 with LDM:
+```
+python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --remove
+```
 
-1. **Unwire it in Liferay first.**
-   - Delete the object actions and validation rules that use it (`function#<ERC>`), and change every workflow that calls its workflow actions.
-   - A validation rule whose extension is gone blocks every save of its object ("Engine function#... does not exist").
-   - A workflow task action whose extension is gone fails, and the entry stays pending.
-2. **Undeploy it:** delete `<project>.zip` from `osgi/client-extensions/` in the LDM project. Liferay stops the extension and removes its OAuth application.
-3. **Remove LDM's copy:** delete `client-extensions/<project>/` and `client-extensions/<project>.zip` in the LDM project. LDM builds a container for every folder there, and has no command to remove one.
-4. **Delete the project** from `liferay/client-extensions/`, so it isn't deployed again.
-5. **Restart once:** run `ldm stop`, then `ldm run`. The container stays until then.
+Run from the LDM project root, before deleting the project folder (the script reads its `LCP.json`). It removes the microservice in the order that keeps its objects working:
+
+1. **Refuses while an active workflow still calls it,** and lists those workflows. Change or deactivate them first: a workflow task action whose extension is gone fails, and the entry stays pending. The script doesn't change workflows.
+2. **Deletes the object actions and validation rules** that use its functions (`function#<ERC>`). A validation rule whose extension is gone blocks every save of its object ("Engine function#... does not exist").
+3. **Undeploys it:** deletes `<project>.zip` from `osgi/client-extensions/` and waits until Liferay has removed its OAuth application.
+4. **Removes LDM's copy** (`client-extensions/<project>/` and `.zip`), the container, its image and its entry in `docker-compose.override.yml`. LDM builds a container for every folder in `client-extensions/` and has no command to remove one (#160).
+
+No restart is needed: `docker-compose.yml` still names the service until the next `ldm run`, and Docker Compose skips a service without a container. Afterwards delete the project from `liferay/client-extensions/` if it shouldn't be deployed again.
 
 ## Errors
 
