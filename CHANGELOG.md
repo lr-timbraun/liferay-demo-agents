@@ -42,6 +42,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ### Removed
 
+- **The `ldm-sysadmin` skill** ([#147](https://github.com/lr-timbraun/liferay-demo-agents/issues/147)). Each client extension agent deploys and verifies its own extension with its skill's script, so the orchestrator no longer has a deploy step, and the bulk redeploy `deploy-client-extensions.py` is gone (a restore brings extensions back from the LDM snapshot). Each client extension guide has a short "Packaging and deployment" section for its type, and the generic packaging rules from `DEPLOYMENT_GUIDE.md` are documented in `lib/lda/client_extensions.py`.
 - The global JS skill's old templates, `lint_js.py` and `LIFERAY_JS_CLIENT_EXTENSION_GUIDE.md`, replaced by the new template and `GLOBAL_JS_GUIDE.md`.
 - The global CSS skill's old templates, `lint_css.py` and `LIFERAY_CSS_CLIENT_EXTENSION_GUIDE.md`. They used `urls:` and no `assemble` block, so nothing was packaged; `GLOBAL_CSS_GUIDE.md` replaces them.
 - The custom element skill's `templates/react-boilerplate` (a sunset Create React App setup), `REACT_CUSTOM_ELEMENT_GUIDE.md` and `LIFERAY_CUSTOM_ELEMENT_YAML_REFERENCE.md`, replaced by the new template and `CUSTOM_ELEMENT_GUIDE.md`.

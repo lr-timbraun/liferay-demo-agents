@@ -1,6 +1,6 @@
 # Guide: Custom Element Client Extensions
 
-How to build a custom element: a React app that Liferay registers as a widget and that pages place by its ERC. The script `scripts/deploy_custom_element.py` creates the project from the template, checks it, builds it, hot-deploys it and verifies it. Packaging and deployment rules shared by every client extension are in the ldm-sysadmin skill's [DEPLOYMENT_GUIDE.md](../../ldm-sysadmin/references/DEPLOYMENT_GUIDE.md). API calls and OAuth are in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md).
+How to build a custom element: a React app that Liferay registers as a widget and that pages place by its ERC. The script `scripts/deploy_custom_element.py` creates the project from the template, checks it, builds it, hot-deploys it and verifies it. How it is packaged and deployed is in [Packaging and deployment](#packaging-and-deployment). API calls and OAuth are in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md).
 
 Sources: Liferay's custom element YAML reference and frontend client extension docs on learn.liferay.com, the sample workspace (`liferay-sample-custom-element-1` to `-7`), `CustomElementCET`, and live checks on Liferay 2026.Q4.
 
@@ -120,6 +120,13 @@ Add each new property to `ATTRIBUTES`. Attribute values are strings: convert num
 
 - Prefix every rule with the element name (`acme-claim-tracker .card { ... }`) so nothing leaks into the page.
 - Use Clay's classes (`card`, `btn btn-primary`, `table`, `alert`) and the Classic theme's tokens (`var(--primary)`, `var(--spacer-3)`, `var(--border-radius-lg)`) wherever a token exists. Hard-coded colors break when the Style Book changes.
+
+## Packaging and deployment
+
+- **The key is the ERC.** The `customElement` key in `client-extension.yaml` is the ERC that pages store. Renaming it removes the widget from every page that places it.
+- **One element per project**, combined at most with configuration entries (an OAuth application, `instanceSettings`). A microservice or batch entry in the same project fails the build: give it its own project.
+- **Only the script builds and deploys.** It builds the zip with Gradle and puts it into LDM's hot deploy folder (`deploy/`); Liferay serves the files itself, without a container. Never pack the zip by hand, copy it into LDM's `client-extensions/` or `osgi/` folders, or run `ldm deploy` for it: LDM would then run it as a container and bring an old version back on `ldm run` and restore.
+- Liferay serves the built files at `/o/<project>/<file>`. After a redeploy the new hash answers and the old one is gone.
 
 ## What the check covers
 

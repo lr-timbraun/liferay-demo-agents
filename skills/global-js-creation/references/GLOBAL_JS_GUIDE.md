@@ -1,6 +1,6 @@
 # Guide: Global JS Client Extensions
 
-How to build a global JS client extension: one script that Liferay adds to the pages it is attached to. `scripts/deploy_global_js.py` creates the project from the template, checks it, builds it, hot-deploys it and verifies it. Packaging and deployment rules shared by every client extension are in the ldm-sysadmin skill's [DEPLOYMENT_GUIDE.md](../../ldm-sysadmin/references/DEPLOYMENT_GUIDE.md).
+How to build a global JS client extension: one script that Liferay adds to the pages it is attached to. `scripts/deploy_global_js.py` creates the project from the template, checks it, builds it, hot-deploys it and verifies it. How it is packaged and deployed is in [Packaging and deployment](#packaging-and-deployment).
 
 Sources: Liferay's JavaScript client extension docs and YAML reference on learn.liferay.com, `GlobalJSCET`, `ClientExtensionDynamicIncludeUtil`, the samples `liferay-sample-global-js-1` to `-3`, and live checks on Liferay 2026.Q4.
 
@@ -70,6 +70,12 @@ Liferay adds the page's CSP nonce to the script element automatically.
 ## Using the behavior
 
 The spec names the classes and where they go. Page-creation sets them as CSS classes on containers and fragments (`cssClasses`). Document every class and data attribute in the spec, so the page, fragment and global CSS agents use the same names.
+
+## Packaging and deployment
+
+- **The key is the ERC.** The `globalJS` key in `client-extension.yaml` is the ERC that master pages store. Renaming it detaches the script from every master page that uses it.
+- **Only the script builds and deploys.** It builds the zip with Gradle and puts it into LDM's hot deploy folder (`deploy/`); Liferay serves the file itself, without a container. Never pack the zip by hand, copy it into LDM's `client-extensions/` or `osgi/` folders, or run `ldm deploy` for it: LDM would then run it as a container and bring an old version back on `ldm run` and restore.
+- Liferay serves the script at `/o/<project>/<file>`. After a redeploy the new hash answers and the old one is gone.
 
 ## What the check covers
 

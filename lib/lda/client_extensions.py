@@ -6,7 +6,33 @@ their zip in LDM's hot deploy folder `<LDM project>/deploy`. Liferay picks them 
 `osgi/modules/` and serves the files itself under `/o/<project>/`: no container and no `ldm deploy`. Microservice
 client extensions need a container and are deployed by the liferay-microservices skill instead.
 
-The packaging rules this module checks are documented in skills/ldm-sysadmin/references/DEPLOYMENT_GUIDE.md.
+Each client extension skill's script deploys its own type with this module, and each skill's guide documents its
+type's rules for agents. The generic rules, for contributors (sources: learn.liferay.com "Working with client
+extensions", "Packaging client extensions" and the YAML reference; Liferay's sample workspace; the workspace Gradle
+plugin; live checks on Liferay 2026.Q4 with LDM):
+
+- Layout: one project per folder in liferay/client-extensions/<project>/ with one client-extension.yaml. Every
+  top-level key except `assemble` is an entry, and the key is its ERC, which pages, master pages and data sets store.
+- Grouping: a project combines configuration types (CONFIGURATION_TYPES) with at most one of the frontend,
+  microservice or batch groups; a wrong mix fails the build. With two globalCSS (or globalJS) entries in one project,
+  Liferay injects only the ERC that sorts first, so each global file gets its own project.
+- `assemble` is a top-level list of {from | fromTask, include, into, hashify}. Frontend files go into `static/`; a
+  package.json `build` script runs first. A missing or misnested block doesn't fail the build: the task shows
+  NO-SOURCE and the zip has no files.
+- `hashify` is one glob matched against the file name; name.ext becomes name.<sha1>.ext. At build time every frontend
+  setting whose key contains `url` and whose value contains `*` is resolved against `static/` (`*` doesn't cross
+  `/`): no match fails the build, several matches become a list. Liferay serves the files at /o/<project>/<file>.
+- The zip (dist/<project>.zip, built only by Gradle): <project>.client-extension-config.json at the root (entries
+  keyed `<pid>~<ERC>` with type, projectId = project name without `-`, webContextPath, typeSettings with the resolved
+  file names), `static/`, LCP.json, Dockerfile, WEB-INF/liferay-plugin-package.properties. Hot deploy needs a
+  directory entry for every folder (else NoSuchFileException) and forward slashes (zip_problems).
+- Deploy: the zip goes into <LDM project>/deploy (hot_deploy). Copies in LDM's own client-extensions/ folder or
+  directly in osgi/client-extensions/ would make LDM run the extension as a container and bring an old version back
+  on `ldm run` and restore, so remove_stale_copies deletes them. Never `docker cp` into the Liferay container.
+- Verify: no headless endpoint lists client extensions. Liferay logs `STARTED <projectId>_<version>` (wait_started
+  counts it before and after), and every named file must answer 200 under /o/<project>/ (verify_assets). Where the
+  extension takes effect is the owning skill's check.
+- The Gradle property dxp.lxc.liferay.com.virtualInstanceId is deprecated; use liferay.virtual.instance.id.
 """
 
 import json

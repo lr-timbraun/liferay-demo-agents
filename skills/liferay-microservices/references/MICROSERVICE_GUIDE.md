@@ -159,6 +159,12 @@ A validation rule asks the service whether an entry may be saved. Use it for che
 
 Demos must not depend on third-party systems: mock external calls inside the service (a fixed, realistic response) unless the spec names a public endpoint that needs no credentials. Secrets never go into the project; when one is unavoidable, read it from an environment variable named in the spec.
 
+## Packaging
+
+- **The keys are ERCs.** Object actions, validation rules and workflows call a function as `function#<ERC>`, and the functions name the application by its ERC. Renaming a key breaks them: change every reference with it, and `--check` reports the ones that no longer agree.
+- **Grouping:** a microservice project holds its OAuth application and microservice entries (`objectAction`, `workflowAction`, `objectValidationRule`, `notificationType`) only. A frontend or batch entry in the same project fails the build: give it its own project.
+- **Only the script builds and deploys.** Never pack the zip by hand, copy it into LDM's folders or run `ldm deploy` yourself.
+
 ## Deployment
 
 ```
