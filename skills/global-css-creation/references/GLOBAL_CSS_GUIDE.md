@@ -25,7 +25,7 @@ python <skill_dir>/scripts/deploy_global_css.py <name>
 2. **Write the spec's rules** in the project's `global.css` (folder `assets`), following the rules below.
 3. **`--check`** validates the descriptor and the CSS, builds the project and checks the zip. **`--dry-run`** validates without building. Warnings (`warn`) don't stop the run, but fix them unless the spec needs otherwise.
 4. **Without a flag** it also deploys and verifies: Liferay starts the extension and the stylesheet answers 200 as `text/css`. Success ends with `Global CSS '<name>' deployed and verified`.
-5. **Attach it** to the master page with page-creation. With the default scope, the CSS loads nowhere until then.
+5. **Attach it** to the whole site with page-creation: `"globalCSS": ["<name>"]` in the layout file of the site's master page, which every page of the site uses, then redeploy the master. With the default scope, the CSS loads nowhere until then.
 
 ## `client-extension.yaml`
 
@@ -44,7 +44,7 @@ acme-global-css:
 - **`url`** is one file name, relative to `static/`. Use the singular `url`, not a list.
 - **`hashify: global.css`** gives the built file a content hash (`global.<sha1>.css`), so browsers load the new version after every redeploy. The wildcard `global.*.css` resolves to it at build time. Without `hashify`, write the plain file name.
 - **`scope`:**
-  - `layout` (the default): the CSS loads only on pages whose master page, page or site attaches it. Use this.
+  - `layout` (the default): the CSS loads only on pages whose master page attaches it. Use this.
   - `company`: it loads on every page of the instance, including the Control Panel and admin pages. The check warns.
 - Optional: `description`, `sourceCodeURL`.
 - `assemble` is a top-level key, never inside the entry. Without it, nothing reaches `static/` and the file answers 404.

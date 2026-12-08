@@ -26,7 +26,7 @@ from pathlib import Path
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import page_catalog
+from lda import client_extensions, page_catalog
 
 API = "/o/headless-admin-site/v1.0"
 VIEWPORTS = ["Desktop", "Tablet", "LandscapeMobile", "PortraitMobile"]
@@ -105,6 +105,11 @@ ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 LANGUAGE_PATTERN = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]+)+$")
 OBJECT_CLASS_PREFIX = "com.liferay.object.model.ObjectDefinition#"
 SYSTEM_PROVIDER = "com.liferay.object.internal.system.info.collection.provider.SystemObjectEntrySingleFormVariationInfoCollectionProvider"
+SCRIPT_LOCATIONS = {"head", "bottom"}  # BaseDynamicInclude renders a global JS binding only at these
+LOAD_TYPES = {"default", "async", "defer"}
+# Liferay registers a client extension deployed from a workspace as LXC:<id>; a page binding to the bare id is stored
+# but renders nothing ("No CET found" in Liferay's log)
+WORKSPACE_CET_PREFIX = "LXC:"
 CLIENT_EXTENSION_WIDGET = "com_liferay_client_extension_web_internal_portlet_ClientExtensionEntryPortlet"
 DATA_SET_RENDERER = "com.liferay.frontend.data.set.fragment.web.internal.fragment.renderer.FDSFragmentRenderer"
 # The renderer's own configuration (fds/configuration.json in Liferay). For renderer fragments the Page
@@ -358,17 +363,26 @@ def workspace_fragments():
 
 
 def workspace_client_extensions():
-    """Returns the ids of custom element client extensions defined in ./liferay/client-extensions/."""
-    ids = set()
+    """Returns {id: entry} of the client extensions defined in ./liferay/client-extensions/."""
+    entries = {}
     for yaml_path in Path("liferay/client-extensions").glob("*/client-extension.yaml"):
-        current = None
-        for line in yaml_path.read_text(encoding="utf-8").splitlines():
-            top = re.match(r"^([A-Za-z0-9_.-]+):\s*$", line)
-            if top:
-                current = top.group(1)
-            elif current and re.match(r"^\s+type:\s*customElement\s*$", line):
-                ids.add(current)
-    return ids
+        text = yaml_path.read_text(encoding="utf-8")
+        try:
+            parsed = client_extensions.read_descriptor(text)
+        except ValueError:
+            # a descriptor the minimal reader does not handle: find the entries' types line by line
+            parsed, current = {}, None
+            for line in text.splitlines():
+                top = re.match(r"^([A-Za-z0-9_.-]+):\s*$", line)
+                if top:
+                    current = top.group(1)
+                kind = re.match(r"^\s+type:\s*(\w+)\s*$", line)
+                if current and kind:
+                    parsed[current] = {"type": kind.group(1)}
+        for erc, entry in parsed.items():
+            if erc != "assemble" and isinstance(entry, dict) and entry.get("type"):
+                entries[erc] = entry
+    return entries
 
 
 # --------------------------------------------------------------------------------------------------
@@ -396,6 +410,7 @@ class Assembler:
         self.inherits_locales = False
         self.site = None
         self.widget_configs = {}  # widget instance id -> (where, expected widgetConfig)
+        self.global_bindings = {}  # settings.global*ClientExtensions sent with the page
         self.display_type = None  # object definition a DisplayPageTemplate displays
 
     def error(self, where, message):
@@ -1333,7 +1348,7 @@ class Assembler:
                 return None
         else:
             extension = item["clientExtension"]
-            if extension not in self.client_extensions:
+            if self.client_extension_type(extension) != "customElement":
                 self.error(
                     where, f"client extension '{extension}' is not a customElement in ./liferay/client-extensions/"
                 )
@@ -1487,12 +1502,101 @@ class Assembler:
             instance["cssClasses"] = list(item["cssClasses"])
         return {"type": "BasicFragment", "fragmentInstance": instance}
 
+    def client_extension_type(self, erc):
+        entry = self.client_extensions.get(erc) if isinstance(erc, str) else None
+        return entry.get("type") if entry else None
+
+    def global_client_extensions(self):
+        """
+        settings.globalCSSClientExtensions / globalJSClientExtensions for a master page's globalCSS and globalJS. The
+        public API cannot bind them to the site itself, so the site's master page carries them for every page using
+        it. Liferay replaces the bindings with these lists on every deploy, so a page without them loses its own.
+        """
+        settings = {}
+        css = self.layout.get("globalCSS", [])
+        if not isinstance(css, list):
+            self.error("globalCSS", "must be a list of global CSS client extension ids")
+            css = []
+        bindings = []
+        for index, erc in enumerate(css):
+            where = f"globalCSS[{index}]"
+            if not isinstance(erc, str) or self.client_extension_type(erc) != "globalCSS":
+                self.error(where, f"'{erc}' is not a globalCSS client extension in ./liferay/client-extensions/")
+                continue
+            bindings.append({"externalReferenceCode": WORKSPACE_CET_PREFIX + erc})
+        if "globalCSS" in self.layout:
+            settings["globalCSSClientExtensions"] = bindings
+
+        scripts = self.layout.get("globalJS", [])
+        if not isinstance(scripts, list):
+            self.error("globalJS", 'must be a list of global JS client extension ids or {"id": ...} maps')
+            scripts = []
+        bindings = []
+        for index, item in enumerate(scripts):
+            where = f"globalJS[{index}]"
+            if isinstance(item, str):
+                item = {"id": item}
+            if not isinstance(item, dict):
+                self.error(
+                    where, 'must be a client extension id or {"id": ..., "scriptLocation": ..., "loadType": ...}'
+                )
+                continue
+            self.check_keys(where, item, {"id", "scriptLocation", "loadType"})
+            erc = item.get("id")
+            if not isinstance(erc, str) or self.client_extension_type(erc) != "globalJS":
+                self.error(where, f"'{erc}' is not a globalJS client extension in ./liferay/client-extensions/")
+                continue
+            # Liferay renders a script binding only with scriptLocation head or bottom; the descriptor's is the default
+            location = item.get("scriptLocation", self.client_extensions[erc].get("scriptLocation", "head"))
+            if location not in SCRIPT_LOCATIONS:
+                self.error(where, f"scriptLocation '{location}' must be one of {sorted(SCRIPT_LOCATIONS)}")
+                continue
+            load_type = item.get("loadType", "default")
+            if load_type not in LOAD_TYPES:
+                self.error(where, f"loadType '{load_type}' must be one of {sorted(LOAD_TYPES)}")
+                continue
+            bindings.append(
+                {
+                    "externalReferenceCode": WORKSPACE_CET_PREFIX + erc,
+                    "clientExtensionConfig": {"loadType": load_type, "scriptLocation": location},
+                }
+            )
+        if "globalJS" in self.layout:
+            settings["globalJSClientExtensions"] = bindings
+        return settings
+
     # ---- page ------------------------------------------------------------------------------------
 
     def build(self):
         layout = self.layout
         page_type = layout.get("type", "ContentPage")
-        allowed = {"site", "type", "page", "name", "elements", "styleBook", "documentSpace", "permissions"}
+        allowed = {
+            "site",
+            "type",
+            "page",
+            "name",
+            "elements",
+            "styleBook",
+            "documentSpace",
+            "permissions",
+            "globalCSS",  # master pages only; other pages get the error below
+            "globalJS",
+        }
+        if page_type != "MasterPage":
+            for key in ("globalCSS", "globalJS"):
+                if key in layout:
+                    self.error(
+                        key,
+                        "belongs on the site's master page: bind global CSS and JS once in the MasterPage layout file, "
+                        "and every page that uses that master loads them",
+                    )
+        if page_type in ("ContentPage", "DisplayPageTemplate") and not layout.get("masterPage"):
+            # Liferay's blank master has no header, footer or the site's global CSS and JS
+            self.error(
+                "masterPage",
+                "is required: name the site's master page (deploy it first); Liferay's blank master has none of the "
+                "site's header, footer, global CSS and JS",
+            )
         if page_type == "ContentPage":
             allowed |= {"friendlyUrl", "parentPage", "hiddenFromNavigation", "masterPage", "priority"}
         elif page_type == "DisplayPageTemplate":
@@ -1564,6 +1668,10 @@ class Assembler:
                     }
         if layout.get("masterPage"):
             settings["masterPageItemExternalReference"] = {"externalReferenceCode": layout["masterPage"]}
+
+        if page_type == "MasterPage":
+            self.global_bindings = self.global_client_extensions()
+            settings.update(self.global_bindings)
 
         if page_type == "DisplayPageTemplate" and "displays" in layout:
             self.display_type = self.object("displays", layout["displays"])
@@ -1687,7 +1795,25 @@ def widget_instances(elements):
     return found
 
 
-def verify(liferay, path, layout, expected, widget_configs):
+def binding_problems(where, sent, stored):
+    """Differences between the global CSS/JS bindings sent and those Liferay stored in a specification's settings."""
+    problems = []
+    for key, label in (("globalCSSClientExtensions", "global CSS"), ("globalJSClientExtensions", "global JS")):
+        if key not in sent:
+            continue
+        kept = {b.get("externalReferenceCode"): b.get("clientExtensionConfig") or {} for b in stored.get(key) or []}
+        wanted = {b["externalReferenceCode"]: b.get("clientExtensionConfig") or {} for b in sent[key]}
+        if set(kept) != set(wanted):
+            problems.append(f"{where} has {label} {sorted(kept)}, expected {sorted(wanted)}")
+            continue
+        for erc, config in wanted.items():
+            changed = {k: v for k, v in config.items() if k in kept[erc] and str(kept[erc][k]) != v}
+            if changed:
+                problems.append(f"{where}: {label} '{erc}' stored {kept[erc]}, expected {config}")
+    return problems
+
+
+def verify(liferay, path, layout, expected, widget_configs, global_bindings=None):
     status, data = liferay.request("GET", f"{path}?nestedFields=pageSpecifications")
     if status != 200:
         return [f"could not read the page back (HTTP {status})"]
@@ -1729,6 +1855,7 @@ def verify(liferay, path, layout, expected, widget_configs):
             != layout["masterPage"]
         ):
             problems.append(f"specification '{erc}' does not use master page '{layout['masterPage']}'")
+        problems += binding_problems(f"specification '{erc}'", global_bindings or {}, settings)
     if "priority" in layout and (data.get("pageSettings") or {}).get("priority") != layout["priority"]:
         problems.append(
             f"priority is {(data.get('pageSettings') or {}).get('priority')}, expected {layout['priority']}"
@@ -1881,11 +2008,15 @@ def main():
         sys.exit(f"Error: Liferay rejected the page (HTTP {status}): {detail}")
     if layout.get("permissions"):
         set_permissions(liferay, f"{path}/permissions", layout["permissions"])
-    problems = verify(liferay, path, layout, assembler.element_count, assembler.widget_configs)
+    problems = verify(
+        liferay, path, layout, assembler.element_count, assembler.widget_configs, assembler.global_bindings
+    )
     if problems:
         # A first deploy sometimes reads back a specification still in Draft for a moment (P8): look again once
         time.sleep(5)
-        problems = verify(liferay, path, layout, assembler.element_count, assembler.widget_configs)
+        problems = verify(
+            liferay, path, layout, assembler.element_count, assembler.widget_configs, assembler.global_bindings
+        )
     if problems:
         print(f"Error: {kind} '{layout['page']}' was sent but does not match the layout:")
         for problem in problems:

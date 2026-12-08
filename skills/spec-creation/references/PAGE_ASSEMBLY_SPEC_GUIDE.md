@@ -18,9 +18,10 @@ Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a sit
 *   **Page ERC:** Stable External Reference Code of this page (letters, digits, `-`, `_`).
 *   **Page Name:** Name per language, when the demo uses more than one.
 *   **Friendly URL (content pages):** URL path per language, starting with `/`.
-*   **Master Page ERC (content pages and display page templates):** The master page this page uses.
+*   **Master Page ERC (content pages and display page templates):** The site's master page this page uses. Required: never Liferay's blank master, which has none of the site's header, footer, global CSS and JS.
 *   **Displays (display page templates):** the object or CMS content structure (by ERC) whose items the template shows, and whether it is the default template for that type.
 *   **Style Book Key:** The Style Book the page uses (its folder name in `liferay/stylebooks/`).
+*   **Global CSS / JS:** master pages only: the global CSS and JS client extensions (by id) the whole site loads, or `None`. Every page using the master loads them; content pages and display page templates say `None` and use that master. For a global JS extension, say `bottom` when the script must load at the end of the page.
 *   **Navigation (content pages):** the parent page ERC if the page sits below another one, and whether it is hidden from navigation menus.
 *   **View Permissions:** who may see the page (e.g. everyone, signed-in users only, a role), when it is not public.
 
