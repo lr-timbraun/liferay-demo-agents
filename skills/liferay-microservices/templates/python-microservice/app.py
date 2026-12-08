@@ -1,12 +1,14 @@
 """Backend actions of the ACME claims demo. Replace the example logic with the rules of the spec.
 
-Liferay calls every route below with a JWT; liferay.verify() checks it and returns a client that acts
-as the user who triggered the action. Payloads (verified on Liferay 2026.Q4):
-- object action: objectActionTriggerKey, classPK (entry id), userId, userName, preferredLanguageId,
-  objectEntry.values (field values), objectEntryDTO<ObjectName> (the entry as the REST API returns it).
-- workflow action: entryClassPK, entryClassName, entryType, taskName, nextTransitionNames, userId,
-  entryDTO (the entry), transitionURL (relative path; POST {"transitionName": ...} to it to complete
-  the task - only works when the task is assigned to the triggering user, e.g. <assignments><user/>).
+Liferay calls every route below with a JWT; liferay.verify() checks it and returns a client that acts as the token's
+user. Payloads and answers (MICROSERVICE_GUIDE.md, checked against Liferay's source and on Liferay 2026.Q4):
+- object action: classPK (entry id), objectActionTriggerKey, objectEntry.values (field values), userId, userName,
+  preferredLanguageId. Liferay does not wait for the answer; the token is the triggering user's.
+- workflow action: entryClassPK, taskName, nextTransitionNames, transitionURL, entryDTO with the entry's fields at its
+  top level (entryDTO["claimedAmount"], not under "properties"). Liferay does not wait for the answer; the token is the
+  task's first assignee's when that is a user (assign the task to <user/>), else default-service-account's.
+- validation rule: the entry with its fields at the top level. Liferay waits for {"validationCriteriaMet": true|false}:
+  false, an error or no answer blocks the save with the rule's error message. The token is default-service-account's.
 """
 
 import logging
@@ -49,7 +51,8 @@ async def auto_approve(request: Request):
     """Workflow action (onEntry of the 'review' task): approves small claims automatically."""
     token, claims, portal = liferay.verify(request)
     payload = await request.json()
-    amount = float(((payload.get("entryDTO") or {}).get("properties") or {}).get("claimedAmount") or 0)
+    # The entry's fields are at the top level of entryDTO (Liferay flattens its properties)
+    amount = float((payload.get("entryDTO") or {}).get("claimedAmount") or 0)
     if amount >= 1000:
         log.info("WORKFLOW claim %s stays in review (amount %s)", payload["entryClassPK"], amount)
         return {"transition": None}
@@ -60,3 +63,16 @@ async def auto_approve(request: Request):
         raise HTTPException(400, str(error)) from error
     log.info("WORKFLOW claim %s approved automatically (amount %s)", payload["entryClassPK"], amount)
     return {"transition": "approve"}
+
+
+@app.post("/claims/validate")
+async def validate_claim(request: Request):
+    """Validation rule on ACME_CLAIM: blocks a claim above the policy limit. Liferay shows the rule's error message."""
+    liferay.verify(request)
+    entry = await request.json()
+    amount = float(entry.get("claimedAmount") or 0)
+    valid = amount <= 50000
+    log.info(
+        "VALIDATE claim %s: amount %s %s", entry.get("externalReferenceCode"), amount, "ok" if valid else "blocked"
+    )
+    return {"validationCriteriaMet": valid}

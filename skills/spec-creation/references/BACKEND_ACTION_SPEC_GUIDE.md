@@ -1,6 +1,6 @@
 # Specification Guide: Backend Actions (`liferay/specs/backend-actions/`)
 
-A Backend Action specification describes one microservice client extension that Liferay calls when something happens: an object entry is added or updated, a user clicks an action button on an entry, or a workflow reaches a node. The service applies business rules, then updates entries, creates entries, moves the workflow on or calls an external system. Write one when the demo needs logic that object fields, validations, notifications and workflows cannot express on their own (scoring, routing, calculations, integrations). The microservice-agent builds it from this file alone, so every trigger, rule, value and text is written out here.
+A Backend Action specification describes one microservice client extension that Liferay calls when something happens: an object entry is added or updated, a user clicks an action button on an entry, a workflow reaches a node, or an entry is saved and must pass a check. The service applies business rules, then updates entries, creates entries, moves the workflow on or calls an external system. Write one when the demo needs logic that object fields, validations, notifications and workflows cannot express on their own (scoring, routing, calculations, integrations). The microservice-agent builds it from this file alone, so every trigger, rule, value and text is written out here.
 
 Name the file after the client extension project: `liferay/specs/backend-actions/<project-name>-spec.md`. One spec per project; a project may hold several handlers (e.g. one for an object event and one for a workflow step) when they belong to the same business process.
 
@@ -24,13 +24,14 @@ Two rules apply to every backend action:
 ### 2. Triggers
 One row per handler:
 *   **Extension ID:** the key in `client-extension.yaml` (lowercase, `-`), e.g. `everflow-claim-scoring-on-add`. Object actions and Kaleo definitions refer to the handler by this id.
-*   **Type:** `objectAction` or `workflowAction`.
+*   **Type:** `objectAction`, `workflowAction` or `objectValidationRule`.
 *   **Route:** the path the service serves for this handler, e.g. `/object/claim-added`.
-*   **Object action trigger:** the object ERC, the event (`onAfterAdd`, `onAfterUpdate`, `onAfterDelete`, or `standalone` for a button in the entry's action menu), the object action name and label per language, an optional condition expression (e.g. `status == "submitted"`), and for `standalone` the error message per language shown when the action fails.
-*   **Workflow action trigger:** the workflow name, the node and whether it runs on entry or exit, and the transition the service takes afterwards (or `None` when the workflow moves on by itself). The service can only take a transition on a task assigned to the user who triggered the workflow (`<assignments><user/></assignments>`); state that assignment in the workflow's spec.
+*   **Object action trigger:** the object ERC, the event (`onAfterAdd`, `onAfterUpdate`, `onAfterDelete`, or `standalone` for a button in the entry's action menu), the object action name and label per language, an optional condition expression (e.g. `status == "submitted"`), Liferay doesn't wait for the service's answer: the action always shows as successful, so the spec's Verification names the log line instead.
+*   **Workflow action trigger:** the workflow name, the node and whether it runs on entry or exit, and the transition the service takes afterwards (or `None` when the workflow moves on by itself). The service can only take a transition on a task assigned to a user: the token belongs to the task's first assignee, and with a role assignment it belongs to Liferay's `default-service-account`. Assign the task to `<assignments><user/></assignments>` (the entry's creator) and state that in the workflow's spec.
+*   **Validation rule trigger:** the object ERC, the rule's ERC (uppercase, e.g. `EVERFLOW_CLAIM_LIMIT`), its label per language, and the error message per language shown when the service answers that the entry is invalid. Liferay waits for the answer on every save, and blocks every save while the service is down: keep the check fast and without calls back to Liferay.
 
 ### 3. Authorization
-*   **OAuth2 Application:** the ERC of the OAuth2 application the extension declares, always a `user agent` application (the service acts as the user who triggered the event), and the exact scopes: for a custom object its lowercase internal name, e.g. `c_claim.everything` for the object `Claim`; `Liferay.Headless.Admin.Workflow.everything` to take workflow transitions; `Liferay.Headless.<Name>.everything` for other APIs.
+*   **OAuth2 Application:** the ERC of the OAuth2 application the extension declares, always a `user agent` application (the service calls back with the token Liferay sends: the triggering user's for object actions, the task assignee's for workflow actions), and the exact scopes: for a custom object its lowercase internal name, e.g. `c_claim.everything` for the object `Claim`; `Liferay.Headless.Admin.Workflow.everything` to take workflow transitions; `Liferay.Headless.<Name>.everything` for other APIs.
 *   **External Credentials:** environment variable names for external systems (never their values), or `None`.
 
 ### 4. Input

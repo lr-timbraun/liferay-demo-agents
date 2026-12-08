@@ -13,6 +13,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
   - token verification, scope names and the routes Liferay writes;
   - the scope grant check after a Liferay start.
 - The Python microservice template answers CORS requests from the instance's own domains, so custom elements can call it from the browser.
+- **Validation rules for microservices:** both templates have an `objectValidationRule` route, and `deploy_microservice.py` wires the rules listed in `object-validation-rules.json` to their objects. Liferay waits for the answer and blocks the save with the rule's error message.
 
 ### Changed
 
@@ -20,9 +21,13 @@ All notable changes to LDA are documented in this file. The format follows [Keep
   - The application gets the service's public route, where browsers call it.
   - Each action gets the service container's address, where Liferay calls it.
   - Projects generated earlier need no change: deploy them again with the script.
+- **Stricter token check in the Python microservice template:** `liferay.verify()` also requires the type `at+jwt`, reads the application's client id from the routes, caches Liferay's keys and refuses unknown ones instead of trying the first key. For projects generated earlier, replace `liferay.py` with the template's.
+- **Microservice guide corrected against Liferay's source:** Liferay doesn't wait for object and workflow actions; a workflow action's token belongs to the task's first assignee (or `default-service-account`); the full object action payload; `allowedObjectDefinitionNames`, now set in both templates.
 
 ### Fixed
 
+- **Workflow actions read the wrong payload path.** The microservice skill taught `entryDTO.properties.<field>`, but Liferay sends the entry's fields at the top level of `entryDTO`, so generated workflow actions saw empty values and took the wrong path (for example, approving every claim). Microservices generated earlier: replace `entryDTO["properties"]["<field>"]` with `entryDTO["<field>"]` in Python, and `entry.optJSONObject("properties", ...).opt...("<field>")` with `entry.opt...("<field>")` in Spring Boot.
+- The Python microservice template read its working directory as Liferay's routes when a `LIFERAY_ROUTES_*` variable was unset.
 - Microservice actions failed after `ldm run` or a restore, because LDM switched the service's scheme to https while the service listens on http.
 
 ### Removed

@@ -1,17 +1,17 @@
 ---
 name: liferay-microservices
-description: Builds and deploys one microservice client extension (Spring Boot or Python) that handles object actions and workflow actions (verifies Liferay's token, calls back as the triggering user), runs it as an LDM container, wires its object actions and verifies it.
+description: Builds and deploys one microservice client extension (Spring Boot or Python) that handles object actions, workflow actions and validation rules (verifies Liferay's token, calls back with the caller's token), runs it as an LDM container, wires its object actions and validation rules and verifies it.
 ---
 
 # Skill: Microservices (Backend Actions)
 
 ## Description
-A backend action is a microservice client extension in `liferay/client-extensions/<project>/`, built from `templates/spring-boot-microservice/` or `templates/python-microservice/` (the spec names the runtime) and deployed by `scripts/deploy_microservice.py`, which runs it as a container next to Liferay, wires its object actions and verifies that Liferay can reach it.
+A backend action is a microservice client extension in `liferay/client-extensions/<project>/`, built from `templates/spring-boot-microservice/` or `templates/python-microservice/` (the spec names the runtime) and deployed by `scripts/deploy_microservice.py`, which runs it as a container next to Liferay, wires its object actions and validation rules and verifies that Liferay can reach it.
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
 Before writing the project, read:
-- **[references/MICROSERVICE_GUIDE.md](references/MICROSERVICE_GUIDE.md)**: project layout, descriptor, scopes, payloads, workflow rules, deployment.
+- **[references/MICROSERVICE_GUIDE.md](references/MICROSERVICE_GUIDE.md)**: project layout, descriptor, token checks, whose token each call carries, what Liferay does with the answer, payloads, validation rules, deployment.
 - The api-usage skill's **[OAUTH2_GUIDE.md](../api-usage/references/OAUTH2_GUIDE.md)**: the OAuth application, token verification, calling Liferay back, scope names, the routes, and calls from custom elements (CORS).
 - The template of the spec's runtime: **[templates/spring-boot-microservice/](templates/spring-boot-microservice/)** or **[templates/python-microservice/](templates/python-microservice/)**.
 
@@ -20,8 +20,8 @@ Never invent payload fields or callback URLs: use the ones the guide documents.
 ## Workflow
 
 1. **Copy the template** to `liferay/client-extensions/<project>/` and rename the ERCs, routes, `LCP.json` id and the application ERC to the spec's names.
-2. **Implement the spec's logic**, one route per action (Spring Boot: one `@RestController`; Python: one route in `app.py`), calling back with the caller's token. Mock external services as the spec states. Log one line per handled action (the spec's Verification names it).
-3. **List the object events** in `object-actions.json`.
+2. **Implement the spec's logic**, one route per action or validation rule (Spring Boot: one `@RestController`; Python: one route in `app.py`), calling back with the caller's token. Delete the template's example routes the spec doesn't need, with their entries in `client-extension.yaml`. Mock external services as the spec states. Log one line per handled action (the spec's Verification names it).
+3. **List the object events** in `object-actions.json`, and each validation rule's object and error message in `object-validation-rules.json` (delete the file when the spec has no validation rule).
 4. **Validate offline:**
    ```
    python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --check

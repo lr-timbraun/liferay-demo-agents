@@ -20,7 +20,9 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Object action (onAfterAdd on ACME_CLAIM): sets the priority from the claimed amount.
  * Payload: objectActionTriggerKey, classPK (entry id), userId, userName, objectEntry.values (field
- * values) and objectEntryDTO[ObjectName] (the entry as the REST API returns it).
+ * values) and objectEntryDTO[ObjectName] (the entry as the REST API returns it). Liferay does not
+ * wait for the answer and shows the action as successful anyway: log the outcome. The token
+ * belongs to the user who triggered the action.
  */
 @RequestMapping("/claims/triage")
 @RestController

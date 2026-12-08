@@ -10,7 +10,7 @@ Sources: Liferay's source (`oauth2-provider-service` and `oauth2-provider-web`, 
 |---|---|---|
 | Custom element → Liferay's own APIs | `Liferay.Util.fetch`: the user's session and CSRF token | None |
 | Custom element → microservice | `OAuth2Client` from `@liferay/oauth2-provider-web/client`: a token for the signed-in user | `oAuthApplicationUserAgent` |
-| Liferay → microservice (object action, workflow action, validation, notification) | Liferay sends a token for the user who triggered the event | `oAuthApplicationUserAgent` |
+| Liferay → microservice (object action, workflow action, validation, notification) | Liferay sends a token: the triggering user's for object actions, the task's first assignee's for workflow actions, `default-service-account`'s for validation rules (the liferay-microservices skill's guide, "Whose token it is") | `oAuthApplicationUserAgent` |
 | Microservice → Liferay, during a call | The caller's token, passed on unchanged: Liferay sees the same user | (the caller's) |
 | Microservice → Liferay, with no caller (scheduled or background job) | Client credentials, as a service user | `oAuthApplicationHeadlessServer` |
 
@@ -105,11 +105,12 @@ Every call from Liferay or from a custom element carries `Authorization: Bearer 
 
 1. The signature, against Liferay's keys at `<erc>.oauth2.jwks.uri` (`/o/oauth2/jwks`) on the instance's main domain.
 2. That the token was issued for this service's application: its `client_id` claim equals `<erc>.oauth2.user.agent.client.id` (or the application's `client_id` from `GET /o/oauth2/application?externalReferenceCode=<erc>`).
+3. The header type `at+jwt` and the expiry.
 
-Liferay's tokens have no audience check to rely on. Never accept a token without both checks.
+Liferay's tokens have no audience to rely on, and their `iss` is the requesting host or, for tokens Liferay issues itself (actions), the instance's web id, so neither identifies the service. Never accept a token without the signature and client id checks.
 
 - **Spring Boot:** Liferay's library does it (`LiferayOAuth2ResourceServerEnableWebSecurity`). Set `liferay.oauth.application.external.reference.codes` (the application ERCs, comma-separated); the service doesn't start without it. Paths in `liferay.oauth.urls.excludes` (for example `/ready`) need no token. A controller receives the `Jwt`; `BaseRestController`'s `get`, `post` and `patch` take `"Bearer " + jwt.getTokenValue()`.
-- **Python:** the template's `liferay.verify(request)` does both checks and returns a client that calls Liferay with the caller's token.
+- **Python:** the template's `liferay.verify(request)` does all three checks, caches Liferay's keys, and returns a client that calls Liferay with the caller's token.
 
 To call Liferay back, pass the caller's token on. Liferay applies that user's permissions, narrowed to the application's scopes. Never store a token or exchange it for another one.
 

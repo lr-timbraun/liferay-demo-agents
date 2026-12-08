@@ -20,8 +20,9 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 2. Triggers
 | Extension ID | Type | Route | Trigger | Condition | Label (per language) | Error Message (per language) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| [project-name-on-add] | [objectAction] | [/object/entry-added] | [OBJECT_ERC, onAfterAdd] | [status == "submitted" / -] | [en_US: Label] | [- / en_US: Message] |
+| [project-name-on-add] | [objectAction] | [/object/entry-added] | [OBJECT_ERC, onAfterAdd] | [status == "submitted" / -] | [en_US: Label] | [-] |
 | [project-name-review] | [workflowAction] | [/workflow/review] | [workflow-name, node [review], on entry; then transition [approve / None]] | [-] | [-] | [-] |
+| [project-name-limit] | [objectValidationRule] | [/object/validate] | [OBJECT_ERC, rule ERC [OBJECT_LIMIT]] | [-] | [en_US: Label] | [en_US: Message shown when the save is blocked] |
 
 ## 3. Authorization
 *   **OAuth2 Application:** [oauth-app-erc] (user agent)
