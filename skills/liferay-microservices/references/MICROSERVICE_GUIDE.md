@@ -13,7 +13,22 @@ The spec names one of two runtimes; both templates are tested end to end:
 
 ## Project layout
 
-Copy the template to `liferay/client-extensions/<project>/` (project name: lowercase words with `-`, e.g. `acme-claims-actions`) and adapt it. Python:
+Create the project with the deploy script (project name: lowercase words with `-`, e.g. `acme-claims-actions`):
+
+```
+python <skill_dir>/scripts/deploy_microservice.py --new <project> --stack python|spring-boot [--title "<Display Name>"]
+```
+
+It copies the template to `liferay/client-extensions/<project>/` and derives every name that the files repeat from `<project>`, so they agree:
+
+| Name | Value | Where |
+| --- | --- | --- |
+| OAuth application ERC | `<project>-oaua` | `client-extension.yaml` (the application and every function's `oAuth2ApplicationExternalReferenceCode`), `LCP.json` env, `application-default.properties` |
+| Function ERCs | `<project>-triage`, `<project>-auto-approve`, `<project>-amount-limit` | the template's examples: replace them with the spec's functions, named `<project>-<what it does>` |
+| `LCP.json` id | `<project>` without `-` | the container is `<ldm project>-<id>` |
+| Java package, application class | `com.<words>`, `<Project>Application` | Spring Boot only |
+
+`object-actions.json` and `object-validation-rules.json` start as empty lists, so the new project deploys before any object exists; the template's files show the format. `--check` reports a project whose names have drifted apart: a different application ERC in one file, a port that differs between `client-extension.yaml`, `LCP.json`, the `Dockerfile` and `server.port`, a wrong `LCP.json` id or routes variable, and a function whose `resourcePath` no route in the code serves. Python:
 
 | File | Purpose |
 | --- | --- |

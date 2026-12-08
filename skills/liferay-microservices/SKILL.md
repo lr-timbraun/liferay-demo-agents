@@ -19,18 +19,23 @@ Never invent payload fields or callback URLs: use the ones the guide documents.
 
 ## Workflow
 
-1. **Copy the template** to `liferay/client-extensions/<project>/` and rename the ERCs, routes, `LCP.json` id and the application ERC to the spec's names.
-2. **Implement the spec's logic**, one route per action or validation rule (Spring Boot: one `@RestController`; Python: one route in `app.py`), calling back with the caller's token. Delete the template's example routes the spec doesn't need, with their entries in `client-extension.yaml`. Mock external services as the spec states. Log one line per handled action (the spec's Verification names it).
-3. **List the object events** in `object-actions.json`, and each validation rule's object and error message in `object-validation-rules.json` (delete the file when the spec has no validation rule).
+1. **Create the project** from the spec's runtime (from the LDM project root):
+   ```
+   python <skill_dir>/scripts/deploy_microservice.py --new <project> --stack python|spring-boot
+   ```
+   It derives every name from `<project>`, consistently across the files: the OAuth application ERC `<project>-oaua`, `LCP.json`'s id, the example functions' ERCs (`<project>-<suffix>`) and for Spring Boot the Java package and application class. Never copy the template by hand.
+2. **Implement the spec's logic**, one route per action or validation rule (Spring Boot: one `@RestController`; Python: one route in `app.py`), calling back with the caller's token. Replace the template's example functions (route and `client-extension.yaml` entry) with the spec's, and delete the ones it doesn't need. Name new functions `<project>-<what it does>`. Mock external services as the spec states. Log one line per handled action (the spec's Verification names it).
+3. **List the object events** in `object-actions.json`, and each validation rule's object and error message in `object-validation-rules.json`. `--new` creates both as empty lists; the template's files show the format.
 4. **Validate offline:**
    ```
    python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --check
    ```
+   Fix every problem, and every warning unless the spec needs otherwise. Besides the files, it checks that the OAuth application ERC, the port and `LCP.json`'s id agree across the files, and that the code serves every function's `resourcePath`.
 5. **Deploy** (from the LDM project root), the same command without `--check`. Exit code 2 on the first deployment means the user must run `ldm stop` and `ldm run` once (report this to the Orchestrator), then run the script again. Success ends with `deployed and verified`.
 6. **After every Liferay restart**, run the same command with `--verify`: Liferay can drop the OAuth application's scope grants when it starts, and `--verify` checks and repairs them, and the routes LDM breaks on 2026.Q4 (see the guide, "After Every Liferay Start").
 7. **To remove a deployed microservice**, run the same command with `--remove` before deleting its folder (see the guide, "Removing a Microservice").
 
 ## Available Resources
-- Deployment script: `scripts/deploy_microservice.py` (`--check`, `--verify`, `--remove`)
+- Deployment script: `scripts/deploy_microservice.py` (`--new`, `--check`, `--verify`, `--remove`)
 - Guide: `references/MICROSERVICE_GUIDE.md`
 - Templates: `templates/spring-boot-microservice/`, `templates/python-microservice/`

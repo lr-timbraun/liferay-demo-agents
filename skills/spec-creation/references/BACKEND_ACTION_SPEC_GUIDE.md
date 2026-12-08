@@ -23,7 +23,7 @@ Two rules apply to every backend action:
 
 ### 2. Triggers
 One row per handler:
-*   **Extension ID:** the key in `client-extension.yaml` (lowercase, `-`), e.g. `everflow-claim-scoring-on-add`. Object actions and Kaleo definitions refer to the handler by this id.
+*   **Extension ID:** the key in `client-extension.yaml` (lowercase, `-`), starting with the project name, e.g. `everflow-claim-scoring-on-add`. Object actions and Kaleo definitions refer to the handler by this id.
 *   **Type:** `objectAction`, `workflowAction` or `objectValidationRule`.
 *   **Route:** the path the service serves for this handler, e.g. `/object/claim-added`.
 *   **Object action trigger:** the object ERC, the event (`onAfterAdd`, `onAfterUpdate`, `onAfterDelete`, or `standalone` for a button in the entry's action menu), the object action name and label per language, an optional condition expression (e.g. `status == "submitted"`), Liferay doesn't wait for the service's answer: the action always shows as successful, so the spec's Verification names the log line instead.
@@ -31,7 +31,7 @@ One row per handler:
 *   **Validation rule trigger:** the object ERC, the rule's ERC (uppercase, e.g. `EVERFLOW_CLAIM_LIMIT`), its label per language, and the error message per language shown when the service answers that the entry is invalid. Liferay waits for the answer on every save, and blocks every save while the service is down: keep the check fast and without calls back to Liferay.
 
 ### 3. Authorization
-*   **OAuth2 Application:** the ERC of the OAuth2 application the extension declares, always a `user agent` application (the service calls back with the token Liferay sends: the triggering user's for object actions, the task assignee's for workflow actions), and the exact scopes: for a custom object its lowercase internal name, e.g. `c_claim.everything` for the object `Claim`; `Liferay.Headless.Admin.Workflow.everything` to take workflow transitions; `Liferay.Headless.<Name>.everything` for other APIs.
+*   **OAuth2 Application:** the ERC of the OAuth2 application the extension declares, `<Project Name>-oaua` (the deploy script derives it), always a `user agent` application (the service calls back with the token Liferay sends: the triggering user's for object actions, the task assignee's for workflow actions), and the exact scopes: for a custom object its lowercase internal name, e.g. `c_claim.everything` for the object `Claim`; `Liferay.Headless.Admin.Workflow.everything` to take workflow transitions; `Liferay.Headless.<Name>.everything` for other APIs.
 *   **External Credentials:** environment variable names for external systems (never their values), or `None`.
 
 ### 4. Input

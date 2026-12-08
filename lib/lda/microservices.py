@@ -9,6 +9,7 @@ It also wires a built extension's addresses for LDM (wire_addresses), and holds 
 deploy_microservice.py applies (repair_dxp_routes, the image override), each tracked in its own LDA issue.
 """
 
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -197,8 +198,6 @@ def validation_rule_problems(rules, descriptor_text):
                     f'{where}.{key}: a text per language is required ({{"en-US": ...}})'
                     + ("; Liferay shows it when the service answers false" if key == "errorMessage" else "")
                 )
-    for erc in sorted(executors - {r.get("rule") for r in rules if isinstance(r, dict)}):
-        problems.append(f"objectValidationRule '{erc}' is not wired to an object in object-validation-rules.json")
     return problems
 
 
@@ -213,6 +212,272 @@ def validation_rule_body(rule):
         "outputType": "fullValidation",
         "script": "",
     }
+
+
+# ---- New projects from the templates, and the names that must agree across a project's files -------------------
+
+PROJECT_NAME = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+STACKS = {"python": "python-microservice", "spring-boot": "spring-boot-microservice"}
+#: LCP.json keeps Liferay Cloud's routes paths, as in Liferay's samples; LDM sets its own on purpose (#151).
+ROUTES_VARIABLES = {
+    "LIFERAY_ROUTES_CLIENT_EXTENSION": "/etc/liferay/lxc/ext-init-metadata",
+    "LIFERAY_ROUTES_DXP": "/etc/liferay/lxc/dxp-metadata",
+}
+#: The names the templates use, which scaffold() derives from the new project's name.
+_TEMPLATE_NAME = "acme-claims-actions"
+_TEMPLATE_PACKAGE = "com.acme.claims"
+_TEMPLATE_APPLICATION_CLASS = "ClaimsActionsApplication"
+_TEMPLATE_TITLE = "ACME Claims Actions"
+#: Display names of the templates' example functions; a project that still has them hasn't replaced the examples.
+TEMPLATE_EXAMPLE_NAMES = {"ACME Claim Triage", "ACME Claim Auto Approval", "ACME Claim Amount Limit"}
+_SKIPPED_PARTS = {".gradle", "bin", "build", "dist", "node_modules", "__pycache__"}
+_JAVA_KEYWORDS = set(
+    "abstract assert boolean break byte case catch char class const continue default do double else enum extends "
+    "false final finally float for goto if implements import instanceof int interface long native new null package "
+    "private protected public return short static strictfp super switch synchronized this throw throws transient "
+    "true try void volatile while".split()
+)
+
+
+def lcp_id(name):
+    """LCP.json's id: the project name without '-' (acme-orders-actions -> acmeordersactions)."""
+    return name.replace("-", "")
+
+
+def title_of(name):
+    return " ".join(part.capitalize() for part in name.split("-"))
+
+
+def application_erc(name):
+    return f"{name}-oaua"
+
+
+def java_package(name):
+    """com.<words> when every word is a Java identifier, else com.<LCP id>."""
+    parts = name.split("-")
+    if all(re.match(r"^[a-z][a-z0-9]*$", p) and p not in _JAVA_KEYWORDS for p in parts):
+        return "com." + ".".join(parts)
+    identifier = lcp_id(name)
+    return (
+        f"com.{identifier}"
+        if re.match(r"^[a-z]", identifier) and identifier not in _JAVA_KEYWORDS
+        else f"com.x{identifier}"
+    )
+
+
+def application_class(name):
+    return "".join(part.capitalize() for part in name.split("-")) + "Application"
+
+
+def scaffold(templates_dir, target, name, stack, title=None):
+    """
+    Copies a microservice template to target with every name derived from `name`: the OAuth application ERC
+    (<name>-oaua) everywhere it appears, the example functions' ERCs (<name>-<suffix>), the application's display
+    name, LCP.json's id, and for Spring Boot the Java package and application class. object-actions.json and
+    object-validation-rules.json start empty, so the new project deploys before any object exists. Returns the files.
+    """
+    if not PROJECT_NAME.match(name):
+        raise ValueError(f"'{name}' must be lowercase words joined by '-' (e.g. acme-orders-actions)")
+    if stack not in STACKS:
+        raise ValueError(f"unknown stack '{stack}' (one of {sorted(STACKS)})")
+    template, target = Path(templates_dir) / STACKS[stack], Path(target)
+    if target.exists():
+        raise ValueError(f"{target} already exists")
+    package = java_package(name)
+    replacements = [
+        (application_erc(_TEMPLATE_NAME), application_erc(name)),
+        (_TEMPLATE_NAME, name),
+        (_TEMPLATE_NAME.rsplit("-", 1)[0] + "-", name + "-"),  # example function ERCs: acme-claims-triage
+        (lcp_id(_TEMPLATE_NAME), lcp_id(name)),
+        (_TEMPLATE_TITLE, title or title_of(name)),
+        (_TEMPLATE_APPLICATION_CLASS, application_class(name)),
+        (f"package {_TEMPLATE_PACKAGE};", f"package {package};"),
+    ]
+    template_package_dir = Path(*_TEMPLATE_PACKAGE.split("."))
+    written = []
+    for source in sorted(template.rglob("*")):
+        relative = source.relative_to(template)
+        if source.is_dir() or _SKIPPED_PARTS & set(relative.parts):
+            continue
+        parts = relative.parts
+        java_root = ("src", "main", "java")
+        if parts[:3] == java_root and Path(*parts[3:]).parent == template_package_dir:
+            relative = Path(
+                *java_root,
+                *package.split("."),
+                relative.name.replace(_TEMPLATE_APPLICATION_CLASS, application_class(name)),
+            )
+        destination = target / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if relative.name in ("object-actions.json", "object-validation-rules.json"):
+            destination.write_text("[]\n", encoding="utf-8")
+        else:
+            try:
+                text = source.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                destination.write_bytes(source.read_bytes())
+            else:
+                for old, new in replacements:
+                    text = text.replace(old, new)
+                destination.write_text(text, encoding="utf-8", newline="")
+        written.append(destination)
+    return written
+
+
+_PYTHON_ROUTE = re.compile(r"@app\.(?:get|post|put|patch|delete)\(\s*[\"']([^\"']+)[\"']")
+_JAVA_CLASS_MAPPING = re.compile(r"@RequestMapping\(\s*(?:(?:value|path)\s*=\s*)?\"([^\"]*)\"")
+_JAVA_METHOD_MAPPING = re.compile(
+    r"@(?:Get|Post|Put|Patch|Delete)Mapping(?:\(\s*(?:(?:value|path)\s*=\s*)?\"([^\"]*)\"\s*\))?"
+)
+
+
+def code_routes(project):
+    """The paths the project's code serves: @app.<method>("...") in Python, @RequestMapping + @<Method>Mapping in Java."""
+    project, routes = Path(project), set()
+    for source in project.glob("*.py"):
+        routes |= set(_PYTHON_ROUTE.findall(source.read_text(encoding="utf-8", errors="replace")))
+    for source in (project / "src" / "main" / "java").rglob("*.java"):
+        text = source.read_text(encoding="utf-8", errors="replace")
+        base = (_JAVA_CLASS_MAPPING.search(text) or [None, ""])[1]
+        methods = _JAVA_METHOD_MAPPING.findall(text)
+        for sub in methods or ([""] if base else []):
+            path = "/" + "/".join(p.strip("/") for p in (base, sub) if p.strip("/"))
+            routes.add(path)
+    return routes
+
+
+def _properties(path):
+    values = {}
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            key, sep, value = line.partition("=")
+            if sep and not line.lstrip().startswith("#"):
+                values[key.strip()] = value.strip()
+    return values
+
+
+def consistency_problems(project, descriptor_text, lcp):
+    """
+    (problems, warnings) for the names a microservice repeats across its files: the OAuth application ERC, the port,
+    LCP.json's id, the routes variables, and a route in the code for every function and the readiness path.
+    """
+    from lda.client_extensions import read_descriptor
+
+    project = Path(project)
+    problems, warnings = [], []
+    try:
+        descriptor = read_descriptor(descriptor_text)
+    except ValueError as error:
+        return [f"client-extension.yaml can't be read: {error}"], []
+    entries = {k: v for k, v in descriptor.items() if k != "assemble" and isinstance(v, dict)}
+    applications = [k for k, v in entries.items() if v.get("type") == "oAuthApplicationUserAgent"]
+    functions = {
+        k: v for k, v in entries.items() if v.get("type") in ("objectAction", "objectValidationRule", "workflowAction")
+    }
+    spring = (project / "build.gradle").is_file()
+    properties = _properties(project / "src" / "main" / "resources" / "application-default.properties")
+    env = lcp.get("env") or {}
+
+    if len(applications) != 1:
+        problems.append(f"client-extension.yaml needs exactly one oAuthApplicationUserAgent, found {applications}")
+    application = applications[0] if applications else None
+    if application:
+        if env.get("LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES") != application:
+            problems.append(
+                f"LCP.json env.LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES is "
+                f"'{env.get('LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES')}', but the OAuth application in "
+                f"client-extension.yaml is '{application}'"
+            )
+        if spring and properties.get("liferay.oauth.application.external.reference.codes") != application:
+            problems.append(
+                "application-default.properties liferay.oauth.application.external.reference.codes is "
+                f"'{properties.get('liferay.oauth.application.external.reference.codes')}', but the OAuth application "
+                f"in client-extension.yaml is '{application}'"
+            )
+        for erc, entry in functions.items():
+            if entry.get("oAuth2ApplicationExternalReferenceCode") != application:
+                problems.append(
+                    f"'{erc}' oAuth2ApplicationExternalReferenceCode is "
+                    f"'{entry.get('oAuth2ApplicationExternalReferenceCode')}', not the project's OAuth application "
+                    f"'{application}'"
+                )
+
+    expected_id = lcp_id(project.name)
+    if lcp.get("id") != expected_id:
+        problems.append(f"LCP.json id is '{lcp.get('id')}', expected '{expected_id}' (the project name without '-')")
+
+    for variable, value in ROUTES_VARIABLES.items():
+        if env.get(variable) != value:
+            problems.append(
+                f"LCP.json env.{variable} must be '{value}' (Liferay Cloud's path, as in Liferay's samples; LDM sets "
+                "its own on purpose)"
+            )
+
+    ports = {}
+    address = (entries.get(application) or {}).get(".serviceAddress", "") if application else ""
+    match = re.match(r"^localhost:(\d+)$", address)
+    if match:
+        ports["client-extension.yaml .serviceAddress"] = int(match.group(1))
+    elif application:
+        problems.append(f"'{application}' .serviceAddress must be 'localhost:<port>' (the script sets LDM's address)")
+    ports["LCP.json loadBalancer.targetPort"] = (lcp.get("loadBalancer") or {}).get("targetPort")
+    for index, port in enumerate(lcp.get("ports") or []):
+        ports[f"LCP.json ports[{index}].port"] = (port or {}).get("port")
+    for probe in ("livenessProbe", "readinessProbe"):
+        if probe in lcp:
+            ports[f"LCP.json {probe}.httpGet.port"] = ((lcp[probe] or {}).get("httpGet") or {}).get("port")
+    dockerfile = project / "Dockerfile"
+    docker_text = dockerfile.read_text(encoding="utf-8") if dockerfile.is_file() else ""
+    for index, port in enumerate(re.findall(r"^EXPOSE\s+(\d+)", docker_text, flags=re.M)):
+        ports["Dockerfile EXPOSE" + (f" #{index + 1}" if index else "")] = int(port)
+    if spring:
+        if "server.port" in properties:
+            ports["application-default.properties server.port"] = (
+                int(properties["server.port"]) if properties["server.port"].isdigit() else properties["server.port"]
+            )
+        else:
+            problems.append("application-default.properties needs server.port")
+    else:
+        uvicorn = re.search(r"--port[\"',\s]+(\d+)", docker_text)
+        if uvicorn:
+            ports["Dockerfile CMD --port"] = int(uvicorn.group(1))
+    distinct = {p for p in ports.values()}
+    if len(distinct) > 1:
+        problems.append(
+            "the port differs across files: " + ", ".join(f"{where} = {port}" for where, port in ports.items())
+        )
+
+    routes = code_routes(project)
+    readiness = ((lcp.get("readinessProbe") or {}).get("httpGet") or {}).get("path")
+    wanted = {erc: entry.get("resourcePath") for erc, entry in functions.items()}
+    if readiness:
+        wanted["LCP.json readinessProbe"] = readiness
+    for erc, path in wanted.items():
+        if not path:
+            problems.append(f"'{erc}' needs a resourcePath (the route Liferay calls)")
+        elif path not in routes:
+            where = "a @RequestMapping in src/main/java" if spring else "an @app.<method> route in *.py"
+            problems.append(f"'{erc}' calls {path}, but no code serves it ({where}; served: {sorted(routes)})")
+
+    rules_file = project / "object-validation-rules.json"
+    try:
+        rules = json.loads(rules_file.read_text(encoding="utf-8")) if rules_file.is_file() else []
+    except ValueError:
+        rules = []  # validate() reports the broken file
+    wired = {r.get("rule") for r in rules if isinstance(r, dict)} if isinstance(rules, list) else set()
+    for erc, entry in functions.items():
+        if entry.get("type") == "objectValidationRule" and erc not in wired:
+            warnings.append(
+                f"objectValidationRule '{erc}' is not wired to an object in object-validation-rules.json: it does "
+                "nothing until it is"
+            )
+    for erc, entry in functions.items():
+        if entry.get("name") in TEMPLATE_EXAMPLE_NAMES:
+            warnings.append(
+                f"'{erc}' is still the template's example ({entry['name']}): replace it with the spec's function or "
+                "delete it with its route"
+            )
+    return problems, warnings
 
 
 # ---- Workarounds for LDM bugs, each tracked in its own LDA issue; remove them once LDM has the fix --------------

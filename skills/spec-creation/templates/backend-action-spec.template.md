@@ -25,7 +25,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | [project-name-limit] | [objectValidationRule] | [/object/validate] | [OBJECT_ERC, rule ERC [OBJECT_LIMIT]] | [-] | [en_US: Label] | [en_US: Message shown when the save is blocked] |
 
 ## 3. Authorization
-*   **OAuth2 Application:** [oauth-app-erc] (user agent)
+*   **OAuth2 Application:** [project-name]-oaua (user agent)
 *   **Scopes:** [c_objectname.everything, Liferay.Headless.Admin.Workflow.everything, ...]
 *   **External Credentials:** [ENV_VARIABLE_NAME, ... | None]
 
