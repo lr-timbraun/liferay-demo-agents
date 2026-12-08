@@ -1,0 +1,18 @@
+assemble:
+    -   from: build/static
+        hashify: index.*
+        into: static
+custom-element-template:
+    cssURLs:
+        -   index.*.css
+    friendlyURLMapping: custom-element-template
+    htmlElementName: custom-element-template
+    instanceable: true
+    name: Custom Element Template
+    portletCategoryName: category.client-extensions
+    properties:
+        heading: Custom Element Template
+    type: customElement
+    urls:
+        -   index.*.js
+    useESM: true
