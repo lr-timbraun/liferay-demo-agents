@@ -527,7 +527,7 @@ def container_problems(workspace, ldm_project, project):
     problems = []
     status, _, health = state.partition(" ")
     if status != "running" or health not in ("", "healthy"):
-        problems.append(f"container {service} is {health or status}")
+        problems.append(f"container {service} is {status if status != 'running' else health}")
     routes = workspace / "routes" / "default"
     dxp = routes / "dxp"
     protocol = dxp / "com.liferay.lxc.dxp.server.protocol"
