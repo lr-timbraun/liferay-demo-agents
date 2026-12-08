@@ -113,6 +113,14 @@ def test_only_master_pages_take_bindings(page_type):
     assert assembler.global_bindings == {}
 
 
+@pytest.mark.parametrize("page_type", ["ContentPage", "DisplayPageTemplate"])
+def test_pages_need_a_master_page(page_type):
+    layout = {"type": page_type, "site": "L_GUEST", "page": "acme-page", "name": "Acme", "displays": "C_ACME"}
+    assembler = api.Assembler({**layout, "elements": []}, None)
+    assembler.build()
+    assert any(e.startswith("masterPage: is required") for e in assembler.errors), assembler.errors
+
+
 def test_custom_element_widget_still_resolves():
     assert api.Assembler({}, None).client_extension_type("acme-element") == "customElement"
 

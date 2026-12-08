@@ -1590,6 +1590,13 @@ class Assembler:
                         "belongs on the site's master page: bind global CSS and JS once in the MasterPage layout file, "
                         "and every page that uses that master loads them",
                     )
+        if page_type in ("ContentPage", "DisplayPageTemplate") and not layout.get("masterPage"):
+            # Liferay's blank master has no header, footer or the site's global CSS and JS
+            self.error(
+                "masterPage",
+                "is required: name the site's master page (deploy it first); Liferay's blank master has none of the "
+                "site's header, footer, global CSS and JS",
+            )
         if page_type == "ContentPage":
             allowed |= {"friendlyUrl", "parentPage", "hiddenFromNavigation", "masterPage", "priority"}
         elif page_type == "DisplayPageTemplate":

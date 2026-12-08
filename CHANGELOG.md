@@ -22,6 +22,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ### Changed
 
+- **Pages need a master page** (`page-creation`): content pages and display page templates must name the site's master page in `masterPage`; the script refuses a page on Liferay's blank master, which has none of the site's header, footer, global CSS and JS.
 - **One OAuth application for browser and Liferay calls:** `deploy_microservice.py` sets the LDM addresses in the built zip instead of in `client-extension.yaml`.
   - The application gets the service's public route, where browsers call it.
   - Each action gets the service container's address, where Liferay calls it.

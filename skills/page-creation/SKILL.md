@@ -47,7 +47,7 @@ Deploying the same layout file again replaces the page's layout, so redeploying 
 ## Design Rules
 
 - **Structure with built-in layout elements.** Use Containers for sections (spacing, background, width) and Grids for columns. Keep custom fragments for the components the design actually needs.
-- **Global elements belong to the master page.** Headers, navigation and footers go on the master page around its single DropZone; content pages reference it with `masterPage`. The site's global CSS and JS go there too (`globalCSS`, `globalJS`); the script refuses them on other pages.
+- **Global elements belong to the master page.** Headers, navigation and footers go on the master page around its single DropZone; every content page and display page template must reference it with `masterPage` (never Liferay's blank master; the script refuses a page without one). The site's global CSS and JS go there too (`globalCSS`, `globalJS`); the script refuses them on other pages.
 - **Repeating content uses a Collection Display** over CMS content (or, for business records, an object), never copies of the same fragment.
 - **Prefer CMS content over objects** for anything editors publish (news, offers, events, teams, testimonials): map fragments to content items instead of hardcoding texts that belong in the CMS.
 - **Link by reference, never by URL.** Links to pages use `page`, links to CMS items and object entries use `content`, images are `file` or `document` references; URLs are only for targets outside Liferay. The script rejects URLs into Liferay.
