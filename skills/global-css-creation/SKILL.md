@@ -1,29 +1,30 @@
 ---
 name: global-css-creation
-description: Structure, styling rules, and deployment descriptors for global CSS Client Extensions.
+description: Creates, checks, builds, hot-deploys and verifies one global CSS client extension (site-wide classes scoped so fragments always win) from the skill's template with a script.
 ---
 
-# Skill: Global CSS Creation (Styling overrides)
+# Skill: Global CSS Creation
 
 ## Description
-This skill provides guidelines and YAML schemas for configuring global CSS overrides inside Liferay Workspace client extension descriptors.
+A global CSS client extension is one stylesheet in `liferay/client-extensions/<name>/` that Liferay adds to the pages it is attached to. `scripts/deploy_global_css.py` creates the project from `templates/global-css/`, checks the descriptor and the CSS scoping rules, builds only this project, hot-deploys it into LDM's `deploy/` folder (no container) and verifies it.
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
-You MUST NOT attempt to configure stylesheet descriptors from memory. You MUST load and read these files BEFORE executing global CSS creation tasks:
-- **Liferay CSS Client Extension Guide**: Read **[references/LIFERAY_CSS_CLIENT_EXTENSION_GUIDE.md](references/LIFERAY_CSS_CLIENT_EXTENSION_GUIDE.md)** to obtain the exact YAML properties.
+Before writing any CSS, read **[references/GLOBAL_CSS_GUIDE.md](references/GLOBAL_CSS_GUIDE.md)**. It covers when to use global CSS instead of Style Book tokens, `client-extension.yaml` with hashify and scope, the scoping rules the check enforces, and attaching the CSS to the master page.
 
-## Supplemental Guidance
+## Workflow
 
-### 1. File Location
-- Place your CSS files under the `liferay/client-extensions/{extension_name}/` directory.
-- Ensure the folder contains a valid `client-extension.yaml` file defining the extension metadata.
+Run every command from the LDM project root.
 
-### 2. CSS Namespacing & Administrative Scope Protection
-- **CRITICAL SCOPING RULE:** To prevent custom styling rules from leaking into and breaking Liferay's administrative overlays, control panels, editing frames, or page-editor sidebars, you MUST NOT write raw global element selectors (like `body`, `button`, `a`, `div`, `.btn`, `.form-control`) inside your global `custom.css`.
-- **Strict Scoping:** All custom global CSS selectors MUST be strictly namespaced under a site-specific parent class or a unique container wrapper (for example, wrapping overrides inside site-specific body classes or unique layout containers like `.site-name-wrapper .btn`). This guarantees that Liferay's parent workspace and administrative controls remain fully isolated and completely unaffected.
+1. **Create:** `python <skill_dir>/scripts/deploy_global_css.py --new <ERC> [--title "<Display Name>"]`, with the spec's ERC.
+2. **Write the spec's rules** in the project's `global.css` (folder `assets`): every selector under `:where(#wrapper)`, only classes of your own, only tokens.
+3. **Check:** `python <skill_dir>/scripts/deploy_global_css.py <ERC> --check`. Fix every problem, and every warning unless the spec needs otherwise.
+4. **Deploy:** the same command without `--check`. Done when it prints `Global CSS '<ERC>' deployed and verified`.
+5. **Attach** it to the master page with page-creation (scope `layout`, the default).
+
+Never build or deploy by hand: no Gradle or `ldm deploy` calls, and no copies into LDM's folders.
 
 ## Available Resources
-- Liferay CSS Client Extension Guide: `references/LIFERAY_CSS_CLIENT_EXTENSION_GUIDE.md`
-- Descriptor Template: `templates/client-extension.yaml`
-- Stylesheet Template: `templates/custom.css`
+- Script: `scripts/deploy_global_css.py` (`--new`, `--check`, `--dry-run`)
+- Guide: `references/GLOBAL_CSS_GUIDE.md`
+- Template: `templates/global-css/`

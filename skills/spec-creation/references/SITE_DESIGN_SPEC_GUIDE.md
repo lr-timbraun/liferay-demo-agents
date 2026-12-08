@@ -15,7 +15,7 @@ Every Site Design specification file MUST implement the following sections. The 
 ### 1. Target and Deliverables
 *   **Target Site:** name and ERC of the site the design is applied to.
 *   **Style Book:** key (its folder name; pages refer to it by this key), display name, and the ERC of the design library it is deployed into (from the site spec).
-*   **Global CSS / JS Extensions:** id and purpose of each global CSS or JS client extension to build, or `None`.
+*   **Global CSS / JS Extensions:** id and purpose of each global CSS or JS client extension to build, or `None`. For global CSS, list every class it defines (prefixed with the extension's initials, e.g. `agc-band`) and where pages or fragments use it; global CSS styles only these classes, never Liferay's components or bare elements.
 *   **Brand Files:** logo, favicon and fonts to install, each with its source path in `liferay/input/` and where it is used.
 *   **Sourced Branding Assets:** the folder in `liferay/input/` that holds the crawled logo, stylesheets and style guides.
 

@@ -6,6 +6,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ### Added
 
+- **Global CSS script** (`global-css-creation`): `deploy_global_css.py` creates a global CSS project (`--new`), checks the descriptor and the CSS (`--check`), hot-deploys it and verifies it. Every rule is scoped with `:where(#wrapper)` and the project's own class prefix, so global CSS never overrides fragment styles.
 - **Custom element script** (`create-custom-element`): `deploy_custom_element.py` creates a custom element project from a React template (`--new`), checks the descriptor, the sources and the built bundle (`--check`), hot-deploys it and verifies that Liferay serves it. The template uses Liferay's shared React and Clay through the import map, and `Liferay.Util.fetch`.
 - The microservice guide explains how to remove a microservice from an LDM project, in the order that keeps the object it served working.
 - **Shared OAuth2 guide** (`skills/api-usage/references/OAUTH2_GUIDE.md`), for the custom element and microservice skills. It covers:
@@ -34,6 +35,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ### Removed
 
+- The global CSS skill's old templates, `lint_css.py` and `LIFERAY_CSS_CLIENT_EXTENSION_GUIDE.md`. They used `urls:` and no `assemble` block, so nothing was packaged; `GLOBAL_CSS_GUIDE.md` replaces them.
 - The custom element skill's `templates/react-boilerplate` (a sunset Create React App setup), `REACT_CUSTOM_ELEMENT_GUIDE.md` and `LIFERAY_CUSTOM_ELEMENT_YAML_REFERENCE.md`, replaced by the new template and `CUSTOM_ELEMENT_GUIDE.md`.
 - The custom element skill's `LIFERAY_OAUTH2_CLIENT_GUIDE.md`. It claimed that `Liferay.Util.fetch` adds and refreshes OAuth tokens; it sends the session and the CSRF token. The custom element references no longer put an OAuth property on `customElement`, which has none.
 
