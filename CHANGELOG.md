@@ -36,7 +36,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ### Removed
 
-- The global JS skill's old templates and `lint_js.py`, replaced by the new template and `GLOBAL_JS_GUIDE.md`.
+- The global JS skill's old templates, `lint_js.py` and `LIFERAY_JS_CLIENT_EXTENSION_GUIDE.md`, replaced by the new template and `GLOBAL_JS_GUIDE.md`.
 - The global CSS skill's old templates, `lint_css.py` and `LIFERAY_CSS_CLIENT_EXTENSION_GUIDE.md`. They used `urls:` and no `assemble` block, so nothing was packaged; `GLOBAL_CSS_GUIDE.md` replaces them.
 - The custom element skill's `templates/react-boilerplate` (a sunset Create React App setup), `REACT_CUSTOM_ELEMENT_GUIDE.md` and `LIFERAY_CUSTOM_ELEMENT_YAML_REFERENCE.md`, replaced by the new template and `CUSTOM_ELEMENT_GUIDE.md`.
 - The custom element skill's `LIFERAY_OAUTH2_CLIENT_GUIDE.md`. It claimed that `Liferay.Util.fetch` adds and refreshes OAuth tokens; it sends the session and the CSRF token. The custom element references no longer put an OAuth property on `customElement`, which has none.
