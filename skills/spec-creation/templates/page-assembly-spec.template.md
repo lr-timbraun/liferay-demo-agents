@@ -21,6 +21,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Master Page ERC:** [Master Page ERC; content pages and display page templates]
 *   **Displays:** [Object or content structure ERC; default template: yes | no; display page templates only]
 *   **Style Book Key:** [Style Book key]
+*   **Global CSS / JS:** [global CSS and JS client extension ids, or `None`; site-wide ones on the master page]
 *   **Navigation:** [parent page ERC or top level; shown in | hidden from navigation; content pages only]
 *   **View Permissions:** [everyone | signed-in users | role names]
 

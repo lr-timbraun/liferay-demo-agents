@@ -21,6 +21,7 @@ Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a sit
 *   **Master Page ERC (content pages and display page templates):** The master page this page uses.
 *   **Displays (display page templates):** the object or CMS content structure (by ERC) whose items the template shows, and whether it is the default template for that type.
 *   **Style Book Key:** The Style Book the page uses (its folder name in `liferay/stylebooks/`).
+*   **Global CSS / JS:** the global CSS and JS client extensions (by id) the page loads, or `None`. Put the site-wide ones on the master page: every page using it loads them. A content page lists only what it adds for itself. For a global JS extension, say `bottom` when the script must load at the end of the page.
 *   **Navigation (content pages):** the parent page ERC if the page sits below another one, and whether it is hidden from navigation menus.
 *   **View Permissions:** who may see the page (e.g. everyone, signed-in users only, a role), when it is not public.
 

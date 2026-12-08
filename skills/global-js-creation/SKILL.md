@@ -20,7 +20,7 @@ Run every command from the LDM project root.
 2. **Write the spec's behavior** in the project's `global.js` (folder `assets`), keeping the template's structure: one IIFE, `init()` on page load and on `endNavigate`, and a mark on each handled element.
 3. **Check:** `python <skill_dir>/scripts/deploy_global_js.py <ERC> --check`. Fix every problem, and every warning unless the spec needs otherwise.
 4. **Deploy:** the same command without `--check`. Done when it prints `Global JS '<ERC>' deployed and verified`.
-5. **Attach** it to the master page with page-creation (scope `layout`, the default).
+5. **Attach** it to the master page with page-creation: `"globalJS": ["<ERC>"]` in the master page's layout file (scope `layout`, the default).
 
 Never build or deploy by hand: no Gradle or `ldm deploy` calls, and no copies into LDM's folders.
 

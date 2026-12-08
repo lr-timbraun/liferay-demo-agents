@@ -25,7 +25,7 @@ python <skill_dir>/scripts/deploy_global_css.py <name>
 2. **Write the spec's rules** in the project's `global.css` (folder `assets`), following the rules below.
 3. **`--check`** validates the descriptor and the CSS, builds the project and checks the zip. **`--dry-run`** validates without building. Warnings (`warn`) don't stop the run, but fix them unless the spec needs otherwise.
 4. **Without a flag** it also deploys and verifies: Liferay starts the extension and the stylesheet answers 200 as `text/css`. Success ends with `Global CSS '<name>' deployed and verified`.
-5. **Attach it** to the master page with page-creation. With the default scope, the CSS loads nowhere until then.
+5. **Attach it** to the master page with page-creation: `"globalCSS": ["<name>"]` in the master page's layout file, then redeploy that page. With the default scope, the CSS loads nowhere until then.
 
 ## `client-extension.yaml`
 

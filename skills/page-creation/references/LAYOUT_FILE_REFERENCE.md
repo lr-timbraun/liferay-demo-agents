@@ -17,12 +17,31 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 | `default` | no | Display page templates: `true` makes this template the default for its content type, used whenever an item of that type is opened. Master pages: `true` makes it the site's default master, which new pages created in the page editor start with. Default `false`. |
 | `masterPage` | no | Code of the master page to use (content pages and display page templates). It must already be deployed; the script refuses the page otherwise. Without it, the page uses Liferay's blank master. |
 | `styleBook` | no | Key of a Style Book in a design library connected to the site (the folder name in `liferay/stylebooks/`). A changed Style Book reaches the page without a redeploy. |
+| `globalCSS` | no | Global CSS client extensions the page loads: `["acme-global-css"]`, by id (see [Global CSS and JS](#global-css-and-js)). |
+| `globalJS` | no | Global JS client extensions the page loads: `["acme-global-js"]`, or `{"id": ..., "scriptLocation": ..., "loadType": ...}` per script (see [Global CSS and JS](#global-css-and-js)). |
 | `parentPage` | no | Code of an existing parent content page. |
 | `hiddenFromNavigation` | no | `true` keeps the page out of navigation menus. Default `false`. |
 | `priority` | no | Content pages: position among the pages with the same parent, from `0` (first). A top-level page with `0` is the site's home page. Without it, a redeploy keeps the page's current position, and a new page is added at the end. |
 | `permissions` | no | `{"<role name>": ["VIEW", ...]}`: each listed role gets exactly these actions on the page, `[]` removes all; roles not listed keep theirs. E.g. a members-only page: `{"Guest": [], "Site Member": ["VIEW"]}`. Role names must match existing roles exactly. The script reads the permissions back, and a redeploy keeps them. |
 | `documentSpace` | no | ERC of the Space that stores this page's images and files (see [Images](#images)). Needed when an image or download uses `file` or `document` without its own `space`. |
 | `elements` | yes | The page's elements, top to bottom. |
+
+## Global CSS and JS
+
+`globalCSS` and `globalJS` attach global CSS and JS client extensions from `liferay/client-extensions/` to the page, by id (the top-level key in the project's `client-extension.yaml`). The global-css-creation and global-js-creation skills build and deploy them; deploy them before the page.
+
+- **Put the site-wide ones on the master page.** Liferay loads a master page's extensions on every page and display page template that uses it. A page lists only what it adds for itself.
+- **The layout file is the complete list.** Each deploy replaces the page's attached extensions with these lists, so an extension attached in the page editor and missing here is removed. Without the keys, the page has none of its own.
+- **`globalJS` options** (`{"id": "acme-global-js", "scriptLocation": "bottom"}`):
+  - `scriptLocation`: `head` or `bottom` of the page. Default: the extension's own `scriptLocation`, else `head`.
+  - `loadType`: `default`, `async` or `defer`. Default `default`. A script that waits for `DOMContentLoaded`, like the global-js-creation template, works with all three.
+
+```json
+"globalCSS": ["acme-global-css"],
+"globalJS": [{"id": "acme-global-js", "scriptLocation": "bottom"}]
+```
+
+The script checks that each id is a project of the right type in `liferay/client-extensions/`, and reads the attached extensions back after deploying.
 
 ## Elements
 

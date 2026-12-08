@@ -20,7 +20,7 @@ python <skill_dir>/scripts/deploy_global_js.py <name>
 2. **Write the spec's behavior** in the project's `global.js` (folder `assets`), following the rules below.
 3. **`--check`** validates the descriptor and the script, builds the project and checks the zip. It parses the script with `node --check` when Node is installed. **`--dry-run`** validates without building.
 4. **Without a flag** it also deploys and verifies: Liferay starts the extension and the script answers 200 as JavaScript. Success ends with `Global JS '<name>' deployed and verified`.
-5. **Attach it** to the master page with page-creation. With the default scope, the script runs nowhere until then.
+5. **Attach it** to the master page with page-creation: `"globalJS": ["<name>"]` in the master page's layout file, then redeploy that page. With the default scope, the script runs nowhere until then.
 
 ## `client-extension.yaml`
 
