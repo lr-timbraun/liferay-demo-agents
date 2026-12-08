@@ -4,6 +4,31 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+
+- **Shared OAuth2 guide** (`skills/api-usage/references/OAUTH2_GUIDE.md`), for the custom element and microservice skills. It covers:
+  - which authentication each caller uses;
+  - the user agent and headless server applications;
+  - how a custom element calls a microservice with `OAuth2Client`;
+  - token verification, scope names and the routes Liferay writes;
+  - the scope grant check after a Liferay start.
+- The Python microservice template answers CORS requests from the instance's own domains, so custom elements can call it from the browser.
+
+### Changed
+
+- **One OAuth application for browser and Liferay calls:** `deploy_microservice.py` sets the LDM addresses in the built zip instead of in `client-extension.yaml`.
+  - The application gets the service's public route, where browsers call it.
+  - Each action gets the service container's address, where Liferay calls it.
+  - Projects generated earlier need no change: deploy them again with the script.
+
+### Fixed
+
+- Microservice actions failed after `ldm run` or a restore, because LDM switched the service's scheme to https while the service listens on http.
+
+### Removed
+
+- The custom element skill's `LIFERAY_OAUTH2_CLIENT_GUIDE.md`. It claimed that `Liferay.Util.fetch` adds and refreshes OAuth tokens; it sends the session and the CSRF token. The custom element references no longer put an OAuth property on `customElement`, which has none.
+
 ## [0.3.3] - 2026-12-07
 
 A security fix for both microservice templates, newer dependencies for the Python template, and lint and formatting checks for LDA's own code.
