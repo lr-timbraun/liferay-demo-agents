@@ -1,0 +1,8 @@
+assemble:
+    -   from: assets
+        hashify: global.css
+        into: static
+global-css-template:
+    name: Global CSS Template
+    type: globalCSS
+    url: global.*.css
