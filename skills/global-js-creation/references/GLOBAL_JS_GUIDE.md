@@ -20,7 +20,7 @@ python <skill_dir>/scripts/deploy_global_js.py <name>
 2. **Write the spec's behavior** in the project's `global.js` (folder `assets`), following the rules below.
 3. **`--check`** validates the descriptor and the script, builds the project and checks the zip. It parses the script with `node --check` when Node is installed. **`--dry-run`** validates without building.
 4. **Without a flag** it also deploys and verifies: Liferay starts the extension and the script answers 200 as JavaScript. Success ends with `Global JS '<name>' deployed and verified`.
-5. **Attach it** to the master page with page-creation: `"globalJS": ["<name>"]` in the master page's layout file, then redeploy that page. With the default scope, the script runs nowhere until then.
+5. **Attach it** to the whole site with page-creation: `"globalJS": ["<name>"]` in the layout file of the site's master page, which every page of the site uses, then redeploy the master. With the default scope, the script runs nowhere until then.
 
 ## `client-extension.yaml`
 
@@ -40,7 +40,7 @@ acme-global-js:
 - **One entry per project, and nothing else.** With two `globalJS` entries in one project, Liferay injects only one.
 - **`url`** is one file name, relative to `static/`. **`hashify`** gives the built file a content hash, and the wildcard `global.*.js` resolves to it at build time.
 - **`scope`:**
-  - `layout` (the default): the script runs only on pages whose master page, page or site attaches it. Use this.
+  - `layout` (the default): the script runs only on pages whose master page attaches it. Use this.
   - `company`: it runs on every page of the instance, including the Control Panel and admin pages. The check warns.
 - **`scriptLocation`:** `head` (the default) or `bottom` of the page.
 - **`scriptElementAttributes`:** a map of attributes for the `<script>` element.

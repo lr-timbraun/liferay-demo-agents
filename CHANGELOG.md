@@ -6,7 +6,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ### Added
 
-- **Global CSS and JS on pages** (`page-creation`): layout files take `globalCSS` and `globalJS` lists, usually on the master page, and the script reads the bindings back after deploying.
+- **Site-wide global CSS and JS** (`page-creation`): the layout file of the site's master page takes `globalCSS` and `globalJS` lists, which every page using that master loads. Content pages and display page templates refuse them, and the script reads the bindings back after deploying.
 - **Global JS script** (`global-js-creation`): `deploy_global_js.py` creates a global JS project (`--new`), checks the descriptor and the script (`--check`: no globals, single-page navigation, idempotence, no plain `fetch` to `/o/`, syntax with Node), hot-deploys it and verifies it.
 - **Global CSS script** (`global-css-creation`): `deploy_global_css.py` creates a global CSS project (`--new`), checks the descriptor and the CSS (`--check`), hot-deploys it and verifies it. Every rule is scoped with `:where(#wrapper)` and the project's own class prefix, so global CSS never overrides fragment styles.
 - **Custom element script** (`create-custom-element`): `deploy_custom_element.py` creates a custom element project from a React template (`--new`), checks the descriptor, the sources and the built bundle (`--check`), hot-deploys it and verifies that Liferay serves it. The template uses Liferay's shared React and Clay through the import map, and `Liferay.Util.fetch`.

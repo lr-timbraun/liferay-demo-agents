@@ -1,4 +1,4 @@
-"""Unit tests for attaching global CSS and JS client extensions to pages in page_assembly_api.py (#143)."""
+"""Unit tests for attaching global CSS and JS client extensions to the site's master page in page_assembly_api.py (#143)."""
 
 import importlib.util
 import pathlib
@@ -90,6 +90,27 @@ def test_no_keys_send_no_bindings():
 def test_invalid_bindings(keys, expected):
     assembler, _ = assemble(**keys)
     assert any(expected in e for e in assembler.errors), assembler.errors
+
+
+@pytest.mark.parametrize("page_type", ["ContentPage", "DisplayPageTemplate"])
+def test_only_master_pages_take_bindings(page_type):
+    layout = {
+        "type": page_type,
+        "site": "L_GUEST",
+        "page": "acme-page",
+        "name": "Acme Page",
+        "displays": "C_ACME",
+        "elements": [],
+        "globalCSS": ["acme-global-css"],
+        "globalJS": ["acme-global-js"],
+    }
+    assembler = api.Assembler(layout, None)
+    assembler.build()
+    for key in ("globalCSS", "globalJS"):
+        assert any(e.startswith(f"{key}: belongs on the site's master page") for e in assembler.errors), (
+            assembler.errors
+        )
+    assert assembler.global_bindings == {}
 
 
 def test_custom_element_widget_still_resolves():

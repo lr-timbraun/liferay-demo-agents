@@ -1508,8 +1508,9 @@ class Assembler:
 
     def global_client_extensions(self):
         """
-        settings.globalCSSClientExtensions / globalJSClientExtensions for the layout's globalCSS and globalJS. Liferay
-        replaces the page's bindings with these lists on every deploy, so a page without them loses its bindings.
+        settings.globalCSSClientExtensions / globalJSClientExtensions for a master page's globalCSS and globalJS. The
+        public API cannot bind them to the site itself, so the site's master page carries them for every page using
+        it. Liferay replaces the bindings with these lists on every deploy, so a page without them loses its own.
         """
         settings = {}
         css = self.layout.get("globalCSS", [])
@@ -1578,9 +1579,17 @@ class Assembler:
             "styleBook",
             "documentSpace",
             "permissions",
-            "globalCSS",
+            "globalCSS",  # master pages only; other pages get the error below
             "globalJS",
         }
+        if page_type != "MasterPage":
+            for key in ("globalCSS", "globalJS"):
+                if key in layout:
+                    self.error(
+                        key,
+                        "belongs on the site's master page: bind global CSS and JS once in the MasterPage layout file, "
+                        "and every page that uses that master loads them",
+                    )
         if page_type == "ContentPage":
             allowed |= {"friendlyUrl", "parentPage", "hiddenFromNavigation", "masterPage", "priority"}
         elif page_type == "DisplayPageTemplate":
@@ -1653,8 +1662,9 @@ class Assembler:
         if layout.get("masterPage"):
             settings["masterPageItemExternalReference"] = {"externalReferenceCode": layout["masterPage"]}
 
-        self.global_bindings = self.global_client_extensions()
-        settings.update(self.global_bindings)
+        if page_type == "MasterPage":
+            self.global_bindings = self.global_client_extensions()
+            settings.update(self.global_bindings)
 
         if page_type == "DisplayPageTemplate" and "displays" in layout:
             self.display_type = self.object("displays", layout["displays"])
