@@ -4,10 +4,17 @@ Builds and deploys one microservice client extension (backend actions) to the lo
 its object actions (object-actions.json) and validation rules (object-validation-rules.json), and verifies that
 Liferay can reach it.
 
+  python <skill_dir>/scripts/deploy_microservice.py --new <name> --stack python|spring-boot [--title "<Name>"]
+                                                                                                 New project.
   python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project>           Deploy and verify.
   python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --check   Validate offline.
   python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --verify  Check, and repair, after a Liferay start.
   python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --remove  Unwire and remove a deployed microservice.
+
+--new copies the stack's template to liferay/client-extensions/<name>/ and derives every name from <name>: the OAuth
+application ERC (<name>-oaua) in client-extension.yaml, LCP.json and the Spring Boot properties, the example functions'
+ERCs, LCP.json's id, the Java package and application class. --check verifies that these names, the port and the routes
+agree across the files.
 
 --verify builds nothing. It checks that Liferay reaches the service and that the extension's OAuth application holds
 every scope client-extension.yaml asks for. Liferay re-registers the application on every start, and if that runs
@@ -24,7 +31,6 @@ references/MICROSERVICE_GUIDE.md.
 """
 
 import argparse
-import datetime
 import json
 import re
 import shutil
@@ -38,11 +44,15 @@ from pathlib import Path
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import client_extensions, ldm
 from lda.microservices import (
+    STACKS,
     check_scope_grants,
+    consistency_problems,
     needs_image_override,
     read_image_overrides,
     render_image_overrides,
     repair_dxp_routes,
+    scaffold,
+    started_before,
     validation_rule_body,
     validation_rule_problems,
     wire_addresses,
@@ -55,6 +65,7 @@ FUNCTION_TYPES = {"objectAction", "objectValidationRule", "workflowAction"}
 TRIGGERS = ["onAfterAdd", "onAfterUpdate", "onAfterDelete", "standalone"]
 REQUIRED_FILES = ["client-extension.yaml", "Dockerfile", "LCP.json"]
 ERC = re.compile(r"^[A-Z][A-Z0-9_]*$")
+TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
 
 
 def fail(message):
@@ -62,13 +73,13 @@ def fail(message):
 
 
 def validate(project):
-    """(problems, LCP.json, object actions, validation rules) of a project before building."""
-    problems = []
+    """(problems, warnings, LCP.json, object actions, validation rules) of a project before building."""
+    problems, warnings = [], []
     for name in REQUIRED_FILES:
         if not (project / name).is_file():
             problems.append(f"{name} is missing")
     if problems:
-        return problems, None, [], []
+        return problems, warnings, None, [], []
     descriptor = (project / "client-extension.yaml").read_text(encoding="utf-8")
     if "type: oAuthApplicationUserAgent" not in descriptor:
         problems.append("client-extension.yaml needs an oAuthApplicationUserAgent (the actions authenticate with it)")
@@ -83,7 +94,7 @@ def validate(project):
     try:
         lcp = json.loads((project / "LCP.json").read_text(encoding="utf-8"))
     except ValueError as error:
-        return problems + [f"LCP.json is not valid JSON: {error}"], None, [], []
+        return problems + [f"LCP.json is not valid JSON: {error}"], warnings, None, [], []
     if not re.match(r"^[a-z0-9]+$", str(lcp.get("id", ""))):
         problems.append("LCP.json 'id' must be lowercase letters and digits")
     if not isinstance((lcp.get("loadBalancer") or {}).get("targetPort"), int):
@@ -113,7 +124,7 @@ def validate(project):
         try:
             actions = json.loads(actions_file.read_text(encoding="utf-8"))
         except ValueError as error:
-            return problems + [f"object-actions.json is not valid JSON: {error}"], lcp, [], []
+            return problems + [f"object-actions.json is not valid JSON: {error}"], warnings, lcp, [], []
         executors = set(re.findall(r"^([a-z0-9-]+):\n(?:    .*\n)*?    type: objectAction", descriptor, flags=re.M))
         for index, action in enumerate(actions if isinstance(actions, list) else []):
             where = f"object-actions.json[{index}]"
@@ -136,9 +147,12 @@ def validate(project):
         try:
             rules = json.loads(rules_file.read_text(encoding="utf-8"))
         except ValueError as error:
-            return problems + [f"object-validation-rules.json is not valid JSON: {error}"], lcp, actions, []
+            return problems + [f"object-validation-rules.json is not valid JSON: {error}"], warnings, lcp, actions, []
     problems += validation_rule_problems(rules, descriptor)
-    return problems, lcp, actions, rules if isinstance(rules, list) else []
+    found, cautions = consistency_problems(project, descriptor, lcp)
+    problems += [p for p in found if p not in problems]
+    warnings += cautions
+    return problems, warnings, lcp, actions, rules if isinstance(rules, list) else []
 
 
 def run(command, cwd, what, timeout=900):
@@ -181,17 +195,6 @@ def local_certificate_authority():
         if (folder / "rootCA.pem").is_file():
             return folder / "rootCA.pem"
     return None
-
-
-def started_before(container, folders):
-    """Whether the container started before a file in these folders was last written (it may hold old content)."""
-    started = docker("inspect", "--format", "{{.State.StartedAt}}", container)
-    match = re.match(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", started)
-    times = [f.stat().st_mtime for folder in folders if folder.is_dir() for f in folder.iterdir() if f.is_file()]
-    if not match or not times:
-        return False
-    when = datetime.datetime.fromisoformat(match[1]).replace(tzinfo=datetime.timezone.utc).timestamp()
-    return when < max(times)
 
 
 def wait_healthy(service, timeout=240):
@@ -478,14 +481,47 @@ def remove(project, lcp):
     print(f"Delete {project.relative_to(workspace).as_posix()} too if it should not be deployed again.")
 
 
+def new_project(workspace, name, stack, title):
+    target = workspace / "liferay" / "client-extensions" / name
+    if not (workspace / "liferay").is_dir():
+        fail(f"no liferay/ workspace in {workspace}; run this from the LDM project root")
+    try:
+        scaffold(TEMPLATES, target, name, stack, title)
+    except ValueError as error:
+        fail(str(error))
+    problems, warnings, lcp, _, _ = validate(target)
+    if problems:
+        print("Error: the new project does not pass its own check (a template bug):")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    relative = target.relative_to(workspace).as_posix()
+    print(f"Created {relative} ({stack}): OAuth application '{name}-oaua', LCP id '{lcp['id']}'.")
+    print("It holds the template's example functions; object-actions.json and object-validation-rules.json are empty.")
+    print(
+        "Next: replace the examples with the spec's functions (code route + client-extension.yaml entry), list the "
+        f"object events and validation rules, then run this script on {relative} with --check, then without it."
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("project", help="the client extension folder (liferay/client-extensions/<project>)")
+    parser.add_argument("project", nargs="?", help="the client extension folder (liferay/client-extensions/<project>)")
+    parser.add_argument("--new", metavar="NAME", help="create liferay/client-extensions/NAME from the stack's template")
+    parser.add_argument("--stack", choices=sorted(STACKS), help="with --new: the runtime the spec names")
+    parser.add_argument("--title", help="with --new: the OAuth application's display name (default: from NAME)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="validate the project offline")
     mode.add_argument("--verify", action="store_true", help="check reachability and OAuth scope grants; repair them")
     mode.add_argument("--remove", action="store_true", help="unwire and remove a deployed microservice")
     args = parser.parse_args()
+    if args.new:
+        if not args.stack:
+            parser.error("--new needs --stack python or --stack spring-boot (the runtime the spec names)")
+        new_project(Path.cwd(), args.new, args.stack, args.title)
+        return
+    if not args.project:
+        parser.error("name a project folder, or use --new <name> --stack <stack>")
     project = Path(args.project).resolve()
     name = project.name
     if args.remove:
@@ -496,7 +532,9 @@ def main():
             fail(f"{project / 'LCP.json'} can't be read ({error}); --remove needs the project's LCP.json")
         remove(project, lcp)
         return
-    problems, lcp, actions, rules = validate(project)
+    problems, warnings, lcp, actions, rules = validate(project)
+    for warning in warnings:
+        print(f"warn  {warning}")
     if problems:
         print(f"Error: {args.project} has {len(problems)} problem(s):")
         for problem in problems:
@@ -535,6 +573,15 @@ def main():
         fail(f"the build produced no {built}")
     client_extensions.rewrite_config(built, lambda config: wire_addresses(config, public_host, address))
     print(f"Addresses: browsers https://{public_host}, Liferay http://{address}.")
+    # Java does not trust LDM's self-signed certificates; the Dockerfile imports this CA if present. It goes into the
+    # zip, not only into LDM's build folder: `ldm run` unpacks the zip there again and rebuilds the image.
+    authority = local_certificate_authority()
+    with zipfile.ZipFile(built) as archive:
+        wants_authority = "ldm-root-ca.pem" in archive.read("Dockerfile").decode("utf-8", errors="ignore")
+        has_authority = "ldm-root-ca.pem" in archive.namelist()
+    if authority and wants_authority and not has_authority:
+        with zipfile.ZipFile(built, "a", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.write(authority, "ldm-root-ca.pem")
     with zipfile.ZipFile(built) as archive:
         config = json.loads(archive.read(f"{name}.client-extension-config.json"))
         files = [n for n in archive.namelist() if not n.endswith("/")]
@@ -546,10 +593,6 @@ def main():
             target = context / member
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(archive.read(member))
-    # Java does not trust LDM's self-signed certificates; the Dockerfile imports this CA if present.
-    authority = local_certificate_authority()
-    if authority and "ldm-root-ca.pem" in (context / "Dockerfile").read_text(encoding="utf-8", errors="ignore"):
-        shutil.copy2(authority, context / "ldm-root-ca.pem")
     deployed_at = time.time()
     for folder in ("client-extensions", "osgi/client-extensions"):
         (workspace / folder).mkdir(parents=True, exist_ok=True)

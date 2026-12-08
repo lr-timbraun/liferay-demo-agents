@@ -86,7 +86,6 @@ def test_validation_rules_pass():
         ([{k: v for k, v in RULE.items() if k != "errorMessage"}], "Liferay shows it when the service answers false"),
         ([RULE, RULE], "is used twice"),
         ([{**RULE, "message": "x"}], "unknown keys ['message']"),
-        ([], "is not wired to an object"),
         ({}, "must be a list"),
     ],
 )

@@ -19,10 +19,13 @@ All notable changes to LDA are documented in this file. The format follows [Keep
   - the scope grant check after a Liferay start.
 - The Python microservice template answers CORS requests from the instance's own domains, so custom elements can call it from the browser.
 - **Removing a microservice** (`liferay-microservices`): `deploy_microservice.py --remove` removes a microservice from the LDM project. It refuses while an active workflow calls one of its functions, deletes the object actions and validation rules that use them, undeploys the client extension and waits until Liferay drops its OAuth applications, then removes the LDM copy, the container and the image. LDM has no command for this yet (LDM#2654, #160).
+- **New microservice projects** (`liferay-microservices`): `deploy_microservice.py --new <name> --stack python|spring-boot` creates the project from the template and derives every name from `<name>`: the OAuth application ERC (`<name>-oaua`) in all files, the example functions' ERCs, `LCP.json`'s id, and for Spring Boot the Java package and application class. The wiring files start empty, so a new project deploys before any object exists.
+- **`--check` compares a microservice's files:** the OAuth application ERC, the port (`client-extension.yaml`, `LCP.json`, `Dockerfile`, `server.port`), `LCP.json`'s id and routes variables must agree, and the code must serve every function's `resourcePath`. Warnings name the template's example functions still in the project. Projects generated earlier may report drift that used to go unnoticed, for example a Dockerfile `EXPOSE` with another port.
 - **Validation rules for microservices:** both templates have an `objectValidationRule` route, and `deploy_microservice.py` wires the rules listed in `object-validation-rules.json` to their objects. Liferay waits for the answer and blocks the save with the rule's error message.
 
 ### Changed
 
+- `deploy_microservice.py --check` reports an `objectValidationRule` that isn't wired in `object-validation-rules.json` as a warning instead of a problem: it does nothing until it is wired.
 - **Pages need a master page** (`page-creation`): content pages and display page templates must name the site's master page in `masterPage`; the script refuses a page on Liferay's blank master, which has none of the site's header, footer, global CSS and JS.
 - **One OAuth application for browser and Liferay calls:** `deploy_microservice.py` sets the LDM addresses in the built zip instead of in `client-extension.yaml`.
   - The application gets the service's public route, where browsers call it.
@@ -33,6 +36,8 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ### Fixed
 
+- **Java microservices stopped trusting Liferay after `ldm run`.** The deploy script copied LDM's public CA certificate only into LDM's build folder, and `ldm run` unpacks the zip there again and rebuilds the image without it. The certificate now goes into the built zip. Spring Boot projects deployed earlier: deploy them once more.
+- **Other microservices stayed down after `ldm run`** (#158): the preflight now checks each microservice's container (stopped, unhealthy, Liferay's `:8080` in the routes, a Spring Boot service started before its routes changed) and names the `--verify` command that repairs it.
 - **Workflow actions read the wrong payload path.** The microservice skill taught `entryDTO.properties.<field>`, but Liferay sends the entry's fields at the top level of `entryDTO`, so generated workflow actions saw empty values and took the wrong path (for example, approving every claim). Microservices generated earlier: replace `entryDTO["properties"]["<field>"]` with `entryDTO["<field>"]` in Python, and `entry.optJSONObject("properties", ...).opt...("<field>")` with `entry.opt...("<field>")` in Spring Boot.
 - The Python microservice template read its working directory as Liferay's routes when a `LIFERAY_ROUTES_*` variable was unset.
 - **Microservices on Liferay 2026.Q4 behind LDM:** Liferay writes its container port `:8080` into the routes it gives client extensions, and LDM's workaround bundle doesn't cover 2026.Q4 (LDM#2344, #158). The Spring Boot service then can't fetch Liferay's keys and exits, and the Python service rejects every token. `deploy_microservice.py` removes the port from the routes on every deploy and `--verify`, and restarts the service when its routes changed after it started.

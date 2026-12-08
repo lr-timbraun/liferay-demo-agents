@@ -51,3 +51,53 @@ def test_foreign_override_is_not_ours():
 def test_needs_image_override():
     assert ms.needs_image_override("LdaUpper-acmeclaimsactions")
     assert not ms.needs_image_override("ldatest-acmeclaimsactions")
+
+
+def deployed(tmp_path, name="acme-actions", spring=False):
+    project = tmp_path / "liferay" / "client-extensions" / name
+    project.mkdir(parents=True)
+    if spring:
+        (project / "build.gradle").write_text("", encoding="utf-8")
+    copy = tmp_path / "client-extensions" / name
+    copy.mkdir(parents=True)
+    (copy / "LCP.json").write_text('{"id": "acmeactions"}', encoding="utf-8")
+    return project
+
+
+def fake_docker(monkeypatch, state, started="2000-01-01T00:00:00"):
+    def docker(*args):
+        if "{{.State.StartedAt}}" in args:
+            return started
+        return state
+
+    monkeypatch.setattr(ms, "_docker", docker)
+
+
+def test_container_problems_stopped_and_missing(tmp_path, monkeypatch):
+    project = deployed(tmp_path)
+    fake_docker(monkeypatch, "exited ")
+    assert ms.container_problems(tmp_path, "demo", project) == ["container demo-acmeactions is exited"]
+    fake_docker(monkeypatch, "")
+    assert "does not exist" in ms.container_problems(tmp_path, "demo", project)[0]
+
+
+def test_container_problems_not_deployed(tmp_path, monkeypatch):
+    project = tmp_path / "liferay" / "client-extensions" / "new"
+    fake_docker(monkeypatch, "running healthy")
+    assert ms.container_problems(tmp_path, "demo", project) == []
+
+
+def test_container_problems_routes_port_and_stale_spring(tmp_path, monkeypatch):
+    project = deployed(tmp_path, spring=True)
+    write_routes(tmp_path / "routes" / "default" / "dxp")
+    fake_docker(monkeypatch, "running healthy")
+    problems = ms.container_problems(tmp_path, "demo", project)
+    assert any(":8080" in p for p in problems)
+    assert any("started before Liferay rewrote its routes" in p for p in problems)
+
+
+def test_container_problems_stale_python_is_fine(tmp_path, monkeypatch):
+    project = deployed(tmp_path)
+    write_routes(tmp_path / "routes" / "default" / "dxp", domain="test.demo")
+    fake_docker(monkeypatch, "running healthy")
+    assert ms.container_problems(tmp_path, "demo", project) == []
