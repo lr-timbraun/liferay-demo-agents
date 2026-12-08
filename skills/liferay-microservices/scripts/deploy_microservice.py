@@ -183,14 +183,15 @@ def local_certificate_authority():
     return None
 
 
-def started_before(container, path):
-    """Whether the container started before the file was last written (it may hold the file's old content)."""
+def started_before(container, folders):
+    """Whether the container started before a file in these folders was last written (it may hold old content)."""
     started = docker("inspect", "--format", "{{.State.StartedAt}}", container)
     match = re.match(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", started)
-    if not match or not path.is_file():
+    times = [f.stat().st_mtime for folder in folders if folder.is_dir() for f in folder.iterdir() if f.is_file()]
+    if not match or not times:
         return False
     when = datetime.datetime.fromisoformat(match[1]).replace(tzinfo=datetime.timezone.utc).timestamp()
-    return when < path.stat().st_mtime
+    return when < max(times)
 
 
 def wait_healthy(service, timeout=240):
@@ -200,11 +201,8 @@ def wait_healthy(service, timeout=240):
     return docker("inspect", "--format", "{{.State.Health.Status}}", service)
 
 
-def repair_routes(workspace, service):
-    """
-    LDM workaround (#158): strips Liferay's container port from routes/default/dxp, then restarts the service if it
-    started before the repair (the Spring Boot library reads the routes once; the Python template on every call).
-    """
+def repair_routes(workspace):
+    """LDM workaround (#158): strips Liferay's container port from routes/default/dxp."""
     routes = workspace / "routes" / "default" / "dxp"
     try:
         changed = repair_dxp_routes(routes)
@@ -213,16 +211,29 @@ def repair_routes(workspace, service):
         return
     if changed:
         print(f"Repaired {', '.join(changed)}: removed Liferay's container port :8080 (LDM bug, LDA #158).")
-    if docker("ps", "-q", "--filter", f"name=^{service}$") and started_before(
-        service, routes / "com.liferay.lxc.dxp.mainDomain"
+
+
+def restart_if_stale(workspace, service, name):
+    """
+    Restarts the service if Liferay (or repair_routes) rewrote its routes after it started: the instance's domains in
+    routes/default/dxp, and its OAuth application in routes/default/<project>, which Liferay writes again whenever it
+    registers the application. The Spring Boot library reads them once at startup (the Python template reads them on
+    every call), and `ldm deploy --rebuild` keeps a container whose image didn't change.
+    """
+    routes = workspace / "routes" / "default"
+    # Stopped containers too: the Spring Boot service exits at startup when it can't reach Liferay's keys.
+    if not docker("ps", "-aq", "--filter", f"name=^{service}$") or not started_before(
+        service, [routes / "dxp", routes / name]
     ):
-        print(f"Restarting {service}: it read the routes before the repair ...")
-        docker("restart", service)
-        health = wait_healthy(service)
-        if health != "healthy":
-            fail(
-                f"container {service} is '{health or 'missing'}' after the restart. Its log:\n{docker('logs', '--tail', '40', service)}"
-            )
+        return
+    print(f"Restarting {service}: Liferay rewrote its routes after it started ...")
+    docker("restart", service)
+    health = wait_healthy(service)
+    if health != "healthy":
+        fail(
+            f"container {service} is '{health or 'missing'}' after the restart. "
+            f"Its log:\n{docker('logs', '--tail', '40', service)}"
+        )
 
 
 def set_image_override(workspace, service, context=None):
@@ -293,7 +304,8 @@ def verify(project, lcp):
     readiness = lcp["readinessProbe"]["httpGet"]["path"]
     if needs_image_override(service):
         set_image_override(workspace, service, workspace / "client-extensions" / name)
-    repair_routes(workspace, service)
+    repair_routes(workspace)
+    restart_if_stale(workspace, service, name)
     problems = []
     ok, detail = reachable_from_liferay(meta, address, readiness)
     print(f"{'ok   ' if ok else 'FAIL '} Liferay reaches {address}{readiness}" + ("" if ok else f": {detail}"))
@@ -538,6 +550,7 @@ def main():
     authority = local_certificate_authority()
     if authority and "ldm-root-ca.pem" in (context / "Dockerfile").read_text(encoding="utf-8", errors="ignore"):
         shutil.copy2(authority, context / "ldm-root-ca.pem")
+    deployed_at = time.time()
     for folder in ("client-extensions", "osgi/client-extensions"):
         (workspace / folder).mkdir(parents=True, exist_ok=True)
         shutil.copy2(built, workspace / folder / f"{name}.zip")
@@ -564,12 +577,7 @@ def main():
         )
         print("Then run this script again to finish wiring and verification.")
         sys.exit(2)
-    try:
-        changed = repair_dxp_routes(workspace / "routes" / "default" / "dxp")
-        if changed:
-            print(f"Repaired {', '.join(changed)}: removed Liferay's container port :8080 (LDM bug, LDA #158).")
-    except OSError as error:
-        print(f"Warning: could not repair routes/default/dxp (#158): {error}")
+    repair_routes(workspace)
     print(f"Rebuilding the {service} container ...")
     run(["ldm", "deploy", "-y", "--rebuild", ldm_project, service], workspace, "ldm deploy")
 
@@ -577,15 +585,22 @@ def main():
     if health != "healthy":
         fail(f"container {service} is '{health or 'missing'}'. Its log:\n{docker('logs', '--tail', '40', service)}")
 
+    # Liferay registers the application again for the new zip and rewrites its routes; wait for that write, not for
+    # the previous deployment's file.
     home_page = workspace / "routes" / "default" / name / f"{application}.oauth2.home.page.uri"
+
+    def registered():
+        return home_page.is_file() and public_host in home_page.read_text(encoding="utf-8")
+
     deadline = time.time() + 240
-    while time.time() < deadline and not (home_page.is_file() and public_host in home_page.read_text(encoding="utf-8")):
+    while time.time() < deadline and not (registered() and home_page.stat().st_mtime >= deployed_at - 2):
         time.sleep(5)
-    if not (home_page.is_file() and public_host in home_page.read_text(encoding="utf-8")):
+    if not registered():
         fail(
             f"Liferay has not registered the OAuth application '{application}' with {public_host} yet; "
             "check the Liferay log."
         )
+    restart_if_stale(workspace, service, name)
 
     liferay = Liferay()
     status, data = liferay.get(f"/o/oauth2/application?externalReferenceCode={quote(application)}")
