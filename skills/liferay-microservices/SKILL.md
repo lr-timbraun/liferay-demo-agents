@@ -32,7 +32,7 @@ Never invent payload fields or callback URLs: use the ones the guide documents.
    ```
    Fix every problem, and every warning unless the spec needs otherwise. Besides the files, it checks that the OAuth application ERC, the port and `LCP.json`'s id agree across the files, and that the code serves every function's `resourcePath`.
 5. **Deploy** (from the LDM project root), the same command without `--check`. Exit code 2 on the first deployment means the user must run `ldm stop` and `ldm run` once (report this to the Orchestrator), then run the script again. Success ends with `deployed and verified`.
-6. **After every Liferay restart**, run the same command with `--verify`: Liferay can drop the OAuth application's scope grants when it starts, and `--verify` checks and repairs them, and the routes LDM breaks on 2026.Q4 (see the guide, "After Every Liferay Start").
+6. **After every Liferay restart**, run the same command with `--verify`: Liferay can drop the OAuth application's scope grants when it starts, and `--verify` checks and repairs them, and the routes LDM breaks on 2026.Q4, and restarts a stopped or stale container (see the guide, "After Every Liferay Start"). The preflight names every microservice that needs it.
 7. **To remove a deployed microservice**, run the same command with `--remove` before deleting its folder (see the guide, "Removing a Microservice").
 
 ## Available Resources

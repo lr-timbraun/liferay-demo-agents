@@ -204,7 +204,7 @@ python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<pro
 
 This is the scope grant race described in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md). When Liferay starts, it registers each client extension's OAuth application again. If that runs before an object's REST application is up, the application keeps only some of that object's methods (for example GET without PATCH): every action that writes the object then fails with 403, while Liferay reports healthy. `--verify` builds nothing: it checks that Liferay reaches the service and that every scope is granted, and when grants are missing it redeploys the zip and waits until they are back. The preflight (run by `/lda:resume`) lists projects that need it. Entries saved while the service was unreachable stay pending at their workflow action node; saving them again does not restart them.
 
-`--verify` also repairs the routes LDM breaks on Liferay 2026.Q4 (see [LDM workarounds](#ldm-workarounds)).
+`--verify` also repairs the routes LDM breaks on Liferay 2026.Q4 and restarts the service when its container stopped or started before its routes changed (see [LDM workarounds](#ldm-workarounds)). After `ldm run` this concerns every Spring Boot microservice of the LDM project, not only the one just deployed: the preflight checks each microservice's container (stopped, unhealthy, `:8080` in the routes, a Spring Boot service started before its routes changed) and names the `--verify` command for each one that needs it.
 
 ## LDM workarounds
 
@@ -213,7 +213,7 @@ The script works around these LDM bugs. Each LDA issue tracks the LDM fix; remov
 | LDM bug | What the script does | Issue |
 |---|---|---|
 | Inside Liferay's container, the address LDM gives the OAuth application doesn't reach the service. | Sets each action's `resourcePath` to the container's address (see [Deployment](#deployment)). | #157 |
-| On Liferay 2026.Q4, after `ldm run` of an existing project, `routes/default/dxp` publishes `<host>:8080`, so microservices call `https://<host>:8080`, where nothing listens. | Deploy and `--verify` strip `:8080` from the domain files when the protocol is https, and restart a service that started before the repair (the Spring Boot library reads the routes once). | #158 |
+| On Liferay 2026.Q4, after `ldm run` of an existing project, `routes/default/dxp` publishes `<host>:8080`, so microservices call `https://<host>:8080`, where nothing listens. | Deploy and `--verify` strip `:8080` from the domain files when the protocol is https, and restart a service that stopped or started before the repair (the Spring Boot library reads the routes once and exits when it can't reach Liferay). The preflight reports every microservice that needs `--verify`. | #158 |
 | LDM names a microservice's image after the LDM project, keeping uppercase letters, and Docker rejects uppercase image names: `ldm run` fails. | For an LDM project with an uppercase letter in its name, writes the service into `docker-compose.override.yml` with a lowercase image. LDM runs Docker Compose without `-f`, so Compose merges that file. The script never edits an override it didn't write. | #159 |
 | LDM has no command to remove a microservice. | `--remove` (see [Removing a Microservice](#removing-a-microservice)). | #160 |
 

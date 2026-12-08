@@ -9,6 +9,7 @@ It also wires a built extension's addresses for LDM (wire_addresses), and holds 
 deploy_microservice.py applies (repair_dxp_routes, the image override), each tracked in its own LDA issue.
 """
 
+import datetime
 import json
 import re
 import subprocess
@@ -478,6 +479,75 @@ def consistency_problems(project, descriptor_text, lcp):
                 "delete it with its route"
             )
     return problems, warnings
+
+
+# ---- The containers LDM runs -------------------------------------------------------------------------------------
+
+
+def _docker(*args):
+    try:
+        result = subprocess.run(
+            ["docker", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return result.stdout.strip()
+
+
+def started_before(container, folders):
+    """Whether the container started before a file in these folders was last written (it may hold old content)."""
+    started = _docker("inspect", "--format", "{{.State.StartedAt}}", container)
+    match = re.match(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", started)
+    times = [f.stat().st_mtime for folder in folders if folder.is_dir() for f in folder.iterdir() if f.is_file()]
+    if not match or not times:
+        return False
+    when = datetime.datetime.fromisoformat(match[1]).replace(tzinfo=datetime.timezone.utc).timestamp()
+    return when < max(times)
+
+
+def container_problems(workspace, ldm_project, project):
+    """
+    Why a deployed microservice can't work after a Liferay start, as seen from its container: missing, stopped or
+    unhealthy; Liferay's container port in routes/default/dxp (#158, breaks both stacks); a Spring Boot service that
+    started before its routes changed (it reads them once at startup; the Python template reads them on every call).
+    Empty for a project LDM doesn't run yet. `deploy_microservice.py --verify` repairs each of these.
+    """
+    workspace, project = Path(workspace), Path(project)
+    copy = workspace / "client-extensions" / project.name / "LCP.json"
+    try:
+        service_id = json.loads(copy.read_text(encoding="utf-8")).get("id")
+    except (OSError, ValueError):
+        return []  # not deployed to LDM
+    service = f"{ldm_project}-{service_id}"
+    state = _docker(
+        "inspect", "--format", "{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}", service
+    )
+    if not state:
+        return [f"container {service} does not exist (LDM adds it at the next ldm stop + ldm run)"]
+    problems = []
+    status, _, health = state.partition(" ")
+    if status != "running" or health not in ("", "healthy"):
+        problems.append(f"container {service} is {health or status}")
+    routes = workspace / "routes" / "default"
+    dxp = routes / "dxp"
+    protocol = dxp / "com.liferay.lxc.dxp.server.protocol"
+    if (
+        protocol.is_file()
+        and protocol.read_text(encoding="utf-8").strip() == "https"
+        and any(
+            _CONTAINER_PORT.search((dxp / name).read_text(encoding="utf-8"))
+            for name in DXP_DOMAIN_FILES
+            if (dxp / name).is_file()
+        )
+    ):
+        problems.append("Liferay's routes carry its container port :8080 (LDM bug, LDA #158)")
+    if (
+        (project / "build.gradle").is_file()
+        and status == "running"
+        and started_before(service, [dxp, routes / project.name])
+    ):
+        problems.append(f"container {service} started before Liferay rewrote its routes")
+    return problems
 
 
 # ---- Workarounds for LDM bugs, each tracked in its own LDA issue; remove them once LDM has the fix --------------

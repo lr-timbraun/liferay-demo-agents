@@ -31,7 +31,6 @@ references/MICROSERVICE_GUIDE.md.
 """
 
 import argparse
-import datetime
 import json
 import re
 import shutil
@@ -53,6 +52,7 @@ from lda.microservices import (
     render_image_overrides,
     repair_dxp_routes,
     scaffold,
+    started_before,
     validation_rule_body,
     validation_rule_problems,
     wire_addresses,
@@ -195,17 +195,6 @@ def local_certificate_authority():
         if (folder / "rootCA.pem").is_file():
             return folder / "rootCA.pem"
     return None
-
-
-def started_before(container, folders):
-    """Whether the container started before a file in these folders was last written (it may hold old content)."""
-    started = docker("inspect", "--format", "{{.State.StartedAt}}", container)
-    match = re.match(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", started)
-    times = [f.stat().st_mtime for folder in folders if folder.is_dir() for f in folder.iterdir() if f.is_file()]
-    if not match or not times:
-        return False
-    when = datetime.datetime.fromisoformat(match[1]).replace(tzinfo=datetime.timezone.utc).timestamp()
-    return when < max(times)
 
 
 def wait_healthy(service, timeout=240):
@@ -584,6 +573,15 @@ def main():
         fail(f"the build produced no {built}")
     client_extensions.rewrite_config(built, lambda config: wire_addresses(config, public_host, address))
     print(f"Addresses: browsers https://{public_host}, Liferay http://{address}.")
+    # Java does not trust LDM's self-signed certificates; the Dockerfile imports this CA if present. It goes into the
+    # zip, not only into LDM's build folder: `ldm run` unpacks the zip there again and rebuilds the image.
+    authority = local_certificate_authority()
+    with zipfile.ZipFile(built) as archive:
+        wants_authority = "ldm-root-ca.pem" in archive.read("Dockerfile").decode("utf-8", errors="ignore")
+        has_authority = "ldm-root-ca.pem" in archive.namelist()
+    if authority and wants_authority and not has_authority:
+        with zipfile.ZipFile(built, "a", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.write(authority, "ldm-root-ca.pem")
     with zipfile.ZipFile(built) as archive:
         config = json.loads(archive.read(f"{name}.client-extension-config.json"))
         files = [n for n in archive.namelist() if not n.endswith("/")]
@@ -595,10 +593,6 @@ def main():
             target = context / member
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(archive.read(member))
-    # Java does not trust LDM's self-signed certificates; the Dockerfile imports this CA if present.
-    authority = local_certificate_authority()
-    if authority and "ldm-root-ca.pem" in (context / "Dockerfile").read_text(encoding="utf-8", errors="ignore"):
-        shutil.copy2(authority, context / "ldm-root-ca.pem")
     deployed_at = time.time()
     for folder in ("client-extensions", "osgi/client-extensions"):
         (workspace / folder).mkdir(parents=True, exist_ok=True)
