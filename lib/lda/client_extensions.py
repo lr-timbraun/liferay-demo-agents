@@ -59,6 +59,93 @@ class ClientExtensionError(Exception):
     """A build, packaging or deploy problem, with a message meant for the user."""
 
 
+def _scalar(value):
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    return value
+
+
+def read_descriptor(text):
+    """
+    Reads a client-extension.yaml as written in LDA's projects: top-level keys (entries and `assemble`), each with
+    properties that are scalars, lists (`-   item`) or maps (`key: value`); `assemble` is a list of maps whose values
+    may be lists. Returns {top key: value}, where an entry's value is {property: str | list | dict}. Not a general
+    YAML parser: comments, blank lines, quoted scalars and these shapes only. Raises ValueError for a line it cannot
+    place.
+    """
+    result = {}
+    entry = None  # current top-level key
+    prop = prop_indent = None  # current property (entries) or key of the current list item (assemble)
+    item_indent = None  # indent of the '-' of the current assemble item
+    for number, raw in enumerate(text.splitlines(), 1):
+        if raw.lstrip().startswith("#"):
+            continue
+        line = raw.split(" #", 1)[0].rstrip()
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        stripped = line.strip()
+        if indent == 0:
+            key, sep, value = stripped.partition(":")
+            if not sep:
+                raise ValueError(f"line {number}: expected 'key:' at the top level")
+            entry = key.strip()
+            result[entry] = _scalar(value) if value.strip() else None
+            prop = item_indent = None
+            continue
+        if entry is None or isinstance(result[entry], str):
+            raise ValueError(f"line {number}: indented line outside an entry")
+        if result[entry] is None:
+            result[entry] = [] if stripped.startswith("-") else {}
+        container = result[entry]
+        if isinstance(container, list):
+            if stripped.startswith("-") and (item_indent is None or indent <= item_indent):
+                item_indent = indent
+                item = stripped[1:].strip()
+                key, sep, value = item.partition(":")
+                if sep and not item.startswith(("'", '"')):
+                    container.append({key.strip(): _scalar(value) if value.strip() else []})
+                    prop, prop_indent = key.strip(), indent
+                else:
+                    container.append(_scalar(item))
+                    prop = None
+                continue
+            current = container[-1] if container and isinstance(container[-1], dict) else None
+            if current is None:
+                raise ValueError(f"line {number}: line outside a list item")
+            if stripped.startswith("-"):
+                if prop is None or not isinstance(current.get(prop), list):
+                    raise ValueError(f"line {number}: list item without a key")
+                current[prop].append(_scalar(stripped[1:]))
+                continue
+            key, sep, value = stripped.partition(":")
+            if not sep:
+                raise ValueError(f"line {number}: expected 'key: value'")
+            prop = key.strip()
+            current[prop] = _scalar(value) if value.strip() else []
+            continue
+        if stripped.startswith("-"):
+            if prop is None or indent <= prop_indent:
+                raise ValueError(f"line {number}: list item without a property")
+            if not isinstance(container[prop], list):
+                container[prop] = []
+            container[prop].append(_scalar(stripped[1:]))
+            continue
+        key, sep, value = stripped.partition(":")
+        if not sep:
+            raise ValueError(f"line {number}: expected 'key: value'")
+        key = key.strip()
+        if prop is not None and indent > prop_indent:
+            if not isinstance(container[prop], dict):
+                container[prop] = {}
+            container[prop][key] = _scalar(value)
+            continue
+        prop, prop_indent = key, indent
+        container[key] = _scalar(value) if value.strip() else ""
+    return result
+
+
 def gradle_wrapper(workspace):
     liferay_dir = Path(workspace) / "liferay"
     wrapper = liferay_dir / ("gradlew.bat" if sys.platform == "win32" else "gradlew")

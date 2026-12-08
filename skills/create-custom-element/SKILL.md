@@ -1,55 +1,32 @@
 ---
 name: create-custom-element
-description: Implementation guidance for creating React-based Custom Element Client Extensions in Liferay.
+description: Creates, checks, builds, hot-deploys and verifies one React custom element client extension (a widget pages place by its ERC) from the skill's template with a script.
 ---
 
-# Skill: Create Custom Element (Sub-Agent Implementation)
+# Skill: Create Custom Element
 
 ## Description
-This skill provides implementation guidance for creating sophisticated, decoupled UI components using React-based Custom Element Client Extensions. It is designed to be executed by a sub-agent using an intent-based specification.
+A custom element is a React app in `liferay/client-extensions/<name>/` that Liferay registers as a widget. `scripts/deploy_custom_element.py` creates the project from `templates/react-custom-element/`, checks it, builds only this project, hot-deploys it into LDM's `deploy/` folder (no container) and verifies it.
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
-You MUST NOT attempt to build React-based client extensions from memory. You MUST read the following reference documents BEFORE generating any code:
+Before writing any code, read:
+- **[references/CUSTOM_ELEMENT_GUIDE.md](references/CUSTOM_ELEMENT_GUIDE.md)**: workflow, project layout, `client-extension.yaml`, the esbuild build with Liferay's React, the element wrapper, API calls, texts, styling, and what the check covers.
+- The api-usage skill's **[OAUTH2_GUIDE.md](../api-usage/references/OAUTH2_GUIDE.md)**, whenever the element calls an API. Liferay's own APIs use `Liferay.Util.fetch` (session and CSRF token, no OAuth application). A microservice is called with `OAuth2Client` and the microservice's user agent application.
 
-- **React CX Guide**: Read **[REACT_CUSTOM_ELEMENT_GUIDE.md](references/REACT_CUSTOM_ELEMENT_GUIDE.md)** to obtain the verified project structure, `client-extension.yaml` configuration, and React mounting logic.
-- **YAML Configuration Schema**: Read **[LIFERAY_CUSTOM_ELEMENT_YAML_REFERENCE.md](references/LIFERAY_CUSTOM_ELEMENT_YAML_REFERENCE.md)** to obtain the validated properties and options of a custom element.
-- **API calls and OAuth2**: Read the api-usage skill's **[OAUTH2_GUIDE.md](../api-usage/references/OAUTH2_GUIDE.md)** whenever the element calls an API. Liferay's own APIs need only `Liferay.Util.fetch` (session and CSRF token, no OAuth application). A microservice is called with `OAuth2Client` and the microservice's user agent application.
+## Workflow
 
-## Supplemental Guidance
+Run every command from the LDM project root.
 
-### 1. Spec Ingestion
-- **Read the Spec:** Locate and read the provided technical specification (e.g., `specs/client-extensions/user-dashboard.md`).
-- **Build From the Spec Alone:** The spec is complete: take the project name, extension id, element name, properties, UI texts and API calls from it exactly, because pages place the element by its id and set its properties by key.
-- **Identify Technology:** Unless otherwise specified, you MUST use **React** for all custom element development.
+1. **Create:** `python <skill_dir>/scripts/deploy_custom_element.py --new <ERC> [--title "<Display Name>"]`, with the spec's ERC (lowercase words joined by `-`, at least two).
+2. **Implement the spec** in `src/App.jsx`, `src/i18n.js`, `src/index.css` and `client-extension.yaml`, keeping the template's structure. Add each property to `ATTRIBUTES` in `src/index.jsx`.
+3. **Check:** `python <skill_dir>/scripts/deploy_custom_element.py <ERC> --check`. Fix every problem it lists.
+4. **Deploy:** the same command without `--check`. Done when it prints `Custom element '<ERC>' deployed and verified`.
 
-### 2. Implementation: Project Structure
-- **Location:** `liferay/client-extensions/{project-name}/`
-- **Mandatory Logic:**
-  - Every project must include a valid `client-extension.yaml` with an `assemble` block.
-  - React components MUST be mounted within a standard Web Component class using `createRoot`.
-  - Use `/* global Liferay */` for all platform API interactions.
-
-### 3. Styling & Polish
-- **MANDATE:** You MUST exclusively use `var(--token-name)` for all declarations where a matching Classic theme token exists.
-- **Isolation:** Ensure React component styling is scoped to prevent collisions with the theme.
-
-### 4. Validation Phase
-- **Build Simulation:** Verify that the `assemble` block correctly maps `build/static` to `static`.
-- **YAML Validation:** Ensure `htmlElementName` matches the custom element definition in the JS source.
-- **Interaction Check:** Confirm `disconnectedCallback` correctly unmounts the React root to prevent memory leaks.
+Never build or deploy by hand: no Gradle, npm or `ldm deploy` calls, and no copies into LDM's folders.
 
 ## Available Resources
-- Liferay Learn - Creating a basic custom element: https://learn.liferay.com/w/dxp/development/integrating-external-applications/creating-a-basic-custom-element
-- Liferay Learn - Custom Element YAML Configuration Reference: https://learn.liferay.com/w/dxp/development/integrating-external-applications/creating-a-basic-custom-element/custom-element-yaml-configuration-reference
-- Reference: React Custom Element Guide: `references/REACT_CUSTOM_ELEMENT_GUIDE.md`
-- Reference: YAML Configuration Schema: `references/LIFERAY_CUSTOM_ELEMENT_YAML_REFERENCE.md`
-- Reference: OAuth2 Guide (api-usage skill): `../api-usage/references/OAUTH2_GUIDE.md`
-- **Official Liferay Custom Element Samples:**
-  - [Sample 1](https://github.com/liferay/liferay-portal/tree/master/workspaces/liferay-sample-workspace/client-extensions/liferay-sample-custom-element-1)
-  - [Sample 2](https://github.com/liferay/liferay-portal/tree/master/workspaces/liferay-sample-workspace/client-extensions/liferay-sample-custom-element-2)
-  - [Sample 3](https://github.com/liferay/liferay-portal/tree/master/workspaces/liferay-sample-workspace/client-extensions/liferay-sample-custom-element-3)
-  - [Sample 4](https://github.com/liferay/liferay-portal/tree/master/workspaces/liferay-sample-workspace/client-extensions/liferay-sample-custom-element-4)
-  - [Sample 5](https://github.com/liferay/liferay-portal/tree/master/workspaces/liferay-sample-workspace/client-extensions/liferay-sample-custom-element-5)
-  - [Sample 6](https://github.com/liferay/liferay-portal/tree/master/workspaces/liferay-sample-workspace/client-extensions/liferay-sample-custom-element-6)
-  - [Sample 7](https://github.com/liferay/liferay-portal/tree/master/workspaces/liferay-sample-workspace/client-extensions/liferay-sample-custom-element-7)
+- Script: `scripts/deploy_custom_element.py` (`--new`, `--check`, `--dry-run`)
+- Guide: `references/CUSTOM_ELEMENT_GUIDE.md`
+- Template: `templates/react-custom-element/`
+- Liferay's samples: [liferay-sample-custom-element-2](https://github.com/liferay/liferay-portal/tree/master/workspaces/liferay-sample-workspace/client-extensions/liferay-sample-custom-element-2) (esbuild, OAuth2Client), [liferay-sample-custom-element-6](https://github.com/liferay/liferay-portal/tree/master/workspaces/liferay-sample-workspace/client-extensions/liferay-sample-custom-element-6) (properties)
