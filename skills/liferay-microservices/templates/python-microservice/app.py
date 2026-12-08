@@ -12,13 +12,17 @@ user. Payloads and answers (MICROSERVICE_GUIDE.md, checked against Liferay's sou
 """
 
 import logging
+from typing import Annotated
 
 import liferay
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("acme-claims-actions")
 app = FastAPI()
+# Routes are plain `def`, not `async def`: FastAPI then runs each call in its thread pool. The calls back to Liferay
+# block, and Liferay may call this service again while one is running (a write-back triggers this service's
+# validation rule); in an `async def` route that second call would wait for the first and both would time out.
 # Custom elements on the instance's own domains may call the routes from the browser (OAUTH2_GUIDE.md).
 app.middleware("http")(liferay.cors)
 
@@ -29,10 +33,9 @@ def ready():
 
 
 @app.post("/claims/triage")
-async def triage_claim(request: Request):
+def triage_claim(request: Request, payload: Annotated[dict, Body()]):
     """Object action (onAfterAdd on ACME_CLAIM): sets the priority from the claimed amount."""
     token, claims, portal = liferay.verify(request)
-    payload = await request.json()
     entry_id = payload["classPK"]
     values = payload["objectEntry"]["values"]
     log.info("ACTION triage claim %s by %s", entry_id, payload.get("userName"))
@@ -47,10 +50,9 @@ async def triage_claim(request: Request):
 
 
 @app.post("/claims/auto-approve")
-async def auto_approve(request: Request):
+def auto_approve(request: Request, payload: Annotated[dict, Body()]):
     """Workflow action (onEntry of the 'review' task): approves small claims automatically."""
     token, claims, portal = liferay.verify(request)
-    payload = await request.json()
     # The entry's fields are at the top level of entryDTO (Liferay flattens its properties)
     amount = float((payload.get("entryDTO") or {}).get("claimedAmount") or 0)
     if amount >= 1000:
@@ -66,10 +68,9 @@ async def auto_approve(request: Request):
 
 
 @app.post("/claims/validate")
-async def validate_claim(request: Request):
+def validate_claim(request: Request, entry: Annotated[dict, Body()]):
     """Validation rule on ACME_CLAIM: blocks a claim above the policy limit. Liferay shows the rule's error message."""
     liferay.verify(request)
-    entry = await request.json()
     amount = float(entry.get("claimedAmount") or 0)
     valid = amount <= 50000
     log.info(

@@ -63,25 +63,30 @@ FORGED_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
 
 class FakeKeys:
-    """Liferay's JWKS with one key, 'k1'."""
+    """Liferay's JWKS with one key, 'k1' (Liferay's is 'authServer')."""
 
     def __init__(self):
         jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(LIFERAY_KEY.public_key()))
         self.keys = {"k1": jwt.PyJWK(jwk).key}
 
-    def get(self, kid, url, values):
-        return self.keys.get(kid)
+    def candidates(self, kid, url, values, refresh=False):
+        return list(self.keys.values()) if kid is None else [self.keys[kid]] if kid in self.keys else []
 
 
-def token(key=LIFERAY_KEY, kid="k1", typ="at+jwt", **claims):
+def token(key=LIFERAY_KEY, kid=None, typ="at+jwt", **claims):
+    """A token like Liferay's: RS256, typ at+jwt, no kid unless given."""
     body = {"client_id": CLIENT_ID, "sub": "38283", "exp": int(time.time()) + 300, "iat": int(time.time()), **claims}
-    headers = {"kid": kid, "typ": typ} if typ else {"kid": kid}
+    headers = ({"kid": kid} if kid else {}) | ({"typ": typ} if typ else {})
     return jwt.encode(body, key, algorithm="RS256", headers=headers)
 
 
 def test_accepts_a_token_liferay_issued_to_this_application():
     claims = liferay.check_token(token(), VALUES, FakeKeys())
     assert claims["client_id"] == CLIENT_ID and claims["sub"] == "38283"
+
+
+def test_accepts_a_token_naming_its_key():
+    assert liferay.check_token(token(kid="k1"), VALUES, FakeKeys())["client_id"] == CLIENT_ID
 
 
 @pytest.mark.parametrize(
@@ -111,10 +116,10 @@ def test_none_algorithm_is_rejected():
         liferay.check_token(unsigned, VALUES, FakeKeys())
 
 
-def test_unknown_key_id_refetches_at_most_every_interval(monkeypatch):
+def test_keys_refetch_at_most_every_interval(monkeypatch):
     calls = []
     jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(LIFERAY_KEY.public_key()))
-    jwk["kid"] = "k1"
+    jwk.update(kid="authServer", alg="RS256")
 
     def fake_get(url, **kwargs):
         calls.append(url)
@@ -122,12 +127,14 @@ def test_unknown_key_id_refetches_at_most_every_interval(monkeypatch):
 
     monkeypatch.setattr(liferay.requests, "get", fake_get, raising=False)
     keys = liferay.Keys()
-    assert keys.get("k1", "https://test.demo", VALUES) is not None
+    assert len(keys.candidates(None, "https://test.demo", VALUES)) == 1
     assert calls == ["https://test.demo/o/oauth2/jwks"]
-    assert keys.get("k1", "https://test.demo", VALUES) is not None
-    assert keys.get("forged", "https://test.demo", VALUES) is None
-    assert keys.get("forged", "https://test.demo", VALUES) is None
-    assert len(calls) == 1  # unknown key ids do not refetch within JWKS_REFRESH_SECONDS
+    assert keys.candidates("authServer", "https://test.demo", VALUES)
+    assert keys.candidates("forged", "https://test.demo", VALUES) == []
+    assert keys.candidates(None, "https://test.demo", VALUES, refresh=True)
+    assert len(calls) == 1  # unknown key ids and refreshes do not refetch within JWKS_REFRESH_SECONDS
+    claims = liferay.check_token(token(), VALUES, keys)  # a real Liferay-shaped token, no kid
+    assert claims["client_id"] == CLIENT_ID
 
 
 def test_route_problem():

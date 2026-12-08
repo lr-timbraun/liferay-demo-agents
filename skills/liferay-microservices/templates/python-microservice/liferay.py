@@ -155,22 +155,35 @@ def route_problem(values=None):
 
 
 class Keys:
-    """Liferay's token signing keys by key id. Fetched once, and again only for an unknown key id (Liferay rotated
-    its keys), at most every JWKS_REFRESH_SECONDS, so forged key ids cannot make the service hammer Liferay."""
+    """Liferay's RS256 token signing keys. Liferay signs its tokens without a key id (kid), so a token without one is
+    checked against each published key, as Liferay's own Spring Boot library does; a token with a kid must match that
+    key. The keys are fetched once, and again only when no key fits (Liferay rotated them), at most every
+    JWKS_REFRESH_SECONDS, so forged tokens cannot make the service hammer Liferay."""
 
     def __init__(self):
-        self.keys = {}
+        self.keys = {}  # kid -> key
         self.fetched = 0.0
         self.lock = threading.Lock()
 
-    def get(self, kid, url, values):
+    def _fetch(self, url, values):
+        path = values.get(f"{APPLICATION_ERC}.oauth2.jwks.uri", "/o/oauth2/jwks")
+        jwks = requests.get(url + path if path.startswith("/") else path, verify=TLS_VERIFY, timeout=10).json()
+        self.keys = {
+            k.get("kid", str(index)): jwt.PyJWK(k).key
+            for index, k in enumerate(jwks.get("keys", []))
+            if k.get("kty") == "RSA" and k.get("alg", "RS256") == "RS256"
+        }
+        self.fetched = time.monotonic()
+
+    def candidates(self, kid, url, values, refresh=False):
+        """The keys that may have signed a token with this kid (None: every key)."""
         with self.lock:
-            if kid not in self.keys and time.monotonic() - self.fetched >= JWKS_REFRESH_SECONDS:
-                path = values.get(f"{APPLICATION_ERC}.oauth2.jwks.uri", "/o/oauth2/jwks")
-                jwks = requests.get(url + path if path.startswith("/") else path, verify=TLS_VERIFY, timeout=10).json()
-                self.keys = {k["kid"]: jwt.PyJWK(k).key for k in jwks.get("keys", []) if k.get("kid")}
-                self.fetched = time.monotonic()
-            return self.keys.get(kid)
+            stale = time.monotonic() - self.fetched >= JWKS_REFRESH_SECONDS
+            if (not self.keys or refresh or (kid is not None and kid not in self.keys)) and stale:
+                self._fetch(url, values)
+            if kid is None:
+                return list(self.keys.values())
+            return [self.keys[kid]] if kid in self.keys else []
 
 
 KEYS = Keys()
@@ -190,17 +203,33 @@ def client_id(url, values):
     return _client_ids[url]
 
 
+def _decode(token, keys):
+    """The claims of the token signed by one of keys; raises the last error when none verifies it."""
+    error = ValueError("no signing key")
+    for key in keys:
+        try:
+            # Liferay sets no audience; exp and iat are checked
+            return jwt.decode(token, key, algorithms=["RS256"], options={"verify_aud": False, "require": ["exp"]})
+        except jwt.InvalidSignatureError as invalid:
+            error = invalid
+    raise error
+
+
 def check_token(token, values, keys=KEYS):
     """The claims of a token Liferay issued to this application; raises ValueError with the reason otherwise."""
     url = portal_url(values)
     header = jwt.get_unverified_header(token)
     if str(header.get("typ", "")).lower() != "at+jwt":
         raise ValueError(f"token type {header.get('typ')!r} is not at+jwt")
-    key = keys.get(header.get("kid"), url, values)
-    if key is None:
-        raise ValueError(f"key id {header.get('kid')!r} is not one of Liferay's keys")
-    # Liferay sets no audience; exp and iat are checked
-    claims = jwt.decode(token, key, algorithms=["RS256"], options={"verify_aud": False, "require": ["exp"]})
+    kid = header.get("kid")
+    candidates = keys.candidates(kid, url, values)
+    if not candidates:
+        raise ValueError(f"key id {kid!r} is not one of Liferay's keys")
+    try:
+        claims = _decode(token, candidates)
+    except jwt.InvalidSignatureError:
+        # Liferay may have rotated its keys: fetch them again (rate-limited) and retry once
+        claims = _decode(token, keys.candidates(kid, url, values, refresh=True))
     expected = client_id(url, values)
     if not expected or claims.get("client_id") != expected:
         raise ValueError(f"token was issued to client {claims.get('client_id')!r}, not to {APPLICATION_ERC}")
