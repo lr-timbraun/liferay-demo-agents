@@ -388,3 +388,56 @@ def verify_assets(host, entries, timeout=60):
         if status != 200:
             problems.append(f"{host}{path} answers {status or 'nothing'}")
     return problems
+
+
+CONTENT_TYPES = {".js": "javascript", ".css": "css"}
+
+
+def fetch_asset(url, timeout=20):
+    """(status, content type, body) of a GET (LDM's local certificates are self-signed, so they are not verified)."""
+    import ssl
+
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        with urllib.request.urlopen(url, context=context, timeout=timeout) as response:
+            return response.status, response.headers.get("Content-Type", ""), response.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as error:
+        return error.code, "", ""
+    except (urllib.error.URLError, OSError):
+        return None, "", ""
+
+
+def deploy_and_verify(workspace, built, log=print):
+    """
+    Hot-deploys one built frontend zip into an LDM workspace and verifies it: removes competing copies, places the
+    zip in deploy/, waits for Liferay's STARTED line, and checks that every named file answers 200 with a JS or CSS
+    content type. Returns (problems, {URL path: body}) so callers can check the served content further.
+    Run from the LDM project root (reads `meta`).
+    """
+    from lda import ldm
+
+    workspace = Path(workspace)
+    entries = read_config(built)
+    meta = ldm.read_meta()
+    host = ldm.get_host(meta)
+    container = meta.get("liferay_container_name") or meta.get("container_name")
+    name = Path(built).stem
+    for path in remove_stale_copies(workspace, name):
+        log(f"      removed the old copy {path.relative_to(workspace)}")
+    project_id = entries[0]["projectId"]
+    before = started_marker(container, project_id)
+    hot_deploy(workspace, built)
+    log(f"Deployed {Path(built).name} to deploy/; waiting for Liferay ...")
+    if not wait_started(container, project_id, before):
+        return [f"Liferay did not log 'STARTED {project_id}_' within 3 minutes; check `docker logs {container}`"], {}
+    problems = verify_assets(host, entries)
+    bodies = {}
+    for path in asset_paths(entries):
+        status, content_type, body = fetch_asset(host + path)
+        wanted = CONTENT_TYPES.get(Path(path).suffix)
+        if status == 200 and wanted and wanted not in content_type:
+            problems.append(f"{host}{path} is served as '{content_type}', not {wanted}")
+        bodies[path] = body
+    return problems, bodies

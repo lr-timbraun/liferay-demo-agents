@@ -15,23 +15,18 @@ Run it from the LDM project root (the folder with `meta`). Rules: references/CUS
 """
 
 import argparse
-import ssl
 import sys
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import client_extensions as cx
 from lda import custom_elements as ce
-from lda import ldm
 
 for _stream in (sys.stdout, sys.stderr):  # UTF-8 console output, also on Windows
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "react-custom-element"
-CONTENT_TYPES = {".js": "javascript", ".css": "css"}
 
 
 def fail(message, problems=()):
@@ -48,20 +43,6 @@ def project_dir(workspace, value):
     if not path.is_dir():
         fail(f"no client extension project '{value}' in {workspace / 'liferay' / 'client-extensions'}")
     return path.resolve()
-
-
-def served(host, path):
-    """(status, content type, body) of a GET; LDM's local certificates are self-signed."""
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
-    try:
-        with urllib.request.urlopen(host + path, context=context, timeout=20) as response:
-            return response.status, response.headers.get("Content-Type", ""), response.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as error:
-        return error.code, "", ""
-    except (urllib.error.URLError, OSError):
-        return None, "", ""
 
 
 def new_project(workspace, name, title):
@@ -117,32 +98,13 @@ def main():
     problems = cx.zip_problems(built) + ce.bundle_problems(built, entries)
     if problems:
         fail(f"the built {built.name} has problems:", problems)
-    deployed = cx.read_config(built)
     print(f"ok    {built.name}: layout, named files and bundle pass the checks")
     if args.check:
         print(f"Checked {name}: ready to deploy (run the same command without --check).")
         return
 
-    meta = ldm.read_meta()
-    host = ldm.get_host(meta)
-    container = meta.get("liferay_container_name") or meta.get("container_name")
-    for path in cx.remove_stale_copies(workspace, name):
-        print(f"      removed the old copy {path.relative_to(workspace)}")
-    project_id = deployed[0]["projectId"]
-    before = cx.started_marker(container, project_id)
-    cx.hot_deploy(workspace, built)
-    print(f"Deployed {built.name} to {workspace.name}/deploy; waiting for Liferay ...")
-    if not cx.wait_started(container, project_id, before):
-        fail(f"Liferay did not log 'STARTED {project_id}_' within 3 minutes; check `docker logs {container}`")
-    problems = cx.verify_assets(host, deployed)
-    scripts = ""
-    for path in cx.asset_paths(deployed):
-        status, content_type, body = served(host, path)
-        wanted = CONTENT_TYPES.get(Path(path).suffix)
-        if status == 200 and wanted and wanted not in content_type:
-            problems.append(f"{host}{path} is served as '{content_type}', not {wanted}")
-        if path.endswith(".js"):
-            scripts += body
+    problems, bodies = cx.deploy_and_verify(workspace, built)
+    scripts = "".join(body for path, body in bodies.items() if path.endswith(".js"))
     for entry in entries.values():
         if scripts and entry["htmlElementName"] not in scripts:
             problems.append(f"the served JavaScript does not define '{entry['htmlElementName']}'")
