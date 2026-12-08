@@ -18,6 +18,7 @@ def _load_template():
     fastapi = types.ModuleType("fastapi")
     fastapi.HTTPException = type("HTTPException", (Exception,), {})
     fastapi.Request = object
+    fastapi.Response = object
     requests = types.ModuleType("requests")
     requests.packages = types.SimpleNamespace(urllib3=types.SimpleNamespace(disable_warnings=lambda: None))
     stubs = {"fastapi": fastapi, "jwt": types.ModuleType("jwt"), "requests": requests}
@@ -82,3 +83,31 @@ def test_resolve_keeps_the_configured_port():
     assert liferay.resolve("http://localhost:8080", "http://localhost:8080/o/x") == "http://localhost:8080/o/x"
     with pytest.raises(ValueError):
         liferay.resolve("http://localhost:8080", "http://localhost/o/x")
+
+
+DOMAINS = {"com.liferay.lxc.dxp.domains": "demo.example\nwww.demo.example:8443"}
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["https://demo.example", "http://demo.example", "HTTPS://Demo.Example:443", "https://www.demo.example:8443"],
+)
+def test_cors_allows_the_instance_domains(origin):
+    assert liferay.allowed_origin(origin, DOMAINS) == origin
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        None,
+        "",
+        "null",
+        "https://attacker.example",
+        "https://demo.example.attacker.example",
+        "https://demo.example:8443",
+        "https://www.demo.example",
+        "https://demo.example:bad",
+    ],
+)
+def test_cors_refuses_other_origins(origin):
+    assert liferay.allowed_origin(origin, DOMAINS) is None
