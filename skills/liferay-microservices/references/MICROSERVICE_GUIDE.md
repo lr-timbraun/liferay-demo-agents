@@ -21,7 +21,7 @@ Copy the template to `liferay/client-extensions/<project>/` (project name: lower
 | `app.py` | One route per action, with the business rules of the spec. Keep the routes plain `def` functions, as in the template: FastAPI then runs them in parallel. With `async def`, a write-back that triggers this service's own validation rule waits for itself, and Liferay blocks the save. |
 | `liferay.py` | Request verification and the Liferay client. Copy unchanged. |
 | `Dockerfile` | Python image; must install `curl` (LDM's health check uses it). |
-| `LCP.json` | Container settings: `id` (the project name without `-`), port, readiness path, and `env.LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES` (the OAuth application ERC). |
+| `LCP.json` | Container settings: `id` (the project name without `-`), port, readiness path, and `env.LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES` (the OAuth application ERC). Keep `LIFERAY_ROUTES_CLIENT_EXTENSION` and `LIFERAY_ROUTES_DXP`: they are Liferay Cloud's paths, as in Liferay's samples. LDM replaces them with its own on purpose, so `docker-compose.yml` lists both and LDM's win. |
 | `requirements.txt` | Python dependencies. |
 | `object-actions.json` | Which object events call which object action (wired by the deploy script). |
 | `object-validation-rules.json` | Which objects use which validation rule, with the error message (wired by the deploy script). Only with an `objectValidationRule`. |
@@ -186,6 +186,19 @@ python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<pro
 ```
 
 This is the scope grant race described in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md). When Liferay starts, it registers each client extension's OAuth application again. If that runs before an object's REST application is up, the application keeps only some of that object's methods (for example GET without PATCH): every action that writes the object then fails with 403, while Liferay reports healthy. `--verify` builds nothing: it checks that Liferay reaches the service and that every scope is granted, and when grants are missing it redeploys the zip and waits until they are back. The preflight (run by `/lda:resume`) lists projects that need it. Entries saved while the service was unreachable stay pending at their workflow action node; saving them again does not restart them.
+
+## Removing a Microservice
+
+Remove it in this order; each step was checked on Liferay 2026.Q4 with LDM:
+
+1. **Unwire it in Liferay first.**
+   - Delete the object actions and validation rules that use it (`function#<ERC>`), and change every workflow that calls its workflow actions.
+   - A validation rule whose extension is gone blocks every save of its object ("Engine function#... does not exist").
+   - A workflow task action whose extension is gone fails, and the entry stays pending.
+2. **Undeploy it:** delete `<project>.zip` from `osgi/client-extensions/` in the LDM project. Liferay stops the extension and removes its OAuth application.
+3. **Remove LDM's copy:** delete `client-extensions/<project>/` and `client-extensions/<project>.zip` in the LDM project. LDM builds a container for every folder there, and has no command to remove one.
+4. **Delete the project** from `liferay/client-extensions/`, so it isn't deployed again.
+5. **Restart once:** run `ldm stop`, then `ldm run`. The container stays until then.
 
 ## Errors
 

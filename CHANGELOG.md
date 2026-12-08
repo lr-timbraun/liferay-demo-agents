@@ -6,6 +6,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ### Added
 
+- The microservice guide explains how to remove a microservice from an LDM project, in the order that keeps the object it served working.
 - **Shared OAuth2 guide** (`skills/api-usage/references/OAUTH2_GUIDE.md`), for the custom element and microservice skills. It covers:
   - which authentication each caller uses;
   - the user agent and headless server applications;
