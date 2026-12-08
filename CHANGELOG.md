@@ -21,7 +21,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
   - The application gets the service's public route, where browsers call it.
   - Each action gets the service container's address, where Liferay calls it.
   - Projects generated earlier need no change: deploy them again with the script.
-- **Stricter token check in the Python microservice template:** `liferay.verify()` also requires the type `at+jwt`, reads the application's client id from the routes, caches Liferay's keys and refuses unknown ones instead of trying the first key. For projects generated earlier, replace `liferay.py` with the template's.
+- **Stricter token check in the Python microservice template:** `liferay.verify()` also requires the type `at+jwt`, reads the application's client id from the routes, caches Liferay's keys, and refuses a token naming an unknown key instead of trying the first key. Its routes are plain functions, so a write-back that triggers the service's own validation rule no longer deadlocks. For projects generated earlier, replace `liferay.py` with the template's and drop `async` from the routes (read the body with `payload: Annotated[dict, Body()]`).
 - **Microservice guide corrected against Liferay's source:** Liferay doesn't wait for object and workflow actions; a workflow action's token belongs to the task's first assignee (or `default-service-account`); the full object action payload; `allowedObjectDefinitionNames`, now set in both templates.
 
 ### Fixed

@@ -18,7 +18,7 @@ Copy the template to `liferay/client-extensions/<project>/` (project name: lower
 | File | Purpose |
 | --- | --- |
 | `client-extension.yaml` | One `oAuthApplicationUserAgent` and the actions that use it (see below). |
-| `app.py` | One route per action, with the business rules of the spec. |
+| `app.py` | One route per action, with the business rules of the spec. Keep the routes plain `def` functions, as in the template: FastAPI then runs them in parallel. With `async def`, a write-back that triggers this service's own validation rule waits for itself, and Liferay blocks the save. |
 | `liferay.py` | Request verification and the Liferay client. Copy unchanged. |
 | `Dockerfile` | Python image; must install `curl` (LDM's health check uses it). |
 | `LCP.json` | Container settings: `id` (the project name without `-`), port, readiness path, and `env.LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES` (the OAuth application ERC). |
@@ -50,7 +50,7 @@ The OAuth rules (application properties, token checks, scope names, routes, call
 Every call carries a JWT. Accept only tokens Liferay issued to this service's application:
 
 - **Python:** `liferay.verify(request)` checks:
-  - the signature against Liferay's keys (fetched once, again only for an unknown key id, and an unknown key is refused);
+  - the signature against Liferay's published RS256 keys. Liferay's tokens name no key (`kid`), so each key is tried, as Liferay's own library does; a token naming an unknown key is refused. The keys are fetched once and again only when none fits, at most every 30 seconds;
   - the type `at+jwt`, RS256, and the expiry;
   - that `client_id` is this application's, read from the routes (`<erc>.oauth2.user.agent.client.id`).
 
