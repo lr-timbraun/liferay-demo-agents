@@ -107,6 +107,9 @@ OBJECT_CLASS_PREFIX = "com.liferay.object.model.ObjectDefinition#"
 SYSTEM_PROVIDER = "com.liferay.object.internal.system.info.collection.provider.SystemObjectEntrySingleFormVariationInfoCollectionProvider"
 SCRIPT_LOCATIONS = {"head", "bottom"}  # BaseDynamicInclude renders a global JS binding only at these
 LOAD_TYPES = {"default", "async", "defer"}
+# Liferay registers a client extension deployed from a workspace as LXC:<id>; a page binding to the bare id is stored
+# but renders nothing ("No CET found" in Liferay's log)
+WORKSPACE_CET_PREFIX = "LXC:"
 CLIENT_EXTENSION_WIDGET = "com_liferay_client_extension_web_internal_portlet_ClientExtensionEntryPortlet"
 DATA_SET_RENDERER = "com.liferay.frontend.data.set.fragment.web.internal.fragment.renderer.FDSFragmentRenderer"
 # The renderer's own configuration (fds/configuration.json in Liferay). For renderer fragments the Page
@@ -1519,7 +1522,7 @@ class Assembler:
             if not isinstance(erc, str) or self.client_extension_type(erc) != "globalCSS":
                 self.error(where, f"'{erc}' is not a globalCSS client extension in ./liferay/client-extensions/")
                 continue
-            bindings.append({"externalReferenceCode": erc})
+            bindings.append({"externalReferenceCode": WORKSPACE_CET_PREFIX + erc})
         if "globalCSS" in self.layout:
             settings["globalCSSClientExtensions"] = bindings
 
@@ -1553,7 +1556,7 @@ class Assembler:
                 continue
             bindings.append(
                 {
-                    "externalReferenceCode": erc,
+                    "externalReferenceCode": WORKSPACE_CET_PREFIX + erc,
                     "clientExtensionConfig": {"loadType": load_type, "scriptLocation": location},
                 }
             )

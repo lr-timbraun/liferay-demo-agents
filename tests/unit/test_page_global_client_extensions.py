@@ -49,11 +49,11 @@ def assemble(**keys):
 def test_bindings_are_sent_in_both_specifications():
     assembler, settings = assemble(globalCSS=["acme-global-css"], globalJS=["acme-global-js"])
     assert assembler.errors == []
-    assert settings["globalCSSClientExtensions"] == [{"externalReferenceCode": "acme-global-css"}]
+    assert settings["globalCSSClientExtensions"] == [{"externalReferenceCode": "LXC:acme-global-css"}]
     # the descriptor's scriptLocation is the default; Liferay skips a script binding without one
     assert settings["globalJSClientExtensions"] == [
         {
-            "externalReferenceCode": "acme-global-js",
+            "externalReferenceCode": "LXC:acme-global-js",
             "clientExtensionConfig": {"loadType": "default", "scriptLocation": "bottom"},
         }
     ]

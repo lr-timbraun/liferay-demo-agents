@@ -41,7 +41,7 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 "globalJS": [{"id": "acme-global-js", "scriptLocation": "bottom"}]
 ```
 
-The script checks that each id is a project of the right type in `liferay/client-extensions/`, and reads the attached extensions back after deploying.
+The script checks that each id is a project of the right type in `liferay/client-extensions/`, sends it as `LXC:<id>` (the name Liferay gives an extension deployed from the workspace), and reads the attached extensions back after deploying. Liferay accepts a binding to an extension that isn't deployed and then renders nothing, so deploy each extension with its skill's script first.
 
 ## Elements
 
