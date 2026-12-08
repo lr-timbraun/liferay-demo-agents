@@ -85,12 +85,18 @@ def test_resolve_keeps_the_configured_port():
         liferay.resolve("http://localhost:8080", "http://localhost/o/x")
 
 
-DOMAINS = {"com.liferay.lxc.dxp.domains": "demo.example\nwww.demo.example:8443"}
+DOMAINS = {"com.liferay.lxc.dxp.domains": "demo.example:8080\nwww.demo.example:8443"}
 
 
 @pytest.mark.parametrize(
     "origin",
-    ["https://demo.example", "http://demo.example", "HTTPS://Demo.Example:443", "https://www.demo.example:8443"],
+    [
+        "https://demo.example",
+        "http://demo.example",
+        "HTTPS://Demo.Example:443",
+        "https://demo.example:8443",
+        "https://www.demo.example",
+    ],
 )
 def test_cors_allows_the_instance_domains(origin):
     assert liferay.allowed_origin(origin, DOMAINS) == origin
@@ -104,9 +110,9 @@ def test_cors_allows_the_instance_domains(origin):
         "null",
         "https://attacker.example",
         "https://demo.example.attacker.example",
-        "https://demo.example:8443",
-        "https://www.demo.example",
         "https://demo.example:bad",
+        "ftp://demo.example",
+        "https://sub.demo.example",
     ],
 )
 def test_cors_refuses_other_origins(origin):

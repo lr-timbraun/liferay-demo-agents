@@ -5,7 +5,7 @@ assemble:
             -   Dockerfile
             -   LCP.json
 acme-claims-actions-oaua:
-    # deploy_microservice.py sets the address: the service's container on LDM's network.
+    # Keep localhost: deploy_microservice.py sets the LDM addresses in the built zip (OAUTH2_GUIDE.md).
     .serviceAddress: localhost:8000
     .serviceScheme: http
     name: ACME Claims Actions

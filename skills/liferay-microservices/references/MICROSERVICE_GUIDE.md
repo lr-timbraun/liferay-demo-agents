@@ -29,7 +29,7 @@ Spring Boot: `client-extension.yaml` (assembles `fromTask: bootJar`), `build.gra
 
 ## `client-extension.yaml`
 
-- **`oAuthApplicationUserAgent`** (one per project): `.serviceAddress` and `.serviceScheme` (the deploy script sets them), `name`, and `scopes`. Scopes name the APIs the service calls back:
+- **`oAuthApplicationUserAgent`** (one per project): `.serviceAddress: localhost:<port>` and `.serviceScheme: http` (keep them: the deploy script sets the LDM addresses in the built zip), `name`, and `scopes`. Scopes name the APIs the service calls back:
   - a custom object: `c_<objectname>.everything` in lowercase, e.g. `c_claim.everything` for `C_Claim` (the object's REST scope; `C_Claim.everything` grants nothing);
   - workflow transitions: `Liferay.Headless.Admin.Workflow.everything`;
   - other headless APIs: `Liferay.Headless.<Name>.everything`, e.g. `Liferay.Headless.Admin.User.everything`.
@@ -64,7 +64,9 @@ python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<pro
 ```
 
 Run from the LDM project root. The script:
-1. sets `.serviceAddress` to the service's container on LDM's network (`<ldm project>-<LCP id>:<port>`): inside Liferay's container, the service's subdomain does not reach the service;
+1. sets the addresses in the built zip; `client-extension.yaml` stays unchanged:
+   - the OAuth application gets the service's public LDM route, `https://<LCP id>.<LDM host>`, where browsers (custom elements) call it;
+   - each action's `resourcePath` becomes the absolute URL of the service's container on LDM's network, `http://<ldm project>-<LCP id>:<port><path>`. Inside Liferay's container the public host resolves to Liferay itself, and Liferay calls an absolute `resourcePath` as it is;
 2. builds the project with Gradle and hands the zip to Liferay and LDM; for Java it adds the public certificate of LDM's local certificate authority to the image, because LDM's https certificates are self-signed;
 3. on the **first** deployment of a project, stops with exit code 2: LDM has to add the container, which needs `ldm stop` and `ldm run` in the LDM project (the user approves an administrator prompt for the hosts entry); then run the script again;
 4. rebuilds the container, waits until it is healthy and Liferay has registered the application with the new address;

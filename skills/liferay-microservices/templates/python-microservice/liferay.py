@@ -45,17 +45,17 @@ def portal_url(values=None):
 
 
 def allowed_origin(origin, values=None):
-    """The origin if it is one of the instance's domains (com.liferay.lxc.dxp.domains, http or https), else None."""
-    if not origin:
+    """The origin if its host is one of the instance's domains (com.liferay.lxc.dxp.domains), else None.
+
+    Only the host name is compared: the routes can carry Liferay's internal port (LDM publishes test.demo:8080)
+    while browsers see the public one (https://test.demo).
+    """
+    scheme, host, _ = _origin(origin or "") or ("", "", None)
+    if scheme not in ("http", "https") or not host:
         return None
     values = values if values is not None else config()
-    wanted = _origin(origin)
-    if wanted is None or not wanted[1]:
-        return None
-    for domain in values.get("com.liferay.lxc.dxp.domains", "").split():
-        if wanted in (_origin(f"https://{domain}"), _origin(f"http://{domain}")):
-            return origin
-    return None
+    hosts = {urllib.parse.urlsplit(f"//{d}").hostname for d in values.get("com.liferay.lxc.dxp.domains", "").split()}
+    return origin if host in hosts else None
 
 
 CORS_HEADERS = {

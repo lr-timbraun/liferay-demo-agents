@@ -129,6 +129,25 @@ def read_config(zip_path):
     return entries
 
 
+def rewrite_config(zip_path, change):
+    """
+    Rewrites the root *.client-extension-config.json of a built zip in place: `change(config)` gets the parsed
+    config ({"<pid>~<ERC>": {...}}) and edits it. Every other entry (directory entries included) is copied as it is.
+    """
+    zip_path = Path(zip_path)
+    with zipfile.ZipFile(zip_path) as archive:
+        members = [(info, archive.read(info)) for info in archive.infolist()]
+    staging = zip_path.with_name(f".{zip_path.name}.part")
+    with zipfile.ZipFile(staging, "w", zipfile.ZIP_DEFLATED) as archive:
+        for info, data in members:
+            if "/" not in info.filename and info.filename.endswith(".client-extension-config.json"):
+                config = json.loads(data)
+                change(config)
+                data = json.dumps(config, indent=4).encode("utf-8")
+            archive.writestr(info, data)
+    os.replace(staging, zip_path)
+
+
 def zip_problems(zip_path):
     """
     Checks a client extension zip before it is deployed: forward slashes only, a directory entry for every

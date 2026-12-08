@@ -24,12 +24,13 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.parse
 import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import ldm
-from lda.microservices import check_scope_grants
+from lda import client_extensions, ldm
+from lda.microservices import check_scope_grants, wire_addresses
 from lda.rest import Liferay, error_text, quote
 
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
@@ -264,16 +265,11 @@ def main():
     address = f"{service}:{port}"
     readiness = lcp["readinessProbe"]["httpGet"]["path"]
 
-    # Liferay must call the service on LDM's Docker network: the service's subdomain resolves to the
-    # Liferay container itself inside it, and LDM's rewrite of 'localhost' uses the project name while
-    # the route uses the LCP id. The container name works for both.
-    descriptor_path = project / "client-extension.yaml"
-    descriptor = descriptor_path.read_text(encoding="utf-8")
-    patched = re.sub(r"(\.serviceAddress:\s*)\S+", rf"\g<1>{address}", descriptor)
-    patched = re.sub(r"(\.serviceScheme:\s*)\S+", r"\g<1>http", patched)
-    if patched != descriptor:
-        descriptor_path.write_text(patched, encoding="utf-8")
-        print(f"Service address set to {address}.")
+    # Browsers (custom elements with OAuth2Client) reach the service at its public LDM route; Liferay's container
+    # reaches it only at its container name on LDM's network (the public host resolves to Liferay itself there).
+    # The built zip gets both: the public host as the OAuth application's address, the container URL as each
+    # action's absolute resourcePath. client-extension.yaml stays portable.
+    public_host = f"{lcp['id']}.{urllib.parse.urlsplit(ldm.get_host(meta)).hostname}"
 
     liferay_dir = workspace / "liferay"
     gradle = liferay_dir / ("gradlew.bat" if sys.platform == "win32" else "gradlew")
@@ -282,6 +278,8 @@ def main():
     built = project / "dist" / f"{name}.zip"
     if not built.is_file():
         fail(f"the build produced no {built}")
+    client_extensions.rewrite_config(built, lambda config: wire_addresses(config, public_host, address))
+    print(f"Addresses: browsers https://{public_host}, Liferay http://{address}.")
     with zipfile.ZipFile(built) as archive:
         config = json.loads(archive.read(f"{name}.client-extension-config.json"))
         files = [n for n in archive.namelist() if not n.endswith("/")]
@@ -333,11 +331,12 @@ def main():
 
     home_page = workspace / "routes" / "default" / name / f"{application}.oauth2.home.page.uri"
     deadline = time.time() + 240
-    while time.time() < deadline and not (home_page.is_file() and address in home_page.read_text(encoding="utf-8")):
+    while time.time() < deadline and not (home_page.is_file() and public_host in home_page.read_text(encoding="utf-8")):
         time.sleep(5)
-    if not (home_page.is_file() and address in home_page.read_text(encoding="utf-8")):
+    if not (home_page.is_file() and public_host in home_page.read_text(encoding="utf-8")):
         fail(
-            f"Liferay has not registered the OAuth application '{application}' with {address} yet; check the Liferay log."
+            f"Liferay has not registered the OAuth application '{application}' with {public_host} yet; "
+            "check the Liferay log."
         )
 
     liferay = Liferay()

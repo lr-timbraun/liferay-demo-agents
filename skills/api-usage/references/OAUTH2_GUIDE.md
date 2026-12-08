@@ -74,7 +74,9 @@ const summary = await client.fetch('/claims/summary');
   - a 2xx JSON response resolves to the **parsed body**; any other 2xx resolves to the `Response`;
   - a non-2xx response **rejects with the `Response`**: catch it and read `error.status`.
 - The token is cached in session storage and fetched again silently when it expires.
-- **The service must allow the page's origin (CORS).** Liferay's Spring Boot library allows the instance's domains (`com.liferay.lxc.dxp.domains`) automatically; the Python template does the same.
+- **The service must allow the page's origin (CORS).**
+  - The Python template allows every origin whose host is one of the instance's domains (`com.liferay.lxc.dxp.domains`).
+  - Liferay's Spring Boot library allows exactly `http://<domain>` and `https://<domain>`. On LDM the routes carry Liferay's internal port (`test.demo:8080`), so the Spring Boot library refuses browser calls from `https://test.demo`.
 
 ```js
 try {
@@ -85,6 +87,17 @@ catch (error) {
     setError(error instanceof Response ? `HTTP ${error.status}` : error.message);
 }
 ```
+
+## One application for the browser and for Liferay
+
+A custom element and Liferay's actions can share the service's user agent application. Both then need to reach the service:
+
+- **Browsers** call it under the home page URL, so `.serviceAddress` must be an address the browser reaches.
+- **Liferay** calls actions at the home page URL plus `resourcePath`, from inside its own server.
+
+When the two can't use the same address, give each action an absolute `resourcePath` that Liferay reaches. On LDM, `deploy_microservice.py` does this in the built zip:
+- the application gets the service's public route, `https://<LCP id>.<LDM host>`;
+- each action gets `http://<ldm project>-<LCP id>:<port><path>`, the service's container on LDM's network.
 
 ## Microservice: verifying the token and calling back
 

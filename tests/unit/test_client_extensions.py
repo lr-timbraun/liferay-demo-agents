@@ -138,3 +138,23 @@ def test_hot_deploy_places_zip_atomically(tmp_path):
     assert target == tmp_path / "ws" / "deploy" / "acme.zip"
     assert target.read_bytes() == source.read_bytes()
     assert not list((tmp_path / "ws").glob(".*.part"))
+
+
+def test_rewrite_config_changes_only_the_config(tmp_path):
+    path = make_zip(tmp_path / "a.zip", ["static/global.abc123.css", "WEB-INF/x.properties"])
+    with zipfile.ZipFile(path) as archive:
+        before = {i.filename: archive.read(i) for i in archive.infolist()}
+
+    def change(config):
+        for entry in config.values():
+            entry["typeSettings"] = ["url=global.def456.css"]
+
+    cx.rewrite_config(path, change)
+    with zipfile.ZipFile(path) as archive:
+        after = {i.filename: archive.read(i) for i in archive.infolist()}
+    assert list(after) == list(before)
+    assert cx.read_config(path)[0]["settings"] == {"url": ["global.def456.css"]}
+    assert {k: v for k, v in after.items() if "config" not in k} == {
+        k: v for k, v in before.items() if "config" not in k
+    }
+    assert not list(tmp_path.glob(".*.part"))
