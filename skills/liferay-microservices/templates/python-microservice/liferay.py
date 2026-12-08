@@ -2,8 +2,9 @@
 
 - config(): reads what Liferay publishes in the routes trees (main domain, OAuth2 data). It is read on
   every call, because Liferay rewrites the tree when the extension is redeployed.
-- verify(request): checks that a call comes from Liferay for this extension's OAuth2 application
-  and returns the caller's token, its claims, and a Liferay client acting as the triggering user.
+- verify(request): checks that a call comes from Liferay for this extension's OAuth2 application (signature with a
+  known key of Liferay's, type at+jwt, not expired, issued to this application's client id) and returns the caller's
+  token, its claims, and a Liferay client acting as the token's user (see MICROSERVICE_GUIDE.md, "Whose token it is").
 - Liferay(...).request() calls only this extension's Liferay: an absolute URL to any other origin (for example
   a transitionURL in a forged payload) is refused before the caller's token is sent.
 - cors(request, call_next): lets custom elements on the instance's own domains call this service from the browser
@@ -13,6 +14,8 @@
 import logging
 import os
 import pathlib
+import threading
+import time
 import urllib.parse
 
 import jwt
@@ -26,16 +29,20 @@ APPLICATION_ERC = os.environ["LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES
 TLS_VERIFY = os.environ.get("LIFERAY_TLS_VERIFY", "false").lower() == "true"
 if not TLS_VERIFY:
     requests.packages.urllib3.disable_warnings()
+ROUTE_VARIABLES = ("LIFERAY_ROUTES_CLIENT_EXTENSION", "LIFERAY_ROUTES_DXP")
+MAIN_DOMAIN = "com.liferay.lxc.dxp.mainDomain"
+JWKS_REFRESH_SECONDS = 30  # an unknown key id refetches Liferay's keys at most this often
 
 
 def config():
     values = {}
-    for variable in ("LIFERAY_ROUTES_CLIENT_EXTENSION", "LIFERAY_ROUTES_DXP"):
-        root = pathlib.Path(os.environ.get(variable, ""))
-        if root.is_dir():
+    for variable in ROUTE_VARIABLES:
+        folder = os.environ.get(variable)
+        root = pathlib.Path(folder) if folder else None  # an unset variable must not read the working directory
+        if root and root.is_dir():
             for file in root.rglob("*"):
                 if file.is_file():
-                    values[file.name] = file.read_text().strip()
+                    values[file.name] = file.read_text(encoding="utf-8").strip()
     return values
 
 
@@ -135,27 +142,119 @@ class Liferay:
         return self.request("PATCH", path, body)
 
 
+def route_problem(values=None):
+    """Why the routes Liferay publishes are unusable, or None. Liferay's address and this application's client id
+    come from them; without them no call can be verified."""
+    values = values if values is not None else config()
+    if not values:
+        folders = ", ".join(f"{v}={os.environ.get(v, '(unset)')}" for v in ROUTE_VARIABLES)
+        return f"no Liferay routes found ({folders})"
+    if not values.get(MAIN_DOMAIN):
+        return f"the routes have no {MAIN_DOMAIN}"
+    return None
+
+
+class Keys:
+    """Liferay's RS256 token signing keys. Liferay signs its tokens without a key id (kid), so a token without one is
+    checked against each published key, as Liferay's own Spring Boot library does; a token with a kid must match that
+    key. The keys are fetched once, and again only when no key fits (Liferay rotated them), at most every
+    JWKS_REFRESH_SECONDS, so forged tokens cannot make the service hammer Liferay."""
+
+    def __init__(self):
+        self.keys = {}  # kid -> key
+        self.fetched = 0.0
+        self.lock = threading.Lock()
+
+    def _fetch(self, url, values):
+        path = values.get(f"{APPLICATION_ERC}.oauth2.jwks.uri", "/o/oauth2/jwks")
+        jwks = requests.get(url + path if path.startswith("/") else path, verify=TLS_VERIFY, timeout=10).json()
+        self.keys = {
+            k.get("kid", str(index)): jwt.PyJWK(k).key
+            for index, k in enumerate(jwks.get("keys", []))
+            if k.get("kty") == "RSA" and k.get("alg", "RS256") == "RS256"
+        }
+        self.fetched = time.monotonic()
+
+    def candidates(self, kid, url, values, refresh=False):
+        """The keys that may have signed a token with this kid (None: every key)."""
+        with self.lock:
+            stale = time.monotonic() - self.fetched >= JWKS_REFRESH_SECONDS
+            if (not self.keys or refresh or (kid is not None and kid not in self.keys)) and stale:
+                self._fetch(url, values)
+            if kid is None:
+                return list(self.keys.values())
+            return [self.keys[kid]] if kid in self.keys else []
+
+
+KEYS = Keys()
+_client_ids = {}  # Liferay URL -> this application's client id, when the routes do not carry it
+
+
+def client_id(url, values):
+    """This application's client id: from the routes, else looked up once in Liferay."""
+    published = values.get(f"{APPLICATION_ERC}.oauth2.user.agent.client.id")
+    if published:
+        return published
+    if url not in _client_ids:
+        application = requests.get(
+            f"{url}/o/oauth2/application?externalReferenceCode={APPLICATION_ERC}", verify=TLS_VERIFY, timeout=10
+        ).json()
+        _client_ids[url] = application.get("client_id")
+    return _client_ids[url]
+
+
+def _decode(token, keys):
+    """The claims of the token signed by one of keys; raises the last error when none verifies it."""
+    error = ValueError("no signing key")
+    for key in keys:
+        try:
+            # Liferay sets no audience; exp and iat are checked
+            return jwt.decode(token, key, algorithms=["RS256"], options={"verify_aud": False, "require": ["exp"]})
+        except jwt.InvalidSignatureError as invalid:
+            error = invalid
+    raise error
+
+
+def check_token(token, values, keys=KEYS):
+    """The claims of a token Liferay issued to this application; raises ValueError with the reason otherwise."""
+    url = portal_url(values)
+    header = jwt.get_unverified_header(token)
+    if str(header.get("typ", "")).lower() != "at+jwt":
+        raise ValueError(f"token type {header.get('typ')!r} is not at+jwt")
+    kid = header.get("kid")
+    candidates = keys.candidates(kid, url, values)
+    if not candidates:
+        raise ValueError(f"key id {kid!r} is not one of Liferay's keys")
+    try:
+        claims = _decode(token, candidates)
+    except jwt.InvalidSignatureError:
+        # Liferay may have rotated its keys: fetch them again (rate-limited) and retry once
+        claims = _decode(token, keys.candidates(kid, url, values, refresh=True))
+    expected = client_id(url, values)
+    if not expected or claims.get("client_id") != expected:
+        raise ValueError(f"token was issued to client {claims.get('client_id')!r}, not to {APPLICATION_ERC}")
+    return claims
+
+
 def verify(request: Request):
     header = request.headers.get("authorization", "")
     if not header.startswith("Bearer "):
         raise HTTPException(401, "missing bearer token")
     token = header.split(" ", 1)[1]
     values = config()
-    url = portal_url(values)
+    problem = route_problem(values)
+    if problem:
+        log.error("cannot verify calls: %s", problem)
+        raise HTTPException(503, problem)
     try:
-        jwks_path = values.get(f"{APPLICATION_ERC}.oauth2.jwks.uri", "/o/oauth2/jwks")
-        jwks = requests.get(
-            url + jwks_path if jwks_path.startswith("/") else jwks_path, verify=TLS_VERIFY, timeout=10
-        ).json()
-        header_kid = jwt.get_unverified_header(token).get("kid")
-        key = next((k for k in jwks["keys"] if k.get("kid") == header_kid), jwks["keys"][0])
-        claims = jwt.decode(token, jwt.PyJWK(key).key, algorithms=["RS256"], options={"verify_aud": False})
-        application = requests.get(
-            f"{url}/o/oauth2/application?externalReferenceCode={APPLICATION_ERC}", verify=TLS_VERIFY, timeout=10
-        ).json()
+        claims = check_token(token, values)
     except Exception as error:
-        log.warning("token verification failed: %s", error)
+        log.warning("token rejected: %s", error)
         raise HTTPException(401, "invalid token") from error
-    if claims.get("client_id") != application.get("client_id"):
-        raise HTTPException(401, "token was not issued for this application")
-    return token, claims, Liferay(url, token)
+    return token, claims, Liferay(portal_url(values), token)
+
+
+_startup_problem = route_problem()
+if _startup_problem:
+    # Not fatal: LDM can publish the routes after the container starts, and config() is read per call
+    log.error("Liferay routes missing at startup: %s; every call fails with 503 until they appear", _startup_problem)

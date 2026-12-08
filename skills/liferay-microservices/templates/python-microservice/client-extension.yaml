@@ -14,6 +14,9 @@ acme-claims-actions-oaua:
         -   Liferay.Headless.Admin.Workflow.everything
     type: oAuthApplicationUserAgent
 acme-claims-triage:
+    # Liferay offers the action only on these objects (C_ + the object's name)
+    allowedObjectDefinitionNames:
+        -   C_Claim
     name: ACME Claim Triage
     oAuth2ApplicationExternalReferenceCode: acme-claims-actions-oaua
     resourcePath: /claims/triage
@@ -23,3 +26,10 @@ acme-claims-auto-approve:
     oAuth2ApplicationExternalReferenceCode: acme-claims-actions-oaua
     resourcePath: /claims/auto-approve
     type: workflowAction
+acme-claims-amount-limit:
+    allowedObjectDefinitionNames:
+        -   C_Claim
+    name: ACME Claim Amount Limit
+    oAuth2ApplicationExternalReferenceCode: acme-claims-actions-oaua
+    resourcePath: /claims/validate
+    type: objectValidationRule

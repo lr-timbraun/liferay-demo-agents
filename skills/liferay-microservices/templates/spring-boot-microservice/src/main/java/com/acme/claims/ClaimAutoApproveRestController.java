@@ -19,9 +19,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Workflow action (onEntry of the review task): approves small claims automatically.
- * Payload: entryClassPK, entryDTO (the entry, with properties), taskName, nextTransitionNames and
- * transitionURL (a relative path). Taking the transition only works when the task is assigned to
- * the user who triggered the workflow (an empty user assignment in the workflow definition).
+ * Payload: entryClassPK, entryDTO (the entry, its fields at the top level), taskName,
+ * nextTransitionNames and transitionURL (a relative path). Liferay does not wait for the answer.
+ * The token belongs to the task's first assignee when that is a user (an empty user assignment
+ * in the workflow definition assigns the creator), otherwise to default-service-account.
  * Only this Liferay's own origin is ever called: a transitionURL pointing anywhere else is refused.
  */
 @RequestMapping("/claims/auto-approve")
@@ -36,11 +37,9 @@ public class ClaimAutoApproveRestController extends BaseRestController {
 
 		JSONObject entry = payload.optJSONObject("entryDTO", new JSONObject());
 
-		double amount = entry.optJSONObject(
-			"properties", new JSONObject()
-		).optDouble(
-			"claimedAmount", 0
-		);
+		// The entry's fields are at the top level of entryDTO (Liferay flattens its properties)
+
+		double amount = entry.optDouble("claimedAmount", 0);
 
 		if (amount >= 1000) {
 			_log.info(

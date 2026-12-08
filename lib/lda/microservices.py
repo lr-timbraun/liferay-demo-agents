@@ -146,3 +146,69 @@ def check_scope_grants(meta, project):
                     f"'{erc}': scope {alias} lacks {', '.join(missing)} (granted: {', '.join(sorted(granted))})"
                 )
     return problems
+
+
+OBJECT_ERC = re.compile(r"^[A-Z][A-Z0-9_]*$")
+
+
+def descriptor_entries(descriptor_text, entry_type):
+    """ERCs of the entries of one type in client-extension.yaml (top-level keys with `    type: <entry_type>`)."""
+    return set(
+        re.findall(rf"^([a-z0-9-]+):\n(?:    .*\n)*?    type: {re.escape(entry_type)}\s*$", descriptor_text, flags=re.M)
+    )
+
+
+def _i18n(value):
+    """{"en-US": ...} as Liferay's object admin API takes it ({"en_US": ...})."""
+    return {k.replace("-", "_"): v for k, v in value.items()}
+
+
+def validation_rule_problems(rules, descriptor_text):
+    """Problems of an object-validation-rules.json list against the project's objectValidationRule entries."""
+    if not isinstance(rules, list):
+        return ["object-validation-rules.json must be a list"]
+    executors = descriptor_entries(descriptor_text, "objectValidationRule")
+    problems, seen = [], set()
+    for index, rule in enumerate(rules):
+        where = f"object-validation-rules.json[{index}]"
+        if not isinstance(rule, dict):
+            problems.append(f"{where}: must be an object")
+            continue
+        unknown = sorted(set(rule) - {"object", "externalReferenceCode", "label", "rule", "errorMessage"})
+        if unknown:
+            problems.append(f"{where}: unknown keys {unknown}")
+        if not OBJECT_ERC.match(str(rule.get("object", ""))):
+            problems.append(f"{where}.object: the object ERC is required")
+        erc = rule.get("externalReferenceCode")
+        if not OBJECT_ERC.match(str(erc or "")):
+            problems.append(f"{where}.externalReferenceCode: an uppercase ERC for the rule is required")
+        elif erc in seen:
+            problems.append(f"{where}.externalReferenceCode: '{erc}' is used twice")
+        seen.add(erc)
+        if rule.get("rule") not in executors:
+            problems.append(
+                f"{where}.rule: '{rule.get('rule')}' is not an objectValidationRule in client-extension.yaml "
+                f"({sorted(executors)})"
+            )
+        for key in ("label", "errorMessage"):
+            if not isinstance(rule.get(key), dict) or not rule[key]:
+                problems.append(
+                    f'{where}.{key}: a text per language is required ({{"en-US": ...}})'
+                    + ("; Liferay shows it when the service answers false" if key == "errorMessage" else "")
+                )
+    for erc in sorted(executors - {r.get("rule") for r in rules if isinstance(r, dict)}):
+        problems.append(f"objectValidationRule '{erc}' is not wired to an object in object-validation-rules.json")
+    return problems
+
+
+def validation_rule_body(rule):
+    """The object admin API body of one object-validation-rules.json entry."""
+    return {
+        "active": True,
+        "engine": f"function#{rule['rule']}",
+        "errorLabel": _i18n(rule["errorMessage"]),
+        "externalReferenceCode": rule["externalReferenceCode"],
+        "name": _i18n(rule["label"]),
+        "outputType": "fullValidation",
+        "script": "",
+    }

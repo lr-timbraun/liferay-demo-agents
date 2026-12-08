@@ -1,0 +1,9 @@
+[
+  {
+    "object": "ACME_CLAIM",
+    "externalReferenceCode": "ACME_CLAIM_AMOUNT_LIMIT",
+    "label": {"en-US": "Claim amount limit"},
+    "rule": "acme-claims-amount-limit",
+    "errorMessage": {"en-US": "Claims above 50,000 need a manual filing with the claims office."}
+  }
+]

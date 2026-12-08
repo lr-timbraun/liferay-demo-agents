@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Builds and deploys one microservice client extension (backend actions) to the local LDM stack, wires
-its object actions, and verifies that Liferay can reach it.
+its object actions (object-actions.json) and validation rules (object-validation-rules.json), and verifies that
+Liferay can reach it.
 
   python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project>           Deploy and verify.
   python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --check   Validate offline.
@@ -30,7 +31,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import client_extensions, ldm
-from lda.microservices import check_scope_grants, wire_addresses
+from lda.microservices import (
+    check_scope_grants,
+    validation_rule_body,
+    validation_rule_problems,
+    wire_addresses,
+)
 from lda.rest import Liferay, error_text, quote
 
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
@@ -44,12 +50,13 @@ def fail(message):
 
 
 def validate(project):
+    """(problems, LCP.json, object actions, validation rules) of a project before building."""
     problems = []
     for name in REQUIRED_FILES:
         if not (project / name).is_file():
             problems.append(f"{name} is missing")
     if problems:
-        return problems, None, []
+        return problems, None, [], []
     descriptor = (project / "client-extension.yaml").read_text(encoding="utf-8")
     if "type: oAuthApplicationUserAgent" not in descriptor:
         problems.append("client-extension.yaml needs an oAuthApplicationUserAgent (the actions authenticate with it)")
@@ -64,7 +71,7 @@ def validate(project):
     try:
         lcp = json.loads((project / "LCP.json").read_text(encoding="utf-8"))
     except ValueError as error:
-        return problems + [f"LCP.json is not valid JSON: {error}"], None, []
+        return problems + [f"LCP.json is not valid JSON: {error}"], None, [], []
     if not re.match(r"^[a-z0-9]+$", str(lcp.get("id", ""))):
         problems.append("LCP.json 'id' must be lowercase letters and digits")
     if not isinstance((lcp.get("loadBalancer") or {}).get("targetPort"), int):
@@ -94,7 +101,7 @@ def validate(project):
         try:
             actions = json.loads(actions_file.read_text(encoding="utf-8"))
         except ValueError as error:
-            return problems + [f"object-actions.json is not valid JSON: {error}"], lcp, []
+            return problems + [f"object-actions.json is not valid JSON: {error}"], lcp, [], []
         executors = set(re.findall(r"^([a-z0-9-]+):\n(?:    .*\n)*?    type: objectAction", descriptor, flags=re.M))
         for index, action in enumerate(actions if isinstance(actions, list) else []):
             where = f"object-actions.json[{index}]"
@@ -111,7 +118,15 @@ def validate(project):
                 problems.append(
                     f"{where}.action: '{action.get('action')}' is not an objectAction in client-extension.yaml ({sorted(executors)})"
                 )
-    return problems, lcp, actions
+    rules = []
+    rules_file = project / "object-validation-rules.json"
+    if rules_file.is_file():
+        try:
+            rules = json.loads(rules_file.read_text(encoding="utf-8"))
+        except ValueError as error:
+            return problems + [f"object-validation-rules.json is not valid JSON: {error}"], lcp, actions, []
+    problems += validation_rule_problems(rules, descriptor)
+    return problems, lcp, actions, rules if isinstance(rules, list) else []
 
 
 def run(command, cwd, what, timeout=900):
@@ -244,14 +259,17 @@ def main():
     args = parser.parse_args()
     project = Path(args.project).resolve()
     name = project.name
-    problems, lcp, actions = validate(project)
+    problems, lcp, actions, rules = validate(project)
     if problems:
         print(f"Error: {args.project} has {len(problems)} problem(s):")
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
     if args.check:
-        print(f"OK: {args.project} is valid ({len(actions)} object action(s) to wire). Nothing was built or deployed.")
+        print(
+            f"OK: {args.project} is valid ({len(actions)} object action(s) and {len(rules)} validation rule(s) to "
+            "wire). Nothing was built or deployed."
+        )
         return
     if args.verify:
         verify(project, lcp)
@@ -371,6 +389,34 @@ def main():
             )
         print(
             f"Object action '{action['name']}' on '{action['object']}' ({action['trigger']}) wired to {action['action']}."
+        )
+
+    for rule in rules:
+        status, definition = liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(rule['object'])}")
+        if status != 200:
+            fail(f"object '{rule['object']}' does not exist; deploy it before wiring its validation rule.")
+        body = validation_rule_body(rule)
+        status, existing = liferay.get(f"{OBJECTS}/{definition['id']}/object-validation-rules?pageSize=200")
+        match = next(
+            (
+                r
+                for r in (existing or {}).get("items", [])
+                if r.get("externalReferenceCode") == body["externalReferenceCode"]
+            ),
+            None,
+        )
+        if match:
+            status, saved = liferay.request("PUT", f"/o/object-admin/v1.0/object-validation-rules/{match['id']}", body)
+        else:
+            status, saved = liferay.request("POST", f"{OBJECTS}/{definition['id']}/object-validation-rules", body)
+        if status not in (200, 201):
+            fail(
+                f"saving validation rule '{rule['externalReferenceCode']}' on '{rule['object']}' failed (HTTP {status}): "
+                f"{error_text(saved)}"
+            )
+        print(
+            f"Validation rule '{rule['externalReferenceCode']}' on '{rule['object']}' wired to {rule['rule']}: every save "
+            "of the object now waits for the service, and is blocked while it is unreachable."
         )
 
     ready = subprocess.run(

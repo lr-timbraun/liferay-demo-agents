@@ -1,6 +1,6 @@
 # Microservice Guide (Backend Actions)
 
-A backend action is a **microservice client extension**: a small service that Liferay calls when an object event fires (object action) or a workflow reaches a step (workflow action). LDM runs it as a container next to Liferay. Everything below was verified on Liferay 2026.Q4 with LDM.
+A backend action is a **microservice client extension**: a small service that Liferay calls when an object event fires (object action), a workflow reaches a step (workflow action) or an entry is saved (validation rule). LDM runs it as a container next to Liferay. Everything below was checked against Liferay's source (`portal-catapult-impl`, the object and workflow function executors, `client-extension-util-spring-boot3`) and on Liferay 2026.Q4 with LDM.
 
 ## Runtimes
 
@@ -18,39 +18,142 @@ Copy the template to `liferay/client-extensions/<project>/` (project name: lower
 | File | Purpose |
 | --- | --- |
 | `client-extension.yaml` | One `oAuthApplicationUserAgent` and the actions that use it (see below). |
-| `app.py` | One route per action, with the business rules of the spec. |
+| `app.py` | One route per action, with the business rules of the spec. Keep the routes plain `def` functions, as in the template: FastAPI then runs them in parallel. With `async def`, a write-back that triggers this service's own validation rule waits for itself, and Liferay blocks the save. |
 | `liferay.py` | Request verification and the Liferay client. Copy unchanged. |
 | `Dockerfile` | Python image; must install `curl` (LDM's health check uses it). |
 | `LCP.json` | Container settings: `id` (the project name without `-`), port, readiness path, and `env.LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES` (the OAuth application ERC). |
 | `requirements.txt` | Python dependencies. |
 | `object-actions.json` | Which object events call which object action (wired by the deploy script). |
+| `object-validation-rules.json` | Which objects use which validation rule, with the error message (wired by the deploy script). Only with an `objectValidationRule`. |
 
-Spring Boot: `client-extension.yaml` (assembles `fromTask: bootJar`), `build.gradle` (keep the versions), `src/main/resources/application-default.properties` (`liferay.oauth.application.external.reference.codes` = the application ERC, `server.port`), `application.properties` (reads the routes trees; keep), one `@RestController` per action extending Liferay's `BaseRestController` (`post`/`patch`/`get` take the caller's `"Bearer " + jwt.getTokenValue()`; `lxcDXPServerProtocol` and `lxcDXPMainDomain` give Liferay's address), `ReadyRestController`, `Dockerfile` (Java 21 with `curl`; imports LDM's certificate authority when the deploy script provides it), `LCP.json`, `object-actions.json`.
+Spring Boot: `client-extension.yaml` (assembles `fromTask: bootJar`), `build.gradle` (keep the versions), `src/main/resources/application-default.properties` (`liferay.oauth.application.external.reference.codes` = the application ERC, `server.port`), `application.properties` (reads the routes trees; keep), one `@RestController` per action or validation rule extending Liferay's `BaseRestController` (`post`/`patch`/`get` take the caller's `"Bearer " + jwt.getTokenValue()`; `lxcDXPServerProtocol` and `lxcDXPMainDomain` give Liferay's address), `ReadyRestController`, `Dockerfile` (Java 21 with `curl`; imports LDM's certificate authority when the deploy script provides it), `LCP.json`, `object-actions.json`, `object-validation-rules.json`.
 
 ## `client-extension.yaml`
 
-- **`oAuthApplicationUserAgent`** (one per project): `.serviceAddress: localhost:<port>` and `.serviceScheme: http` (keep them: the deploy script sets the LDM addresses in the built zip), `name`, and `scopes`. Scopes name the APIs the service calls back:
-  - a custom object: `c_<objectname>.everything` in lowercase, e.g. `c_claim.everything` for `C_Claim` (the object's REST scope; `C_Claim.everything` grants nothing);
-  - workflow transitions: `Liferay.Headless.Admin.Workflow.everything`;
-  - other headless APIs: `Liferay.Headless.<Name>.everything`, e.g. `Liferay.Headless.Admin.User.everything`.
-- **`objectAction`**: `name`, `oAuth2ApplicationExternalReferenceCode` (the application's ERC), `resourcePath` (the route in `app.py`).
-- **`workflowAction`**: the same keys. A workflow uses it in a task action: `<script-language>function#<workflowAction ERC></script-language>` with an empty `<script>`, usually `onEntry`.
-- `objectValidationRule` and `notificationType` follow the same pattern.
+- **`oAuthApplicationUserAgent`** (one per project):
+  - `.serviceAddress: localhost:<port>` and `.serviceScheme: http`. Keep them: the deploy script sets the LDM addresses in the built zip.
+  - `name` and `scopes`. Scopes name the APIs the service calls back:
+    - a custom object: `c_<objectname>.everything` in lowercase, e.g. `c_claim.everything` for `C_Claim` (the object's REST scope; `C_Claim.everything` grants nothing);
+    - workflow transitions: `Liferay.Headless.Admin.Workflow.everything`;
+    - other headless APIs: `Liferay.Headless.<Name>.everything`, e.g. `Liferay.Headless.Admin.User.everything`.
+  - Optional: `description`, `homePageURL` (default: the service address), `privacyPolicyURL`.
+- **`objectAction`:**
+  - `name`, `oAuth2ApplicationExternalReferenceCode` (the application's ERC), `resourcePath` (the route);
+  - `allowedObjectDefinitionNames`: the objects it may be wired to, as `C_<ObjectName>` (`C_Claim`). Liferay then offers it only on those objects, so it can't end up on the wrong one. Set it, and spell the name exactly as the object's internal name (`C_` plus the name, case-sensitive).
+- **`workflowAction`:** `name`, `oAuth2ApplicationExternalReferenceCode` and `resourcePath`. A workflow uses it in a task action: `<script-language>function#<workflowAction ERC></script-language>` with an empty `<script>`, usually `onEntry`.
+- **`objectValidationRule`:** the same keys as `objectAction`, including `allowedObjectDefinitionNames`. See [Validation rules](#validation-rules).
 
 The OAuth rules (application properties, token checks, scope names, routes, calls from custom elements) are in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md).
 
-Every call carries a JWT. In Python, `liferay.verify(request)` checks its signature against Liferay's keys and that it was issued for this application, and returns a client acting as the user who triggered the action; in Spring Boot, Liferay's library does the check and the controller receives the `Jwt`. Call back with the caller's token; never store credentials.
+## Verifying the call
+
+Every call carries a JWT. Accept only tokens Liferay issued to this service's application:
+
+- **Python:** `liferay.verify(request)` checks:
+  - the signature against Liferay's published RS256 keys. Liferay's tokens name no key (`kid`), so each key is tried, as Liferay's own library does; a token naming an unknown key is refused. The keys are fetched once and again only when none fits, at most every 30 seconds;
+  - the type `at+jwt`, RS256, and the expiry;
+  - that `client_id` is this application's, read from the routes (`<erc>.oauth2.user.agent.client.id`).
+
+  It returns the token, its claims and a client that calls Liferay with the caller's token. Without the routes it answers 503 and logs why.
+- **Spring Boot:** Liferay's library does the same check, and the controller receives the `Jwt`.
+
+Call back with the caller's token; never store credentials.
+
+## Whose token it is
+
+The token decides whose permissions the call back has.
+
+| Call | Token of |
+| --- | --- |
+| Object action | the user who triggered the event |
+| Workflow action | the task's **first assignee**, when that is a user; otherwise (a role assignment, or no task) Liferay's `default-service-account` |
+| Validation rule | `default-service-account` |
+
+For a workflow action that takes a transition, assign the task to `<assignments><user/></assignments>`. Liferay then assigns the creator of the entry, and the transition runs as that user. With a role assignment the token belongs to `default-service-account`, and taking the transition fails with 403.
+
+## What Liferay does with your answer
+
+| Call | Liferay waits? | What counts |
+| --- | --- | --- |
+| Object action | no | Nothing. Liferay queues the call and shows the action as successful at once, also when the service is down or answers 500. A `standalone` action's error message shows only when Liferay can't start the call at all (for example a missing OAuth application), never because of the service's answer. |
+| Workflow action | no | Nothing. The workflow stays at the node until the service takes a transition. |
+| Validation rule | yes | `{"validationCriteriaMet": true}` lets the save through. `false` blocks it with the rule's error message. An error, an unreachable service or a missing value also blocks it. |
+
+So for actions, the service's own log is the only signal: log one line per handled call, and check it when testing (`docker logs <container>`).
 
 ## Payloads
 
-**Object action** (JSON body):
-- `objectActionTriggerKey` (`onAfterAdd`, `onAfterUpdate`, `onAfterDelete`, `standalone`), `classPK` (entry id), `userId`, `userName`, `preferredLanguageId`;
-- `objectEntry.values`: the entry's field values;
-- `objectEntryDTO<ObjectName>`: the entry as the REST API returns it (`externalReferenceCode`, `properties`, `status`, scope).
+Checked against Liferay's source and on Liferay 2026.Q4.
 
-Write back with the object's REST API, e.g. `portal.patch(f"/o/c/claims/{payload['classPK']}", {...})`. Avoid loops: an `onAfterUpdate` action that updates its own entry triggers itself again; check a field before writing. On an object with a workflow, every write-back starts a new workflow run on the entry, which calls its workflow actions again.
+**Object action:**
 
-**Workflow action** (JSON body): `entryClassPK`, `entryClassName`, `entryType`, `taskName`, `nextTransitionNames`, `userId`, `entryDTO` (the entry, with `properties`), `workflowTaskId`, and `transitionURL`. To complete the task, POST `{"transitionName": "<transition>"}` to `transitionURL` (a relative path; `portal.post` handles it). The templates call only the configured Liferay: an absolute URL to another host is refused with HTTP 400 before the caller's token is sent, so keep that check when you adapt them. This only works when the task is assigned to the user who triggered it (`<assignments><user/></assignments>`); with a role assignment Liferay answers 403. Liferay waits for the response, and the transition shows a moment later.
+```json
+{
+  "objectActionTriggerKey": "onAfterAdd",
+  "classPK": 40370,
+  "companyId": "95785911389008",
+  "objectDefinitionId": "38357",
+  "status": 0,
+  "userId": "38283",
+  "userExternalReferenceCode": "85f2bf33-...",
+  "userName": "Shirley Temple",
+  "preferredLanguageId": "en_US",
+  "objectEntry": {"values": {"claimedAmount": 5000, "priority": ""}, "externalReferenceCode": "...", "status": 0},
+  "objectEntryDTOClaim": {"id": "40370", "externalReferenceCode": "...", "properties": {"claimedAmount": 5000}, "status": {"code": 0, "label": "approved"}}
+}
+```
+
+- `objectActionTriggerKey`: `onAfterAdd`, `onAfterUpdate`, `onAfterDelete` or `standalone`.
+- Read fields from `objectEntry.values`.
+- `objectEntryDTO<ObjectName>` is the entry as its REST API returns it, with the fields under `properties`. For a system object the key is `model<Name>` (e.g. `modelUser`).
+- For `onAfterUpdate`, the previous values come as `originalObjectEntry.values` (and `originalObjectEntryDTO<ObjectName>`).
+
+Write back with the object's REST API, e.g. `portal.patch(f"/o/c/claims/{payload['classPK']}", {...})`. Avoid loops:
+
+- An `onAfterUpdate` action that updates its own entry triggers itself again. Check a field before writing.
+- On an object with a workflow, every write-back starts a new workflow run on the entry, which calls its workflow actions again.
+
+**Workflow action:**
+
+```json
+{
+  "entryClassPK": "42086",
+  "entryClassName": "...",
+  "entryType": "...",
+  "taskName": "review",
+  "nextTransitionNames": ["approve", "reject"],
+  "workflowTaskId": 42110,
+  "transitionURL": "/o/headless-admin-workflow/v1.0/workflow-tasks/42110/change-transition",
+  "userId": "38283",
+  "entryDTO": {"id": 42086, "externalReferenceCode": "...", "status": {"code": 1, "label": "pending"}, "claimedAmount": 5000, "priority": "normal"}
+}
+```
+
+- **`entryDTO` holds the entry's fields at its top level** (`entryDTO["claimedAmount"]`). There is no `properties` in it.
+- To complete the task, POST `{"transitionName": "<transition>"}` to `transitionURL`, a relative path that `portal.post` handles.
+- The templates call only the configured Liferay. An absolute URL to another host is refused with HTTP 400 before the caller's token is sent; keep that check when you adapt them.
+- The transition shows in Liferay a moment after the service takes it.
+
+## Validation rules
+
+A validation rule asks the service whether an entry may be saved. Use it for checks that the object's own validations can't express, such as a limit from another system. Liferay waits for the answer on every save of the object, so keep the route fast and free of calls back to Liferay.
+
+- **Declare** an `objectValidationRule` in `client-extension.yaml`, with `allowedObjectDefinitionNames`.
+- **Wire it** to the object in `object-validation-rules.json`; the deploy script creates or updates the rule:
+
+  ```json
+  [{"object": "ACME_CLAIM", "externalReferenceCode": "ACME_CLAIM_AMOUNT_LIMIT", "label": {"en-US": "Claim amount limit"}, "rule": "acme-claims-amount-limit", "errorMessage": {"en-US": "Claims above 50,000 need a manual filing."}}]
+  ```
+
+  `rule` is the `objectValidationRule` ERC. `errorMessage` is what the user sees when the save is blocked: the service can't send its own message.
+- **Payload:** the entry, with its fields at the top level, plus `creator`, `dateCreated`, `dateModified`, `externalReferenceCode` and `status`:
+
+  ```json
+  {"externalReferenceCode": "...", "status": {"code": 0, "label": "approved"}, "creator": {"id": "38283", "name": "Shirley Temple"}, "dateCreated": "...", "dateModified": "...", "claimedAmount": 75000, "priority": ""}
+  ```
+
+- **Answer** `{"validationCriteriaMet": true}` to allow the save, `false` to block it.
+- **While the service is down, every save of the object fails** with the rule's message. Deploy the service before the object gets entries, and mention this in the demo notes.
 
 ## External services
 
@@ -70,11 +173,11 @@ Run from the LDM project root. The script:
 2. builds the project with Gradle and hands the zip to Liferay and LDM; for Java it adds the public certificate of LDM's local certificate authority to the image, because LDM's https certificates are self-signed;
 3. on the **first** deployment of a project, stops with exit code 2: LDM has to add the container, which needs `ldm stop` and `ldm run` in the LDM project (the user approves an administrator prompt for the hosts entry); then run the script again;
 4. rebuilds the container, waits until it is healthy and Liferay has registered the application with the new address;
-5. creates or updates the object actions in `object-actions.json` (`object` ERC, camelCase `name`, `label`, `trigger`, `action` = objectAction ERC, optional `condition` expression and `errorMessage`);
+5. creates or updates the object actions in `object-actions.json` (`object` ERC, camelCase `name`, `label`, `trigger`, `action` = objectAction ERC, optional `condition` expression) and the validation rules in `object-validation-rules.json` (see [Validation rules](#validation-rules));
 6. checks that Liferay's container reaches the service and that the OAuth application holds every scope `client-extension.yaml` asks for;
 7. ends with `deployed and verified` and prints the `function#...` value of each workflow action.
 
-Liferay marks an object action as successful even when the service was unreachable, so check the service log (`docker logs <container>`) for the action's log line when testing.
+Liferay marks an object action as successful even when the service was unreachable (see [What Liferay does with your answer](#what-liferay-does-with-your-answer)), so check the service log (`docker logs <container>`) for the action's log line when testing.
 
 ## After Every Liferay Start
 
