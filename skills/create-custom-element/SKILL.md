@@ -13,8 +13,8 @@ This skill provides implementation guidance for creating sophisticated, decouple
 You MUST NOT attempt to build React-based client extensions from memory. You MUST read the following reference documents BEFORE generating any code:
 
 - **React CX Guide**: Read **[REACT_CUSTOM_ELEMENT_GUIDE.md](references/REACT_CUSTOM_ELEMENT_GUIDE.md)** to obtain the verified project structure, `client-extension.yaml` configuration, and React mounting logic.
-- **YAML Configuration Schema**: Read **[LIFERAY_CUSTOM_ELEMENT_YAML_REFERENCE.md](references/LIFERAY_CUSTOM_ELEMENT_YAML_REFERENCE.md)** to obtain the validated properties, options, scopes, and structures for both custom elements and OAuth2 user agent applications.
-- **OAuth2 & Security Guide**: Read **[LIFERAY_OAUTH2_CLIENT_GUIDE.md](references/LIFERAY_OAUTH2_CLIENT_GUIDE.md)** to configure OAuth2 user-agent applications, use Liferay's automatic token-injecting fetch, or execute external microservice calls securely.
+- **YAML Configuration Schema**: Read **[LIFERAY_CUSTOM_ELEMENT_YAML_REFERENCE.md](references/LIFERAY_CUSTOM_ELEMENT_YAML_REFERENCE.md)** to obtain the validated properties and options of a custom element.
+- **API calls and OAuth2**: Read the api-usage skill's **[OAUTH2_GUIDE.md](../api-usage/references/OAUTH2_GUIDE.md)** whenever the element calls an API. Liferay's own APIs need only `Liferay.Util.fetch` (session and CSRF token, no OAuth application). A microservice is called with `OAuth2Client` and the microservice's user agent application.
 
 ## Supplemental Guidance
 
@@ -44,7 +44,7 @@ You MUST NOT attempt to build React-based client extensions from memory. You MUS
 - Liferay Learn - Custom Element YAML Configuration Reference: https://learn.liferay.com/w/dxp/development/integrating-external-applications/creating-a-basic-custom-element/custom-element-yaml-configuration-reference
 - Reference: React Custom Element Guide: `references/REACT_CUSTOM_ELEMENT_GUIDE.md`
 - Reference: YAML Configuration Schema: `references/LIFERAY_CUSTOM_ELEMENT_YAML_REFERENCE.md`
-- Reference: OAuth2 and Security Guide: `references/LIFERAY_OAUTH2_CLIENT_GUIDE.md`
+- Reference: OAuth2 Guide (api-usage skill): `../api-usage/references/OAUTH2_GUIDE.md`
 - **Official Liferay Custom Element Samples:**
   - [Sample 1](https://github.com/liferay/liferay-portal/tree/master/workspaces/liferay-sample-workspace/client-extensions/liferay-sample-custom-element-1)
   - [Sample 2](https://github.com/liferay/liferay-portal/tree/master/workspaces/liferay-sample-workspace/client-extensions/liferay-sample-custom-element-2)

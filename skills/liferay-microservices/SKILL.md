@@ -12,6 +12,7 @@ A backend action is a microservice client extension in `liferay/client-extension
 
 Before writing the project, read:
 - **[references/MICROSERVICE_GUIDE.md](references/MICROSERVICE_GUIDE.md)**: project layout, descriptor, scopes, payloads, workflow rules, deployment.
+- The api-usage skill's **[OAUTH2_GUIDE.md](../api-usage/references/OAUTH2_GUIDE.md)**: the OAuth application, token verification, calling Liferay back, scope names, the routes, and calls from custom elements (CORS).
 - The template of the spec's runtime: **[templates/spring-boot-microservice/](templates/spring-boot-microservice/)** or **[templates/python-microservice/](templates/python-microservice/)**.
 
 Never invent payload fields or callback URLs: use the ones the guide documents.

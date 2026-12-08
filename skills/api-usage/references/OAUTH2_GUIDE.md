@@ -1,0 +1,168 @@
+# Guide: OAuth2 for Client Extensions
+
+Which authentication a client extension uses, and how: custom elements calling Liferay or a microservice, Liferay calling a microservice, and a microservice calling Liferay. This is the shared reference for the `create-custom-element` and `liferay-microservices` skills.
+
+Sources: Liferay's source (`oauth2-provider-service` and `oauth2-provider-web`, `frontend-js-web`'s `fetch.es.js`, `portal-catapult-impl`, `client-extension-util-spring-boot3`, the workspace plugin's `client-extension.schema.json`), the sample workspace (`liferay-sample-custom-element-2`, `liferay-sample-etc-spring-boot`), and live checks on Liferay 2026.Q4 with LDM.
+
+## Which one
+
+| Caller → called | Authentication | OAuth application |
+|---|---|---|
+| Custom element → Liferay's own APIs | `Liferay.Util.fetch`: the user's session and CSRF token | None |
+| Custom element → microservice | `OAuth2Client` from `@liferay/oauth2-provider-web/client`: a token for the signed-in user | `oAuthApplicationUserAgent` |
+| Liferay → microservice (object action, workflow action, validation, notification) | Liferay sends a token for the user who triggered the event | `oAuthApplicationUserAgent` |
+| Microservice → Liferay, during a call | The caller's token, passed on unchanged: Liferay sees the same user | (the caller's) |
+| Microservice → Liferay, with no caller (scheduled or background job) | Client credentials, as a service user | `oAuthApplicationHeadlessServer` |
+
+OAuth applications are declared in the **microservice's** project, next to the service that receives the tokens. A custom element that calls the service uses the service's application by its ERC: one application serves both the browser and Liferay. `customElement` has no OAuth property: `oAuth2ApplicationExternalReferenceCode` belongs to `objectAction`, `workflowAction`, `objectValidationRule` and `notificationType`.
+
+## `Liferay.Util.fetch` (no OAuth application)
+
+For a custom element calling Liferay's own REST APIs (`/o/headless-*`, `/o/c/<objects>`):
+
+- A path that starts with `/` gets the portal's path context prepended.
+- On same-origin requests it adds the `x-csrf-token` header (`Liferay.authToken`) and sends the session cookie (`credentials: 'include'`). It never adds a bearer token, and it never refreshes anything: the request runs as the signed-in user, with that user's permissions. A guest gets the guest's permissions.
+- It returns the plain `Response`: check `response.ok`, then call `response.json()`.
+- Cross-origin requests get none of this. Use `OAuth2Client` for a microservice.
+
+```js
+const response = await Liferay.Util.fetch('/o/c/claims?pageSize=20');
+if (!response.ok) {
+    throw new Error(`GET /o/c/claims failed with HTTP ${response.status}`);
+}
+const {items} = await response.json();
+```
+
+## User agent application (`oAuthApplicationUserAgent`)
+
+```yaml
+acme-claims-actions-oaua:
+    .serviceAddress: localhost:8000
+    .serviceScheme: http
+    name: ACME Claims Actions
+    scopes:
+        -   c_claim.everything
+        -   Liferay.Headless.Admin.Workflow.everything
+    type: oAuthApplicationUserAgent
+```
+
+- **`.serviceAddress`, `.serviceScheme`, `scopes`** are required. `name` defaults to the ERC; `description` and `privacyPolicyURL` are optional.
+- **The home page URL** is `<.serviceScheme>://<.serviceAddress>` (a `homePageURL` property overrides it, but it's deprecated). It's the service's base address, and Liferay uses it twice:
+  - Liferay calls an action at `<home page URL><resourcePath>`. A `resourcePath` that is an absolute URL (it contains `://`) is called as it is.
+  - `OAuth2Client.fetch` sends requests only to URLs under the home page URL.
+  Liferay publishes it as `<erc>.oauth2.home.page.uri`.
+- **What Liferay creates:** a public client (no secret) with the authorization code grant with PKCE and the JWT bearer grant. It registers one redirect URI per virtual host of the instance, `<protocol>://<host>/o/oauth2/redirect`.
+- **Who can get a token:** signed-in users. The token carries the user's identity and permissions, narrowed to the scopes.
+
+## Custom element → microservice
+
+```js
+import {FromUserAgentApplication} from '@liferay/oauth2-provider-web/client';
+
+const client = await FromUserAgentApplication('acme-claims-actions-oaua');
+const summary = await client.fetch('/claims/summary');
+```
+
+- **Import the module; keep it external in the bundle.** The import map resolves `@liferay/oauth2-provider-web/client` at runtime. Mark it external in the bundler (esbuild `--external:@liferay/oauth2-provider-web/client`, Vite `build.rollupOptions.external`).
+- **`FromUserAgentApplication(erc)` is async.** It looks the application up with `GET /o/oauth2/application?externalReferenceCode=<erc>` and rejects when it doesn't exist.
+- **Don't use the global `Liferay.OAuth2Client`.** It reads data that Liferay writes into the page only while a deprecation feature flag (`LPD-48862`) is on.
+- **The user must be signed in.** The client gets its token in a hidden iframe (`prompt=none`), so a guest gets no token. Render the call only when `Liferay.ThemeDisplay.isSignedIn()`.
+- **The page's origin must match a virtual host of the instance** (one of the redirect URIs), or the client rejects.
+- **`client.fetch(url, options)`:**
+  - a relative path is appended to the home page URL; an absolute URL outside it throws `This client only supports calls to <home page URL>`;
+  - it adds `Authorization: Bearer <token>`;
+  - a 2xx JSON response resolves to the **parsed body**; any other 2xx resolves to the `Response`;
+  - a non-2xx response **rejects with the `Response`**: catch it and read `error.status`.
+- The token is cached in session storage and fetched again silently when it expires.
+- **The service must allow the page's origin (CORS).**
+  - The Python template allows every origin whose host is one of the instance's domains (`com.liferay.lxc.dxp.domains`).
+  - Liferay's Spring Boot library allows exactly `http://<domain>` and `https://<domain>`. On LDM the routes carry Liferay's internal port (`test.demo:8080`), so the Spring Boot library refuses browser calls from `https://test.demo`.
+
+```js
+try {
+    const summary = await client.fetch('/claims/summary');
+    setSummary(summary);
+}
+catch (error) {
+    setError(error instanceof Response ? `HTTP ${error.status}` : error.message);
+}
+```
+
+## One application for the browser and for Liferay
+
+A custom element and Liferay's actions can share the service's user agent application. Both then need to reach the service:
+
+- **Browsers** call it under the home page URL, so `.serviceAddress` must be an address the browser reaches.
+- **Liferay** calls actions at the home page URL plus `resourcePath`, from inside its own server.
+
+When the two can't use the same address, give each action an absolute `resourcePath` that Liferay reaches. On LDM, `deploy_microservice.py` does this in the built zip:
+- the application gets the service's public route, `https://<LCP id>.<LDM host>`;
+- each action gets `http://<ldm project>-<LCP id>:<port><path>`, the service's container on LDM's network.
+
+## Microservice: verifying the token and calling back
+
+Every call from Liferay or from a custom element carries `Authorization: Bearer <JWT>`. The service checks it before doing anything:
+
+1. The signature, against Liferay's keys at `<erc>.oauth2.jwks.uri` (`/o/oauth2/jwks`) on the instance's main domain.
+2. That the token was issued for this service's application: its `client_id` claim equals `<erc>.oauth2.user.agent.client.id` (or the application's `client_id` from `GET /o/oauth2/application?externalReferenceCode=<erc>`).
+
+Liferay's tokens have no audience check to rely on. Never accept a token without both checks.
+
+- **Spring Boot:** Liferay's library does it (`LiferayOAuth2ResourceServerEnableWebSecurity`). Set `liferay.oauth.application.external.reference.codes` (the application ERCs, comma-separated); the service doesn't start without it. Paths in `liferay.oauth.urls.excludes` (for example `/ready`) need no token. A controller receives the `Jwt`; `BaseRestController`'s `get`, `post` and `patch` take `"Bearer " + jwt.getTokenValue()`.
+- **Python:** the template's `liferay.verify(request)` does both checks and returns a client that calls Liferay with the caller's token.
+
+To call Liferay back, pass the caller's token on. Liferay applies that user's permissions, narrowed to the application's scopes. Never store a token or exchange it for another one.
+
+## Headless server application (`oAuthApplicationHeadlessServer`)
+
+For jobs with no caller, such as scheduled tasks:
+
+```yaml
+acme-claims-jobs-oahs:
+    .serviceAddress: localhost:8000
+    .serviceScheme: http
+    name: ACME Claims Jobs
+    scopes:
+        -   c_claim.everything
+    type: oAuthApplicationHeadlessServer
+    userAccountScreenName: claims-robot
+```
+
+- It uses the client credentials grant with a secret: POST `grant_type=client_credentials`, the client ID and the secret to `/o/oauth2/token`. Tokens last about 10 minutes.
+- **It runs as one user:** `userAccountScreenName` or `userAccountEmailAddress`. Without them it runs as `default-service-account`, an administrator. Name a dedicated user with only the roles the job needs. Liferay resolves the user when it first creates the application.
+- The client ID and secret are published in the routes (below), never written into the project. They change when the application is created again.
+- **Spring Boot:** `LiferayOAuth2AccessTokenManager.getAuthorization("<erc>")` returns `Bearer <token>` and refreshes it.
+
+## Scopes
+
+A scope grants an API's methods to the application; the user's own permissions still apply.
+
+- **Custom object entries** (`/o/c/<objects>`): `c_<objectname>.everything` in lowercase, e.g. `c_claim.everything` for `C_Claim`.
+  - `.everything.read` grants only GET; `.everything.write` grants POST, PUT, PATCH and DELETE.
+  - A user agent application silently ignores mixed case (`C_Claim.everything`): the token then grants nothing for the object.
+  - `Liferay.Headless.Object.everything` doesn't cover `/o/c/*`.
+- **Object definitions:** `Liferay.Object.Admin.REST.everything`.
+- **Headless APIs:** `Liferay.Headless.<Name>.everything`, `.everything.read` or `.everything.write`, e.g. `Liferay.Headless.Admin.Workflow.everything`, `Liferay.Headless.Admin.User.everything.read`, `Liferay.Headless.Delivery.everything.read`.
+- An unknown scope name is silently left out. Ask only for what the service calls.
+
+## The routes Liferay writes
+
+For each application, Liferay publishes files the service reads at startup or per call. Their folders are named by `LIFERAY_ROUTES_CLIENT_EXTENSION` (the project's own) and `LIFERAY_ROUTES_DXP` (the instance's). LDM writes them to `<LDM project>/routes/default/<project>/` and `routes/default/dxp/`.
+
+| File | Content |
+|---|---|
+| `<erc>.oauth2.home.page.uri` | The service's base address |
+| `<erc>.oauth2.authorization.uri`, `.token.uri`, `.introspection.uri`, `.jwks.uri`, `.redirect.uris` | `/o/oauth2/authorize`, `/o/oauth2/token`, `/o/oauth2/introspect`, `/o/oauth2/jwks`, `/o/oauth2/redirect` |
+| `<erc>.oauth2.user.agent.client.id`, `.user.agent.scopes`, `.user.agent.audience` | User agent application |
+| `<erc>.oauth2.headless.server.client.id`, `.client.secret`, `.scopes`, `.audience` | Headless server application |
+| `com.liferay.lxc.dxp.mainDomain`, `com.liferay.lxc.dxp.domains`, `com.liferay.lxc.dxp.server.protocol` | The instance: main domain, every virtual host, `http` or `https` |
+
+Read them on each call or watch them: Liferay rewrites them when the extension is redeployed.
+
+## Scope grants after a Liferay start
+
+When Liferay starts, it registers every OAuth application again. If that happens before an object's REST API is up, the application keeps only some of that object's methods, for example GET without PATCH.
+
+- **Symptom:** every call that writes the object fails with 403 while Liferay reports healthy. A custom element's reads may still work.
+- **Check and repair:** `deploy_microservice.py <project> --verify` in the liferay-microservices skill compares the stored grants with `client-extension.yaml`. When grants are missing, it redeploys the extension and waits until they are back. Run it after every Liferay start.
+- **Never treat a 403 as "no permission, skip".** Let the call fail and log the method, path and status, so the missing grant shows.

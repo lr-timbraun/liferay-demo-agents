@@ -4,6 +4,8 @@ When Liferay starts, it re-registers each client extension's OAuth application. 
 application is up, the application keeps only some of that object's methods (e.g. GET without POST/PATCH), and every
 call that writes the object fails with 403 while Liferay reports healthy. There is no API for an application's scope
 grants, so this reads them from the database, read-only (PostgreSQL, LDM's default).
+
+It also wires a built extension's addresses for LDM (wire_addresses).
 """
 
 import re
@@ -12,6 +14,31 @@ from pathlib import Path
 
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 OBJECT_METHODS = {"GET"} | WRITE_METHODS
+OAUTH_TYPES = {"oAuthApplicationUserAgent", "oAuthApplicationHeadlessServer"}
+
+
+def wire_addresses(config, public_host, internal_address):
+    """
+    Sets a built extension's addresses for LDM, in its parsed *.client-extension-config.json:
+
+    - each OAuth application's address is the service's public host over https (`<LCP id>.<LDM host>`, LDM's
+      route). Browsers call it there: OAuth2Client sends requests only under the application's home page URL.
+    - each action's relative `resourcePath` becomes the absolute URL of the service's container on LDM's network
+      (`http://<ldm project>-<LCP id>:<port><path>`). Liferay calls an absolute resourcePath as it is, and inside
+      Liferay's container the public host resolves to the container itself.
+
+    Returns the ERCs of the changed actions.
+    """
+    changed = []
+    for pid, entry in config.items():
+        if entry.get("type") in OAUTH_TYPES:
+            entry[".serviceAddress"] = public_host
+            entry[".serviceScheme"] = "https"
+        path = entry.get("resourcePath")
+        if entry.get("oAuth2ApplicationExternalReferenceCode") and isinstance(path, str) and path.startswith("/"):
+            entry["resourcePath"] = f"http://{internal_address}{path}"
+            changed.append(pid.split("~", 1)[-1])
+    return changed
 
 
 def find_projects(workspace=Path(".")):

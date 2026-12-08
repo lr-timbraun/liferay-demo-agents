@@ -6,6 +6,8 @@
   and returns the caller's token, its claims, and a Liferay client acting as the triggering user.
 - Liferay(...).request() calls only this extension's Liferay: an absolute URL to any other origin (for example
   a transitionURL in a forged payload) is refused before the caller's token is sent.
+- cors(request, call_next): lets custom elements on the instance's own domains call this service from the browser
+  (as Liferay's Spring Boot library does); every other origin gets no CORS headers.
 """
 
 import logging
@@ -15,7 +17,7 @@ import urllib.parse
 
 import jwt
 import requests
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Request, Response
 
 log = logging.getLogger("liferay")
 # The OAuth2 application (oAuthApplicationUserAgent) this service belongs to, from LCP.json.
@@ -40,6 +42,40 @@ def config():
 def portal_url(values=None):
     values = values or config()
     return f"{values.get('com.liferay.lxc.dxp.server.protocol', 'https')}://{values['com.liferay.lxc.dxp.mainDomain']}"
+
+
+def allowed_origin(origin, values=None):
+    """The origin if its host is one of the instance's domains (com.liferay.lxc.dxp.domains), else None.
+
+    Only the host name is compared: the routes can carry Liferay's internal port (LDM publishes test.demo:8080)
+    while browsers see the public one (https://test.demo).
+    """
+    scheme, host, _ = _origin(origin or "") or ("", "", None)
+    if scheme not in ("http", "https") or not host:
+        return None
+    values = values if values is not None else config()
+    hosts = {urllib.parse.urlsplit(f"//{d}").hostname for d in values.get("com.liferay.lxc.dxp.domains", "").split()}
+    return origin if host in hosts else None
+
+
+CORS_HEADERS = {
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Allow-Methods": "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT",
+    "Access-Control-Max-Age": "600",
+    "Vary": "Origin",
+}
+
+
+async def cors(request: Request, call_next):
+    """HTTP middleware: answers preflights and adds CORS headers for the instance's own domains."""
+    origin = allowed_origin(request.headers.get("origin"))
+    if request.method == "OPTIONS" and "access-control-request-method" in request.headers:
+        response = Response(status_code=204 if origin else 403)
+    else:
+        response = await call_next(request)
+    if origin:
+        response.headers.update({"Access-Control-Allow-Origin": origin, **CORS_HEADERS})
+    return response
 
 
 def _origin(url):

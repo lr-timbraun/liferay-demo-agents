@@ -17,6 +17,8 @@ from fastapi import FastAPI, HTTPException, Request
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("acme-claims-actions")
 app = FastAPI()
+# Custom elements on the instance's own domains may call the routes from the browser (OAUTH2_GUIDE.md).
+app.middleware("http")(liferay.cors)
 
 
 @app.get("/ready")

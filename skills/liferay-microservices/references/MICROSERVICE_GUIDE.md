@@ -29,13 +29,15 @@ Spring Boot: `client-extension.yaml` (assembles `fromTask: bootJar`), `build.gra
 
 ## `client-extension.yaml`
 
-- **`oAuthApplicationUserAgent`** (one per project): `.serviceAddress` and `.serviceScheme` (the deploy script sets them), `name`, and `scopes`. Scopes name the APIs the service calls back:
+- **`oAuthApplicationUserAgent`** (one per project): `.serviceAddress: localhost:<port>` and `.serviceScheme: http` (keep them: the deploy script sets the LDM addresses in the built zip), `name`, and `scopes`. Scopes name the APIs the service calls back:
   - a custom object: `c_<objectname>.everything` in lowercase, e.g. `c_claim.everything` for `C_Claim` (the object's REST scope; `C_Claim.everything` grants nothing);
   - workflow transitions: `Liferay.Headless.Admin.Workflow.everything`;
   - other headless APIs: `Liferay.Headless.<Name>.everything`, e.g. `Liferay.Headless.Admin.User.everything`.
 - **`objectAction`**: `name`, `oAuth2ApplicationExternalReferenceCode` (the application's ERC), `resourcePath` (the route in `app.py`).
 - **`workflowAction`**: the same keys. A workflow uses it in a task action: `<script-language>function#<workflowAction ERC></script-language>` with an empty `<script>`, usually `onEntry`.
 - `objectValidationRule` and `notificationType` follow the same pattern.
+
+The OAuth rules (application properties, token checks, scope names, routes, calls from custom elements) are in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md).
 
 Every call carries a JWT. In Python, `liferay.verify(request)` checks its signature against Liferay's keys and that it was issued for this application, and returns a client acting as the user who triggered the action; in Spring Boot, Liferay's library does the check and the controller receives the `Jwt`. Call back with the caller's token; never store credentials.
 
@@ -62,7 +64,9 @@ python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<pro
 ```
 
 Run from the LDM project root. The script:
-1. sets `.serviceAddress` to the service's container on LDM's network (`<ldm project>-<LCP id>:<port>`): inside Liferay's container, the service's subdomain does not reach the service;
+1. sets the addresses in the built zip; `client-extension.yaml` stays unchanged:
+   - the OAuth application gets the service's public LDM route, `https://<LCP id>.<LDM host>`, where browsers (custom elements) call it;
+   - each action's `resourcePath` becomes the absolute URL of the service's container on LDM's network, `http://<ldm project>-<LCP id>:<port><path>`. Inside Liferay's container the public host resolves to Liferay itself, and Liferay calls an absolute `resourcePath` as it is;
 2. builds the project with Gradle and hands the zip to Liferay and LDM; for Java it adds the public certificate of LDM's local certificate authority to the image, because LDM's https certificates are self-signed;
 3. on the **first** deployment of a project, stops with exit code 2: LDM has to add the container, which needs `ldm stop` and `ldm run` in the LDM project (the user approves an administrator prompt for the hosts entry); then run the script again;
 4. rebuilds the container, waits until it is healthy and Liferay has registered the application with the new address;
@@ -78,7 +82,7 @@ Liferay marks an object action as successful even when the service was unreachab
 python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --verify
 ```
 
-When Liferay starts, it registers each client extension's OAuth application again. If that runs before an object's REST application is up, the application keeps only some of that object's methods (for example GET without PATCH): every action that writes the object then fails with 403, while Liferay reports healthy. `--verify` builds nothing: it checks that Liferay reaches the service and that every scope is granted, and when grants are missing it redeploys the zip and waits until they are back. The preflight (run by `/lda:resume`) lists projects that need it. Entries saved while the service was unreachable stay pending at their workflow action node; saving them again does not restart them.
+This is the scope grant race described in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md). When Liferay starts, it registers each client extension's OAuth application again. If that runs before an object's REST application is up, the application keeps only some of that object's methods (for example GET without PATCH): every action that writes the object then fails with 403, while Liferay reports healthy. `--verify` builds nothing: it checks that Liferay reaches the service and that every scope is granted, and when grants are missing it redeploys the zip and waits until they are back. The preflight (run by `/lda:resume`) lists projects that need it. Entries saved while the service was unreachable stay pending at their workflow action node; saving them again does not restart them.
 
 ## Errors
 

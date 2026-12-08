@@ -31,7 +31,7 @@ One row per property the element reads from its attributes: key, allowed values,
 *   **Texts:** every visible label, button and message per language the demo uses.
 
 ### 4. Data and API Calls
-One row per call: method, path, purpose, request body (fields and where their values come from), and the response fields used. For objects, use their REST path (e.g. `/o/c/supporttickets`). State the authentication: the signed-in user's session, or an OAuth2 user agent application with its ERC and scopes. State what a guest sees.
+One row per call: method, path, purpose, request body (fields and where their values come from), and the response fields used. For objects, use their REST path (e.g. `/o/c/supporttickets`). State the authentication: the signed-in user's session for Liferay's own APIs (`Liferay.Util.fetch`, no OAuth application), or, for a call to a microservice, the ERC of the microservice's user agent application (declared in the microservice's project, with its scopes). State what a guest sees.
 
 ### 5. Behavior
 Interactions (filtering, sorting, paging, submitting, navigation inside the element, links out to pages by URL), validation rules for forms, events the element sends or listens to, and what happens after a successful write. Write `None` for a read-only element without interaction.

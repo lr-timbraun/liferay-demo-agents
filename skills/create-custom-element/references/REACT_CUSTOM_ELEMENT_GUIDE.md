@@ -40,7 +40,6 @@ Use `react-scripts` for a reliable build process that Liferay Workspace can easi
 Key requirements:
 - **Assemble**: Must pull from `build/static` (CRA default) and place `into: static`.
 - **URLs**: Use glob patterns (`main.*.js`) because CRA appends hashes to filenames.
-- **Home Page URL**: Must include the protocol (e.g., `http://localhost:8080`) to avoid `NullPointerException` in Liferay's interpolation plugin.
 
 ```yaml
 assemble:
@@ -53,21 +52,15 @@ my-react-form:
     friendlyURLMapping: my-react-form
     htmlElementName: my-react-form
     instanceable: true
-    oAuth2ApplicationExternalReferenceCode: my-oauth-user
     portletCategoryName: category.client-extensions
     urls:
         - js/main.*.js
     cssURLs:
         - css/main.*.css
     useESM: true
-
-my-oauth-user:
-    name: My OAuth User Agent
-    type: oAuthApplicationUserAgent
-    homePageURL: http://localhost:8080
-    scopes:
-        - Liferay.Object.REST.everything
 ```
+
+API calls and OAuth2: see the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md).
 
 ### `public/index.html`
 A valid HTML5 shell is mandatory for `react-scripts build` to pass minification.
