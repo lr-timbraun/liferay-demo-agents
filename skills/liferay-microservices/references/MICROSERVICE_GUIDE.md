@@ -37,6 +37,8 @@ Spring Boot: `client-extension.yaml` (assembles `fromTask: bootJar`), `build.gra
 - **`workflowAction`**: the same keys. A workflow uses it in a task action: `<script-language>function#<workflowAction ERC></script-language>` with an empty `<script>`, usually `onEntry`.
 - `objectValidationRule` and `notificationType` follow the same pattern.
 
+The OAuth rules (application properties, token checks, scope names, routes, calls from custom elements) are in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md).
+
 Every call carries a JWT. In Python, `liferay.verify(request)` checks its signature against Liferay's keys and that it was issued for this application, and returns a client acting as the user who triggered the action; in Spring Boot, Liferay's library does the check and the controller receives the `Jwt`. Call back with the caller's token; never store credentials.
 
 ## Payloads
@@ -78,7 +80,7 @@ Liferay marks an object action as successful even when the service was unreachab
 python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --verify
 ```
 
-When Liferay starts, it registers each client extension's OAuth application again. If that runs before an object's REST application is up, the application keeps only some of that object's methods (for example GET without PATCH): every action that writes the object then fails with 403, while Liferay reports healthy. `--verify` builds nothing: it checks that Liferay reaches the service and that every scope is granted, and when grants are missing it redeploys the zip and waits until they are back. The preflight (run by `/lda:resume`) lists projects that need it. Entries saved while the service was unreachable stay pending at their workflow action node; saving them again does not restart them.
+This is the scope grant race described in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md). When Liferay starts, it registers each client extension's OAuth application again. If that runs before an object's REST application is up, the application keeps only some of that object's methods (for example GET without PATCH): every action that writes the object then fails with 403, while Liferay reports healthy. `--verify` builds nothing: it checks that Liferay reaches the service and that every scope is granted, and when grants are missing it redeploys the zip and waits until they are back. The preflight (run by `/lda:resume`) lists projects that need it. Entries saved while the service was unreachable stay pending at their workflow action node; saving them again does not restart them.
 
 ## Errors
 

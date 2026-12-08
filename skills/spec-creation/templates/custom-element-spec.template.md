@@ -39,7 +39,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | :--- | :--- | :--- | :--- | :--- |
 | [GET] | [/o/c/pluralname?filter=...] | [Purpose] | [-] | [fields] |
 
-*   **Authentication:** [signed-in session | OAuth2 user agent ERC and scopes]
+*   **Authentication:** [signed-in session (Liferay APIs) | microservice's user agent application ERC]
 *   **Guest View:** [What a guest sees]
 
 ## 5. Behavior

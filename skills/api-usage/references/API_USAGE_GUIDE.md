@@ -1,23 +1,39 @@
 # Guide: Liferay Headless REST API Integration
 
-This reference guide details standard HTTP headers and endpoints required to securely consume Liferay DXP services.
+Headers, authentication and endpoints for calling Liferay's headless REST APIs.
 
 ---
 
-## 1. Authentication Headers
+## 1. Authentication
 
-All API requests must pass basic or OAuth2 bearer authorization tokens loaded from the active profile:
+How a request authenticates depends on who sends it:
+
+| Caller | Authentication |
+|---|---|
+| Custom element calling Liferay | `Liferay.Util.fetch(path, options)`: sends the session cookie and the CSRF token (`x-csrf-token`), so the request runs as the signed-in user. No OAuth application, no bearer token. |
+| FreeMarker template (fragment, widget template) | `restClient`: runs as the user viewing the page. |
+| Custom element calling a microservice | `OAuth2Client` with the service's user agent application. |
+| Microservice called by Liferay or a custom element | The caller's bearer token, passed on to Liferay. |
+| Microservice job with no caller | A headless server application (client credentials). |
+| LDA's deploy scripts | Basic authentication with the credentials in `.env`, read through `lda.env`. |
+
+The OAuth cases are in **[OAUTH2_GUIDE.md](OAUTH2_GUIDE.md)**.
+
+`Liferay.Util.fetch` returns the plain `Response`: check `response.ok` before `response.json()`.
+
+## 2. Headers
 
 ```
-Authorization: Basic admin-user-credentials
 Accept: application/json
-Content-Type: application/json
+Content-Type: application/json      (requests with a body)
+Accept-Language: en-US              (optional: the language of localized fields)
 ```
 
 ---
 
-## 2. Standard Endpoint Targets
+## 3. Standard Endpoint Targets
 
-*   **Dynamic Headless Delivery:** `/o/headless-delivery/v1.0/sites/{siteId}/structured-contents`
-*   **Custom Liferay Objects:** `/o/c/{objectDefinitionKey}`
-*   **Administrative User Scopes:** `/o/headless-admin-user/v1.0/accounts`
+*   **Structured content (web content):** `/o/headless-delivery/v1.0/sites/{siteId}/structured-contents`
+*   **Custom objects:** `/o/c/{pluralObjectName}`, e.g. `/o/c/claims`
+*   **Accounts:** `/o/headless-admin-user/v1.0/accounts`
+*   **Workflow tasks:** `/o/headless-admin-workflow/v1.0/workflow-tasks/{id}/change-transition`

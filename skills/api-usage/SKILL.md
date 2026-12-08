@@ -1,17 +1,19 @@
 ---
 name: api-usage
-description: Guidelines for calling Liferay REST APIs from client-side React code (Liferay.Util.fetch) or FreeMarker templates (restClient).
+description: How to call Liferay REST APIs from custom elements (Liferay.Util.fetch), FreeMarker templates (restClient) and microservices, and the shared OAuth2 guide for client extensions (user agent and headless server applications, OAuth2Client, token verification, scopes).
 ---
 
 # Skill: API Usage (Headless Integration)
 
 ## Description
-This skill provides authentication details, standard headers, and request schemas for executing dynamic reads/writes against Liferay DXP Headless REST endpoints.
+Authentication, headers and endpoints for calling Liferay's headless REST APIs, and the OAuth2 rules every client extension shares.
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
-You MUST NOT attempt to execute DXP REST fetches from memory. You MUST load and read these files BEFORE executing API usage tasks:
-- **API Usage Guide**: Read **[references/API_USAGE_GUIDE.md](references/API_USAGE_GUIDE.md)** to obtain the exact headers and endpoint URL paths.
+Never call Liferay's APIs from memory. Before writing code that calls them, read:
+- **[references/API_USAGE_GUIDE.md](references/API_USAGE_GUIDE.md)**: authentication per caller, headers and endpoint paths.
+- **[references/OAUTH2_GUIDE.md](references/OAUTH2_GUIDE.md)**, whenever a custom element calls a microservice, a microservice receives calls from Liferay or a browser, or a microservice calls Liferay. It covers which authentication applies, the user agent and headless server applications, `OAuth2Client`, token verification, scopes, routes and the scope grant check.
 
 ## Available Resources
 - API Usage Guide: `references/API_USAGE_GUIDE.md`
+- OAuth2 Guide: `references/OAUTH2_GUIDE.md`
