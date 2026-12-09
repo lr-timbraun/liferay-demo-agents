@@ -93,7 +93,12 @@ def test_container_problems_routes_port_and_stale_spring(tmp_path, monkeypatch):
     fake_docker(monkeypatch, "running healthy")
     problems = ms.container_problems(tmp_path, "demo", project)
     assert any(":8080" in p for p in problems)
-    assert any("started before Liferay rewrote its routes" in p for p in problems)
+    assert not any("started before" in p for p in problems)  # a dxp rewrite alone doesn't make it stale
+    oauth = tmp_path / "routes" / "default" / "acme-actions"
+    oauth.mkdir(parents=True)
+    (oauth / "acme-actions-oaua.oauth2.user.agent.client.id").write_text("id-2", encoding="utf-8")
+    problems = ms.container_problems(tmp_path, "demo", project)
+    assert any("started before Liferay rewrote its OAuth routes" in p for p in problems)
 
 
 def test_container_problems_stale_python_is_fine(tmp_path, monkeypatch):
@@ -101,3 +106,17 @@ def test_container_problems_stale_python_is_fine(tmp_path, monkeypatch):
     write_routes(tmp_path / "routes" / "default" / "dxp", domain="test.demo")
     fake_docker(monkeypatch, "running healthy")
     assert ms.container_problems(tmp_path, "demo", project) == []
+
+
+def test_started_before_keeps_the_fraction_of_a_second(tmp_path, monkeypatch):
+    import datetime
+    import os
+
+    route = tmp_path / "com.liferay.lxc.dxp.domains"
+    route.write_text("test.demo", encoding="utf-8")
+    written = datetime.datetime(2026, 12, 9, 8, 33, 24, 646000, tzinfo=datetime.timezone.utc).timestamp()
+    os.utime(route, (written, written))
+    fake_docker(monkeypatch, "", started="2026-12-09T08:33:24.910728509Z")
+    assert ms.started_before("c", [tmp_path]) is False
+    fake_docker(monkeypatch, "", started="2026-12-09T08:33:24.100000000Z")
+    assert ms.started_before("c", [tmp_path]) is True

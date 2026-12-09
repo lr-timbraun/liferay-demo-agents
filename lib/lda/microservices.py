@@ -497,19 +497,21 @@ def _docker(*args):
 def started_before(container, folders):
     """Whether the container started before a file in these folders was last written (it may hold old content)."""
     started = _docker("inspect", "--format", "{{.State.StartedAt}}", container)
-    match = re.match(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", started)
+    # Keep the fraction: Liferay often writes the routes in the same second the container starts.
+    match = re.match(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?", started)
     times = [f.stat().st_mtime for folder in folders if folder.is_dir() for f in folder.iterdir() if f.is_file()]
     if not match or not times:
         return False
     when = datetime.datetime.fromisoformat(match[1]).replace(tzinfo=datetime.timezone.utc).timestamp()
-    return when < max(times)
+    return when + float("0" + (match[2] or "")) < max(times)
 
 
 def container_problems(workspace, ldm_project, project):
     """
     Why a deployed microservice can't work after a Liferay start, as seen from its container: missing, stopped or
     unhealthy; Liferay's container port in routes/default/dxp (#158, breaks both stacks); a Spring Boot service that
-    started before its routes changed (it reads them once at startup; the Python template reads them on every call).
+    started before its OAuth routes changed (it reads them once at startup; the Python template reads them on every
+    call).
     Empty for a project LDM doesn't run yet. `deploy_microservice.py --verify` repairs each of these.
     """
     workspace, project = Path(workspace), Path(project)
@@ -541,12 +543,16 @@ def container_problems(workspace, ldm_project, project):
         )
     ):
         problems.append("Liferay's routes carry its container port :8080 (LDM bug, LDA #158)")
+    # Only the service's own OAuth routes: Liferay writes a new client id there when it registers the application
+    # again, and a running Spring Boot service keeps the old one. Liferay also rewrites routes/default/dxp with
+    # unchanged content (for example when another extension deploys); a dxp change that matters (:8080) is caught
+    # above, and the Spring Boot service exits at startup on it.
     if (
         (project / "build.gradle").is_file()
         and status == "running"
-        and started_before(service, [dxp, routes / project.name])
+        and started_before(service, [routes / project.name])
     ):
-        problems.append(f"container {service} started before Liferay rewrote its routes")
+        problems.append(f"container {service} started before Liferay rewrote its OAuth routes")
     return problems
 
 
