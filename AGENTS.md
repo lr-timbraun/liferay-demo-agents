@@ -8,7 +8,7 @@ This file is for assistants that change this repository. It summarizes [CONTRIBU
 |---|---|
 | `skills/<name>/` | One skill: `SKILL.md`, `references/` (guides), `templates/` (example spec and data files), `scripts/` (deploy and verify). |
 | `agents-src/`, `profiles/` | Sources of the sub-agents and their per-CLI rules. |
-| `agents/`, `build/claude/agents/`, `templates/ORCHESTRATOR.<cli>.md`, `templates/SWARM_REGISTRY.md`, `skills/page-creation/references/BUILTIN_CATALOG.md` | **Generated.** Never edit; change the sources. The pre-commit hook regenerates them (or run `scripts/build-agents.py`, `build-registry.py`, `build-page-catalog.py`). |
+| `agents/`, `build/claude/agents/`, `templates/ORCHESTRATOR.<cli>.md`, `templates/SWARM_REGISTRY.md`, `skills/page-creation/references/BUILTIN_CATALOG.md` | **Generated.** Never edit; change the sources. The pre-commit hook regenerates them (enable it once with `git config core.hooksPath .githooks`; without it, run `scripts/build-agents.py`, `build-registry.py`, `build-page-catalog.py`). |
 | `templates/ORCHESTRATOR.template.md` | The orchestrator's instructions, copied into every demo workspace. |
 | `lib/lda/` | The shared Python library every script imports (`lda.env` reads credentials, `lda.rest` calls Liferay). |
 | `scripts/` | Repo and workspace tooling: scaffold, preflight, generators. |
@@ -18,16 +18,16 @@ This file is for assistants that change this repository. It summarizes [CONTRIBU
 
 ## How to work on an issue
 
-1. **Every change needs an issue** in the [LDA Roadmap](https://github.com/users/lr-timbraun/projects/2), with a milestone and the fields below. Look for open work there, not in local notes.
-2. **Plan first:** for anything beyond a small fix, post the plan as an issue comment (files, approach, how you will verify) before building.
+1. **Every change needs an issue** in the [LDA Roadmap](https://github.com/users/lr-timbraun/projects/2), with a milestone and the fields below. Look for open work there, not in local notes. If there is no issue yet, create it, add it to the Roadmap (`gh project item-add 2 --owner lr-timbraun --url <issue url>`) and set the milestone and all four fields yourself.
+2. **Plan first:** post the plan as an issue comment (files, approach, how you will verify) before building, unless the change is small: one file or a few lines, with an obvious fix and no design choice.
 3. **Set Status to In Progress** when you start (create the branch). Nothing sets it automatically.
 4. **Branch** `<type>/<issue>-<slug>` from an up-to-date `develop` (for example `fix/41-master-page-name`). Never commit to `develop` or `master`.
-5. **Commit after each logical change**, Conventional Commits: `<type>(<scope>): <summary>` (scope = the issue's Area in lower case), a body that says why and what you verified, and a `Refs #N` footer. Never use `--no-verify`. Never write the CI skip marker (the words "skip ci" in square brackets) in a commit message or pull request: GitHub then skips every workflow.
+5. **Commit after each logical change**, Conventional Commits: `<type>(<scope>): <summary>`, a body that says why and what you verified, and a `Refs #N` footer. The scope is the issue's Area in lower case: a skill folder name (`liferay-microservices`), `orchestrator`, an agent name, `repo` (Area "Repository / CI") or `ci`. Never use `--no-verify`. Never write the CI skip marker (the words "skip ci" in square brackets) in a commit message or pull request: GitHub then skips every workflow.
 6. **Pull request into `develop`** (GitHub proposes `master`; change it). The title is a Conventional Commit summary; the body has `Closes #N`, what changed and why, and how it was tested, including the Liferay version.
-7. **The maintainer reviews and merges.** Never approve or merge a pull request yourself, and never bypass the rulesets. A new push dismisses an approval: say so before pushing to an approved pull request.
-8. **After the merge**, closed issues get Status Done. Issues closed as not planned get Won't Fix, Duplicate or Invalid, with the reason in a comment.
+7. **The maintainer reviews and merges.** Never approve or merge a pull request yourself, and never bypass the rulesets. Fix review findings with new commits; never amend or force-push a pushed branch. A new push dismisses an approval: say so before pushing to an approved pull request.
+8. **After the merge**, set Status Done on the closed issues (nothing sets it automatically). Issues closed as not planned get Won't Fix, Duplicate or Invalid, with the reason in a comment.
 
-Roadmap field ids, for `gh project item-edit --project-id PVT_kwHOCU-E6M4Bui1R --id <item> --field-id <field> --single-select-option-id <option>`:
+Roadmap field ids, for `gh project item-edit --project-id PVT_kwHOCU-E6M4Bui1R --id <item> --field-id <field> --single-select-option-id <option>`. Find `<item>` (the project item id, not the issue number) with `gh project item-list 2 --owner lr-timbraun --limit 500 --format json --jq '.items[] | select(.content.number == <N>) | .id'`.
 
 | Field | Field id | Options |
 |---|---|---|
@@ -42,13 +42,14 @@ Issues must make sense to someone who has only the issue and the repository: Pro
 
 ```bash
 python tests/dry_run_audit.py --strict
-ruff check --fix . && ruff format .
+ruff check --fix .
+ruff format .
 python -m pytest tests/unit
 ```
 
 - Add a line to `CHANGELOG.md` under `Unreleased` for anything users notice. Never change the version in the manifests.
 - Update the skill's `SKILL.md` and `references/`, and the README, in the same pull request as the behavior.
-- **Verify live** in a test workspace on a supported Liferay version ([COMPATIBILITY.md](COMPATIBILITY.md)): run the changed script or agent, read the result back through the API, and check visible results in the browser. Don't trust a claim that something works; check it. Testing in Claude Code is required; Gemini CLI is tested when available and never blocks (unrun checks go into [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166)).
+- **Verify live** in a test workspace on a supported Liferay version ([COMPATIBILITY.md](COMPATIBILITY.md)): run the changed script or agent, read the result back through the API, and check visible results in the browser. Don't trust a claim that something works; check it. Testing in Claude Code is required; Gemini CLI is tested when available and never blocks: add each Gemini check you could not run as a checklist item to [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166), and the issue closes on its Claude Code result.
 - A script bug fix comes with a unit test that fails without the fix, where that is possible without Liferay.
 
 ## Engineering rules
