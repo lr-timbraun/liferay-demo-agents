@@ -93,7 +93,12 @@ def test_container_problems_routes_port_and_stale_spring(tmp_path, monkeypatch):
     fake_docker(monkeypatch, "running healthy")
     problems = ms.container_problems(tmp_path, "demo", project)
     assert any(":8080" in p for p in problems)
-    assert any("started before Liferay rewrote its routes" in p for p in problems)
+    assert not any("started before" in p for p in problems)  # a dxp rewrite alone doesn't make it stale
+    oauth = tmp_path / "routes" / "default" / "acme-actions"
+    oauth.mkdir(parents=True)
+    (oauth / "acme-actions-oaua.oauth2.user.agent.client.id").write_text("id-2", encoding="utf-8")
+    problems = ms.container_problems(tmp_path, "demo", project)
+    assert any("started before Liferay rewrote its OAuth routes" in p for p in problems)
 
 
 def test_container_problems_stale_python_is_fine(tmp_path, monkeypatch):

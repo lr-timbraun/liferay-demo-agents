@@ -510,7 +510,8 @@ def container_problems(workspace, ldm_project, project):
     """
     Why a deployed microservice can't work after a Liferay start, as seen from its container: missing, stopped or
     unhealthy; Liferay's container port in routes/default/dxp (#158, breaks both stacks); a Spring Boot service that
-    started before its routes changed (it reads them once at startup; the Python template reads them on every call).
+    started before its OAuth routes changed (it reads them once at startup; the Python template reads them on every
+    call).
     Empty for a project LDM doesn't run yet. `deploy_microservice.py --verify` repairs each of these.
     """
     workspace, project = Path(workspace), Path(project)
@@ -542,12 +543,16 @@ def container_problems(workspace, ldm_project, project):
         )
     ):
         problems.append("Liferay's routes carry its container port :8080 (LDM bug, LDA #158)")
+    # Only the service's own OAuth routes: Liferay writes a new client id there when it registers the application
+    # again, and a running Spring Boot service keeps the old one. Liferay also rewrites routes/default/dxp with
+    # unchanged content (for example when another extension deploys); a dxp change that matters (:8080) is caught
+    # above, and the Spring Boot service exits at startup on it.
     if (
         (project / "build.gradle").is_file()
         and status == "running"
-        and started_before(service, [dxp, routes / project.name])
+        and started_before(service, [routes / project.name])
     ):
-        problems.append(f"container {service} started before Liferay rewrote its routes")
+        problems.append(f"container {service} started before Liferay rewrote its OAuth routes")
     return problems
 
 
