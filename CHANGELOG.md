@@ -25,6 +25,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ### Changed
 
+- **Gemini CLI is no longer actively maintained.** Google has deprecated Gemini CLI. LDA still ships the extension. Tests in Claude Code are required; Gemini CLI is tested when it is available, but never blocks an issue or pull request. Open Gemini CLI checks are collected in [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166).
 - `deploy_microservice.py --check` reports an `objectValidationRule` that isn't wired in `object-validation-rules.json` as a warning instead of a problem: it does nothing until it is wired.
 - **Pages need a master page** (`page-creation`): content pages and display page templates must name the site's master page in `masterPage`; the script refuses a page on Liferay's blank master, which has none of the site's header, footer, global CSS and JS.
 - **One OAuth application for browser and Liferay calls:** `deploy_microservice.py` sets the LDM addresses in the built zip instead of in `client-extension.yaml`.

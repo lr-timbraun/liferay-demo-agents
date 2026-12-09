@@ -2,7 +2,9 @@
 
 > ℹ️ **Community project:** LDA is **not** an official Liferay product and is **not supported by Liferay**. Please don't contact Liferay Support about it; report problems in this repository's [issues](https://github.com/lr-timbraun/liferay-demo-agents/issues). See [About this project](#-about-this-project).
 
-This repository houses the configuration, specialized agent personas, custom skills, and local automation scripts designed for **Claude Code** and **Gemini CLI** to automate the development, packaging, and validation of Liferay DXP demonstrations locally using **Liferay Docker Manager (LDM)** and **Blade CLI**.
+> ⚠️ **Gemini CLI is not actively maintained.** Google has deprecated Gemini CLI. LDA still ships the Gemini CLI extension and it may keep working, but changes are only required to be tested in Claude Code; Gemini CLI is tested when it is available, without blocking anything. Open Gemini CLI checks are collected in [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166). Use Claude Code for new projects.
+
+This repository houses the configuration, specialized agent personas, custom skills, and local automation scripts designed for **Claude Code** (and, unmaintained, **Gemini CLI**) to automate the development, packaging, and validation of Liferay DXP demonstrations locally using **Liferay Docker Manager (LDM)** and **Blade CLI**.
 
 It is tailored specifically for building visually stunning, "Boardroom Ready" proof-of-concepts and demos with speed, consistency, and structural integrity.
 
@@ -21,7 +23,7 @@ It is tailored specifically for building visually stunning, "Boardroom Ready" pr
 
 ## 📥 Installation & Linking
 
-LDA works with both **Claude Code** (as the `lda` plugin) and **Gemini CLI** (as the `liferay-demo-agents` extension). Both share the same agents, skills, scripts, and Liferay API proxy, so you can switch between them on the same project.
+LDA works with **Claude Code** (as the `lda` plugin). It is also still available for **Gemini CLI** (as the `liferay-demo-agents` extension), but that is not actively maintained (see the note at the top). Both share the same agents, skills, scripts, and Liferay API proxy.
 
 LDA has two channels:
 
@@ -60,6 +62,8 @@ claude --plugin-dir /path/to/liferay-demo-agents
 ```
 
 ### Gemini CLI
+
+> ⚠️ Not actively maintained: Google has deprecated Gemini CLI. LDA is tested there only when it is available, never as a requirement ([#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166)).
 
 **Install a release:**
 ```bash

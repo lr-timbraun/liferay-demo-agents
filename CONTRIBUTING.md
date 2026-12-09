@@ -206,7 +206,7 @@ Most of LDA talks to Liferay, and Liferay's APIs change between releases. A chan
 - Run the changed script, or the agent with the changed skill, in your test workspace against a real Liferay instance.
 - Check the result the way a demo would see it: read it back through the API, and for anything visible, in the browser.
 - Where permissions matter, check once as a non-admin demo user, not only as the administrator.
-- If the change differs per CLI (profiles, commands), check it in both Claude Code and Gemini CLI.
+- Test in Claude Code; that is required. Gemini CLI is deprecated by Google and LDA for Gemini CLI is no longer actively maintained, so testing there is not a requirement and never blocks an issue or pull request. If you have Gemini CLI available, also test there when the change differs per CLI (profiles, commands) or affects agents. A Gemini CLI check you can't run goes into [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166) as an item, and the issue closes on its Claude Code result. Either way, keep the Gemini CLI files building (the audit checks them).
 - Verify on one of the supported Liferay versions in [COMPATIBILITY.md](COMPATIBILITY.md), preferably the newest. In the pull request, state what you ran and the version (for example 2026.Q4.2).
 - Before a release, and whenever the supported versions change, the version test suite runs every skill on every supported version ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)); its results go into `COMPATIBILITY.md` ([#76](https://github.com/lr-timbraun/liferay-demo-agents/issues/76)).
 
