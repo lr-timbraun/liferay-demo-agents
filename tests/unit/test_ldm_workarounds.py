@@ -101,3 +101,17 @@ def test_container_problems_stale_python_is_fine(tmp_path, monkeypatch):
     write_routes(tmp_path / "routes" / "default" / "dxp", domain="test.demo")
     fake_docker(monkeypatch, "running healthy")
     assert ms.container_problems(tmp_path, "demo", project) == []
+
+
+def test_started_before_keeps_the_fraction_of_a_second(tmp_path, monkeypatch):
+    import datetime
+    import os
+
+    route = tmp_path / "com.liferay.lxc.dxp.domains"
+    route.write_text("test.demo", encoding="utf-8")
+    written = datetime.datetime(2026, 12, 9, 8, 33, 24, 646000, tzinfo=datetime.timezone.utc).timestamp()
+    os.utime(route, (written, written))
+    fake_docker(monkeypatch, "", started="2026-12-09T08:33:24.910728509Z")
+    assert ms.started_before("c", [tmp_path]) is False
+    fake_docker(monkeypatch, "", started="2026-12-09T08:33:24.100000000Z")
+    assert ms.started_before("c", [tmp_path]) is True

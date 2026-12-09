@@ -497,12 +497,13 @@ def _docker(*args):
 def started_before(container, folders):
     """Whether the container started before a file in these folders was last written (it may hold old content)."""
     started = _docker("inspect", "--format", "{{.State.StartedAt}}", container)
-    match = re.match(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", started)
+    # Keep the fraction: Liferay often writes the routes in the same second the container starts.
+    match = re.match(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?", started)
     times = [f.stat().st_mtime for folder in folders if folder.is_dir() for f in folder.iterdir() if f.is_file()]
     if not match or not times:
         return False
     when = datetime.datetime.fromisoformat(match[1]).replace(tzinfo=datetime.timezone.utc).timestamp()
-    return when < max(times)
+    return when + float("0" + (match[2] or "")) < max(times)
 
 
 def container_problems(workspace, ldm_project, project):
