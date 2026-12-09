@@ -6,6 +6,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ### Added
 
+- **`AGENTS.md`** for AI assistants working on this repository: the working loop, quality gates, engineering rules and credential rules in short form, loaded by Claude Code through the root `CLAUDE.md`. CONTRIBUTING lists the project's standing decisions, and the audit fails on a root `GEMINI.md`, which the Gemini CLI extension would load into every demo session.
 - **Site-wide global CSS and JS** (`page-creation`): the layout file of the site's master page takes `globalCSS` and `globalJS` lists, which every page using that master loads. Content pages and display page templates refuse them, and the script reads the bindings back after deploying.
 - **Global JS script** (`global-js-creation`): `deploy_global_js.py` creates a global JS project (`--new`), checks the descriptor and the script (`--check`: no globals, single-page navigation, idempotence, no plain `fetch` to `/o/`, syntax with Node), hot-deploys it and verifies it.
 - **Global CSS script** (`global-css-creation`): `deploy_global_css.py` creates a global CSS project (`--new`), checks the descriptor and the CSS (`--check`), hot-deploys it and verifies it. Every rule is scoped with `:where(#wrapper)` and the project's own class prefix, so global CSS never overrides fragment styles.

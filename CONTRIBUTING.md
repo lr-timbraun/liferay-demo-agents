@@ -241,6 +241,20 @@ These rules keep LDA's agents reliable. The audit enforces some of them; reviews
 - Taxonomy (vocabularies, categories, tags) lives in Spaces. Fragments, style books, master pages and display page templates go into design libraries, not into sites.
 - Demo content goes into CMS content structures in Spaces; objects are for business records.
 
+### Decisions
+
+Ideas that come up again and again, and what was decided. Don't propose them again without new facts.
+
+- **One component per sub-agent, no cap on parallel sub-agents.** The orchestrator delegates each component to its own sub-agent and runs independent ones in parallel without a limit. It never fixes a component itself: fixes go back to a sub-agent, because a fresh sub-agent with only its spec costs fewer tokens than the orchestrator's large context.
+- **One page per page-assembly task.** Master pages are built beforehand by their own task; the page script deploys one page per run.
+- **Best practices, not option checklists.** Where LDA has a rule (CMS content in Spaces, taxonomy in Spaces, design libraries, no deprecated features), agents apply it. Users are asked about the demo's content (story, personas, industry), never about how to build it.
+- **No seed engine, no reset or redeploy-everything tooling.** Each agent generates the data of its component; LDM snapshots reset a demo.
+- **Restore after every test run.** Phase 3 restores the snapshot after each test run, passed or failed, and fixes are deployed onto the restored system from their source files ([#56](https://github.com/lr-timbraun/liferay-demo-agents/issues/56)). When the restore is incomplete, the restore gets fixed ([#57](https://github.com/lr-timbraun/liferay-demo-agents/issues/57)); no cleanup scripts as a workaround.
+- **Supported Liferay versions** are the latest two quarterly releases plus the latest LTS, each on its newest patch ([COMPATIBILITY.md](COMPATIBILITY.md)). Other versions get a warning, never a block.
+- **Deferred to 1.x:** segments and experiences (with the Liferay Data Platform), the AI Hub and MCP server profiles, Proxy Objects, API Builder.
+- **Upstream bugs are worked around in LDA**, and an issue with Area "Upstream: LDM" or "Upstream: Liferay" stays open (Status Blocked) until the upstream fix ships and the workaround can go.
+- **Gemini CLI is not actively maintained.** Claude Code tests are required; Gemini CLI is tested when available and never blocks ([#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166)).
+
 ## Documentation
 
 - Update the documentation in the same pull request as the behavior: the skill's `SKILL.md` and `references/`, the templates, and the README for anything users see.
@@ -270,7 +284,8 @@ LDA is largely developed with AI assistants, and they are welcome here. The rule
 - AI-written changes pass the same quality gates, including live verification. Don't trust an assistant's claim that something works; check the result.
 - Plan first: let the assistant write the plan into the issue, and agree on it before it builds.
 - Keep the scope of the issue. Assistants tend to "improve" unrelated code; that goes into a separate issue.
-- Instructions for assistants working on this repository are planned as `AGENTS.md` ([#74](https://github.com/lr-timbraun/liferay-demo-agents/issues/74)). Don't add a `GEMINI.md` to the repository root: the Gemini CLI extension loads that file into every user's demo session.
+- Instructions for assistants working on this repository are in [AGENTS.md](AGENTS.md), a short summary of this guide. Claude Code loads it through the root `CLAUDE.md`, for sessions in the repository only: a plugin's `CLAUDE.md` isn't loaded into users' sessions. Keep `AGENTS.md` in line with this guide when you change a rule.
+- **Gemini CLI:** don't add a `GEMINI.md` to the repository root. The extension's context file is `GEMINI.md`, so Gemini CLI would load it into every user's demo session (the audit fails if one exists). Instead, add `AGENTS.md` to the context files in your own, git-ignored `.gemini/settings.json` in the clone: `{"context": {"fileName": ["AGENTS.md", "GEMINI.md"]}}`.
 - A `Co-Authored-By` trailer naming the assistant is welcome but not required.
 
 ## Security

@@ -469,6 +469,22 @@ def check_cli_neutrality(r):
         r.ok(check)
 
 
+def check_root_context_files(r):
+    """A root GEMINI.md would be the Gemini CLI extension's context file (gemini-extension.json, contextFileName) and
+    load into every user's demo session. Developer instructions live in AGENTS.md, which CLAUDE.md imports."""
+    check = "Root context files"
+    if (ROOT / "GEMINI.md").exists():
+        r.error(
+            check, "GEMINI.md", "remove it: the Gemini CLI extension loads it into every demo session; use AGENTS.md"
+        )
+    if not (ROOT / "AGENTS.md").is_file():
+        r.error(check, "AGENTS.md", "missing: the instructions for assistants working on this repository")
+    claude = ROOT / "CLAUDE.md"
+    if claude.is_file() and "@AGENTS.md" not in read(claude):
+        r.error(check, "CLAUDE.md", "must import AGENTS.md (@AGENTS.md)")
+    r.ok(check)
+
+
 def check_credentials(r):
     """Agents and skills must never be told to read .env directly; lda.env or the proxy tools do that."""
     check = "Credentials"
@@ -708,6 +724,7 @@ CHECKS = [
     ("Markdown hygiene", check_markdown_hygiene),
     ("CLI neutrality", check_cli_neutrality),
     ("Credentials", check_credentials),
+    ("Root context files", check_root_context_files),
     ("Python scripts", check_python),
     ("Linters vs templates", check_linters),
     ("Script discoverability", check_unreferenced_scripts),

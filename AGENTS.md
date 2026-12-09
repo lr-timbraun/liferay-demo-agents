@@ -1,0 +1,79 @@
+# Instructions for AI assistants working on LDA
+
+This file is for assistants that change this repository. It summarizes [CONTRIBUTING.md](CONTRIBUTING.md); read the linked section there when a rule needs detail. It is not loaded into demo sessions: the plugin's agents, skills and the orchestrator template are what users get.
+
+## The repository
+
+| Path | What it is |
+|---|---|
+| `skills/<name>/` | One skill: `SKILL.md`, `references/` (guides), `templates/` (example spec and data files), `scripts/` (deploy and verify). |
+| `agents-src/`, `profiles/` | Sources of the sub-agents and their per-CLI rules. |
+| `agents/`, `build/claude/agents/`, `templates/ORCHESTRATOR.<cli>.md`, `templates/SWARM_REGISTRY.md`, `skills/page-creation/references/BUILTIN_CATALOG.md` | **Generated.** Never edit; change the sources. The pre-commit hook regenerates them (or run `scripts/build-agents.py`, `build-registry.py`, `build-page-catalog.py`). |
+| `templates/ORCHESTRATOR.template.md` | The orchestrator's instructions, copied into every demo workspace. |
+| `lib/lda/` | The shared Python library every script imports (`lda.env` reads credentials, `lda.rest` calls Liferay). |
+| `scripts/` | Repo and workspace tooling: scaffold, preflight, generators. |
+| `commands/`, `index.js` | Slash commands; the Liferay API proxy (MCP server). |
+| `tests/dry_run_audit.py`, `tests/unit/` | Structural audit; pytest unit tests. |
+| `test-projects/` | Git-ignored test workspaces for live checks. |
+
+## How to work on an issue
+
+1. **Every change needs an issue** in the [LDA Roadmap](https://github.com/users/lr-timbraun/projects/2), with a milestone and the fields below. Look for open work there, not in local notes.
+2. **Plan first:** for anything beyond a small fix, post the plan as an issue comment (files, approach, how you will verify) before building.
+3. **Set Status to In Progress** when you start (create the branch). Nothing sets it automatically.
+4. **Branch** `<type>/<issue>-<slug>` from an up-to-date `develop` (for example `fix/41-master-page-name`). Never commit to `develop` or `master`.
+5. **Commit after each logical change**, Conventional Commits: `<type>(<scope>): <summary>` (scope = the issue's Area in lower case), a body that says why and what you verified, and a `Refs #N` footer. Never use `--no-verify`. Never write the CI skip marker (the words "skip ci" in square brackets) in a commit message or pull request: GitHub then skips every workflow.
+6. **Pull request into `develop`** (GitHub proposes `master`; change it). The title is a Conventional Commit summary; the body has `Closes #N`, what changed and why, and how it was tested, including the Liferay version.
+7. **The maintainer reviews and merges.** Never approve or merge a pull request yourself, and never bypass the rulesets. A new push dismisses an approval: say so before pushing to an approved pull request.
+8. **After the merge**, closed issues get Status Done. Issues closed as not planned get Won't Fix, Duplicate or Invalid, with the reason in a comment.
+
+Roadmap field ids, for `gh project item-edit --project-id PVT_kwHOCU-E6M4Bui1R --id <item> --field-id <field> --single-select-option-id <option>`:
+
+| Field | Field id | Options |
+|---|---|---|
+| Status | `PVTSSF_lAHOCU-E6M4Bui1Rzhsm2hU` | Todo `f75ad846`, In Progress `47fc9ee4`, Blocked `8e54bd54`, Done `98236657`, Duplicate `81d07af7`, Won't Fix `405e682f`, Invalid `c1c3f7d4` |
+| Target version | `PVTSSF_lAHOCU-E6M4Bui1Rzhsm2ng` | v1.0.0 `e59b9884`, 1.x `cda6d39e` |
+| Priority | `PVTSSF_lAHOCU-E6M4Bui1Rzhs8ta8` | P0 `d85d4516`, P1 `577b6dd2`, P2 `9f440271`, P3 `35e753fd` |
+| Area | `PVTSSF_lAHOCU-E6M4Bui1Rzhsm2pQ` | list them with `gh project field-list 2 --owner lr-timbraun` |
+
+Issues must make sense to someone who has only the issue and the repository: Problem, What to do, Done when. The repository is public: no customer or prospect names, private host names, email addresses or credentials in issues, commits, code or logs you post.
+
+## Before you open a pull request
+
+```bash
+python tests/dry_run_audit.py --strict
+ruff check --fix . && ruff format .
+python -m pytest tests/unit
+```
+
+- Add a line to `CHANGELOG.md` under `Unreleased` for anything users notice. Never change the version in the manifests.
+- Update the skill's `SKILL.md` and `references/`, and the README, in the same pull request as the behavior.
+- **Verify live** in a test workspace on a supported Liferay version ([COMPATIBILITY.md](COMPATIBILITY.md)): run the changed script or agent, read the result back through the API, and check visible results in the browser. Don't trust a claim that something works; check it. Testing in Claude Code is required; Gemini CLI is tested when available and never blocks (unrun checks go into [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166)).
+- A script bug fix comes with a unit test that fails without the fix, where that is possible without Liferay.
+
+## Engineering rules
+
+Details: [CONTRIBUTING.md, Engineering rules](CONTRIBUTING.md#engineering-rules).
+
+- **Scripts** validate first (`--check`), deploy, read the result back and fail when it doesn't match. They are idempotent, find items by ERC, print what they changed and never report success after a partial failure.
+- **Liferay:** headless REST APIs; JSON-WS only where nothing else works, with a comment saying why. Verify behavior live instead of trusting remembered documentation.
+- **Scope of 1.0.0:** generally available core features only, no deprecated features, no add-ons.
+- **Where things go:** taxonomy only in Spaces; fragments, style books, master pages and display page templates in design libraries; demo content in CMS structures in Spaces; objects for business records.
+- **Shared text is CLI-neutral:** no tool names of one CLI and no emoji in skills, agents and profiles (the audit checks this).
+- **Files LDA writes into a workspace** are plugin-owned (refreshed on every scaffold) or user-owned (created once, never overwritten), kept in separate files.
+- **Docs** give terminal commands that run unchanged on Windows, macOS and Linux; no steps in an app's or IDE's dialogs.
+- **Decisions** that look like improvements but were rejected are listed in [CONTRIBUTING.md, Decisions](CONTRIBUTING.md#decisions). Don't propose them again.
+
+## Credentials and privacy
+
+- Credentials live only in a workspace's `.env` and are read through `lda.env`. Never print, log or commit them. Read `.env` literally (Python); never `source` it, passwords may contain `$`.
+- The LDM project's `meta` file contains credentials too: never print it whole; read single keys.
+- Never write into a user's permission settings from the plugin.
+- Redact user names, customer or project names and secrets from logs before you post them in an issue or upstream ticket.
+
+## Live checks
+
+- A test workspace is an LDM project (in `test-projects/<name>/` or elsewhere) initialized with `/lda:init`; [CONTRIBUTING.md, Development setup](CONTRIBUTING.md#development-setup) shows how to load your clone as the plugin there.
+- Run LDA scripts from the workspace root (the folder with `meta`): `python <repo>/skills/<skill>/scripts/<script>.py ...`. They read `.env` and `meta` from there.
+- LDM bugs: work around them in LDA and keep an issue with Area "Upstream: LDM" and Status Blocked open until LDM ships the fix. The same goes for Liferay bugs (Area "Upstream: Liferay").
+- Windows with Git Bash: `export MSYS_NO_PATHCONV=1` before passing `/o/...` paths as arguments, or Git Bash rewrites them into file paths.
