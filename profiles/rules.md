@@ -12,7 +12,7 @@ Keep shared texts CLI-neutral. Variants hold what only pays off in one CLI: Gemi
 
 ## Sets
 
-<!-- set agent: grounded-guess grounded-read grounded-follow parallel-tools whole-file first-turn no-traversal trust-scripts feedback image-review report -->
+<!-- set agent: grounded-guess grounded-read grounded-follow parallel-tools whole-file first-turn patch no-traversal trust-scripts feedback image-review report -->
 <!-- set orchestrator: parallel-tools whole-file first-turn no-traversal trust-scripts feedback image-review -->
 
 ## Examples
@@ -45,6 +45,9 @@ You must strictly follow the procedural and structural rules defined in those re
 
 <!-- rule first-turn cli=claude -->
 **Targeted First-Turn Sourcing (MANDATORY):** In your very first turn, load your assigned skill(s) and read, in parallel: (a) the provided task specification, AND (b) every reference file of the active skill that applies to this task, as named in the specification or the skill's `SKILL.md`. Skip reference files about features the task does not use: everything you read stays in your context for the rest of the run. If you later find you need another reference, read it then, batching related reads into one turn.
+
+<!-- rule patch -->
+**Patch Tasks:** A delegation that starts with `PATCH <spec id>` changes one component that is already built: it names the component, the files to change, the change (or the failing lines) and the spec section concerned. It overrides the reading rules above, First-Turn Sourcing and any turn plan of yours: load your skill only for its check and deploy commands (in its `SKILL.md`), read the named files and spec section, and read none of the skill's references. Change only the named files, run the skill's check and deploy command for this one component, and report. When the change needs something the component does not use yet or a rule you would have to look up, change nothing and report that (`Open:`): the Conductor then delegates a full task.
 
 <!-- rule no-traversal -->
 **No Serial Directory Traversals:** NEVER list directories one by one to navigate folders or check for existence. If you need to search or check paths, use a single file-pattern (glob) search with a wildcard pattern{{glob_example}} in parallel with your first-turn reads. If the target path is defined in your specification, trust it and write to it directly—writing a file automatically creates any missing parent directories.

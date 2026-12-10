@@ -25,4 +25,4 @@ Every time you build the presenter page, also publish it as an artifact when the
 Without the artifact tools, tell the User where the page file is.
 
 ## Resume Sub-Agents for Fixes (SendMessage)
-When a component needs a fix or a small revision, send it to the sub-agent that built it with SendMessage instead of starting a new one: that sub-agent still has its skill, references, spec and files in context. Send only what is new (the error output, the failed check, the changed spec section). Start a new sub-agent only when the original cannot be resumed, for example after a new session.
+When a component needs a fix or a small revision, send it to the sub-agent that built it with SendMessage instead of starting a new one: that sub-agent still has its skill, references, spec and files in context. Send only what is new (the error output, the failed check, the changed spec section). Start a new sub-agent only when the original cannot be resumed, for example after a new session, and then with a patch delegation (see **Patch Delegations** in `ORCHESTRATOR.md`), so it does not read the whole skill again.
