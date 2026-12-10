@@ -31,6 +31,7 @@ import shutil
 import ssl
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -172,7 +173,7 @@ def snapshot_meta(name, root=Path("snapshots")):
 
 def snapshot_problem(meta):
     """Why a snapshot cannot bring the demo back (None when it can). LDM skips the database dump when the database
-    container is not running and still reports success (LDM 2.27), so the meta must say it includes the database."""
+    container is not running and still reports success (LDM 2.27, #186), so the meta must say it includes the database."""
     if meta is None:
         return "LDM reported no snapshot folder with this name"
     if str(meta.get("includes_database")).lower() != "true":
@@ -458,6 +459,74 @@ def upgrade(args):
     return 1 if report.failed else 0
 
 
+PROBE_RE = re.compile(r"cannot answer a search:\s*(.+)")
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def probed_indexes(output):
+    """The indexes `ldm restore` says cannot answer a search, when that is its only error and the database came
+    back; otherwise None. LDM 2.27 probes them before the restored shards are ready and fails on healthy indexes
+    (#187)."""
+    text = ANSI_RE.sub("", output)
+    if "Database restored successfully" not in text:
+        return None
+    errors = [line for line in text.splitlines() if "\u274c" in line or line.lstrip().startswith(("Error", "ERROR"))]
+    if not errors or not all("cannot answer a search" in line for line in errors):
+        return None
+    match = PROBE_RE.search(text)
+    if not match:
+        return None
+    names = [name.strip().rstrip(".") for name in match.group(1).split(",")]
+    return [name for name in names if name] or None
+
+
+def search_container(meta):
+    """The running Elasticsearch container of the project: LDM's shared one, or the project's own."""
+    project = meta.get("project_name") or Path.cwd().name
+    for name in ("liferay-search-global", f"{project}-search", f"{project}-es"):
+        code, output = capture(["docker", "inspect", name, "--format", "{{.State.Running}}"], timeout=20)
+        if code == 0 and output.strip() == "true":
+            return name
+    return None
+
+
+def index_answers(container, index):
+    command = ["docker", "exec", container, "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}"]
+    code, output = capture([*command, f"http://localhost:9200/{index}/_search?size=0"], timeout=30)
+    return code == 0 and output.strip() == "200"
+
+
+def indexes_answer(indexes, container, timeout=120):
+    """The indexes that still do not answer a search after waiting up to `timeout` seconds (empty when all do)."""
+    deadline = time.time() + timeout
+    waiting = list(indexes)
+    while True:
+        waiting = [index for index in waiting if not index_answers(container, index)]
+        if not waiting or time.time() >= deadline:
+            return waiting
+        time.sleep(5)
+
+
+def restore(report, name):
+    """`ldm restore`, accepting LDM's false search-probe failure (#187) once every named index answers."""
+    print(f"  $ ldm restore -y --name {name}", flush=True)
+    code, output = capture(["ldm", "restore", "-y", "--name", name], timeout=BOOT_TIMEOUT)
+    print(output, flush=True)
+    if code == 0:
+        return report.add(True, "ldm restore")
+    indexes = probed_indexes(output)
+    if not indexes:
+        return report.add(False, "ldm restore", f"exit code {code}")
+    container = search_container(read_meta())
+    if container is None:
+        return report.add(False, "ldm restore", "LDM's search probe failed and no search container runs to recheck")
+    silent = indexes_answer(indexes, container)
+    if silent:
+        return report.add(False, "ldm restore", f"these indexes do not answer a search: {', '.join(silent)}")
+    report.note("ldm restore", f"LDM's search probe failed on {len(indexes)} index(es) that answer a search (#187)")
+    return report.add(True, "ldm restore (database and search restored)")
+
+
 def rollback(args):
     source = snapshot_version(args.rollback)
     if source is None:
@@ -466,14 +535,15 @@ def rollback(args):
         return 1
     print(f"Rolling back to snapshot {args.rollback} (Liferay {source.label})")
     report = Report()
-    section("1. Restore")
-    report.add(run(["ldm", "stop", "-y"]), "project stopped")
-    if not report.add(run(["ldm", "restore", "-y", "--name", args.rollback], timeout=BOOT_TIMEOUT), "ldm restore"):
-        report.summary("Rollback failed")
-        return 1
-    section("2. Workspace settings")
+    section("1. Workspace settings")
+    # Before the restore: LDM reads the product version from the Blade workspace while it restores
     changed = write_product(source)
     report.add(True, str(GRADLE_PROPERTIES), f"{PRODUCT_KEY}={source.blade}" if changed else "already set")
+    section("2. Restore")
+    report.add(run(["ldm", "stop", "-y"]), "project stopped")
+    if not restore(report, args.rollback):
+        report.summary("Rollback failed")
+        return 1
     section(f"3. Liferay {source.label}")
     run(["ldm", "stop", "-y"])  # restore may leave containers running; the image changes only when stopped
     command = ["ldm", "run", "--tag", source.tag, "--no-upgrade-db", "-y"]

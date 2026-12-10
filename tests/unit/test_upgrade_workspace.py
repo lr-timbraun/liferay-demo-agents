@@ -232,3 +232,54 @@ def test_microservices_are_left_to_the_preflight(workspace):
     report = uw.Report()
     uw.check_client_extensions(report, "https://acme.demo")
     assert not report.failed and report.results[0][0] is None
+
+
+RESTORE_OUTPUT = (
+    "\x1b[0;32m\u2705  + Database restored successfully.\x1b[0m\n"
+    "\u26a0\ufe0f  Search restore finished, but 2 index(es) cannot answer a search: ldm-acme-1-commerce-ml-forecast, "
+    "ldm-acme-0.\n"
+    "\x1b[1;31m\u274c  Restore finished, but 2 search index(es) cannot answer a search, so the project would boot "
+    "with empty search-backed lists.\x1b[0m\n"
+)
+
+
+def test_probed_indexes_from_ldm_output():
+    assert uw.probed_indexes(RESTORE_OUTPUT) == ["ldm-acme-1-commerce-ml-forecast", "ldm-acme-0"]
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        RESTORE_OUTPUT.replace("Database restored successfully", "Database restore failed"),
+        RESTORE_OUTPUT + "\u274c  Could not restore the document library.\n",
+        "\u274c  Snapshot not found.\n",
+    ],
+)
+def test_other_restore_failures_are_not_accepted(output):
+    assert uw.probed_indexes(output) is None
+
+
+def test_restore_accepts_the_false_probe_when_indexes_answer(monkeypatch):
+    monkeypatch.setattr(uw, "capture", lambda command, timeout=600: (3, RESTORE_OUTPUT))
+    monkeypatch.setattr(uw, "search_container", lambda meta: "search")
+    monkeypatch.setattr(uw, "index_answers", lambda container, index: True)
+    report = uw.Report()
+    assert uw.restore(report, "pre_upgrade_2026_q4_1_20261210_213250") is True
+    assert not report.failed
+
+
+def test_restore_fails_when_an_index_does_not_answer(monkeypatch):
+    monkeypatch.setattr(uw, "capture", lambda command, timeout=600: (3, RESTORE_OUTPUT))
+    monkeypatch.setattr(uw, "search_container", lambda meta: "search")
+    monkeypatch.setattr(uw, "index_answers", lambda container, index: index != "ldm-acme-0")
+    monkeypatch.setattr(uw.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(uw.time, "time", iter(range(0, 10000, 50)).__next__)
+    report = uw.Report()
+    assert uw.restore(report, "pre_upgrade_2026_q4_1_20261210_213250") is False
+    assert "ldm-acme-0" in report.failed[0][2]
+
+
+def test_restore_fails_on_other_errors(monkeypatch):
+    monkeypatch.setattr(uw, "capture", lambda command, timeout=600: (1, "\u274c  Snapshot not found.\n"))
+    report = uw.Report()
+    assert uw.restore(report, "missing") is False

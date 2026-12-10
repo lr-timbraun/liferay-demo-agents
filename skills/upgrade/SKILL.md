@@ -23,15 +23,17 @@ Moves the current demo workspace to a newer Liferay DXP version and checks that 
 5. The preflight, then read-only checks of the demo: Liferay serves every deployed frontend client extension, every page layout in `liferay/specs/pages/` resolves against Liferay (the page script's `--dry-run`), every page, master page and display page template exists, every content page answers, and the start URL of `liferay/specs/DEMO_PLAN.md` ("Before the Demo") answers. Nothing is redeployed: the demo's content, users, settings and client extensions stay as the database upgrade left them.
 6. A summary of what passed and what failed. When a step after the snapshot failed, it prints the rollback command. A failing client extension comes with the skill command that redeploys it.
 
-`--rollback <snapshot>` stops the project, restores the snapshot with `ldm restore`, sets the source version back in `liferay/gradle.properties`, boots Liferay on the source version without a database upgrade and runs the same checks. `--verify` runs only the checks.
+`--rollback <snapshot>` sets the source version back in `liferay/gradle.properties` (LDM reads it while restoring), stops the project, restores the snapshot with `ldm restore`, boots Liferay on the source version without a database upgrade and runs the same checks. `--verify` runs only the checks.
 
 ### How LDM behaves during an upgrade
 
 Checked with LDM 2.27 (the script handles each point):
 
 - LDM changes the image only of a stopped project: `ldm run --tag` on a running project fails with "already running".
-- `ldm snapshot` dumps the database only while the database container runs. With the whole project stopped it writes a snapshot without the database and still reports success, so the script stops only Liferay and refuses a snapshot whose `meta` does not say `includes_database: true`.
+- `ldm snapshot` dumps the database only while the database container runs. With the whole project stopped it writes a snapshot without the database and still reports success (upstream issue #186), so the script stops only Liferay and refuses a snapshot whose `meta` does not say `includes_database: true`.
 - A snapshot taken while Liferay runs copies the database, the document library and the search index at different moments; with Liferay stopped they match.
+- After restoring the database, `ldm restore` probes the restored search indexes and can fail on indexes that are healthy, apparently before their shards are ready ("N index(es) cannot answer a search", a different set on each try). When that is its only error, the rollback queries each named index itself and continues once all of them answer (upstream issue #187 in the LDA repository).
+- Booting the older image after a restore needs no `--force-downgrade`.
 - Deployed frontend client extensions (their zips in `osgi/modules/`) survive the image change and keep working: they hold static files, nothing compiled against a Liferay version, so they are not rebuilt. Microservices run in their own containers; the preflight checks their state and OAuth scope grants, which Liferay can drop when it starts.
 
 ## Protocol
