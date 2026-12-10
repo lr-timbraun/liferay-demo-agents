@@ -1321,9 +1321,9 @@ class Assembler:
             )
         config = {"siteNavigationMenuExternalReferenceCode": menu, "siteNavigationMenuType": "-1", "displayDepth": "0"}
         # The embedded widget's instance id is the fragment's namespace. As with widget elements, Liferay applies
-        # the settings only to a new instance, so every deploy uses a fresh namespace. Liferay finds the widget in
-        # the HTML stored on the page and keeps its settings only then, so the built-in HTML is sent as well
-        # (verified on 2026.Q4.1, 2026-12-03; without it the widget keeps showing the page tree).
+        # the settings only to a new instance (LPD-117832), so every deploy uses a fresh namespace. Liferay finds
+        # the widget in the HTML stored on the page and keeps its settings only then, so the built-in HTML is sent
+        # as well (verified on 2026.Q4.1, 2026-12-03; without it the widget keeps showing the page tree).
         namespace = "".join(
             chr(97 + int(c, 16)) for c in hashlib.sha1(f"{erc}|{time.time_ns()}".encode()).hexdigest()[:6]
         )
@@ -1404,8 +1404,8 @@ class Assembler:
                 config[DECORATION_KEY] = item["decoration"]
         # Liferay applies widgetConfig only when the widget instance is new: a redeploy that keeps the
         # instance id leaves the widget with empty preferences, and they stay empty on later deploys
-        # (verified on 2026.Q4.0, 2026-11-26). A configured widget therefore gets a fresh instance id on
-        # every deploy; verify() reads the configuration back to catch a regression.
+        # (verified on 2026.Q4.0, 2026-11-26; Liferay bug LPD-117832, LDA #48). A configured widget therefore
+        # gets a fresh instance id on every deploy; verify() reads the configuration back to catch a regression.
         salt = f"|{time.time_ns()}" if config else ""
         instance_id = hashlib.sha1(f"{erc}{salt}".encode()).hexdigest()[:12]
         if config:
