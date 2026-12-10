@@ -34,7 +34,14 @@ Execute this protocol for the current project. If the user supplied arguments wi
    - From the project root, run `python "<extension_root>/scripts/preflight.py"`. It checks the admin login, every required feature flag (active, not only written), the fragment propagation setting, the APIs the builder scripts use, search, and the available languages.
    - If it reports problems, show them with the fixes it names. When the fix is a restart (a flag or setting written but not active, or the APIs answering 404 while pages work), ask the user whether to run `ldm restart -y` now (foreground, timeout of at least 10 minutes), then run the preflight again. Do not continue to step 6 while the preflight fails, unless the user tells you to.
 
-6. Project State & Next Action:
+6. Liferay Version:
+   - Run `python "<extension_root>/skills/upgrade/scripts/upgrade_workspace.py" --status`. It prints JSON with the workspace's Liferay version (`current`), whether LDA supports it (`is_supported`), the supported versions and a recommended upgrade target (`recommended`).
+   - If `recommended` is empty, say nothing about the version and continue with step 7. (A version that is unsupported but newer than every supported one has no target: the preflight already warned about it.)
+   - Otherwise tell the user in two or three lines: the workspace runs `current`, which LDA no longer supports, or for which a newer patch release is supported (the `message` field says which); the recommended target; and what the upgrade does: it takes a snapshot first, upgrades Liferay and its database, rebuilds the client extensions and checks the demo, and the snapshot allows a rollback. Then ask the user whether to upgrade now, with "Upgrade to <recommended>" as the first option, marked as recommended, and "Not now" as the second.
+   - If the user agrees, read `<extension_root>/skills/upgrade/SKILL.md` and follow its protocol from step 3 with the recommended target (the user's answer is the consent of its step 4), then continue with step 7.
+   - If the user declines, continue with step 7 and do not bring the upgrade up again in this session. Never upgrade without the user's consent.
+
+7. Project State & Next Action:
    - Read `liferay/specs/PROJECT_STATE.md`. It records the phase, the next action and handoff notes, written by the previous session at a phase boundary. Do not inspect the rest of the workspace to reconstruct the state: trust the file.
    - Tell the user in two or three lines where the project stands and what you will continue with (its "Next action"), including any handoff note that affects it. Then ask the user to confirm, using your structured question tool, with the next action as the first option. Start only after the user confirms; if they choose something else, follow their direction.
    - When the next action is "Start Phase 2: build", continue with Phase 2 of `ORCHESTRATOR.md`: read `liferay/specs/IMPLEMENTATION_PLAN.md` and delegate the open tasks in dependency order.
