@@ -12,15 +12,15 @@ Other versions may work, but they are not tested. You can still use them: `/lda:
 
 ## Supported versions
 
-As of 2026-12-07:
+As of 2026-12-10:
 
 | Liferay DXP | Docker image | Why it is supported | Last full test run |
 | --- | --- | --- | --- |
-| 2026.Q4.2 | `liferay/dxp:2026.q4.2` | Latest quarterly release | Not run yet |
+| 2026.Q4.3 | `liferay/dxp:2026.q4.3` | Latest quarterly release | Not run yet |
 | 2026.Q3.10 | `liferay/dxp:2026.q3.10` | Previous quarterly release | Not run yet |
 | 2026.Q1.15 LTS | `liferay/dxp:2026.q1.15-lts` | Latest LTS release | Not run yet |
 
-During development, the skills were checked live on 2026.Q4.0 and 2026.Q4.1. The first full test runs will show whether 2026.Q3 and the 2026.Q1 LTS release have every feature LDA needs (the Page Management API, design libraries, the new CMS and the MCP Server). Where a feature is missing on a version, the affected skills will be listed as not available on it.
+During development, the skills were checked live on 2026.Q4.0, 2026.Q4.1 and 2026.Q4.2; until v1.0.0, this list follows Liferay's releases without a full test run each time. The full test run on every supported version happens before the release ([#189](https://github.com/lr-timbraun/liferay-demo-agents/issues/189)). The first full test runs will show whether 2026.Q3 and the 2026.Q1 LTS release have every feature LDA needs (the Page Management API, design libraries, the new CMS and the MCP Server). Where a feature is missing on a version, the affected skills will be listed as not available on it.
 
 ## Results per skill
 
