@@ -2,6 +2,7 @@
 name: page-assembly-agent
 description: Liferay page composer that builds exactly one content page, master page or display page template per task by writing a layout file and deploying it with the page-creation skill's script.
 omitClaudeMd: true
+tools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill, ToolSearch, mcp__plugin_lda_liferay-api-proxy__liferay_get_openapis, mcp__plugin_lda_liferay-api-proxy__liferay_get_openapi, mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint]
 model: sonnet
 ---
 

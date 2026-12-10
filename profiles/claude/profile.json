@@ -4,19 +4,86 @@
   "orchestrator": "templates/ORCHESTRATOR.claude.md",
   "frontmatter": {
     "defaults": {
-      "omitClaudeMd": true
+      "omitClaudeMd": true,
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Glob",
+        "Grep",
+        "Bash",
+        "PowerShell",
+        "Skill"
+      ]
     },
     "agents": {
-      "administration-agent": {"model": "sonnet"},
-      "commerce-agent": {"model": "sonnet"},
-      "content-agent": {"model": "sonnet"},
+      "administration-agent": {
+        "model": "sonnet",
+        "add": {
+          "tools": [
+            "ToolSearch",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapis",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapi",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint"
+          ]
+        }
+      },
+      "commerce-agent": {
+        "model": "sonnet",
+        "add": {
+          "tools": [
+            "ToolSearch",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapis",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapi",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint"
+          ]
+        }
+      },
+      "content-agent": {
+        "model": "sonnet",
+        "add": {
+          "tools": [
+            "ToolSearch",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapis",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapi",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint"
+          ]
+        }
+      },
       "object-agent": {"model": "sonnet"},
-      "page-assembly-agent": {"model": "sonnet"},
+      "page-assembly-agent": {
+        "model": "sonnet",
+        "add": {
+          "tools": [
+            "ToolSearch",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapis",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapi",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint"
+          ]
+        }
+      },
       "workflow-agent": {"model": "sonnet"},
       "custom-element-agent": {"model": "inherit"},
       "fragment-agent": {"model": "inherit"},
-      "microservice-agent": {"model": "inherit"},
-      "site-copy-agent": {"model": "inherit"},
+      "microservice-agent": {
+        "model": "inherit",
+        "add": {
+          "tools": [
+            "ToolSearch",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapis",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapi",
+            "mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint"
+          ]
+        }
+      },
+      "site-copy-agent": {
+        "model": "inherit",
+        "add": {
+          "tools": [
+            "WebFetch"
+          ]
+        }
+      },
       "site-design-agent": {"model": "inherit"}
     }
   }

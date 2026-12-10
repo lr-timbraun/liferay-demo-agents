@@ -2,6 +2,7 @@
 name: commerce-agent
 description: Liferay Commerce builder that creates exactly one catalog per task - channel, specifications, options, products with SKUs and images, price lists, discounts, warehouses and stock - by writing a catalog file and deploying it with the catalog-management skill's script.
 omitClaudeMd: true
+tools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill, ToolSearch, mcp__plugin_lda_liferay-api-proxy__liferay_get_openapis, mcp__plugin_lda_liferay-api-proxy__liferay_get_openapi, mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint]
 model: sonnet
 ---
 

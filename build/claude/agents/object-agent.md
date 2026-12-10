@@ -2,6 +2,7 @@
 name: object-agent
 description: Specialized Liferay Data Architect for automated data modeling and realistic population via Headless APIs.
 omitClaudeMd: true
+tools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill]
 model: sonnet
 ---
 
