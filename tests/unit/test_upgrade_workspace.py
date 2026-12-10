@@ -1,0 +1,157 @@
+"""Unit tests for the upgrade skill's upgrade_workspace.py (#81, #82)."""
+
+import datetime
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "lib"))
+from lda import liferay_version as lv  # noqa: E402
+
+SPEC = importlib.util.spec_from_file_location("upgrade_workspace", ROOT / "skills/upgrade/scripts/upgrade_workspace.py")
+uw = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(uw)
+
+SUPPORTED = [
+    {"version": "2026.Q4.2", "tag": "2026.q4.2", "why": "Latest quarterly release"},
+    {"version": "2026.Q3.10", "tag": "2026.q3.10", "why": "Previous quarterly release"},
+    {"version": "2026.Q1.15 LTS", "tag": "2026.q1.15-lts", "why": "Latest LTS release"},
+]
+
+
+@pytest.fixture(autouse=True)
+def workspace(tmp_path, monkeypatch):
+    monkeypatch.setattr(lv, "SUPPORTED_VERSIONS", SUPPORTED)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "liferay").mkdir()
+    (tmp_path / "liferay/gradle.properties").write_text(
+        "liferay.workspace.modules.dir=modules\nliferay.workspace.product=dxp-2026.q4.1\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(uw.shutil, "which", lambda name: f"/usr/bin/{name}")
+    return tmp_path
+
+
+@pytest.mark.parametrize("tag", ["2026.q4.1", "2026.q1.15-lts", "2026.q3.10"])
+def test_snapshot_name_carries_the_source_version(tag):
+    version = lv.parse(tag)
+    name = uw.snapshot_name(version, datetime.datetime(2026, 12, 10, 9, 5, 7))
+    assert name.endswith("_20261210_090507")
+    assert uw.snapshot_version(name) == version
+
+
+def test_snapshot_version_rejects_other_names():
+    assert uw.snapshot_version("pre_testing_state_20261210_090507") is None
+    assert uw.snapshot_version(None) is None
+
+
+def test_upgrade_allowed():
+    assert uw.upgrade_problems(lv.parse("2026.q4.1"), lv.parse("2026.q4.2"), False) == []
+
+
+@pytest.mark.parametrize(
+    "current, target, expected",
+    [
+        ("2026.q4.2", "2026.q4.2", "already runs"),
+        ("2026.q4.2", "2026.q3.10", "downgrades are not supported"),
+        ("2026.q4.1", "2026.q4.3", "not a version LDA supports"),
+        ("2026.q4.1", "latest", "not a Liferay DXP quarterly version"),
+    ],
+)
+def test_upgrade_refused(current, target, expected):
+    problems = uw.upgrade_problems(lv.parse(current), lv.parse(target), False)
+    assert any(expected in problem for problem in problems)
+
+
+def test_unsupported_target_allowed_after_confirmation():
+    assert uw.upgrade_problems(lv.parse("2026.q4.1"), lv.parse("2026.q4.3"), True) == []
+
+
+def test_unsupported_refusal_names_the_recommended_target():
+    problems = uw.upgrade_problems(lv.parse("2026.q4.1"), lv.parse("2026.q4.3"), False)
+    assert any("recommended: 2026.Q4.2" in problem for problem in problems)
+
+
+def test_missing_workspace_and_ldm(monkeypatch, workspace):
+    (workspace / "liferay/gradle.properties").unlink()
+    monkeypatch.setattr(uw.shutil, "which", lambda name: None)
+    problems = uw.upgrade_problems(lv.parse("2026.q4.1"), lv.parse("2026.q4.2"), False)
+    assert any("gradle.properties" in p for p in problems) and any("ldm" in p for p in problems)
+
+
+def test_write_product_keeps_other_lines(workspace):
+    assert uw.write_product(lv.parse("2026.q4.2")) is True
+    text = (workspace / "liferay/gradle.properties").read_text(encoding="utf-8")
+    assert "liferay.workspace.product=dxp-2026.q4.2" in text and "modules.dir=modules" in text
+    assert uw.read_product() == "dxp-2026.q4.2"
+    assert uw.write_product(lv.parse("2026.q4.2")) is False
+
+
+@pytest.mark.parametrize(
+    "current, recommended, word",
+    [
+        ("2026.q4.1", "2026.Q4.2", "not supported"),
+        ("2026.q3.8", "2026.Q3.10", "not supported"),
+        ("2026.q4.2", None, "supported and current"),
+        ("2027.q1.0", None, "no supported version is newer"),
+    ],
+)
+def test_status_report(current, recommended, word):
+    report = uw.status_report(lv.parse(current), "test")
+    assert report["recommended"] == recommended
+    assert word in report["message"]
+
+
+def test_status_report_unknown_version():
+    report = uw.status_report(None, "no LDM meta file")
+    assert report["recommended"] is None and "unknown" in report["message"]
+
+
+def test_start_urls_prefer_before_the_demo(workspace):
+    plan = workspace / "plan.md"
+    plan.write_text(
+        "## 3. Steps\n| 1 | Open https://acme.demo/web/acme/products |\n\n"
+        "## 4. Before the Demo\n1. Warm up: open https://acme.demo/web/acme once.\n"
+        "3. Browser on the start URL `https://acme.demo/web/acme/home`, signed out.\n\n## 5. Notes\nhttps://other.demo\n",
+        encoding="utf-8",
+    )
+    assert uw.start_urls("https://acme.demo", plan) == ["https://acme.demo/web/acme", "https://acme.demo/web/acme/home"]
+
+
+def test_start_urls_fall_back_to_the_first_url(workspace):
+    plan = workspace / "plan.md"
+    plan.write_text("## 3. Steps\nGo to https://acme.demo/web/acme/products.\n", encoding="utf-8")
+    assert uw.start_urls("https://acme.demo", plan) == ["https://acme.demo/web/acme/products"]
+
+
+def test_start_urls_without_plan(workspace):
+    assert uw.start_urls("https://acme.demo", workspace / "missing.md") == []
+
+
+def test_page_url():
+    page = {"friendlyUrlPath_i18n": {"en-US": "/partners"}}
+    assert uw.page_url("https://acme.demo", "/acme", page) == "https://acme.demo/web/acme/partners"
+    assert uw.page_url("https://acme.demo", None, page) is None
+
+
+@pytest.mark.parametrize(
+    "types, script",
+    [
+        (["customElement"], uw.CX_SCRIPTS["customElement"]),
+        (["globalCSS"], uw.CX_SCRIPTS["globalCSS"]),
+        (["globalJS"], uw.CX_SCRIPTS["globalJS"]),
+        (["oAuthApplicationUserAgent", "objectAction"], uw.MICROSERVICE_SCRIPT),
+        (["themeCSS"], None),
+    ],
+)
+def test_cx_script_dispatch(workspace, types, script):
+    project = workspace / "liferay/client-extensions/demo"
+    project.mkdir(parents=True)
+    entries = "".join(f"entry-{i}:\n    name: Entry {i}\n    type: {t}\n" for i, t in enumerate(types))
+    (project / "client-extension.yaml").write_text(entries, encoding="utf-8")
+    found, args = uw.cx_script(project)
+    assert found == script
+    if script is not None:
+        assert args
