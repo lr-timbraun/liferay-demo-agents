@@ -1,0 +1,7 @@
+description = "Upgrade the current LDA demo workspace to a newer Liferay DXP version, with a snapshot to roll back to."
+
+prompt = """
+Activate the `upgrade` skill from the liferay-demo-agents extension and execute its protocol exactly, step by step.
+
+Arguments: {{args}}
+"""

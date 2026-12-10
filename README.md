@@ -153,6 +153,14 @@ To continue where you left off before, you can run:
 
 In Claude Code you can also start with `claude --continue` to pick up your most recent session directly.
 
+`/lda:init` offers the Liferay versions LDA supports ([COMPATIBILITY.md](COMPATIBILITY.md)), and the preflight warns when a workspace runs another one. Demo workspaces live for weeks, and Liferay ships new releases meanwhile: when the workspace's version is no longer supported, or a newer patch release of it is, `/lda:resume` recommends an upgrade. You can also start one yourself:
+
+```bash
+/lda:upgrade
+```
+
+It takes an LDM snapshot first, upgrades Liferay and its database, and then checks the demo without changing it: the preflight, the client extensions, every page, and the storyboard's start URL. When something fails, it offers to roll back to the snapshot. Downgrades are not supported.
+
 ### 5. Sending feedback on LDA
 While they work, the orchestrator and every sub-agent record issues with LDA itself, one file per issue in `liferay/feedback/`: documentation they had to discover on their own, work they had to do by hand that a script should do, bugs in a script or guide, Liferay or LDM behaviour the skills don't warn about, and friction with the orchestration rules. They also note work that succeeded but that they did step by step and a script could do on every run; the report lists those in a separate "Could Be Scripted" section. To turn them into one report, run:
 
