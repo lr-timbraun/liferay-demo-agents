@@ -407,6 +407,26 @@ def verify(report):
         report.add(code == 200, f"start URL {url}", f"HTTP {code}")
 
 
+def wait_reachable(report, timeout=900):
+    """Waits until the home page answers through LDM's proxy. `ldm run` reports Liferay ready before the container's
+    health check passes, and the proxy routes to it only after that, so the first requests can get the proxy's 404
+    for a few minutes (seen after the database upgrade)."""
+    from lda import env
+
+    url = env.get_host().rstrip("/") + "/"
+    start = time.time()
+    status = guest_status(url)
+    while status != 200 and time.time() - start < timeout:
+        time.sleep(10)
+        status = guest_status(url)
+    waited = int(time.time() - start)
+    return report.add(
+        status == 200,
+        f"Liferay reachable at {url}",
+        f"after {waited} s" if status == 200 else f"HTTP {status} after {waited} s",
+    )
+
+
 def check_running(report, expected):
     running, where = liferay_version.workspace_version()
     label = running.label if running else "unknown"
@@ -453,6 +473,9 @@ def upgrade(args):
         report.summary("Upgrade failed", rollback=snapshot)
         return 1
     check_running(report, target)
+    if not wait_reachable(report):
+        report.summary("Upgrade failed", rollback=snapshot)
+        return 1
 
     verify(report)
     report.summary(f"Upgrade {current.label} -> {target.label}", rollback=snapshot)
@@ -551,6 +574,9 @@ def rollback(args):
         report.summary("Rollback failed")
         return 1
     check_running(report, source)
+    if not wait_reachable(report):
+        report.summary("Rollback failed")
+        return 1
     verify(report)
     report.summary(f"Rollback to {source.label}")
     return 1 if report.failed else 0

@@ -34,6 +34,7 @@ Checked with LDM 2.27 (the script handles each point):
 - A snapshot taken while Liferay runs copies the database, the document library and the search index at different moments; with Liferay stopped they match.
 - After restoring the database, `ldm restore` probes the restored search indexes and can fail on indexes that are healthy, apparently before their shards are ready ("N index(es) cannot answer a search", a different set on each try). When that is its only error, the rollback queries each named index itself and continues once all of them answer (upstream issue #187 in the LDA repository).
 - Booting the older image after a restore needs no `--force-downgrade`.
+- `ldm run` reports Liferay ready before the container's health check passes, and LDM's proxy routes to the container only after that: for a few minutes after a boot (longer after a database upgrade) the site answers the proxy's 404. The script waits until the home page answers (up to 15 minutes) before it checks anything.
 - Deployed frontend client extensions (their zips in `osgi/modules/`) survive the image change and keep working: they hold static files, nothing compiled against a Liferay version, so they are not rebuilt. Microservices run in their own containers; the preflight checks their state and OAuth scope grants, which Liferay can drop when it starts.
 
 ## Protocol

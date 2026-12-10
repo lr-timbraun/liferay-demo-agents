@@ -283,3 +283,21 @@ def test_restore_fails_on_other_errors(monkeypatch):
     monkeypatch.setattr(uw, "capture", lambda command, timeout=600: (1, "\u274c  Snapshot not found.\n"))
     report = uw.Report()
     assert uw.restore(report, "missing") is False
+
+
+def test_wait_reachable_waits_for_the_proxy(monkeypatch):
+    answers = iter([404, 404, 200])
+    monkeypatch.setattr(uw, "guest_status", lambda url: next(answers))
+    monkeypatch.setattr(uw.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr("lda.env.get_host", lambda: "https://acme.demo")
+    report = uw.Report()
+    assert uw.wait_reachable(report) is True
+
+
+def test_wait_reachable_gives_up(monkeypatch):
+    monkeypatch.setattr(uw, "guest_status", lambda url: 404)
+    monkeypatch.setattr(uw.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(uw.time, "time", iter(range(0, 100000, 100)).__next__)
+    monkeypatch.setattr("lda.env.get_host", lambda: "https://acme.demo")
+    report = uw.Report()
+    assert uw.wait_reachable(report, timeout=900) is False and "HTTP 404" in report.failed[0][2]
