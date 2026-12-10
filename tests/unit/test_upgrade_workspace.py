@@ -155,3 +155,80 @@ def test_cx_script_dispatch(workspace, types, script):
     assert found == script
     if script is not None:
         assert args
+
+
+def test_snapshot_meta_finds_the_named_snapshot(workspace):
+    for folder, name, database in (("20261210_090000", "other", "true"), ("20261210_091000", "wanted", "false")):
+        (workspace / "snapshots" / folder).mkdir(parents=True)
+        meta = {"name": name, "includes_database": database}
+        (workspace / "snapshots" / folder / "meta").write_text(uw.json.dumps(meta), encoding="utf-8")
+    assert uw.snapshot_meta("wanted")["includes_database"] == "false"
+    assert uw.snapshot_meta("missing") is None
+
+
+@pytest.mark.parametrize(
+    "meta, ok",
+    [({"includes_database": "true"}, True), ({"includes_database": "false"}, False), ({}, False), (None, False)],
+)
+def test_snapshot_without_database_is_refused(meta, ok):
+    assert (uw.snapshot_problem(meta) is None) is ok
+
+
+def test_ldm_services():
+    assert uw.ldm_services({"project_name": "acme", "db_container_name": "acme-db"}) == ("acme", "liferay", "acme-db")
+
+
+def _frontend_project(workspace, name, deployed=True):
+    project = workspace / "liferay/client-extensions" / name
+    project.mkdir(parents=True)
+    (project / "client-extension.yaml").write_text(f"{name}:\n    name: Test\n    type: globalCSS\n", encoding="utf-8")
+    if deployed:
+        modules = workspace / "osgi/modules"
+        modules.mkdir(parents=True, exist_ok=True)
+        config = {
+            f"com.liferay.client.extension.type.configuration.CETConfiguration~{name}": {
+                "type": "globalCSS",
+                "webContextPath": f"/{name}",
+                "typeSettings": ["url=global.abc.css"],
+            }
+        }
+        with uw.zipfile.ZipFile(modules / f"{name}.zip", "w") as archive:
+            archive.writestr(f"{name}.client-extension-config.json", uw.json.dumps(config))
+
+
+def test_client_extensions_served(workspace, monkeypatch):
+    _frontend_project(workspace, "acme-css")
+    asked = []
+    monkeypatch.setattr(uw.client_extensions, "url_status", lambda url, timeout=20: asked.append(url) or 200)
+    report = uw.Report()
+    uw.check_client_extensions(report, "https://acme.demo")
+    assert asked == ["https://acme.demo/o/acme-css/global.abc.css"]
+    assert not report.failed
+
+
+def test_client_extension_not_served_names_the_repair(workspace, monkeypatch):
+    _frontend_project(workspace, "acme-css")
+    monkeypatch.setattr(uw.client_extensions, "url_status", lambda url, timeout=20: 404)
+    monkeypatch.setattr(uw.client_extensions.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(uw.client_extensions.time, "time", iter(range(0, 10000, 100)).__next__)
+    report = uw.Report()
+    uw.check_client_extensions(report, "https://acme.demo")
+    assert len(report.failed) == 1 and "deploy_global_css.py" in report.failed[0][2]
+
+
+def test_client_extension_not_deployed(workspace):
+    _frontend_project(workspace, "acme-css", deployed=False)
+    report = uw.Report()
+    uw.check_client_extensions(report, "https://acme.demo")
+    assert len(report.failed) == 1 and "not deployed" in report.failed[0][2]
+
+
+def test_microservices_are_left_to_the_preflight(workspace):
+    project = workspace / "liferay/client-extensions/acme-actions"
+    project.mkdir(parents=True)
+    (project / "client-extension.yaml").write_text(
+        "acme-action:\n    name: A\n    type: objectAction\n", encoding="utf-8"
+    )
+    report = uw.Report()
+    uw.check_client_extensions(report, "https://acme.demo")
+    assert not report.failed and report.results[0][0] is None

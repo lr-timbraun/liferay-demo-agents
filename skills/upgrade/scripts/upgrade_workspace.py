@@ -13,12 +13,13 @@ Run it from the workspace root (the folder with LDM's meta). <version> takes any
 2026.Q4.2. A version LDA does not support needs --allow-unsupported (after the user confirmed it). Downgrades and the
 current version are refused.
 
-The upgrade: (1) checks; (2) an LDM snapshot named after the source version (pre_upgrade_<version>_<time>);
-(3) the scaffold's settings (feature flags, OSGi configs) and the Blade workspace's product version; (4) LDM boots
-the new image and runs Liferay's database upgrade; (5) every client extension is rebuilt and redeployed with its
-skill's script; (6) the preflight and read-only checks: every page layout resolves against Liferay, every page exists,
-content pages and the storyboard's start URL answer. Nothing in the demo is redeployed apart from the client
-extensions. (7) A summary. Exit code 0 when every step and check passed, 1 otherwise; on a failure after the snapshot
+The upgrade: (1) checks; (2) Liferay stops (the database keeps running) and LDM takes a snapshot named after the
+source version (pre_upgrade_<version>_<time>), which must include the database; (3) the scaffold's settings (feature flags, OSGi configs) and the Blade workspace's product version; (4) the project stops, and LDM boots
+the new image and runs Liferay's database upgrade; (5) the preflight and read-only checks: Liferay serves every
+deployed frontend client extension (their zips in osgi/modules/ survive the image change and are not rebuilt: they
+hold static files, nothing compiled against a Liferay version; microservices run in their own containers, which the
+preflight checks), every page layout resolves against Liferay, every page exists, content pages and the storyboard's
+start URL answer. Nothing in the demo is redeployed or changed. (6) A summary. Exit code 0 when every step and check passed, 1 otherwise; on a failure after the snapshot
 the summary names the rollback command.
 """
 
@@ -33,6 +34,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
@@ -45,7 +47,7 @@ PRODUCT_KEY = "liferay.workspace.product"
 SNAPSHOT_RE = re.compile(r"^pre_upgrade_(\d{4})_q([1-4])_(\d+)(_lts)?_\d{8}_\d{6}$")
 BOOT_TIMEOUT = 3600  # the database upgrade of a large demo can take a long time
 
-# Client extension type -> the skill script that builds, deploys and verifies its project
+# Client extension type -> the skill script that builds, deploys and verifies its project (named as the repair)
 CX_SCRIPTS = {
     "customElement": SKILLS / "create-custom-element" / "scripts" / "deploy_custom_element.py",
     "globalCSS": SKILLS / "global-css-creation" / "scripts" / "deploy_global_css.py",
@@ -150,6 +152,55 @@ def write_product(version):
     return True
 
 
+def ldm_services(meta):
+    """(project, Liferay service, database service) of the LDM project, from its meta."""
+    project = meta.get("project_name") or Path.cwd().name
+    return project, "liferay", meta.get("db_container_name") or f"{project}-db"
+
+
+def snapshot_meta(name, root=Path("snapshots")):
+    """The meta of the LDM snapshot with this name, or None. LDM keeps each snapshot in snapshots/<time>/."""
+    for path in sorted(root.glob("*/meta"), reverse=True):
+        try:
+            meta = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if meta.get("name") == name:
+            return meta
+    return None
+
+
+def snapshot_problem(meta):
+    """Why a snapshot cannot bring the demo back (None when it can). LDM skips the database dump when the database
+    container is not running and still reports success (LDM 2.27), so the meta must say it includes the database."""
+    if meta is None:
+        return "LDM reported no snapshot folder with this name"
+    if str(meta.get("includes_database")).lower() != "true":
+        return "the snapshot does not include the database"
+    return None
+
+
+def take_snapshot(report, name):
+    """Stops Liferay, keeps the database running, and takes a snapshot that includes the database. Liferay is
+    stopped so that the database, the document library and the search index are copied in one consistent state."""
+    project, liferay, database = ldm_services(read_meta())
+    if not report.add(run(["ldm", "stop", project, liferay, "-y"]), "Liferay stopped"):
+        return False
+    if not report.add(run(["ldm", "start", project, database, "-y"]), "database running"):
+        return False
+    if not report.add(run(["ldm", "snapshot", "-y", "--name", name]), f"ldm snapshot {name}"):
+        return False
+    problem = snapshot_problem(snapshot_meta(name))
+    return report.add(problem is None, "snapshot includes the database", problem or "")
+
+
+def read_meta():
+    try:
+        return json.loads(Path("meta").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def snapshot_name(version, now=None):
     stamp = (now or datetime.datetime.now()).strftime("%Y%m%d_%H%M%S")
     return f"pre_upgrade_{version.tag.replace('.', '_').replace('-', '_')}_{stamp}"
@@ -235,17 +286,32 @@ def cx_script(project):
     return None, f"no LDA script deploys the types {', '.join(sorted(t for t in types if t)) or 'none'}"
 
 
-def redeploy_client_extensions(report):
+def check_client_extensions(report, host, modules=Path("osgi/modules")):
+    """Read-only: every frontend client extension project is deployed (its zip in osgi/modules/) and Liferay serves
+    every file it names. Microservices are left to the preflight (container state, OAuth scope grants)."""
     root = Path("liferay/client-extensions")
     projects = sorted(p for p in root.iterdir() if (p / "client-extension.yaml").is_file()) if root.is_dir() else []
     if not projects:
         report.note("client extensions", "none in liferay/client-extensions")
     for project in projects:
         script, args = cx_script(project)
-        if script is None:
-            report.note(f"client extension {project.name}", f"{args}; rebuild it by hand")
+        if script == MICROSERVICE_SCRIPT:
+            report.note(f"client extension {project.name}", "microservice: checked by the preflight")
             continue
-        report.add(run(python_script(script, *args), timeout=1200), f"client extension {project.name} redeployed")
+        repair = f'; redeploy it: python "{script}" {" ".join(args)}' if script else ""
+        deployed = modules / f"{project.name}.zip"
+        if not deployed.is_file():
+            report.add(False, f"client extension {project.name}", f"not deployed (no {deployed}){repair}")
+            continue
+        try:
+            entries = client_extensions.read_config(deployed)
+        except (OSError, ValueError, zipfile.BadZipFile) as error:
+            report.add(False, f"client extension {project.name}", f"cannot read {deployed} ({error}){repair}")
+            continue
+        problems = client_extensions.verify_assets(host, entries, timeout=60)
+        files = len(client_extensions.asset_paths(entries))
+        detail = "; ".join(problems) + repair if problems else f"Liferay serves its {files} file(s)"
+        report.add(not problems, f"client extension {project.name}", detail)
 
 
 def guest_status(url):
@@ -326,8 +392,10 @@ def verify(report):
 
     section("Preflight")
     report.add(run(python_script(PREFLIGHT), timeout=600), "preflight")
-    section("Pages")
     liferay = Liferay()
+    section("Client extensions")
+    check_client_extensions(report, liferay.host)
+    section("Pages")
     verify_pages(report, liferay)
     section("Storyboard start URL")
     urls = start_urls(liferay.host)
@@ -358,17 +426,16 @@ def upgrade(args):
     snapshot = snapshot_name(current)
     if args.check:
         print("The upgrade can run. It will:")
-        print(f"  1. take the LDM snapshot {snapshot}")
+        print(f"  1. stop Liferay and take the LDM snapshot {snapshot} (with the database)")
         print(f"  2. refresh the scaffold's settings and set {PRODUCT_KEY}={target.blade}")
         print(f"  3. run ldm run --tag {target.tag} --upgrade-db (Liferay's database upgrade)")
-        print("  4. rebuild and redeploy every client extension")
-        print("  5. run the preflight and check every page and the storyboard's start URL")
+        print("  4. run the preflight and check the client extensions, every page and the storyboard's start URL")
         return 0
 
     report = Report()
     section(f"1. Snapshot of Liferay {current.label}")
-    if not report.add(run(["ldm", "snapshot", "-y", "--name", snapshot]), f"snapshot {snapshot}"):
-        report.summary("Upgrade stopped before any change")
+    if not take_snapshot(report, snapshot):
+        report.summary("Upgrade stopped before any change (start Liferay again with `ldm run`)")
         return 1
 
     section("2. Workspace settings")
@@ -378,15 +445,13 @@ def upgrade(args):
     report.add(True, str(GRADLE_PROPERTIES), f"{previous} -> {target.blade}" if changed else "already set")
 
     section(f"3. Liferay {target.label} with database upgrade")
-    # The snapshot of step 1 replaces LDM's own backup before the upgrade
+    # LDM changes the image only of a stopped project; the snapshot of step 1 replaces its own backup
+    report.add(run(["ldm", "stop", "-y"]), "project stopped")
     command = ["ldm", "run", "--tag", target.tag, "--upgrade-db", "--no-backup-on-upgrade", "-y"]
     if not report.add(run(command, timeout=BOOT_TIMEOUT), f"ldm run --tag {target.tag} --upgrade-db"):
         report.summary("Upgrade failed", rollback=snapshot)
         return 1
     check_running(report, target)
-
-    section("4. Client extensions")
-    redeploy_client_extensions(report)
 
     verify(report)
     report.summary(f"Upgrade {current.label} -> {target.label}", rollback=snapshot)
@@ -402,6 +467,7 @@ def rollback(args):
     print(f"Rolling back to snapshot {args.rollback} (Liferay {source.label})")
     report = Report()
     section("1. Restore")
+    report.add(run(["ldm", "stop", "-y"]), "project stopped")
     if not report.add(run(["ldm", "restore", "-y", "--name", args.rollback], timeout=BOOT_TIMEOUT), "ldm restore"):
         report.summary("Rollback failed")
         return 1
@@ -409,13 +475,12 @@ def rollback(args):
     changed = write_product(source)
     report.add(True, str(GRADLE_PROPERTIES), f"{PRODUCT_KEY}={source.blade}" if changed else "already set")
     section(f"3. Liferay {source.label}")
+    run(["ldm", "stop", "-y"])  # restore may leave containers running; the image changes only when stopped
     command = ["ldm", "run", "--tag", source.tag, "--no-upgrade-db", "-y"]
     if not report.add(run(command, timeout=BOOT_TIMEOUT), f"ldm run --tag {source.tag}"):
         report.summary("Rollback failed")
         return 1
     check_running(report, source)
-    section("4. Client extensions")
-    redeploy_client_extensions(report)
     verify(report)
     report.summary(f"Rollback to {source.label}")
     return 1 if report.failed else 0
