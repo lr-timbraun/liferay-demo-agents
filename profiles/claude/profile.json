@@ -22,9 +22,7 @@
         "add": {
           "tools": [
             "ToolSearch",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapis",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapi",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint"
+            "mcp__plugin_lda_liferay-api-proxy__*"
           ]
         }
       },
@@ -33,9 +31,7 @@
         "add": {
           "tools": [
             "ToolSearch",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapis",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapi",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint"
+            "mcp__plugin_lda_liferay-api-proxy__*"
           ]
         }
       },
@@ -44,9 +40,7 @@
         "add": {
           "tools": [
             "ToolSearch",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapis",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapi",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint"
+            "mcp__plugin_lda_liferay-api-proxy__*"
           ]
         }
       },
@@ -56,9 +50,7 @@
         "add": {
           "tools": [
             "ToolSearch",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapis",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapi",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint"
+            "mcp__plugin_lda_liferay-api-proxy__*"
           ]
         }
       },
@@ -70,9 +62,7 @@
         "add": {
           "tools": [
             "ToolSearch",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapis",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_get_openapi",
-            "mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint"
+            "mcp__plugin_lda_liferay-api-proxy__*"
           ]
         }
       },

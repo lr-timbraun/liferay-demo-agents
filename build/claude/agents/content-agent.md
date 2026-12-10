@@ -2,7 +2,7 @@
 name: content-agent
 description: Liferay CMS content builder that creates exactly one content structure with its items in a Space, or one Space's vocabulary (categories, tags), per task, by writing a content or taxonomy file and deploying it with the liferay-content skill's scripts.
 omitClaudeMd: true
-tools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill, ToolSearch, mcp__plugin_lda_liferay-api-proxy__liferay_get_openapis, mcp__plugin_lda_liferay-api-proxy__liferay_get_openapi, mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint]
+tools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill, ToolSearch, "mcp__plugin_lda_liferay-api-proxy__*"]
 model: sonnet
 ---
 

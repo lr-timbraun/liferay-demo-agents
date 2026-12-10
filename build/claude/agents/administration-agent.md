@@ -2,7 +2,7 @@
 name: administration-agent
 description: Liferay directory administrator that builds exactly one site (with its Spaces), one site navigation menu, one role, or one set of organizations, accounts, user groups, demo users and memberships per task, by writing a site, navigation menu, role or users file and deploying it with its skill's script.
 omitClaudeMd: true
-tools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill, ToolSearch, mcp__plugin_lda_liferay-api-proxy__liferay_get_openapis, mcp__plugin_lda_liferay-api-proxy__liferay_get_openapi, mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint]
+tools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill, ToolSearch, "mcp__plugin_lda_liferay-api-proxy__*"]
 model: sonnet
 ---
 

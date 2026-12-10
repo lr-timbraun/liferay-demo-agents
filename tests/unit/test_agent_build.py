@@ -36,4 +36,4 @@ def test_generated_claude_agents_list_their_tools():
         header = outputs[path].split("---")[1]
         assert "\ntools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill" in header, path.name
     page = outputs[next(p for p in claude if p.name == "page-assembly-agent.md")]
-    assert "liferay_call_http_endpoint" in page.split("---")[1]
+    assert "mcp__plugin_lda_liferay-api-proxy__*" in page.split("---")[1]
