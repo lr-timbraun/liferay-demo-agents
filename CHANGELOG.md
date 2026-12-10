@@ -6,6 +6,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ### Added
 
+- **Plan status script** (`demo-planning`): `set_status.py <task> <status> ["<message>"]` sets a task's status in `IMPLEMENTATION_PLAN.md` by task number or spec id (several at once, separated by commas), ticks completed tasks, appends to a new Execution Log section and recomputes the progress HUD. A wrong task or status changes nothing. `--check` validates the plan after it is written. The orchestrator uses it instead of editing the plan by hand, and the site-copy-agent no longer edits the plan.
 - **`AGENTS.md`** for AI assistants working on this repository: the working loop, quality gates, engineering rules and credential rules in short form, loaded by Claude Code through the root `CLAUDE.md`. CONTRIBUTING lists the project's standing decisions, and the audit fails on a root `GEMINI.md`, which the Gemini CLI extension would load into every demo session.
 - **Site-wide global CSS and JS** (`page-creation`): the layout file of the site's master page takes `globalCSS` and `globalJS` lists, which every page using that master loads. Content pages and display page templates refuse them, and the script reads the bindings back after deploying.
 - **Global JS script** (`global-js-creation`): `deploy_global_js.py` creates a global JS project (`--new`), checks the descriptor and the script (`--check`: no globals, single-page navigation, idempotence, no plain `fetch` to `/o/`, syntax with Node), hot-deploys it and verifies it.

@@ -73,10 +73,24 @@ It writes `liferay/specs/DEMO_STORYBOARD.html` (for the presenter, with the pers
 
 ### Step 3: Technical Implementation Plan Generation (Autonomous)
 - **Autonomous & Unassisted:** This step begins ONLY after the User has reviewed and approved `DEMO_PLAN.md`. You MUST author `liferay/specs/IMPLEMENTATION_PLAN.md` autonomously without asking the User questions or requiring user input.
-- **Storyboard-to-DAG Conversion:** Read the locked `DEMO_PLAN.md` and translate each scene and requirement into a dependency-gated execution DAG based on `templates/IMPLEMENTATION_PLAN.template.md`.
+- **Storyboard-to-DAG Conversion:** Read the locked `DEMO_PLAN.md` and translate each scene and requirement into a dependency-gated execution DAG based on `templates/IMPLEMENTATION_PLAN.template.md`. Keep the template's task format (checkbox line `- [ ] **Task <n>:**`, the `*Spec:*` and `*Status:*` fields): the status script reads it. Then validate the plan from the workspace root and fix every problem it reports:
+  ```
+  python <skill_dir>/scripts/set_status.py --check
+  ```
 - **Spec and Storyboard Links:** Give every task the `id` of the specification it implements (`SPEC-[TYPE]-[SLUG]`, assigned now and used unchanged when the spec is drafted) and the storyboard steps it serves. The plan is the only place that links specs to the storyboard.
 - **Data Seeding & Content Population:** The implementation DAG MUST explicitly schedule dedicated tasks for data seeding and baseline population where applicable to the use case. Ensure specialized sub-agents (`object-agent` for historical object entries, `commerce-agent` for catalogs and past orders, `content-agent` for CMS content such as news, articles, offers and events, `administration-agent` for B2B accounts and user directories) are assigned to pre-populate substantial volumes before Phase 3 verification begins.
 - **Fragment Modularity Mandate (CRITICAL):** Custom Page Fragments MUST be designed as highly modular, single elements of a page (such as a Hero Banner, a specific Product Card, a Testimonial, or a dynamic Feature block). You are strictly forbidden from planning or creating "full page fragments" or bundling an entire page layout into a single monolithic fragment. A proper Liferay page is constructed by dragging and dropping multiple small, reusable modular fragments onto the layout canvas, not by rendering a single full-page fragment.
+
+### Step 4: Task Status Updates (Phase 2)
+During the build, the Orchestrator records every status change with one command from the workspace root, never by editing `IMPLEMENTATION_PLAN.md` by hand:
+```
+python <skill_dir>/scripts/set_status.py <task> <status> ["<message>"]
+```
+- `<task>` is the task number (`3`) or the task's spec id (`SPEC-FRAGMENT-HERO-BANNER`); several, separated by commas, get the same status (for example all tasks delegated in one turn).
+- `<status>` is `Planned`, `In Progress`, `Completed`, `Blocked` or `Failed`.
+- `<message>` is one short line for the log: "deployed and verified", the missing dependency, the error.
+
+It sets the status, ticks the checkbox of completed tasks, appends to the Execution Log, recomputes the HUD and prints the new state. A wrong task or status changes nothing and names the problem.
 
 ---
 
@@ -86,3 +100,4 @@ It writes `liferay/specs/DEMO_STORYBOARD.html` (for the presenter, with the pers
 - Demo Plan Template: `templates/DEMO_PLAN.template.md`
 - Presenter page: `scripts/build_storyboard_page.py` (template `templates/DEMO_STORYBOARD.template.html`)
 - Implementation Plan Template: `templates/IMPLEMENTATION_PLAN.template.md`
+- Task status updates: `scripts/set_status.py` (see Step 4)

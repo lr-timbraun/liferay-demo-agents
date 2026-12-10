@@ -1,6 +1,6 @@
 # Technical Implementation Plan: [Scenario / Prospect Name]
 
-This document serves as the active, dynamic status tracking ledger for the swarm's parallel construction. Updates to task statuses (Planned -> Completed) must be made directly to this file's fields by the authoring sub-agents upon completing each task.
+This document serves as the active, dynamic status tracking ledger for the swarm's parallel construction. The Orchestrator updates task statuses with the demo-planning skill's `set_status.py` only, never by hand: it sets the *Status:* field, ticks the checkbox of completed tasks, recomputes the HUD and appends to the Execution Log. Statuses: `Planned`, `In Progress`, `Completed`, `Blocked`, `Failed`.
 
 ---
 
@@ -32,6 +32,10 @@ Each task names the specification it implements, by the spec's `id`, and the sto
   *   *Assigned Sub-Agent:* `[sub-agent-name]`
   *   *Dependencies:* Task 1
   *   *Status:* Planned
+
+---
+
+## 2. Execution Log
 
 ---
 *Ledger Status: Active. Swarm, execute construction tasks based on this DAG and log progress status dynamically.*
