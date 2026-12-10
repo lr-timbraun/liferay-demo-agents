@@ -35,6 +35,15 @@ def normalize_status(value):
     raise PlanError(f"unknown status '{value}'; use one of: {', '.join(STATUSES)}")
 
 
+def current_status(value):
+    """The status a status field starts with, or None. Plans written by hand often carry notes after the
+    status ('Completed (deployed and verified)'); the next update moves such a note into the log."""
+    for status in STATUSES:
+        if re.match(rf"{status.replace(' ', '[ _-]?')}(?!\w)", value.strip(), re.I):
+            return status
+    return None
+
+
 def parse(text):
     """The plan's tasks in order: dicts with id, title, spec, status, task_line and status_line (line indexes)."""
     lines = text.split("\n")
@@ -66,12 +75,12 @@ def parse(text):
     return tasks
 
 
-def problems(tasks):
-    """Format problems that make the plan unusable for updates."""
+def problems(tasks, statuses=True):
+    """Format problems of the plan; with statuses=False only those that make updates impossible."""
     found = []
     if not tasks:
         found.append("no tasks found; every task is a line like '- [ ] **Task 1:** <title>' (see the template)")
-    seen, specs = set(), {}
+    seen = set()
     for task in tasks:
         name = f"Task {task['id']}"
         if task["id"] in seen:
@@ -79,15 +88,11 @@ def problems(tasks):
         seen.add(task["id"])
         if task["status_line"] is None:
             found.append(f"{name} has no '*Status:*' line")
-        else:
+        elif statuses:
             try:
                 normalize_status(task["status"])
             except PlanError:
                 found.append(f"{name} has the unknown status '{task['status']}'; use one of: {', '.join(STATUSES)}")
-        if task["spec"]:
-            if task["spec"] in specs:
-                found.append(f"{name} and Task {specs[task['spec']]} name the same spec {task['spec']}")
-            specs.setdefault(task["spec"], task["id"])
     return found
 
 
@@ -98,18 +103,23 @@ def find(tasks, ref):
     for task in tasks:
         if task["id"].lower() == number.lower():
             return task
-    for task in tasks:
-        if task["spec"] and task["spec"].lower() == key.lower():
-            return task
-    known = ", ".join(t["id"] for t in tasks)
+    # A spec can serve several tasks, e.g. a content task run again after its taxonomy
+    matches = [t for t in tasks if t["spec"] and t["spec"].lower() == key.lower()]
+    if len(matches) == 1:
+        return matches[0]
+    if matches:
+        numbers = ", ".join(t["id"] for t in matches)
+        raise PlanError(f"spec {matches[0]['spec']} belongs to tasks {numbers}; give the task number")
+    ids = [t["id"] for t in tasks]
+    known = ", ".join(ids) if len(ids) <= 12 else ", ".join(ids[:5]) + ", ..., " + ", ".join(ids[-3:])
     raise PlanError(f"unknown task '{ref}'; give a task number ({known}) or a task's spec id")
 
 
 def counts(tasks):
-    """{status: number of tasks}, every status listed."""
+    """{status: number of tasks}, every status listed; a status field it cannot read counts as Planned."""
     result = dict.fromkeys(STATUSES, 0)
     for task in tasks:
-        result[normalize_status(task["status"])] += 1
+        result[current_status(task["status"] or "") or "Planned"] += 1
     return result
 
 
@@ -119,7 +129,7 @@ def hud(tasks, last_event):
     done, active = numbers["Completed"], numbers["In Progress"]
     filled = round(GAUGE_WIDTH * done / total) if total else 0
     percent = round(100 * done / total) if total else 0
-    nodes = ", ".join(f"Task {t['id']}" for t in tasks if normalize_status(t["status"]) == "In Progress")
+    nodes = ", ".join(f"Task {t['id']}" for t in tasks if current_status(t["status"] or "") == "In Progress")
     blocked = numbers["Blocked"] + numbers["Failed"]
     pending = total - done - active
     metrics = f"{done} / {total} Completed | {active} Active | {pending} Pending"
@@ -160,7 +170,8 @@ def update(text, refs, status, message="", now=None):
     """Sets the status of the named tasks; returns (new text, [(task, old status)]). Raises PlanError."""
     status = normalize_status(status)
     tasks = parse(text)
-    found = problems(tasks)
+    # Status fields with notes or unknown values do not block an update: the update replaces them
+    found = problems(tasks, statuses=False)
     if found:
         raise PlanError("the plan cannot be updated:\n  " + "\n  ".join(found))
     chosen = []
@@ -174,7 +185,9 @@ def update(text, refs, status, message="", now=None):
     stamp = (now or datetime.datetime.now()).strftime("%Y-%m-%d %H:%M")
     changes, entries = [], []
     for task in chosen:
-        old = normalize_status(task["status"])
+        raw = task["status"].strip()
+        old = current_status(raw) or raw
+        note = "" if raw == old else f" (was: {raw})"
         match = STATUS_RE.match(lines[task["status_line"]])
         lines[task["status_line"]] = match.group("head") + status
         box = "x" if status == "Completed" else " "
@@ -183,7 +196,7 @@ def update(text, refs, status, message="", now=None):
         changes.append((task, old))
         spec = f" ({task['spec']})" if task["spec"] else ""
         entry = f"- {stamp} Task {task['id']}{spec}: {old} -> {status}"
-        entries.append(entry + (f": {message.strip()}" if message.strip() else ""))
+        entries.append(entry + (f": {message.strip()}" if message.strip() else "") + note)
     text = "\n".join(lines)
     names = ", ".join(f"Task {t['id']}" for t in chosen)
     event = f"{names} {status}" + (f": {message.strip()}" if message.strip() else "")

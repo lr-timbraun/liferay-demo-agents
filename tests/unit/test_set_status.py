@@ -53,8 +53,7 @@ Last Event:     Initialization
 def test_template_is_a_valid_plan():
     tasks = ps.parse(TEMPLATE.read_text(encoding="utf-8"))
     assert [t["id"] for t in tasks] == ["1", "2"]
-    # Both example tasks carry the same placeholder spec id; nothing else may be wrong
-    assert ps.problems(tasks) == ["Task 2 and Task 1 name the same spec SPEC-[TYPE]-[SLUG]"]
+    assert ps.problems(tasks) == []
 
 
 def test_parse_reads_ids_specs_and_statuses():
@@ -158,3 +157,33 @@ def test_script_check(workspace):
     result = run(root, "--check")
     assert result.returncode == 0, result.stderr
     assert "OK, 3 tasks: 0 / 3 Completed, 3 Planned" in result.stdout
+
+
+def test_status_with_notes_is_read_and_moved_to_the_log():
+    plan = PLAN.replace("*Status:* Planned", "*Status:* Completed (deployed and verified, id 4711)", 1)
+    plan = plan.replace("  *   *Status:* Planned\n- [ ] **Task 3:**", "  *   *Status:* Stage 1 done\n- [ ] **Task 3:**")
+    tasks = ps.parse(plan)
+    assert len(ps.problems(tasks)) == 2
+    assert ps.counts(tasks)["Completed"] == 1
+    text, changes = ps.update(plan, ["1", "2"], "Failed", "broke", now=NOW)
+    assert [old for _, old in changes] == ["Completed", "Stage 1 done"]
+    assert (
+        "Task 1 (SPEC-SITE-ACME): Completed -> Failed: broke (was: Completed (deployed and verified, id 4711))" in text
+    )
+    assert "Task 2 (SPEC-FRAGMENT-HERO): Stage 1 done -> Failed: broke" in text
+    assert ps.problems(ps.parse(text)) == []
+
+
+def test_status_spelling_is_forgiving():
+    assert ps.normalize_status("in_progress") == "In Progress"
+    assert ps.current_status("in progress since 10:00") == "In Progress"
+    assert ps.current_status("Completedness") is None
+
+
+def test_spec_shared_by_two_tasks_needs_the_task_number():
+    plan = PLAN.replace("SPEC-PAGE-HOME", "SPEC-FRAGMENT-HERO")
+    assert ps.problems(ps.parse(plan)) == []
+    with pytest.raises(ps.PlanError, match="belongs to tasks 2, 3; give the task number"):
+        ps.update(plan, ["SPEC-FRAGMENT-HERO"], "Completed")
+    text, _ = ps.update(plan, ["3"], "Completed", now=NOW)
+    assert ps.parse(text)[2]["status"] == "Completed"
