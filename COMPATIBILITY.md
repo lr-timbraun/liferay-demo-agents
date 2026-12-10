@@ -8,7 +8,7 @@ LDA builds demos through Liferay's APIs, and those APIs change between releases.
 - Only the **newest patch release** of each is supported. When Liferay ships a new patch release, it replaces the previous one in this list.
 - Before every LDA release, and whenever this list changes, every skill is tested on every supported version (version test suite, [#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)).
 
-Other versions may work, but they are not tested. You can still use them: `/lda:init` will recommend the supported versions and warn before using another one, and the preflight will warn when the instance runs an unsupported version ([#79](https://github.com/lr-timbraun/liferay-demo-agents/issues/79)). For an existing workspace, `/lda:resume` will recommend an upgrade ([#82](https://github.com/lr-timbraun/liferay-demo-agents/issues/82)), which an upgrade skill carries out with a snapshot to fall back on ([#81](https://github.com/lr-timbraun/liferay-demo-agents/issues/81)).
+Other versions may work, but they are not tested. You can still use them: `/lda:init` recommends the supported versions and warns before using another one, and the preflight warns when the instance runs an unsupported version. For an existing workspace, `/lda:resume` recommends an upgrade when its version is no longer supported or a newer patch release is, and `/lda:upgrade` carries it out with a snapshot to fall back on.
 
 ## Supported versions
 
@@ -30,7 +30,7 @@ The version test suite fills in this table: one row per skill, one column per su
 
 When Liferay ships a new patch, quarterly or LTS release:
 
-1. Update the table above by the policy.
+1. Update the table above by the policy, and the list `SUPPORTED_VERSIONS` in `lib/lda/requirements.py` in the same change (the audit fails when they differ).
 2. Run the version test suite on the new versions.
 3. Record the results here, and open issues for every failure.
 

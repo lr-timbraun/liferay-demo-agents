@@ -6,7 +6,8 @@ Checks, read-only, that the running Liferay instance is ready for LDA's builder 
   python "<extension_root>/scripts/preflight.py" --languages de-DE,en-US   Also require these languages.
 
 Run it from the workspace root after Liferay has booted: at /lda:init and /lda:activate after the boot, at
-/lda:resume, and before the build phase. It checks the admin login, every required feature flag (read from the
+/lda:resume, after an upgrade, and before the build phase. It reports the Liferay version and warns, without failing,
+when LDA does not support it (COMPATIBILITY.md). It checks the admin login, every required feature flag (read from the
 page's Liferay.FeatureFlags, so it proves the flag is active, not only written), the fragment propagation
 configuration, the APIs the scripts use, search, the available languages, and for each microservice its container
 (stopped, unhealthy or holding routes from before Liferay's start) and OAuth scope grants (which Liferay can drop when
@@ -20,7 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import env, ldm, microservices
+from lda import env, ldm, liferay_version, microservices
 from lda.requirements import OPTIONAL_FLAGS, OSGI_CONFIGS, REQUIRED_APIS, REQUIRED_FLAGS
 from lda.rest import Liferay
 
@@ -65,6 +66,17 @@ def main():
     status, html = liferay.get("/")
     if status != 200 or not isinstance(html, str):
         sys.exit(f"Error: the home page answered HTTP {status}. Is Liferay up? (`ldm status`, `ldm run`)")
+
+    version, source = liferay_version.workspace_version()
+    if version is None:
+        print(f"  warn  Liferay version unknown ({source}); supported: {liferay_version.supported_labels()}")
+    elif liferay_version.is_supported(version):
+        print(f"  ok    Liferay {version.label} is supported (from the {source})")
+    else:
+        print(
+            f"  warn  Liferay {version.label} is not a version LDA supports, so it is untested (from the {source}). "
+            f"Supported: {liferay_version.supported_labels()}. The upgrade skill moves a workspace to one of them."
+        )
 
     status, me = liferay.get("/o/headless-admin-user/v1.0/my-user-account")
     api_down = status == 404

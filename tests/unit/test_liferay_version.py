@@ -1,0 +1,125 @@
+"""Unit tests for lib/lda/liferay_version.py: supported versions, upgrade targets, COMPATIBILITY.md (#79, #82)."""
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "lib"))
+from lda import liferay_version as lv  # noqa: E402
+from lda.liferay_version import Version  # noqa: E402
+
+SUPPORTED = [
+    {"version": "2026.Q4.2", "tag": "2026.q4.2", "why": "Latest quarterly release"},
+    {"version": "2026.Q3.10", "tag": "2026.q3.10", "why": "Previous quarterly release"},
+    {"version": "2026.Q1.15 LTS", "tag": "2026.q1.15-lts", "why": "Latest LTS release"},
+]
+
+
+@pytest.fixture(autouse=True)
+def supported(monkeypatch):
+    monkeypatch.setattr(lv, "SUPPORTED_VERSIONS", SUPPORTED)
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("dxp-2026.q4.2", Version(2026, 4, 2)),
+        ("2026.Q4.2", Version(2026, 4, 2)),
+        ("liferay/dxp:2026.q4.10", Version(2026, 4, 10)),
+        ("2026.q1.15-lts", Version(2026, 1, 15, True)),
+        ("dxp-2026.q1.15-lts", Version(2026, 1, 15, True)),
+        ("2026.Q1.15 LTS", Version(2026, 1, 15, True)),
+        ("7.4.13", None),
+        (None, None),
+    ],
+)
+def test_parse(text, expected):
+    assert lv.parse(text) == expected
+
+
+def test_spellings():
+    version = lv.parse("2026.q1.15-lts")
+    assert (version.tag, version.blade, version.label) == ("2026.q1.15-lts", "dxp-2026.q1.15-lts", "2026.Q1.15 LTS")
+
+
+def test_patches_compare_numerically():
+    assert lv.parse("2026.q3.10").key > lv.parse("2026.q3.9").key
+
+
+def test_supported_ignores_spelling():
+    assert lv.is_supported(lv.parse("dxp-2026.q4.2"))
+    assert lv.is_supported(lv.parse("2026.Q1.15"))
+    assert not lv.is_supported(lv.parse("2026.q4.1"))
+    assert not lv.is_supported(None)
+
+
+@pytest.mark.parametrize(
+    "current, target",
+    [
+        ("2026.q4.2", None),  # supported and current
+        ("2026.q4.1", "2026.q4.2"),  # newer patch of the same quarterly
+        ("2026.q3.4", "2026.q3.10"),  # same quarterly, even though a newer quarterly exists
+        ("2026.q2.7", "2026.q4.2"),  # dropped out: newest release
+        ("2025.q1.20-lts", "2026.q1.15-lts"),  # LTS stays on LTS
+        ("2026.q1.9-lts", "2026.q1.15-lts"),
+        ("2027.q1.0", None),  # newer than every supported version: never a downgrade
+        ("2026.q4.5", None),
+    ],
+)
+def test_upgrade_target(current, target):
+    result = lv.upgrade_target(lv.parse(current))
+    assert (result.tag if result else None) == target
+
+
+def test_workspace_version_prefers_running_container(tmp_path, monkeypatch):
+    (tmp_path / "meta").write_text(json.dumps({"liferay_container_name": "demo", "tag": "2026.q4.1"}))
+    monkeypatch.setattr(lv, "running_image", lambda container: "liferay/dxp:2026.q4.2")
+    version, source = lv.workspace_version(tmp_path)
+    assert version.tag == "2026.q4.2" and "demo" in source
+
+
+def test_workspace_version_falls_back_to_meta(tmp_path, monkeypatch):
+    (tmp_path / "meta").write_text("container_name=demo\ntag=2026.q4.1\n")
+    monkeypatch.setattr(lv, "running_image", lambda container: None)
+    version, source = lv.workspace_version(tmp_path)
+    assert version.tag == "2026.q4.1" and "metadata" in source
+
+
+def test_workspace_version_without_meta(tmp_path):
+    assert lv.workspace_version(tmp_path)[0] is None
+
+
+TABLE = """# Supported
+
+## Supported versions
+
+| Liferay DXP | Docker image | Why it is supported | Last full test run |
+| --- | --- | --- | --- |
+| 2026.Q4.2 | `liferay/dxp:2026.q4.2` | Latest quarterly release | Not run yet |
+| 2026.Q3.10 | `liferay/dxp:2026.q3.10` | Previous quarterly release | Not run yet |
+| 2026.Q1.15 LTS | `liferay/dxp:2026.q1.15-lts` | Latest LTS release | Not run yet |
+
+## Results per skill
+"""
+
+
+def test_compatibility_matches():
+    assert lv.compatibility_problems(TABLE) == []
+
+
+def test_compatibility_detects_a_changed_version():
+    problems = lv.compatibility_problems(TABLE.replace("2026.Q4.2 |", "2026.Q4.3 |"))
+    assert len(problems) == 1 and "row 1" in problems[0]
+
+
+def test_compatibility_detects_a_missing_row():
+    text = TABLE.replace("| 2026.Q3.10 | `liferay/dxp:2026.q3.10` | Previous quarterly release | Not run yet |\n", "")
+    assert lv.compatibility_problems(text)
+
+
+def test_repository_compatibility_matches_requirements(monkeypatch):
+    monkeypatch.undo()
+    assert lv.compatibility_problems((ROOT / "COMPATIBILITY.md").read_text(encoding="utf-8")) == []

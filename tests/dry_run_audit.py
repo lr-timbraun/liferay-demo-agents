@@ -24,7 +24,7 @@ from pathlib import Path
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import agent_build, page_catalog, registry
+from lda import agent_build, liferay_version, page_catalog, registry
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = ROOT / "skills"
@@ -660,6 +660,16 @@ def check_scaffold_paths(r):
                 r.error(check, f"{rel(script)}:{lineno}", f"reads '{rel(target)}' which does not exist")
 
 
+def check_supported_versions(r):
+    """COMPATIBILITY.md lists exactly the supported Liferay versions of lib/lda/requirements.py."""
+    check = "Supported Liferay versions"
+    problems = liferay_version.compatibility_problems(read(ROOT / "COMPATIBILITY.md"))
+    for problem in problems:
+        r.error(check, "COMPATIBILITY.md", problem)
+    if not problems:
+        r.ok(check)
+
+
 def version_tuple(version):
     m = re.match(r"^(\d+)\.(\d+)\.(\d+)", str(version))
     return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
@@ -729,6 +739,7 @@ CHECKS = [
     ("Linters vs templates", check_linters),
     ("Script discoverability", check_unreferenced_scripts),
     ("Scaffold paths", check_scaffold_paths),
+    ("Supported Liferay versions", check_supported_versions),
 ]
 
 

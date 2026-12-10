@@ -1,7 +1,17 @@
 """
 What an LDA workspace needs from Liferay: one list for the scaffold (which writes the settings before Liferay
-starts) and the preflight (which checks the running instance).
+starts) and the preflight (which checks the running instance), and the Liferay versions LDA supports.
 """
+
+# The Liferay DXP versions LDA supports and tests (policy and test results: COMPATIBILITY.md, whose table must list
+# exactly these; the audit checks it). Newest quarterly first, then the previous quarterly, then the LTS release.
+# /lda:init recommends them, the preflight warns on any other version, /lda:resume recommends an upgrade to one of
+# them, and the upgrade skill moves a workspace to one (lib/lda/liferay_version.py).
+SUPPORTED_VERSIONS = [
+    {"version": "2026.Q4.2", "tag": "2026.q4.2", "why": "Latest quarterly release"},
+    {"version": "2026.Q3.10", "tag": "2026.q3.10", "why": "Previous quarterly release"},
+    {"version": "2026.Q1.15 LTS", "tag": "2026.q1.15-lts", "why": "Latest LTS release"},
+]
 
 # Feature flags every LDA workspace needs. The scaffold adds them to files/portal-ext.properties; the preflight
 # reads their state from the page's Liferay.FeatureFlags.
