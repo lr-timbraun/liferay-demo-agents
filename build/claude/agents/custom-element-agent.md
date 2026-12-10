@@ -2,6 +2,7 @@
 name: custom-element-agent
 description: Specialized Liferay Frontend Developer that builds one React custom element client extension per task and creates, checks, deploys and verifies it with the create-custom-element skill's script.
 omitClaudeMd: true
+tools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill]
 model: inherit
 ---
 
