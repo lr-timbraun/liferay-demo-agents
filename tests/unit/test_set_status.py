@@ -1,0 +1,189 @@
+"""Unit tests for lib/lda/plan_status.py and the demo-planning skill's set_status.py (#62)."""
+
+import datetime
+import pathlib
+import subprocess
+import sys
+
+import pytest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "lib"))
+from lda import plan_status as ps  # noqa: E402
+
+TEMPLATE = ROOT / "skills/demo-planning/templates/IMPLEMENTATION_PLAN.template.md"
+SCRIPT = ROOT / "skills/demo-planning/scripts/set_status.py"
+NOW = datetime.datetime(2026, 12, 10, 14, 30)
+
+PLAN = """# Technical Implementation Plan: Acme
+
+## Swarm Execution HUD
+```
+Progress Gauge: [----------------------------------------] 0%
+Task Metrics:   0 / 0 Completed | 0 Active | 0 Pending
+Active Nodes:   None
+Last Event:     Initialization
+```
+
+---
+
+## 1. Sub-Agent Task Dependencies DAG
+
+- [ ] **Task 1:** Site
+  *   *Spec:* `SPEC-SITE-ACME` (`liferay/specs/sites/acme.md`)
+  *   *Assigned Sub-Agent:* `administration-agent`
+  *   *Dependencies:* None
+  *   *Status:* Planned
+- [ ] **Task 2:** Hero fragment
+  *   *Spec:* `SPEC-FRAGMENT-HERO` (`liferay/specs/fragments/hero.md`)
+  *   *Assigned Sub-Agent:* `fragment-agent`
+  *   *Dependencies:* Task 1
+  *   *Status:* Planned
+- [ ] **Task 3:** Home page
+  *   *Spec:* `SPEC-PAGE-HOME` (`liferay/specs/pages/home.md`)
+  *   *Assigned Sub-Agent:* `page-assembly-agent`
+  *   *Dependencies:* Task 2
+  *   *Status:* Planned
+
+---
+*Ledger Status: Active.*
+"""
+
+
+def test_template_is_a_valid_plan():
+    tasks = ps.parse(TEMPLATE.read_text(encoding="utf-8"))
+    assert [t["id"] for t in tasks] == ["1", "2"]
+    assert ps.problems(tasks) == []
+
+
+def test_parse_reads_ids_specs_and_statuses():
+    tasks = ps.parse(PLAN)
+    assert [(t["id"], t["spec"], t["status"]) for t in tasks] == [
+        ("1", "SPEC-SITE-ACME", "Planned"),
+        ("2", "SPEC-FRAGMENT-HERO", "Planned"),
+        ("3", "SPEC-PAGE-HOME", "Planned"),
+    ]
+
+
+def test_update_sets_status_ticks_box_and_logs():
+    text, changes = ps.update(PLAN, ["2"], "completed", "deployed and verified", now=NOW)
+    assert [(t["id"], old) for t, old in changes] == [("2", "Planned")]
+    assert "- [x] **Task 2:** Hero fragment" in text
+    task = ps.parse(text)[1]
+    assert task["status"] == "Completed"
+    assert "- 2026-12-10 14:30 Task 2 (SPEC-FRAGMENT-HERO): Planned -> Completed: deployed and verified" in text
+    # The log section goes before the template's footer
+    assert text.index("## Execution Log") < text.index("*Ledger Status")
+    assert "Task Metrics:   1 / 3 Completed | 0 Active | 2 Pending" in text
+    assert "Last Event:     Task 2 Completed: deployed and verified" in text
+
+
+def test_update_by_spec_id_and_several_tasks():
+    text, changes = ps.update(PLAN, ["Task 1", "spec-page-home"], "In Progress", now=NOW)
+    assert [t["id"] for t, _ in changes] == ["1", "3"]
+    assert "Active Nodes:   Task 1, Task 3" in text
+    assert "Task Metrics:   0 / 3 Completed | 2 Active | 1 Pending" in text
+
+
+def test_log_appends_to_existing_section():
+    text, _ = ps.update(PLAN, ["1"], "Completed", "one", now=NOW)
+    text, _ = ps.update(text, ["2"], "Failed", "two", now=NOW)
+    log = text[text.index("## Execution Log") : text.index("*Ledger Status")]
+    assert log.count("- 2026-12-10") == 2
+    assert log.index("Task 1") < log.index("Task 2")
+    assert text.count("## Execution Log") == 1
+    assert "(0 Blocked, 1 Failed)" in text
+
+
+def test_completed_task_reopened_unticks_box():
+    text, _ = ps.update(PLAN, ["1"], "Completed", now=NOW)
+    text, _ = ps.update(text, ["1"], "Failed", now=NOW)
+    assert "- [ ] **Task 1:** Site" in text
+
+
+@pytest.mark.parametrize(
+    ("refs", "status", "expected"),
+    [(["9"], "Completed", "unknown task '9'"), (["1"], "Done", "unknown status 'Done'")],
+)
+def test_bad_task_or_status_raises(refs, status, expected):
+    with pytest.raises(ps.PlanError, match=expected):
+        ps.update(PLAN, refs, status)
+
+
+def test_plan_problems():
+    broken = PLAN.replace("  *   *Status:* Planned\n- [ ] **Task 2:**", "- [ ] **Task 2:**", 1)
+    broken = broken.replace("**Task 3:**", "**Task 2:**")
+    found = ps.problems(ps.parse(broken))
+    assert any("Task 1 has no '*Status:*' line" in p for p in found)
+    assert any("Task 2 appears more than once" in p for p in found)
+    assert ps.problems(ps.parse("# Empty plan\n"))
+
+
+def run(tmp_path, *args):
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), *args], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8"
+    )
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    plan = tmp_path / "liferay" / "specs" / "IMPLEMENTATION_PLAN.md"
+    plan.parent.mkdir(parents=True)
+    plan.write_text(PLAN, encoding="utf-8")
+    return tmp_path, plan
+
+
+def test_script_updates_and_prints(workspace):
+    root, plan = workspace
+    result = run(root, "SPEC-FRAGMENT-HERO", "Completed", "deployed and verified")
+    assert result.returncode == 0, result.stderr
+    assert "Task 2 (SPEC-FRAGMENT-HERO): Planned -> Completed" in result.stdout
+    assert "Progress: 1 / 3 Completed, 2 Planned" in result.stdout
+    assert "*Status:* Completed" in plan.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("args", [("7", "Completed"), ("1", "Finished"), ("1,7", "Completed")])
+def test_script_refuses_and_leaves_file_unchanged(workspace, args):
+    root, plan = workspace
+    result = run(root, *args)
+    assert result.returncode != 0
+    assert "unchanged" in result.stderr
+    assert plan.read_text(encoding="utf-8") == PLAN
+    assert list(plan.parent.iterdir()) == [plan]
+
+
+def test_script_check(workspace):
+    root, _ = workspace
+    result = run(root, "--check")
+    assert result.returncode == 0, result.stderr
+    assert "OK, 3 tasks: 0 / 3 Completed, 3 Planned" in result.stdout
+
+
+def test_status_with_notes_is_read_and_moved_to_the_log():
+    plan = PLAN.replace("*Status:* Planned", "*Status:* Completed (deployed and verified, id 4711)", 1)
+    plan = plan.replace("  *   *Status:* Planned\n- [ ] **Task 3:**", "  *   *Status:* Stage 1 done\n- [ ] **Task 3:**")
+    tasks = ps.parse(plan)
+    assert len(ps.problems(tasks)) == 2
+    assert ps.counts(tasks)["Completed"] == 1
+    text, changes = ps.update(plan, ["1", "2"], "Failed", "broke", now=NOW)
+    assert [old for _, old in changes] == ["Completed", "Stage 1 done"]
+    assert (
+        "Task 1 (SPEC-SITE-ACME): Completed -> Failed: broke (was: Completed (deployed and verified, id 4711))" in text
+    )
+    assert "Task 2 (SPEC-FRAGMENT-HERO): Stage 1 done -> Failed: broke" in text
+    assert ps.problems(ps.parse(text)) == []
+
+
+def test_status_spelling_is_forgiving():
+    assert ps.normalize_status("in_progress") == "In Progress"
+    assert ps.current_status("in progress since 10:00") == "In Progress"
+    assert ps.current_status("Completedness") is None
+
+
+def test_spec_shared_by_two_tasks_needs_the_task_number():
+    plan = PLAN.replace("SPEC-PAGE-HOME", "SPEC-FRAGMENT-HERO")
+    assert ps.problems(ps.parse(plan)) == []
+    with pytest.raises(ps.PlanError, match="belongs to tasks 2, 3; give the task number"):
+        ps.update(plan, ["SPEC-FRAGMENT-HERO"], "Completed")
+    text, _ = ps.update(plan, ["3"], "Completed", now=NOW)
+    assert ps.parse(text)[2]["status"] == "Completed"

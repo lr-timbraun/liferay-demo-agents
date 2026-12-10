@@ -6,6 +6,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ### Added
 
+- **Plan status script** (`demo-planning`): `set_status.py <task> <status> ["<message>"]` sets a task's status in `IMPLEMENTATION_PLAN.md` by task number or spec id (several at once, separated by commas), ticks completed tasks, appends to a new Execution Log section and recomputes the progress HUD. A wrong task or status changes nothing. `--check` validates the plan after it is written. The orchestrator uses it instead of editing the plan by hand, and the site-copy-agent no longer edits the plan.
 - **`AGENTS.md`** for AI assistants working on this repository: the working loop, quality gates, engineering rules and credential rules in short form, loaded by Claude Code through the root `CLAUDE.md`. CONTRIBUTING lists the project's standing decisions, and the audit fails on a root `GEMINI.md`, which the Gemini CLI extension would load into every demo session.
 - **Site-wide global CSS and JS** (`page-creation`): the layout file of the site's master page takes `globalCSS` and `globalJS` lists, which every page using that master loads. Content pages and display page templates refuse them, and the script reads the bindings back after deploying.
 - **Global JS script** (`global-js-creation`): `deploy_global_js.py` creates a global JS project (`--new`), checks the descriptor and the script (`--check`: no globals, single-page navigation, idempotence, no plain `fetch` to `/o/`, syntax with Node), hot-deploys it and verifies it.
@@ -26,6 +27,8 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ### Changed
 
+- **Patch delegations:** a small revision or fix of a built component whose sub-agent cannot be resumed (for example in a new session) goes to a new sub-agent as a `PATCH` delegation naming the component, its files and the change. The sub-agent reads none of its skill's references and rebuilds, deploys and verifies only that component, instead of a full run.
+- **Short sub-agent reports:** every sub-agent ends with the same five lines (`Outcome`, `Changed`, `Verified`, `Open`, `Feedback`) instead of a recap of its work, and the orchestrator delegates the diagnosis of a failure to the sub-agent that owns the component instead of reading logs and files itself. Both keep the orchestrator's context small over a long build.
 - **Gemini CLI is no longer actively maintained.** Google has deprecated Gemini CLI. LDA still ships the extension. Tests in Claude Code are required; Gemini CLI is tested when it is available, but never blocks an issue or pull request. Open Gemini CLI checks are collected in [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166).
 - `deploy_microservice.py --check` reports an `objectValidationRule` that isn't wired in `object-validation-rules.json` as a warning instead of a problem: it does nothing until it is wired.
 - **Pages need a master page** (`page-creation`): content pages and display page templates must name the site's master page in `masterPage`; the script refuses a page on Liferay's blank master, which has none of the site's header, footer, global CSS and JS.
