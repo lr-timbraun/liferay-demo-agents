@@ -1425,7 +1425,7 @@ class Assembler:
         config = {
             "formContainerType": "Simple",
             # Liferay 2026.Q4.2 answers a form without numberOfSteps with HTTP 500 (NullPointerException), also
-            # for a simple form, which has no steps
+            # for a simple form, which has no steps (#248)
             "numberOfSteps": 1,
             "formContainerReference": {
                 "type": "FormContainerClassSubtypeReference",
