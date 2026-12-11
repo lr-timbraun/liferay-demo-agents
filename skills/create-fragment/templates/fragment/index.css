@@ -1,0 +1,8 @@
+.fragment-key {
+	padding: var(--spacer-4);
+}
+
+.fragment-key .fragment-key__title {
+	color: var(--gray-900);
+	margin: 0;
+}

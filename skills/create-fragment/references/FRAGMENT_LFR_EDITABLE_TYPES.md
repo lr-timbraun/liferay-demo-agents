@@ -1,114 +1,79 @@
-# Liferay DXP `data-lfr-editable-type` Reference
+# Editables and Drop Zones
 
-This document provides a definitive reference for the valid values of the `data-lfr-editable-type` attribute used in Liferay fragments. Using the correct type is crucial for making fragment content configurable and editable by content editors.
+An editable is an element of the fragment whose content the page sets: its layout file fills it by the editable id (page-creation skill), with a fixed value per language or a field mapped from a content item or object entry. These are the types a layout file can fill; `deploy_fragments.py` refuses others (such as `action`). Verified on 2026.Q4.2.
 
-> **BEST PRACTICE:** Using these attributes is the correct way to make content editable directly on the page. When you use `data-lfr-editable-type`, especially for `image`, `link`, and `rich-text`, you should **not** create a corresponding field in your `configuration.json` file. Doing so is redundant and will cause import errors.
+- `data-lfr-editable-id` is unique within the fragment, case-sensitive, and stays fixed once pages use it: a renamed id shows its default on every page until their layout files use the new one.
+- The element's own content is the default: what the fragment shows until a page sets the editable. Write real, short default text, never "Lorem ipsum".
+- Editables have no `configuration.json` field. Configuration is for settings (a layout variant, a color, a toggle), editables are for content.
+- Editables cannot sit inside a link editable. For a card that is clickable as a whole, see "Clickable Cards" in FRAGMENT_RECIPES.md.
 
-## 1. `text`
+## `text`
 
-Makes plain text content editable. This renders as a simple text input in the configuration sidebar.
-
--   **HTML Tag:** Any tag that contains text (e.g., `<h1>`, `<h2>`, `<span>`, `<p>`).
--   **Configuration Field Type:** If you want to configure the default value in `configuration.json`, you would use a field of `type: "text"`.
-
-### Example:
+Plain text, one line or a few. Any element that holds text.
 
 ```html
-<h1 data-lfr-editable-id="my-headline" data-lfr-editable-type="text">
-  This is the default headline.
-</h1>
+<h2 class="acme-hero__title" data-lfr-editable-id="title" data-lfr-editable-type="text">Your energy, managed</h2>
 ```
 
-## 2. `rich-text`
+## `rich-text`
 
-Makes a block of text editable with a WYSIWYG editor.
-
--   **HTML Tag:** Typically a `<div>` or other block-level element.
--   **Configuration Field Type:** Not typically configured via `configuration.json`. The default content is placed directly in the `index.html`.
-
-### Example:
+Formatted text (paragraphs, bold, lists, links inside the text).
 
 ```html
-<div data-lfr-editable-id="my-rich-text-block" data-lfr-editable-type="rich-text">
-  <p>This is the <b>default</b> rich text content.</p>
+<div class="acme-hero__body" data-lfr-editable-id="body" data-lfr-editable-type="rich-text">
+  <p>One portal for contracts, meter readings and invoices.</p>
 </div>
 ```
 
-## 3. `image`
+## `html`
 
-Makes an image replaceable. The page's layout file sets the real image from a Space document (page-creation skill).
+Raw HTML the page sets, such as an embed code. Prefer `rich-text` for text.
 
--   **HTML Tag:** `<img>`
--   **Configuration Field Type:** Not configured in `configuration.json`. The default `src` is a neutral placeholder: an inline SVG data URI or an empty value. Fragments carry no image files (`[resources:...]` and a `resources/` folder are refused by `deploy_fragments.py`).
+```html
+<div class="acme-embed" data-lfr-editable-id="embed" data-lfr-editable-type="html"></div>
+```
 
-### Example:
+## `image`
+
+An image the page sets from a Space document or a mapped image field. The default `src` is a neutral placeholder: an inline SVG data URI or an empty value. Fragments carry no image files (`deploy_fragments.py` refuses `[resources:...]` and a `resources/` folder). Give the image a size or `aspect-ratio` in `index.css` so the layout does not jump while it loads.
 
 ```html
 <img
-   src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'%3E%3Crect width='16' height='9' fill='%23e7e7ed'/%3E%3C/svg%3E"
-   alt="A default image"
-   data-lfr-editable-id="my-editable-image"
-   data-lfr-editable-type="image"
+  class="acme-hero__image"
+  src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'%3E%3Crect width='16' height='9' fill='%23e7e7ed'/%3E%3C/svg%3E"
+  alt=""
+  data-lfr-editable-id="image"
+  data-lfr-editable-type="image"
 >
 ```
 
-## 4. `link`
+## `link`
 
-Makes a link editable. Content editors can change the URL and the target of the link.
-
--   **HTML Tag:** `<a>`
--   **Configuration Field Type:** Not configured in `configuration.json`. The default `href` and text are set directly in `index.html`.
-
-### Example:
+A link whose text and target the page sets: a page, a content item, a document or an external URL. The default `href` is `#`, never a URL into Liferay.
 
 ```html
-<a href="/default-link" data-lfr-editable-id="my-editable-link" data-lfr-editable-type="link">
-  Default Link Text
-</a>
+<a class="btn btn-primary" href="#" data-lfr-editable-id="cta" data-lfr-editable-type="link">Request a quote</a>
 ```
 
-## 5. `date-time`
+## `date-time`
 
-Makes a date and time value editable with a date picker in the UI.
-
--   **HTML Tag:** A tag that will display the date, like `<span>` or `<time>`.
--   **Configuration Field Type:** Likely a `text` field in `configuration.json` to store the date string, though the UI provides a date picker.
-
-### Example:
-```html
-<time datetime="2025-12-16" data-lfr-editable-id="my-date" data-lfr-editable-type="date-time">
-  December 16, 2025
-</time>
-```
-
-## 6. `action`
-
-Triggers an object action, such as downloading a file or initiating a workflow.
-
--   **HTML Tag:** Typically a `<button>`.
--   **Configuration Field Type:** The specific action is likely configured in the fragment's settings.    
-
-### Example:
-```html
-<button data-lfr-editable-id="my-action-button" data-lfr-editable-type="action">
-  Download Report
-</button>
-```
-
-## 7. `lfr-drop-zone`
-
-While not a `data-lfr-editable-type` attribute value, the `<lfr-drop-zone>` tag is a critical structural element that allows content editors to drag and drop other fragments or widgets *inside* your fragment.    
-
--   **HTML Tag:** `<lfr-drop-zone>`
--   **Attributes:**
-    -   `id` (Required): A unique identifier for the drop zone within the fragment.
--   **Usage:** Used to create flexible layouts where a fragment acts as a container for other content.    
-
-### Example:
+A date the page maps from a content item or object field and formats with a Java date pattern in its layout file (`{"field": "publishDate", "format": "dd.MM.yyyy"}`). The default content is a sample date.
 
 ```html
-<div class="my-container-fragment">
-  <h2>My Container</h2>
-  <lfr-drop-zone id="my-unique-drop-zone-id"></lfr-drop-zone>
-</div>
+<time class="acme-news__date" data-lfr-editable-id="date" data-lfr-editable-type="date-time">8 December 2026</time>
 ```
+
+Dates the template reads from an API are formatted in FreeMarker instead (see FRAGMENT_API_CALLS_FREEMARKER.md, "Dates").
+
+## Drop Zones
+
+A drop zone is an area of the fragment that the page fills with other elements (fragments, widgets, containers). `data-lfr-drop-zone-id` names it; pages fill it by that id, and `deploy_fragments.py` refuses a drop zone without one.
+
+```html
+<section class="acme-panel">
+  <h2 data-lfr-editable-id="title" data-lfr-editable-type="text">Your account</h2>
+  <lfr-drop-zone data-lfr-drop-zone-id="body"></lfr-drop-zone>
+</section>
+```
+
+A renamed drop zone loses what pages placed in it until their layout files use the new id; an added one stays empty until a layout file fills it.

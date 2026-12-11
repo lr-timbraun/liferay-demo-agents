@@ -2,6 +2,8 @@
 """
 Creates or updates one fragment set and its fragments in a design library, then verifies them.
 
+  python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/<set>/<fragment> --new --name "<Name>" [--library <ERC>]
+                                                                                       New fragment from the template.
   python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/<set>                Deploy the set and all its fragments.
   python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/<set>/<fragment>     Deploy the set and this one fragment.
   python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/<set> --check        Validate offline, without Liferay.
@@ -21,12 +23,16 @@ services (JSON-WS) and reads back through both.
 import argparse
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda.rest import Liferay, error_text, quote
 
+TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "fragment"
+# Placeholders in the template that --new replaces with the fragment's key and name
+TEMPLATE_KEY, TEMPLATE_NAME = "fragment-key", "Fragment Name"
 LIBRARIES = "/o/headless-asset-library/v1.0/asset-libraries"
 SITES = "/o/headless-admin-site/v1.0/sites"
 FRAGMENT_API = "/o/headless-admin-fragment/v1.0"
@@ -35,21 +41,40 @@ ERC = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 FIELD_NAME = re.compile(r"^[A-Za-z0-9]+$")
 # Liferay's FragmentConstants: component fragments are type 1, form (input) fragments type 3
 TYPES = {"component": 1, "input": 3}
-FIELD_TYPES = {
-    "categoryTreeNodeSelector",
-    "checkbox",
-    "collectionSelector",
-    "colorPalette",
-    "colorPicker",
-    "itemSelector",
-    "length",
-    "navigationMenuSelector",
-    "select",
-    "targetCollectionDisplay",
-    "text",
-    "url",
-    "videoSelector",
+# The configuration field types a layout file can set (page-creation skill). Liferay offers more, but a field no page
+# can set keeps its default forever in an LDA demo.
+FIELD_TYPES = {"checkbox", "colorPalette", "colorPicker", "length", "navigationMenuSelector", "select", "text", "url"}
+# What to use instead of the types Liferay offers that pages cannot set
+OTHER_FIELD_TYPES = {
+    "itemSelector": "map the item's fields into editables (Collection Display or display page template) or read it with restClient",
+    "collectionSelector": "place a Collection Display on the page around the fragment",
+    "videoSelector": "use the built-in External Video fragment",
+    "categoryTreeNodeSelector": "read the categories with restClient",
+    "targetCollectionDisplay": "place a Collection Display with filters on the page",
 }
+# <lfr-widget-*> aliases Liferay accepts (2026.Q4.2; others are rejected on save). Any other widget is embedded with
+# [@liferay_portlet["runtime"] portletName="<portlet id>" /]
+WIDGET_ALIASES = {
+    "asset-list",
+    "breadcrumb",
+    "categories-nav",
+    "form",
+    "iframe",
+    "media-gallery",
+    "nav",
+    "related-assets",
+    "rss",
+    "search-bar",
+    "site-map",
+    "tag-cloud",
+    "tags-nav",
+    "web-content",
+}
+# The editable types a layout file can fill (page-creation skill)
+EDITABLE_TYPES = {"date-time", "html", "image", "link", "rich-text", "text"}
+WIDGET_TAG = re.compile(r"<lfr-widget-([A-Za-z0-9_-]+)")
+# restClient paths start after /o (/c/tickets, /headless-delivery/v1.0/...); a path with /o throws and breaks the page
+RESTCLIENT_O_PATH = re.compile(r"""restClient\.\w+\(\s*["']/o/""")
 # The field types a form fragment can serve, as Liferay stores them (read back from the Fragment Management API,
 # 2026.Q4.1). captcha, stepper and formButton stand alone. Liferay's services accept any string, so check here.
 INPUT_FIELD_TYPES = {
@@ -125,7 +150,12 @@ def check_configuration(text, where, problems):
             elif name in names:
                 problems.append(f"{where}: configuration field '{name}' is defined twice")
             names.add(name)
-            if field_type not in FIELD_TYPES:
+            if field_type in OTHER_FIELD_TYPES:
+                problems.append(
+                    f"{where}: configuration field '{name}' has type '{field_type}', which no layout file can set; "
+                    f"{OTHER_FIELD_TYPES[field_type]}"
+                )
+            elif field_type not in FIELD_TYPES:
                 problems.append(
                     f"{where}: configuration field '{name}' has type {field_type!r}; use one of {sorted(FIELD_TYPES)}"
                 )
@@ -188,8 +218,8 @@ def load_fragment(folder, problems):
         path = folder / meta.get(key, default)
         if path.is_file():
             return path.read_text(encoding="utf-8")
-        if required:
-            problems.append(f"{where}: {path.name} is missing")
+        if required or key in meta:
+            problems.append(f"{where}: {path.name} is missing" + (f" (fragment.json {key})" if key in meta else ""))
         return ""
 
     html = read("htmlPath", "index.html", True)
@@ -216,6 +246,29 @@ def load_fragment(folder, problems):
         problems.append(
             f"{where}: index.html links into Liferay by URL ({match.group(1)}...); use a link or image editable, "
             "or a url configuration field, so the page sets it as a reference"
+        )
+    editable_types = sorted(set(re.findall(r'data-lfr-editable-type="([^"]+)"', html)) - EDITABLE_TYPES)
+    if editable_types:
+        problems.append(
+            f"{where}: editable type(s) {editable_types} cannot be filled by a layout file; use one of "
+            f"{sorted(EDITABLE_TYPES)}"
+        )
+    unknown_widgets = sorted({alias for alias in WIDGET_TAG.findall(html) if alias.lower() not in WIDGET_ALIASES})
+    if unknown_widgets:
+        problems.append(
+            f"{where}: index.html uses <lfr-widget-{unknown_widgets[0]}>, which Liferay does not know (aliases: "
+            f"{sorted(WIDGET_ALIASES)}); embed other widgets with "
+            '[@liferay_portlet["runtime"] portletName="<portlet id>" /]'
+        )
+    if RESTCLIENT_O_PATH.search(html):
+        problems.append(
+            f"{where}: index.html calls restClient with a path starting with /o/; restClient paths start after /o "
+            '(restClient.get("/c/tickets"), not "/o/c/tickets"). With /o Liferay throws and shows an error instead of '
+            "the fragment"
+        )
+    if re.search(r"<lfr-drop-zone(?![^>]*data-lfr-drop-zone-id=)[^>]*>", html):
+        problems.append(
+            f'{where}: every <lfr-drop-zone> needs data-lfr-drop-zone-id="<id>"; pages fill drop zones by that id'
         )
     ids = re.findall(r'data-lfr-editable-id="([^"]+)"', html)
     duplicates = sorted({i for i in ids if ids.count(i) > 1})
@@ -297,8 +350,10 @@ class Deployer:
         if status != 200 or (isinstance(data, dict) and ("exception" in data or "error" in data)):
             if soft:
                 return None
-            message = data.get("exception") or data.get("error") if isinstance(data, dict) else error_text(data)
-            sys.exit(f"Error: Liferay rejected {method} (HTTP {status}): {message}")
+            message = (data.get("exception") or data.get("error")) if isinstance(data, dict) else data
+            if not message:
+                message = "Liferay gave no reason; the Liferay container's log (docker logs <container>) names it"
+            sys.exit(f"Error: Liferay rejected {method} (HTTP {status}): {error_text(message)}")
         return data
 
     def library_group(self):
@@ -447,11 +502,67 @@ class Deployer:
         return problems
 
 
+def create(path, name, library=None, set_name=None):
+    """Creates a fragment folder from the template, and the set's collection.json when the set is new. Returns the
+    problems (nothing is written when there are any)."""
+    folder = Path(path)
+    set_dir = folder.parent
+    problems = []
+    if not KEY.match(folder.name):
+        problems.append(f"{folder.as_posix()}: the folder name is the fragment key: lowercase letters, digits and '-'")
+    if folder.exists():
+        problems.append(f"{folder.as_posix()} already exists; edit it, or choose another fragment key")
+    if not (name or "").strip():
+        problems.append("--name is required: the fragment's name in the page editor")
+    if set_dir.name == "fragments" or not KEY.match(set_dir.name):
+        problems.append(
+            f"{folder.as_posix()}: give the path as liferay/fragments/<set>/<fragment>; the set folder name is its key"
+        )
+    new_set = not (set_dir / "collection.json").is_file()
+    if new_set and not (library and ERC.match(library)):
+        problems.append(
+            f"{set_dir.as_posix()} is a new fragment set: --library names the design library ERC from the site file"
+        )
+    if problems:
+        return problems
+    if new_set:
+        set_dir.mkdir(parents=True, exist_ok=True)
+        title = set_name or set_dir.name.replace("-", " ").title()
+        (set_dir / "collection.json").write_text(
+            json.dumps({"name": title, "description": "", "designLibrary": library}, indent=2) + "\n", encoding="utf-8"
+        )
+    shutil.copytree(TEMPLATE, folder)
+    for file in folder.iterdir():
+        text = file.read_text(encoding="utf-8")
+        file.write_text(text.replace(TEMPLATE_KEY, folder.name).replace(TEMPLATE_NAME, name.strip()), encoding="utf-8")
+    return []
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("path", help="a fragment set folder (liferay/fragments/<set>) or one fragment folder inside it")
     parser.add_argument("--check", action="store_true", help="validate the files offline, without Liferay")
+    parser.add_argument("--new", action="store_true", help="create the fragment folder from the template")
+    parser.add_argument("--name", help="with --new: the fragment's name in the page editor")
+    parser.add_argument("--library", help="with --new for a new set: the design library ERC (from the site file)")
+    parser.add_argument("--set-name", help="with --new for a new set: the set's name (default: from its folder)")
     args = parser.parse_args()
+    if args.new:
+        problems = create(args.path, args.name, args.library, args.set_name)
+        if not problems:
+            problems = load(args.path)[2]
+            if problems:
+                problems.insert(0, "the new fragment does not pass its own check (a template bug)")
+        if problems:
+            print("Error: " + "\n  - ".join(problems))
+            sys.exit(1)
+        folder = Path(args.path)
+        print(
+            f"Fragment '{folder.name}' created in {folder.as_posix()} ({', '.join(sorted(p.name for p in folder.iterdir()))}). "
+            "Write it from the spec (add index.js, and jsPath in fragment.json, only for behavior), "
+            "then deploy it with this script."
+        )
+        return
     fragment_set, fragments, problems = load(args.path)
     if problems:
         print(f"Error: {args.path} has {len(problems)} problem(s):")
