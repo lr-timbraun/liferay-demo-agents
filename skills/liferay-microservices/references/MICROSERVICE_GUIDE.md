@@ -58,7 +58,7 @@ Spring Boot: `client-extension.yaml` (assembles `fromTask: bootJar`), `build.gra
 - **`workflowAction`:** `name`, `oAuth2ApplicationExternalReferenceCode` and `resourcePath`. A workflow uses it in a task action: `<script-language>function#<workflowAction ERC></script-language>` with an empty `<script>`, usually `onEntry`.
 - **`objectValidationRule`:** the same keys as `objectAction`, including `allowedObjectDefinitionNames`. See [Validation rules](#validation-rules).
 
-The OAuth rules (application properties, token checks, scope names, routes, calls from custom elements) are in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md).
+The OAuth rules (application properties, token checks, scope names, routes, calls from custom elements) are in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md). Users other than admins who call the service from a custom element need a regular role with `VIEW` and `CREATE_TOKEN` on OAuth2 applications ("Who can get a token" there); object and workflow actions need nothing.
 
 ## Verifying the call
 
