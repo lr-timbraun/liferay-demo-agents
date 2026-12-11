@@ -53,7 +53,7 @@ Include these only in the demo's main site spec, and only when the demo needs th
 *   **Landing Page:** where users land after signing in, e.g. `/web/acme/dashboard`.
 *   **Logout Page:** where users land after signing out, e.g. `/web/acme`.
 
-The administration-agent writes them to `liferay/instance.json`. The Home URL, site logo and "show site name" can't be set safely through Liferay's APIs, so leave them out; give the site a virtual host when `/` must open it. The site's Style Book and global CSS/JS go on its master page (Page Assembly spec).
+The administration-agent writes them to `liferay/instance.json`. The Home URL, site logo and "show site name" can't be set safely through Liferay's APIs, so leave them out (the logo goes into the header fragment on the master page, SVG or PNG); give the site a virtual host when `/` must open it. The site's Style Book and global CSS/JS go on its master page (Page Assembly spec).
 
 ### Demo Requirements
 Concrete outcomes the demo relies on, e.g. "`/web/acme/home` opens for a visitor who is not signed in", "the site shows its pages in English and German", "`anna.berger@acme.com` can create News Article items in the Acme Newsroom Space".

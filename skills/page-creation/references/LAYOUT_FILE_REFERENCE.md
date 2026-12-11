@@ -171,7 +171,7 @@ Everything inside this Liferay is linked by reference, never by URL. A reference
 
 Images are documents in a Space, referenced by ERC, never by URL.
 
-- `{"file": "images/hero.jpg"}`: a local image file, relative to the layout file's folder (normally `liferay/specs/pages/images/`). Before sending the page, the script saves it as document `page-file-<path>` in the page's `documentSpace` (or the image's own `"space"`), uploads it again only when the file changed, and lets guests see it. Pages that use the same file share one document.
+- `{"file": "images/hero.jpg"}`: a local image file, relative to the layout file's folder (normally `liferay/specs/pages/images/`). Before sending the page, the script saves it as document `page-file-<path>` (the path in lowercase, with every run of other characters than letters and digits replaced by `-`: `images/hero.jpg` becomes `page-file-images-hero-jpg`) in the page's `documentSpace` (or the image's own `"space"`), uploads it again only when the file changed, and lets guests see it. Pages that use the same file share one document. SVG files work too (a logo in a header fragment, for example).
 - `{"document": "<document ERC>", "space": "<Space ERC>"}`: an existing document of a Space. The script lets guests see it too.
 - `{"field": "heroImage"}`: the image field of the current entry (inside a Collection Display `item` or on a display page template); add `object`, `space` and `entry` for one specific item (see [Mapped values](#mapped-values)).
 - `"https://..."` or `{"url": "https://..."}`: only for images hosted outside Liferay.
@@ -192,11 +192,11 @@ Use Style Book tokens so pages follow the site design:
 
 ## Not Possible Through the API
 
-Liferay's Page Management API has no setting for these (checked in Liferay's source, 2026.Q4). Do not look for one; use the workaround.
+Liferay's Page Management API has no setting for these (checked in Liferay's source, 2026.Q4, and in the API schema of 2026.Q4.2). Do not look for one; use the workaround.
 
 | Setting | Workaround |
 | --- | --- |
-| HTML id of a container (anchor targets, skip links) | A custom fragment whose HTML carries the `id` (e.g. an anchor fragment placed at the start of the section). |
+| HTML id of a container (anchor targets, skip links); a container's `htmlProperties` set only its tag | A custom fragment whose HTML carries the `id` (e.g. an anchor fragment placed at the start of the section). |
 | Aspect ratio of an image | Crop the image file to the ratio you need, or set `height`/`width` in `style` and object-fit through a CSS class. |
 | Sort order or Space limit of a Collection Display | Entries are newest first. Order the content by its publish dates, and narrow the list with `filter`. |
 | Redirect after signing in (Sign-In widget) | Liferay returns users to the page they signed in from. |
