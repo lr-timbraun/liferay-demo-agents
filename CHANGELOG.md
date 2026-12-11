@@ -64,6 +64,16 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 - The custom element skill's `templates/react-boilerplate` (a sunset Create React App setup), `REACT_CUSTOM_ELEMENT_GUIDE.md` and `LIFERAY_CUSTOM_ELEMENT_YAML_REFERENCE.md`, replaced by the new template and `CUSTOM_ELEMENT_GUIDE.md`.
 - The custom element skill's `LIFERAY_OAUTH2_CLIENT_GUIDE.md`. It claimed that `Liferay.Util.fetch` adds and refreshes OAuth tokens; it sends the session and the CSRF token. The custom element references no longer put an OAuth property on `customElement`, which has none.
 
+## [0.3.4] - 2026-12-11
+
+Repository automation only; nothing changes in LDA itself.
+
+### Added
+
+- **Release workflow:** pushing a `vX.Y.Z` tag checks that it is on `master`, that both manifests carry its version and that `CHANGELOG.md` has its dated section, then publishes the GitHub Release with that section as notes. `vX.Y.Z-rc.N` tags on `develop` become pre-releases.
+- **Weekly Liferay release check:** a scheduled workflow compares the Liferay versions LDA supports with the `liferay/dxp` releases on Docker Hub and opens an issue when a new release changes the list.
+- **Roadmap status from the close reason:** closing an issue sets its Status in the LDA Roadmap (Done, Won't Fix, Invalid, Duplicate; Todo when reopened) and adds the matching label.
+
 ## [0.3.3] - 2026-12-07
 
 A security fix for both microservice templates, newer dependencies for the Python template, and lint and formatting checks for LDA's own code.
@@ -178,7 +188,8 @@ Every builder skill has a deploy script. Each one validates its input file first
 - Master pages and display page templates are still deployed to the site, not into design libraries.
 - Several skills still work from guides without a deploy script, among them workflows and custom elements.
 
-[Unreleased]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.3...develop
+[Unreleased]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.4...develop
+[0.3.4]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.0...v0.3.1
