@@ -80,7 +80,7 @@ A built-in fragment from [BUILTIN_CATALOG.md](BUILTIN_CATALOG.md) or a custom fr
 | Property | Description |
 | --- | --- |
 | `editables` | `{"<editable id>": value}`. Value formats per editable type are below. |
-| `config` | `{"<configuration field>": value}`. Select values must be one of the field's options. Checkbox values are `true`/`false`; text fields can be [Text values](#text-values). URL fields take `{"page": "<page ERC>"}` for a page of this site, or an external URL (see [Links](#links)). |
+| `config` | `{"<configuration field>": value}`. Select values must be one of the field's options. Checkbox values are `true`/`false`; text fields can be [Text values](#text-values). URL fields take `{"page": "<page ERC>"}` for a page of this site, or an external URL (see [Links](#links)). Navigation menu fields (`navigationMenuSelector`, e.g. in a custom header) take `{"menu": "<navigation menu ERC>"}`; the menu may be deployed after the page (the script warns). |
 | `dropZones` | For fragments with drop zones (tabs, accordion, dropdown, custom fragments with `<lfr-drop-zone>`): `{"<drop zone id>": [elements]}`. Tabs use `"1"`, `"2"`, ... per tab. |
 | `menu` | For fragments with an embedded navigation widget (the catalog lists them under *Embedded widgets*: the `header` and `footer-nav` fragments): the ERC of the site navigation menu it shows, e.g. `"menu": "ACME_MAIN_MENU"`. Without `menu` the widget shows the site's page tree. As with a Menu Display, the menu may be deployed after the page (the script warns). |
 | `style`, `cssClasses` | See [Styles](#styles). |

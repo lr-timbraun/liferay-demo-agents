@@ -100,6 +100,7 @@ CONFIG_TYPES = {
     "length": "Length",
     "colorPalette": "ColorPalette",
     "url": "URL",
+    "navigationMenuSelector": "NavigationMenu",
 }
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 LANGUAGE_PATTERN = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]+)+$")
@@ -330,6 +331,11 @@ class Liferay:
 # --------------------------------------------------------------------------------------------------
 # Workspace lookups (custom fragments and client extensions)
 # --------------------------------------------------------------------------------------------------
+
+
+def menu_source(erc):
+    """The value of a navigationMenuSelector configuration field: a site navigation menu by its ERC."""
+    return {"navigationMenuType": "SiteMenu", "navigationMenuItemExternalReference": {"externalReferenceCode": erc}}
 
 
 def workspace_fragments():
@@ -857,6 +863,13 @@ class Assembler:
                         }
                 elif self.check_external(f"{where} > {name}", value, "URL"):
                     entry["value"] = {"urlType": "Href", "href": str(value)}
+            elif api_type == "NavigationMenu":
+                menu = value.get("menu") if isinstance(value, dict) and set(value) == {"menu"} else None
+                if not isinstance(menu, str) or not ID_PATTERN.match(menu):
+                    self.error(where, f'\'{name}\' takes {{"menu": "<navigation menu ERC>"}}, got {value!r}')
+                    continue
+                self.check_menu(where, menu)
+                entry["value"] = menu_source(menu)
             elif api_type == "ColorPalette":
                 entry["value"] = value if isinstance(value, dict) else {"cssClass": str(value)}
             elif isinstance(value, dict):
@@ -1459,6 +1472,16 @@ class Assembler:
             instance["cssClasses"] = list(item["cssClasses"])
         return {"type": "BasicFragment", "fragmentInstance": instance}
 
+    def check_menu(self, where, erc):
+        """Warns when the site navigation menu does not exist yet: Liferay resolves it by ERC when the page renders,
+        so it may be deployed after the page."""
+        if self.liferay and not self.liferay.exists(
+            f"{API}/sites/{urllib.parse.quote(self.layout['site'])}/navigation-menus/{urllib.parse.quote(erc)}"
+        ):
+            self.warnings.append(
+                f"{where}: navigation menu '{erc}' does not exist yet; the page shows it once it is deployed"
+            )
+
     def menu(self, item, where):
         """The Menu Display fragment, showing a site navigation menu by its ERC (administration-agent)."""
         self.check_keys(where, item, {"id", "menu", "displayStyle", "sublevels", "style", "cssClasses"})
@@ -1472,17 +1495,8 @@ class Assembler:
         sublevels = str(item.get("sublevels", -1))
         if sublevels not in MENU_SUBLEVELS:
             self.error(where, f"'sublevels' must be -1 (all) or 0-20, got {item.get('sublevels')!r}")
-        if self.liferay and not self.liferay.exists(
-            f"{API}/sites/{urllib.parse.quote(self.layout['site'])}/navigation-menus/{urllib.parse.quote(erc)}"
-        ):
-            # Liferay resolves the menu by ERC when the page renders, so it may be deployed after the page.
-            self.warnings.append(
-                f"{where}: navigation menu '{erc}' does not exist yet; the page shows it once it is deployed"
-            )
-        source = {
-            "navigationMenuType": "SiteMenu",
-            "navigationMenuItemExternalReference": {"externalReferenceCode": erc},
-        }
+        self.check_menu(where, erc)
+        source = menu_source(erc)
         instance = {
             "fragmentReference": {
                 "fragmentReferenceType": "DefaultFragmentReference",

@@ -62,6 +62,21 @@ Every specification file created under `liferay/specs/` MUST terminate with thes
     | **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |
     ```
 
+### 6. The Smallest Component That Fits, One Purpose Each
+Decide which kind of component each part of a page or feature is before writing its spec. Choose the smallest kind that **fully** meets every requirement the storyboard sets for that part: its content, its look, its interactions, the data it shows or changes, its languages and how it behaves on mobile. Check each requirement against what the kind can do; when you are not sure a kind can meet all of them, take the next one up. A component that meets most of the requirements is rebuilt later as a different kind, which costs more than choosing the right kind first. In order of preference:
+1.  **Built-in:** layout and data plumbing: Containers and Grids, the built-in Heading, Paragraph, Image, Button and Separator, widgets, a Menu Display, a Collection Display over CMS content or object entries, or a data set. Lists and tables of existing data need no custom code.
+2.  **Custom fragment:** for a designed section of a page. Its configuration fields and editables let each page set its own texts, images and options, so one fragment serves every page that shows that section.
+3.  **Custom element:** only for client-side interactivity a fragment can't do: state across several steps, live calculations, calls whose results change the UI. Its properties are the same on every page that places it.
+4.  **Microservice:** only for logic that must run on the server when data changes (object actions, workflow actions, validation rules).
+
+**Designed sections are custom fragments.** The built-in presentational fragments (Card, Banner Slider, Slider, the built-in headers and footers) look generic and can't carry the demo's design: never use them. In particular:
+*   **Header and footer** are one custom fragment each, placed on the master page, never a stack of built-in fragments. Each renders its own navigation: a `navigationMenuSelector` configuration field takes the site navigation menu, and the fragment's template renders its items in the fragment's own markup (desktop menu, submenus, mobile burger), so the design is not limited by a built-in menu.
+*   **Cards, banners, heroes and teasers** are custom fragments. Cards in a Collection Display are a custom card fragment whose editables the Collection Display maps to the item's fields.
+
+Give each component **one purpose**. Don't build one component that serves two different jobs, such as one custom element for a summary card on one page and a form on another: build two, each with its own spec. When the same section differs between pages only in texts, images or options, that is one fragment with configuration fields, not two components.
+
+Never wrap built-in plumbing in a custom fragment only to add a heading, a text or a button: place a built-in Heading, Paragraph or Button next to it on the page. A heading that differs per page above a list of existing data is a built-in Heading plus a Collection Display (or data set) on each page, not a custom fragment around the list.
+
 ---
 
 ## Type-Specific Skill Directories
