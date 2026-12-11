@@ -6,8 +6,9 @@ Checks, read-only, that the running Liferay instance is ready for LDA's builder 
   python "<extension_root>/scripts/preflight.py" --languages de-DE,en-US   Also require these languages.
 
 Run it from the workspace root after Liferay has booted: at /lda:init and /lda:activate after the boot, at
-/lda:resume, after an upgrade, and before the build phase. It reports the Liferay version and warns, without failing,
-when LDA does not support it (COMPATIBILITY.md). It checks the admin login, every required feature flag (read from the
+/lda:resume, after an upgrade, before and after each snapshot, before the build, and whenever a build script reports that
+Liferay does not answer. It reports the Liferay version and warns, without failing, when LDA does not support it
+(COMPATIBILITY.md). It checks the admin login, every required feature flag (read from the
 page's Liferay.FeatureFlags, so it proves the flag is active, not only written), the fragment propagation
 configuration, the APIs the scripts use, search, the available languages, and for each microservice its container
 (stopped, unhealthy or holding routes from before Liferay's start) and OAuth scope grants (which Liferay can drop when
