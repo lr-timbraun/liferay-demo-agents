@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""
+Checks a release tag and writes its release notes (#69). The GitHub Action .github/workflows/release.yml runs it for
+every pushed v* tag and publishes the GitHub Release only when it passes; maintainers can run it before pushing a tag.
+
+  vX.Y.Z        a release: the tagged commit is on master, both manifests say X.Y.Z, and CHANGELOG.md has a
+                "## [X.Y.Z] - <date>" section with entries. The notes are that section.
+  vX.Y.Z-rc.N   a release candidate: the tagged commit is on develop, both manifests say X.Y.Z-dev.<n> (the release it
+                leads to), and the Unreleased section has entries. The notes are that section.
+
+Everything is read from the tagged commit, so the working tree doesn't matter.
+
+  python scripts/release-notes.py <tag>                  Check the tag; print the notes.
+  python scripts/release-notes.py <tag> --notes <file>   Check the tag; write the notes into <file>.
+  python scripts/release-notes.py <tag> --remote <name>  Look up master and develop on that remote (default origin).
+
+Exit code 1 and one line per problem when the tag doesn't qualify.
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+for _stream in (sys.stdout, sys.stderr):  # UTF-8 console output, also on Windows
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFESTS = ["gemini-extension.json", ".claude-plugin/plugin.json"]
+TAG_RE = re.compile(r"^v(?P<version>\d+\.\d+\.\d+)(?:-rc\.(?P<rc>[1-9]\d*))?$")
+
+
+def parse_tag(tag):
+    """(version, rc number or None) of a release tag; None if the tag is neither vX.Y.Z nor vX.Y.Z-rc.N."""
+    match = TAG_RE.match(tag)
+    if not match:
+        return None
+    return match["version"], int(match["rc"]) if match["rc"] else None
+
+
+def changelog_section(text, name):
+    """The body of the '## [name]' section of a Keep a Changelog file, without its heading; None if it's missing."""
+    lines = text.splitlines()
+    heading = re.compile(rf"^## \[{re.escape(name)}\](?:\s+-\s+\d{{4}}-\d\d-\d\d)?\s*$")
+    for start, line in enumerate(lines):
+        if heading.match(line):
+            end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+            # Link definitions at the end of the file ([1.0.0]: https://...) belong to no section.
+            body = [line for line in lines[start + 1 : end] if not re.match(r"^\[[^\]]+\]:\s", line)]
+            return "\n".join(body).strip()
+    return None
+
+
+def has_entries(section):
+    return bool(section) and any(line.lstrip().startswith(("- ", "* ")) for line in section.splitlines())
+
+
+def check(tag, manifest_versions, changelog, on_master, on_develop):
+    """(problems, notes, prerelease) for a tag, given what the tagged commit holds and where it is."""
+    parsed = parse_tag(tag)
+    if not parsed:
+        return [f"'{tag}' is not a release tag: use vX.Y.Z or vX.Y.Z-rc.N"], None, False
+    version, rc = parsed
+    problems = []
+    if rc is None:
+        if not on_master:
+            problems.append(f"{tag} is not on master: tag the merge commit of the release pull request")
+        for path, found in manifest_versions.items():
+            if found != version:
+                problems.append(f"{path} has version {found!r}, the tag says {version!r}")
+        section = changelog_section(changelog, version)
+        if section is None:
+            problems.append(f"CHANGELOG.md has no '## [{version}] - <date>' section")
+        elif not re.search(rf"^## \[{re.escape(version)}\] - \d{{4}}-\d\d-\d\d\s*$", changelog, re.M):
+            problems.append(f"CHANGELOG.md's '## [{version}]' heading has no date (## [{version}] - YYYY-MM-DD)")
+        elif not has_entries(section):
+            problems.append(f"CHANGELOG.md's {version} section has no entries")
+        return problems, section, False
+    if not on_develop:
+        problems.append(f"{tag} is not on develop: release candidates are tagged on develop")
+    for path, found in manifest_versions.items():
+        if not re.fullmatch(rf"{re.escape(version)}-dev(\.\d+)?", str(found)):
+            problems.append(f"{path} has version {found!r}; a release candidate for {version} needs {version}-dev.<n>")
+    section = changelog_section(changelog, "Unreleased")
+    if not has_entries(section):
+        problems.append("CHANGELOG.md's Unreleased section has no entries")
+    notes = f"Release candidate {rc} for LDA {version}. Not a release: install it only to test.\n\n{section or ''}"
+    return problems, notes.strip(), True
+
+
+def _git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+
+
+def _is_ancestor(tag, branch):
+    return _git("merge-base", "--is-ancestor", f"{tag}^{{commit}}", branch).returncode == 0
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description="Check a release tag and write its release notes.")
+    parser.add_argument("tag")
+    parser.add_argument("--notes", help="write the notes into this file instead of printing them")
+    parser.add_argument("--remote", default="origin", help="remote whose master and develop to check (origin)")
+    args = parser.parse_args(argv)
+
+    if _git("rev-parse", "--verify", "--quiet", f"{args.tag}^{{commit}}").returncode != 0:
+        sys.exit(f"release-notes: no tag {args.tag!r} (fetch tags first)")
+    manifests = {}
+    for path in MANIFESTS:
+        shown = _git("show", f"{args.tag}:{path}")
+        manifests[path] = json.loads(shown.stdout).get("version") if shown.returncode == 0 else None
+    changelog = _git("show", f"{args.tag}:CHANGELOG.md").stdout
+    problems, notes, prerelease = check(
+        args.tag,
+        manifests,
+        changelog,
+        on_master=_is_ancestor(args.tag, f"{args.remote}/master"),
+        on_develop=_is_ancestor(args.tag, f"{args.remote}/develop"),
+    )
+    if problems:
+        for problem in problems:
+            print(f"release-notes: {problem}", file=sys.stderr)
+        return 1
+    if args.notes:
+        Path(args.notes).write_text(notes + "\n", encoding="utf-8")
+        print(f"{args.tag}: {'pre-release' if prerelease else 'release'}, notes written to {args.notes}")
+    else:
+        print(notes)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
