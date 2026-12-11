@@ -3,8 +3,12 @@
 The plan's format comes from skills/demo-planning/templates/IMPLEMENTATION_PLAN.template.md: every task is a
 checkbox line `- [ ] **Task <n>:** <title>` followed by indented field lines, among them `*Spec:* `<spec id>``
 and `*Status:* <status>`. update() changes the status of one or more tasks, ticks their checkbox when they are
-completed, appends a line to the "Execution Log" section and recomputes the "Swarm Execution HUD" block. Every
-function works on the text; the caller reads and writes the file.
+completed, appends a line to the "Execution Log" section and recomputes the "Swarm Execution HUD" block.
+
+The "Project State" section at the top holds what the tasks can't show (#188): the phase, the next action /lda:resume
+proposes, and handoff notes (decisions and user requests that are in neither a spec nor a task). set_state() changes
+it, read_state() reads it, and parse_old_state() reads the liferay/specs/PROJECT_STATE.md that LDA wrote before.
+Every function works on the text; the caller reads and writes the file.
 """
 
 import datetime
@@ -210,3 +214,82 @@ def summary(tasks):
     parts = [f"{numbers['Completed']} / {len(tasks)} Completed"]
     parts += [f"{n} {s}" for s, n in numbers.items() if s != "Completed" and n]
     return ", ".join(parts)
+
+
+STATE_HEADING = "## Project State"
+DEFAULT_PHASE = "Phase 1 in progress: planning"
+_STATE_RE = re.compile(r"^## Project State[ \t]*\n(?P<body>.*?)(?=^## |^---\s*$|\Z)", re.M | re.S)
+_FIELD_RE = re.compile(r"^\*\*(?P<key>Phase|Next action):\*\*[ \t]*(?P<value>.*)$", re.M)
+
+
+def _notes(body):
+    after = re.split(r"^\*\*Handoff Notes:\*\*[ \t]*$", body, maxsplit=1, flags=re.M)
+    if len(after) < 2:
+        return []
+    notes = [re.sub(r"^\s*-\s+", "", line).strip() for line in after[1].splitlines() if line.strip().startswith("-")]
+    return [note for note in notes if note and note.lower() != "none"]
+
+
+def read_state(text):
+    """{'phase', 'next', 'notes'} from the plan's "Project State" section, or None when the plan has none."""
+    match = _STATE_RE.search(text)
+    if not match:
+        return None
+    fields = {m["key"]: m["value"].strip() for m in _FIELD_RE.finditer(match["body"])}
+    return {"phase": fields.get("Phase", ""), "next": fields.get("Next action", ""), "notes": _notes(match["body"])}
+
+
+def render_state(state):
+    notes = state["notes"] or ["None"]
+    return (
+        f"{STATE_HEADING}\n\n"
+        f"**Phase:** {state['phase'] or DEFAULT_PHASE}\n"
+        f"**Next action:** {state['next'] or 'None'}\n\n"
+        "**Handoff Notes:**\n" + "\n".join(f"- {note}" for note in notes) + "\n\n"
+    )
+
+
+def set_state(text, phase=None, next_action=None, add_notes=(), drop_notes=(), now=None):
+    """Changes the "Project State" section, created when missing (before the HUD); returns (new text, log entries).
+    drop_notes are 1-based note numbers as read_state() lists them. Raises PlanError for an unknown note number."""
+    state = read_state(text) or {"phase": "", "next": "", "notes": []}
+    stamp = (now or datetime.datetime.now()).strftime("%Y-%m-%d %H:%M")
+    entries = []
+    for number in sorted(set(drop_notes), reverse=True):
+        if not 1 <= number <= len(state["notes"]):
+            raise PlanError(f"there is no handoff note {number}; the plan has {len(state['notes'])}")
+        entries.append(f"- {stamp} Handoff note removed: {state['notes'].pop(number - 1)}")
+    for note in add_notes:
+        if note.strip():
+            state["notes"].append(note.strip())
+            entries.append(f"- {stamp} Handoff note added: {note.strip()}")
+    if phase is not None and phase.strip() != state["phase"]:
+        state["phase"] = phase.strip()
+        entries.append(f"- {stamp} Phase: {state['phase']}")
+    if next_action is not None and next_action.strip() != state["next"]:
+        state["next"] = next_action.strip()
+        entries.append(f"- {stamp} Next action: {state['next']}")
+    section = render_state(state)
+    match = _STATE_RE.search(text)
+    if match:
+        text = text[: match.start()] + section + text[match.end() :]
+    else:
+        hud = re.search(r"^## Swarm Execution HUD", text, re.M) or re.search(r"^## ", text, re.M)
+        cut = hud.start() if hud else len(text)
+        text = text[:cut] + section + "---\n\n" + text[cut:]
+    return (append_log(text, entries) if entries else text), entries
+
+
+def parse_old_state(text):
+    """{'phase', 'next', 'notes'} from an old liferay/specs/PROJECT_STATE.md ("Phase: ...", "Next action: ...",
+    and the bullets under "## Handoff Notes")."""
+    fields = {}
+    for key, name in (("phase", "Phase"), ("next", "Next action")):
+        match = re.search(rf"^\s*(?:\*\*)?{name}:(?:\*\*)?[ \t]*(.*)$", text, re.M | re.I)
+        fields[key] = match.group(1).strip() if match else ""
+    notes = []
+    section = re.search(r"^## Handoff Notes[ \t]*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    if section:
+        notes = [re.sub(r"^\s*-\s+", "", line).strip() for line in section.group(1).splitlines()]
+        notes = [note for note in notes if note and note.lower() != "none" and not note.startswith("<")]
+    return {"phase": fields["phase"], "next": fields["next"], "notes": notes}

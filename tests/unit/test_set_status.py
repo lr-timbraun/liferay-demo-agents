@@ -187,3 +187,137 @@ def test_spec_shared_by_two_tasks_needs_the_task_number():
         ps.update(plan, ["SPEC-FRAGMENT-HERO"], "Completed")
     text, _ = ps.update(plan, ["3"], "Completed", now=NOW)
     assert ps.parse(text)[2]["status"] == "Completed"
+
+
+# Project state in the plan (#188)
+
+OLD_STATE = """# Project State
+Updated: 2026-12-01
+Phase: Phase 2 in progress: 2 of 3 tasks completed
+Next action: Build the home page
+
+## Handoff Notes
+- The user wants the hero in dark blue
+- <decisions, open issues and user requests>
+"""
+
+
+def test_template_has_the_default_state():
+    state = ps.read_state(TEMPLATE.read_text(encoding="utf-8"))
+    assert state == {"phase": ps.DEFAULT_PHASE, "next": "Write the specs for every task", "notes": []}
+
+
+def test_set_state_creates_the_section_before_the_hud_and_logs():
+    text, entries = ps.set_state(PLAN, "Phase 2 in progress: build", "Build task 2", ["Use the dark logo"], now=NOW)
+    assert text.index("## Project State") < text.index("## Swarm Execution HUD")
+    assert ps.read_state(text) == {
+        "phase": "Phase 2 in progress: build",
+        "next": "Build task 2",
+        "notes": ["Use the dark logo"],
+    }
+    assert entries == [
+        "- 2026-12-10 14:30 Handoff note added: Use the dark logo",
+        "- 2026-12-10 14:30 Phase: Phase 2 in progress: build",
+        "- 2026-12-10 14:30 Next action: Build task 2",
+    ]
+    assert "## Execution Log" in text and entries[0] in text
+    assert [(t["id"], t["status"]) for t in ps.parse(text)] == [(t["id"], t["status"]) for t in ps.parse(PLAN)]
+
+
+def test_set_state_replaces_the_section_and_drops_notes():
+    text, _ = ps.set_state(PLAN, "P1", "N1", ["a", "b", "c"], now=NOW)
+    text, entries = ps.set_state(text, next_action="N2", drop_notes=[1, 3], now=NOW)
+    assert text.count("## Project State") == 1
+    assert ps.read_state(text) == {"phase": "P1", "next": "N2", "notes": ["b"]}
+    assert entries == [
+        "- 2026-12-10 14:30 Handoff note removed: c",
+        "- 2026-12-10 14:30 Handoff note removed: a",
+        "- 2026-12-10 14:30 Next action: N2",
+    ]
+
+
+def test_set_state_unchanged_values_are_not_logged():
+    text, _ = ps.set_state(PLAN, "P1", "N1", now=NOW)
+    again, entries = ps.set_state(text, "P1", "N1", now=NOW)
+    assert entries == [] and again == text
+
+
+def test_set_state_unknown_note_raises():
+    text, _ = ps.set_state(PLAN, "P1", "N1", ["a"], now=NOW)
+    with pytest.raises(ps.PlanError, match="no handoff note 2"):
+        ps.set_state(text, drop_notes=[2], now=NOW)
+
+
+def test_parse_old_state_skips_placeholders():
+    assert ps.parse_old_state(OLD_STATE) == {
+        "phase": "Phase 2 in progress: 2 of 3 tasks completed",
+        "next": "Build the home page",
+        "notes": ["The user wants the hero in dark blue"],
+    }
+
+
+def test_script_task_update_and_state_together(workspace):
+    root, plan = workspace
+    result = run(root, "1", "Completed", "--phase", "Phase 2 in progress: build", "--next", "Build task 2")
+    assert result.returncode == 0, result.stderr
+    assert "Task 1 (SPEC-SITE-ACME): Planned -> Completed" in result.stdout
+    assert "Next action: Build task 2" in result.stdout
+    assert "Progress: 1 / 3 Completed, 2 Planned" in result.stdout
+    text = plan.read_text(encoding="utf-8")
+    assert ps.read_state(text)["phase"] == "Phase 2 in progress: build"
+    assert ps.parse(text)[0]["status"] == "Completed"
+
+
+def test_script_note_and_drop_note(workspace):
+    root, plan = workspace
+    assert run(root, "--note", "first", "--note", "second").returncode == 0
+    result = run(root, "--drop-note", "1")
+    assert result.returncode == 0, result.stderr
+    assert "  1. second" in result.stdout
+    before = plan.read_text(encoding="utf-8")
+    result = run(root, "--drop-note", "5")
+    assert result.returncode != 0 and "unchanged" in result.stderr
+    assert plan.read_text(encoding="utf-8") == before
+
+
+def test_script_state_without_section(workspace):
+    root, _ = workspace
+    result = run(root, "--state")
+    assert result.returncode == 0, result.stderr
+    assert "Phase: (not recorded)" in result.stdout
+    assert "Progress: 0 / 3 Completed, 3 Planned" in result.stdout
+
+
+def test_script_migrates_old_state_once(workspace):
+    root, plan = workspace
+    old = root / "liferay" / "specs" / "PROJECT_STATE.md"
+    old.write_text(OLD_STATE, encoding="utf-8")
+    result = run(root, "--migrate-state")
+    assert result.returncode == 0, result.stderr
+    assert not old.exists()
+    assert ps.read_state(plan.read_text(encoding="utf-8"))["next"] == "Build the home page"
+    assert "nothing to migrate" in run(root, "--migrate-state").stdout
+
+
+def test_script_migration_refuses_when_the_plan_has_a_state(workspace):
+    root, plan = workspace
+    assert run(root, "--phase", "Phase 2 in progress: build").returncode == 0
+    old = root / "liferay" / "specs" / "PROJECT_STATE.md"
+    old.write_text(OLD_STATE, encoding="utf-8")
+    before = plan.read_text(encoding="utf-8")
+    result = run(root, "--migrate-state")
+    assert result.returncode == 1
+    assert "already records a project state" in result.stderr
+    assert old.exists() and plan.read_text(encoding="utf-8") == before
+
+
+def test_script_migration_into_the_default_template_state(tmp_path):
+    plan = tmp_path / "liferay" / "specs" / "IMPLEMENTATION_PLAN.md"
+    plan.parent.mkdir(parents=True)
+    plan.write_text(TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
+    (plan.parent / "PROJECT_STATE.md").write_text(OLD_STATE, encoding="utf-8")
+    result = run(tmp_path, "--migrate-state")
+    assert result.returncode == 0, result.stderr
+    state = ps.read_state(plan.read_text(encoding="utf-8"))
+    assert state["phase"] == "Phase 2 in progress: 2 of 3 tasks completed"
+    assert state["notes"] == ["The user wants the hero in dark blue"]

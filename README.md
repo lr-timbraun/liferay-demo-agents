@@ -139,7 +139,7 @@ The scaffolding writes the orchestrator instructions into the project root: `ORC
 
 The scaffolding also sets the feature flags LDA needs in `files/portal-ext.properties` and enables automatic fragment propagation. After Liferay has booted, and on every `/lda:resume`, a read-only preflight confirms that every flag, setting and API is active and names the fix (usually a restart) when one is not.
 
-Planning and building run in separate sessions. Once all specs are written, the orchestrator records the project state in `liferay/specs/PROJECT_STATE.md` and asks you to start a new session and run `/lda:resume`. Resume reads that file, says what it will continue with, and starts the build after you confirm.
+Planning and building run in separate sessions. Once all specs are written, the orchestrator records the project state (phase, next action, handoff notes) at the top of `liferay/specs/IMPLEMENTATION_PLAN.md` and asks you to start a new session and run `/lda:resume`. Resume reads it, says what it will continue with, and starts the build after you confirm.
 
 ### 4. Continuing your work (Experimental)
 > ⚠️ **EXPERIMENTAL:** This feature is currently experimental and in active development.

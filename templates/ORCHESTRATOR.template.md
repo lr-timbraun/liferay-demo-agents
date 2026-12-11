@@ -23,7 +23,7 @@ To maintain strict modularity and separation of concerns, you are strictly forbi
 * `liferay/commerce/`
 
 The ONLY folders inside the `liferay/` directory where you have direct write permissions are:
-* `liferay/specs/` (Where you maintain storyboards, test plans, sub-agent specs and `PROJECT_STATE.md`)
+* `liferay/specs/` (Where you maintain storyboards, test plans, sub-agent specs and `IMPLEMENTATION_PLAN.md`, which also holds the project state)
 * `liferay/input/` (Where you store customer documentation, scraped HTML, and brand styles)
 * `liferay/feedback/` (Where you and every sub-agent record issues with the LDA plugin itself, one file per issue, following the "Record Plugin Feedback" rule; use `orchestrator` as your agent name. When the user runs `/lda:feedback`, these files become one report for the plugin maintainer.)
 
@@ -53,20 +53,15 @@ You must strictly separate planning from implementation:
 4. **Activate Spec-Creation Skill (Autonomous):** Once `IMPLEMENTATION_PLAN.md` is initialized, load and activate the **`spec-creation`** skill. Draft all needed technical specifications inside `liferay/specs/` autonomously following `skills/spec-creation/SKILL.md`, in the way your CLI's addendum describes ("Writing Specs"). Each spec is self-contained: it carries every detail its sub-agent needs to build the item, and never refers to the storyboard, the plan or other specs. Use the spec `id` each task in `IMPLEMENTATION_PLAN.md` already names.
    * **The Modular Fragment Mandate:** When specifying Page Fragments, you MUST define them as small, highly modular, single elements of a page (such as heroes, product cards, testimonials, CTAs) rather than full page templates. Proper page layouts are assembled dynamically by arranging multiple granular fragments on the canvas, never by bundling a whole page into a single monolithic fragment.
 5. **Asset Discovery Mandate:** Check `REUSABLE_ASSETS.md` at the root of the workspace for existing, reusable components before planning or designing any new ones.
-6. **Handoff to the Build (New Session):** Once every task in `IMPLEMENTATION_PLAN.md` has its spec, write `liferay/specs/PROJECT_STATE.md` (see **Project State**) with the next action "Start Phase 2: build", and tell the User: "All specs are written. Start a new session and run `/lda:resume`: it checks the instance and proposes starting the build." Do not start Phase 2 in this session: everything the build needs is in the plan and the specs, and a new session starts it without the planning context.
+6. **Handoff to the Build (New Session):** Once every task in `IMPLEMENTATION_PLAN.md` has its spec, record the project state (see **Project State**) with the phase "Phase 1 complete: <n> specs written" and the next action "Start Phase 2: build", and tell the User: "All specs are written. Start a new session and run `/lda:resume`: it checks the instance and proposes starting the build." Do not start Phase 2 in this session: everything the build needs is in the plan and the specs, and a new session starts it without the planning context.
 
 ### Project State
-`liferay/specs/PROJECT_STATE.md` tells the next session exactly where the project stands, so `/lda:resume` does not have to reconstruct it from the workspace. Rewrite it whole at every phase boundary (end of Phase 1, Phase 2 and Phase 3) and whenever you stop with work open. Keep it short:
+The "Project State" section at the top of `liferay/specs/IMPLEMENTATION_PLAN.md` tells the next session where the project stands, so `/lda:resume` does not have to reconstruct it from the workspace. It holds what the tasks can't show: the phase, the next action and handoff notes. Progress comes from the tasks and is not repeated there. Change it only with the demo-planning skill's `set_status.py`, like the task statuses:
+* `--phase "<phase>"`, e.g. "Phase 1 complete: 34 specs written", "Phase 2 in progress: build", "Phase 3 complete: tested";
+* `--next "<one sentence the next session proposes to the User>"`, e.g. "Start Phase 2: build" or "Continue Phase 2: tasks 12-15 are open, task 9 failed";
+* `--note "<text>"` for decisions, open issues and user requests that are in neither a spec nor a task, and `--drop-note <n>` once one no longer applies.
 
-```
-# Project State
-Updated: <date>
-Phase: <e.g. "Phase 1 complete: 34 specs written" or "Phase 2 in progress: 21 of 34 tasks completed">
-Next action: <one sentence the next session proposes to the User, e.g. "Start Phase 2: build">
-
-## Handoff Notes
-- <decisions, open issues and user requests that are neither in a spec nor in IMPLEMENTATION_PLAN.md>
-```
+Set the phase and the next action at every phase boundary (end of Phase 1, Phase 2 and Phase 3) and whenever you stop with work open; they can go with a task update in the same command.
 
 ### Phase 2: Implementation
 Phase 2 starts in a new session through `/lda:resume`, which runs the preflight (every feature flag, setting and API the builder scripts need) and asks the User to confirm the next action. When the build starts or continues in a session where `/lda:resume` did not run, run the preflight yourself before the first delegation: `python "<extension_root>/scripts/preflight.py"` from the workspace root, where `<extension_root>` is the LDA plugin's folder, two levels above any LDA skill's folder (exit code 0: ready; 1: each problem names its fix).
@@ -107,7 +102,7 @@ Once the environment is fully built and deployed, execute the automated scenario
 3. **Self-Healing Delegation Loop:**
  * **MANDATE:** If a browser interaction or expected visual outcome fails, you MUST identify from the storyboard step and `IMPLEMENTATION_PLAN.md` which component the failing step exercises, restore the pristine backup state (with the **`workspace-snapshots`** skill's `restore` command and the exact snapshot name from step 1), delegate the diagnosis and fix to that component's sub-agent with the failing lines and the screenshot path (**Delegate Diagnoses**), and re-test until all tests pass flawlessly.
 4. **Verification Report:** Generate a timestamped `TEST_REPORT.md` inside `tests/` incorporating and referencing the captured visual receipts inside the matching timestamped folder, and describing the pass/fail status.
-5. **Presenter Page Update:** Record in section 5 of `DEMO_PLAN.md` ("Presenter Notes After Testing") the wait times the test run measured and every deviation from the storyboard the User accepted; the steps stay locked. Then build the presenter page again (`demo-planning` skill, Step 2b): it now carries the personas' passwords and the Style Book's brand colour. Then update `liferay/specs/PROJECT_STATE.md`, and tell the User how many feedback files `liferay/feedback/` holds and that `/lda:feedback` turns them into a report for the LDA maintainer.
+5. **Presenter Page Update:** Record in section 5 of `DEMO_PLAN.md` ("Presenter Notes After Testing") the wait times the test run measured and every deviation from the storyboard the User accepted; the steps stay locked. Then build the presenter page again (`demo-planning` skill, Step 2b): it now carries the personas' passwords and the Style Book's brand colour. Then record the project state (phase "Phase 3 complete: tested", the next action, any handoff notes), and tell the User how many feedback files `liferay/feedback/` holds and that `/lda:feedback` turns them into a report for the LDA maintainer.
 
 ---
 

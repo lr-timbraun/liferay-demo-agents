@@ -92,6 +92,15 @@ python <skill_dir>/scripts/set_status.py <task> <status> ["<message>"]
 
 It sets the status, ticks the checkbox of completed tasks, appends to the Execution Log, recomputes the HUD and prints the new state. A wrong task or status changes nothing and names the problem.
 
+The same script keeps the plan's **Project State** section, which `/lda:resume` reads to propose the next step: the phase, the next action and handoff notes (decisions and user requests that are in neither a spec nor a task). Progress is not written there; it comes from the tasks.
+```
+python <skill_dir>/scripts/set_status.py --phase "<phase>" --next "<next action>"
+python <skill_dir>/scripts/set_status.py --note "<text>"      (add a handoff note)
+python <skill_dir>/scripts/set_status.py --drop-note <n>      (remove note n)
+python <skill_dir>/scripts/set_status.py --state              (print phase, next action, notes and progress)
+```
+State options can go with a task update in the same command. `--migrate-state` moves the separate state file older LDA versions wrote into the plan once (`/lda:resume` runs it).
+
 ---
 
 ## Available Resources
@@ -100,4 +109,4 @@ It sets the status, ticks the checkbox of completed tasks, appends to the Execut
 - Demo Plan Template: `templates/DEMO_PLAN.template.md`
 - Presenter page: `scripts/build_storyboard_page.py` (template `templates/DEMO_STORYBOARD.template.html`)
 - Implementation Plan Template: `templates/IMPLEMENTATION_PLAN.template.md`
-- Task status updates: `scripts/set_status.py` (see Step 4)
+- Task status and project state updates: `scripts/set_status.py` (see Step 4)
