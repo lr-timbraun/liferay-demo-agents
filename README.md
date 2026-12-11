@@ -197,10 +197,11 @@ Every sub-agent deploys and verifies what it builds with its skill's script; the
 Progress is tracked live in `IMPLEMENTATION_PLAN.md`.
 
 ### Phase 3: Testing (Orchestrator)
-1.  **Backs Up the Pristine State:** Takes a consistent, timestamped LDM snapshot (database, documents and search index from one moment) with the `workspace-snapshots` skill, so test interactions can't corrupt the demo data.
+1.  **Snapshots Every Run:** Takes a consistent, timestamped LDM snapshot (database, documents and search index from one moment) with the `workspace-snapshots` skill before each test run.
 2.  **Clicks Through the Storyboard:** Uses the `browser-use` skill to walk through every step of the locked `DEMO_PLAN.md` like a human presenter, checking each expected outcome and saving screenshots to `tests/receipts/<timestamp>/`.
-3.  **Self-Heals:** If a step fails, restores the backup, hands the fix back to the responsible sub-agent, redeploys, and re-tests until everything passes.
-4.  **Reports:** Writes a timestamped `TEST_REPORT.md` in `tests/` with the pass/fail status of every step and links to its screenshots.
+3.  **Always Restores:** Restores the run's snapshot after every run, passed or failed, so no test data stays in the demo.
+4.  **Fixes at the Source:** After the restore, hands each failing step to the responsible sub-agent, which fixes the component's source and redeploys it. The next run starts with a new snapshot that includes the fixes, until a run passes.
+5.  **Reports:** Writes a timestamped `TEST_REPORT.md` in `tests/` with the pass/fail status of every step and links to its screenshots.
 
 ---
 
