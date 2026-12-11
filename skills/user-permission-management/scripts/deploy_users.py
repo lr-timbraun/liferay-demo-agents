@@ -798,6 +798,7 @@ def main():
     deployer = Deployer(Liferay(), data, path.parent)
     deployer.deploy()
     problems = deployer.verify()
+    problems += object_access_problems(deployer.liferay, data) if not problems else []
     for warning in deployer.warnings:
         print(f"Warning: {warning}")
     if problems:
@@ -805,7 +806,75 @@ def main():
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    print(f"Users deployed and verified ({counts}); every user can log in with the demo password.")
+    print(
+        f"Users deployed and verified ({counts}); every user can log in with the demo password and read the "
+        "objects their roles grant."
+    )
+
+
+OBJECT_ADMIN = "/o/object-admin/v1.0/object-definitions"
+OBJECT_ENTRY_PREFIX = "com.liferay.object.model.ObjectDefinition#"
+
+
+def object_access_problems(liferay, data):
+    """As each user: the objects their regular roles may view (company scope) list the entries the admin sees, and
+    where a role may download files, the entries carry their attachments' download links (#4). Roles deploy
+    before their users exist, so this is where a role's permissions are first checked as a holder."""
+    roles_by_user = {}
+    for membership in data.get("memberships", []) or []:
+        if membership.get("type") == "regular" and membership.get("user"):
+            roles_by_user.setdefault(membership["user"], set()).update(membership.get("roles") or [])
+    if not roles_by_user:
+        return []
+    status, listing = liferay.get(f"{OBJECT_ADMIN}?pageSize=500")
+    if status != 200:
+        return [f"cannot list the object definitions (HTTP {status})"]
+    definitions = {d["className"]: d for d in listing.get("items", []) if d.get("scope") != "site"}
+    granted = {}
+    for erc in sorted(set().union(*roles_by_user.values())):
+        status, role = liferay.get(f"{USER_API}/roles/by-external-reference-code/{quote(erc)}")
+        if status != 200:
+            continue
+        actions = {}
+        for permission in role.get("rolePermissions") or []:
+            name = permission.get("resourceName", "")
+            if name.startswith(OBJECT_ENTRY_PREFIX) and name in definitions and int(permission.get("scope", 0)) == 1:
+                actions.setdefault(name, set()).update(permission.get("actionIds") or [])
+        granted[erc] = actions
+    problems = []
+    for email, role_ercs in sorted(roles_by_user.items()):
+        merged = {}
+        for erc in role_ercs:
+            for name, actions in granted.get(erc, {}).items():
+                merged.setdefault(name, set()).update(actions)
+        as_user = liferay.as_user(email, data["password"])
+        for name, actions in sorted(merged.items()):
+            if "VIEW" not in actions:
+                continue
+            definition = definitions[name]
+            path = f"{definition['restContextPath']}?pageSize=20"
+            _, admin_rows = liferay.get(path)
+            status, rows = as_user.get(path)
+            total = (admin_rows or {}).get("totalCount", 0) if isinstance(admin_rows, dict) else 0
+            seen = rows.get("totalCount", 0) if status == 200 and isinstance(rows, dict) else 0
+            if status != 200 or (total and not seen):
+                problems.append(
+                    f"user '{email}' may view {definition['name']} entries through its roles but reads "
+                    + (f"HTTP {status}" if status != 200 else f"0 of {total}")
+                )
+                continue
+            files = [f["name"] for f in definition.get("objectFields") or [] if f.get("businessType") == "Attachment"]
+            if "DOWNLOAD_FILE" in actions and files:
+                for entry in rows.get("items", []):
+                    attached = [entry[f] for f in files if isinstance(entry.get(f), dict)]
+                    if attached:
+                        if not all((a.get("link") or {}).get("href") for a in attached):
+                            problems.append(
+                                f"user '{email}' may download {definition['name']} attachments but gets no "
+                                f"download link (entry {entry.get('id')})"
+                            )
+                        break
+    return problems
 
 
 if __name__ == "__main__":

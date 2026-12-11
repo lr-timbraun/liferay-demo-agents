@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import personas
 from lda.rest import Liferay, error_text, quote
 
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
@@ -97,7 +98,7 @@ def validate(data, base_dir):
         problems.add("file", "must be a JSON object")
         return problems
     for key in data:
-        if key not in {"space", "defaultLanguage", "languages", "structure", "items", "guestView"}:
+        if key not in {"space", "defaultLanguage", "languages", "structure", "items", "guestView", "checkAs"}:
             problems.add("file", f"unknown property '{key}'")
     if not isinstance(data.get("space"), str) or not ERC.match(data["space"]):
         problems.add("space", "the ERC of the Space that stores the items is required")
@@ -114,6 +115,7 @@ def validate(data, base_dir):
         languages = [default]
     if not isinstance(data.get("guestView", False), bool):
         problems.add("guestView", "must be true or false")
+    problems.extend(personas.validate(data.get("checkAs")))
 
     structure = data.get("structure")
     if not isinstance(structure, dict):
@@ -426,6 +428,7 @@ class Deployer:
             if name not in stored_fields:
                 problems.append(f"structure field '{name}' is missing")
         space = self.data["space"]
+        item_ids = []
         for item in self.data.get("items") or []:
             status, stored = self.liferay.get(
                 f"{self.rest}/scopes/{quote(space)}/by-external-reference-code/{quote(item['erc'])}"
@@ -433,6 +436,7 @@ class Deployer:
             if status != 200:
                 problems.append(f"item '{item['erc']}' cannot be read back")
                 continue
+            item_ids.append((item["erc"], stored["id"]))
             for name, value in item["values"].items():
                 field = self.fields[name]
                 if field["type"] == "image":
@@ -459,6 +463,18 @@ class Deployer:
                 guest = next((p for p in (permissions or {}).get("items", []) if p.get("roleName") == "Guest"), None)
                 if not guest or "VIEW" not in guest.get("actionIds", []):
                     problems.append(f"item '{item['erc']}' is not visible to Guest")
+        # As the people the demo shows the items to: each item is readable, as pages read it. (The Space's item
+        # list answers 403 to guests whatever they may view, so it cannot be the test.)
+        rest = self.rest
+
+        def probe(client, user):
+            for erc, item_id in item_ids:
+                status, _ = client.get(f"{rest}/{item_id}")
+                if status != 200:
+                    return False, f"item '{erc}': HTTP {status}"
+            return True, f"{len(item_ids)} item(s)"
+
+        problems += personas.run(self.liferay, self.data.get("checkAs"), probe, "the items")
         return problems
 
 
@@ -493,7 +509,11 @@ def main():
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    print(f"Structure '{erc}' and {len(data.get('items') or [])} item(s) deployed and verified.")
+    checked = personas.report(data.get("checkAs"))
+    print(
+        f"Structure '{erc}' and {len(data.get('items') or [])} item(s) deployed and verified"
+        + (f" ({checked})." if checked else ".")
+    )
     print(
         f"Items open at: /web/<site>/{data['structure']['urlSeparator']}/<space friendly URL>/<item URL title> "
         "on sites connected to the Space that have a display page template for the structure."
