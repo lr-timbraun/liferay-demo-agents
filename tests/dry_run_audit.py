@@ -24,7 +24,7 @@ from pathlib import Path
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import agent_build, liferay_version, page_catalog, registry
+from lda import agent_build, liferay_version, markdown_links, page_catalog, registry
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = ROOT / "skills"
@@ -169,6 +169,11 @@ def markdown_files():
         + sorted(SKILLS_DIR.rglob("*.md"))
     )
     return [f for f in files if f.exists()]
+
+
+def all_markdown_files():
+    """Every Markdown file in the repository, outside the excluded folders."""
+    return sorted(p for p in ROOT.rglob("*.md") if not EXCLUDED_DIRS.intersection(p.relative_to(ROOT).parts[:-1]))
 
 
 def owning_skill_dir(path):
@@ -399,17 +404,7 @@ def check_references(r):
             if line.lstrip().startswith("```"):
                 in_fence = not in_fence
 
-            links = MD_LINK_RE.findall(line)
-            for target in links:
-                if re.match(r"^(https?:|mailto:|#)", target):
-                    continue
-                target = target.split("#")[0]
-                if target and not (path.parent / target).exists():
-                    r.error(check, where, f"broken link '{target}'")
-                else:
-                    r.ok(check)
-
-            unrunnable = set(links)  # links were checked above
+            unrunnable = set(MD_LINK_RE.findall(line))  # links are checked by check_links
             for script in PYTHON_CMD_RE.findall(line):
                 if "/" not in script:
                     continue  # a file the agent writes itself, e.g. `python app.py`
@@ -441,6 +436,33 @@ def check_references(r):
                     r.ok(check)
                 else:
                     r.error(check, where, f"references '{prefix}{target}' which does not exist")
+
+
+def check_links(r):
+    """Relative links in every Markdown file must point to an existing file, and #anchors to an existing heading.
+    External URLs are not checked: that needs network access and makes the audit flaky (#59)."""
+    check = "Markdown links"
+    anchor_cache = {}
+
+    def anchors_of(path):
+        if path not in anchor_cache:
+            anchor_cache[path] = markdown_links.anchors(read(path))
+        return anchor_cache[path]
+
+    for path in all_markdown_files():
+        for lineno, target in markdown_links.links(read(path)):
+            if markdown_links.is_external(target):
+                continue
+            where = f"{rel(path)}:{lineno}"
+            file_part, anchor = markdown_links.split_target(target)
+            linked = (path.parent / file_part).resolve() if file_part else path
+            if not linked.exists():
+                r.error(check, where, f"broken link '{file_part}'")
+                continue
+            if anchor and linked.suffix.lower() == ".md" and anchor not in anchors_of(linked):
+                r.error(check, where, f"'{target}': {rel(linked)} has no heading with the anchor '#{anchor}'")
+                continue
+            r.ok(check)
 
 
 def check_markdown_hygiene(r):
@@ -731,6 +753,7 @@ CHECKS = [
     ("Skill usage", check_skill_usage),
     ("Commands", check_commands),
     ("File references", check_references),
+    ("Markdown links", check_links),
     ("Markdown hygiene", check_markdown_hygiene),
     ("CLI neutrality", check_cli_neutrality),
     ("Credentials", check_credentials),
