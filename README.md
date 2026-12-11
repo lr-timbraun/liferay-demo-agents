@@ -47,7 +47,7 @@ claude plugin install lda@liferay-demo-agents
 ```
 To switch channels later, remove the marketplace with `claude plugin marketplace remove liferay-demo-agents` and add it again with or without `#develop`.
 
-**Update** (both steps are needed: the first refreshes the marketplace, the second updates the plugin), then restart Claude Code:
+**Update** (both steps are needed: the first refreshes the marketplace, the second updates the plugin), then restart Claude Code. `/lda:init`, `/lda:resume`, `/lda:activate` and the preflight tell you when a newer LDA is published:
 ```bash
 claude plugin marketplace update liferay-demo-agents
 claude plugin update lda@liferay-demo-agents

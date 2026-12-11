@@ -5,6 +5,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 ## [Unreleased]
 
 ### Added
+- **LDA update check** (`init`, `resume`, `activate`, preflight): they say when a newer LDA is published (the latest release, or `develop`'s version for a development build) and give the update commands; offline, they continue with "could not check for LDA updates".
 - **Supported LDM versions** (`init`, `resume`, `activate`, preflight): LDA needs LDM 2.27.4 or newer. `COMPATIBILITY.md` names the minimum and the version LDA was tested with; the preflight fails on an older LDM and warns on a newer, untested one, and init, resume and activate say so when they offer an LDM update. A daily check opens an issue when LDM releases a version newer than the tested one.
 - **Preflight during the build** (`orchestrator`, `workspace-snapshots`): the orchestrator runs the preflight when the build starts in a session without `/lda:resume`, and whenever a sub-agent or script reports that Liferay does not answer or an `/o/` API returns 404; it then tells you the preflight's fix instead of letting agents poll or retry. Sub-agents report such errors after one retry. `snapshot.py take` runs the preflight before the snapshot (no snapshot of a broken stack) and after Liferay's restart.
 
