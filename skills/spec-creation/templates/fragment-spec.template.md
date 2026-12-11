@@ -16,6 +16,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Fragment Set:** [set-key] ([Set Display Name]; description: [Description]; design library: [DESIGN_LIBRARY_ERC])
 *   **Fragment Key:** [fragment-key]
 *   **Display Name:** [Name in the site's default language]
+*   **Form Input:** [field types it fills, e.g. `select`; only for a custom form input, otherwise delete this line]
 
 ## 2. Design
 *   **Layout:** [Structure per viewport]

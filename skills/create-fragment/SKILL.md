@@ -87,7 +87,7 @@ Edit the files in place, keep the folder name (the fragment key) and run `deploy
 - Fragment propagation (`propagateChanges` in `osgi/configs/com.liferay.fragment.configuration.FragmentServiceConfiguration.config`) takes effect on a running Liferay as soon as the file changes; no restart.
 
 ## Form Fragments
-Form fragments (`"type": "input"`) work only inside a Form Container, and the page script cannot place Form Containers yet, so no page can use one. Do not build them. [FORM_FRAGMENT_DEVELOPMENT_GUIDE.md](references/FORM_FRAGMENT_DEVELOPMENT_GUIDE.md) describes them for when it can. A fragment's type cannot change later; a new type needs a new key.
+When the spec has a **Form Input** line, the fragment is a custom input for a page's Form Container: read [FORM_FRAGMENT_DEVELOPMENT_GUIDE.md](references/FORM_FRAGMENT_DEVELOPMENT_GUIDE.md) and follow it. Pages place it inside a Form Container and map it to an object field (page-creation skill). A fragment's type cannot change later; a new type needs a new key.
 
 ## Available Resources
 - Liferay Learn - Developing Page Fragments: https://learn.liferay.com/w/dxp/development/developing-page-fragments

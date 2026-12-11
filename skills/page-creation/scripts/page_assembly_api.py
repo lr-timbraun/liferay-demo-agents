@@ -26,7 +26,7 @@ from pathlib import Path
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import client_extensions, page_catalog, personas
+from lda import client_extensions, page_catalog, personas, roles
 from lda import rest as lda_rest
 
 API = "/o/headless-admin-site/v1.0"
@@ -109,6 +109,14 @@ CONFIG_TYPES = {
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 LANGUAGE_PATTERN = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]+)+$")
 OBJECT_CLASS_PREFIX = "com.liferay.object.model.ObjectDefinition#"
+# A form fragment's fieldKey names the object field with this prefix. Liferay also stores a bare field name without
+# an error, but the form then ignores the input on submit (verified on 2026.Q4.2).
+OBJECT_FIELD_KEY = "ObjectField_"
+FORM_FRAGMENT_KEYS = {"field", "label", "helpText", "required"}
+# Form fragments that fill no field: the captcha protects the form against spam (verified on 2026.Q4.2)
+FORM_FIELDLESS = {"captcha"}
+# The resource that holds a role's permission to add entries of an object (add-entry permission shows a form)
+OBJECT_ADD_RESOURCE = "com.liferay.object#{}"
 SYSTEM_PROVIDER = "com.liferay.object.internal.system.info.collection.provider.SystemObjectEntrySingleFormVariationInfoCollectionProvider"
 SCRIPT_LOCATIONS = {"head", "bottom"}  # BaseDynamicInclude renders a global JS binding only at these
 LOAD_TYPES = {"default", "async", "defer"}
@@ -369,6 +377,9 @@ def workspace_fragments():
             "dropZones": drop_zones,
             "path": folder.as_posix(),
         }
+        if meta.get("type") == "input":
+            # A custom form fragment (deploy_fragments.py checks its fieldTypes)
+            fragments[folder.name]["fieldTypes"] = meta.get("fieldTypes") or []
     return fragments
 
 
@@ -422,6 +433,8 @@ class Assembler:
         self.widget_configs = {}  # widget instance id -> (where, expected widgetConfig)
         self.global_bindings = {}  # settings.global*ClientExtensions sent with the page
         self.display_type = None  # object definition a DisplayPageTemplate displays
+        self.form = None  # while building a FormContainer's elements: its object and the fields mapped so far
+        self.forms = []  # (where, object definition, mapped fields) of every FormContainer, for the access report
 
     def error(self, where, message):
         self.errors.append(f"{where}: {message}")
@@ -956,11 +969,12 @@ class Assembler:
                 "Grid": self.grid,
                 "DropZone": self.drop_zone,
                 "CollectionDisplay": self.collection_display,
+                "FormContainer": self.form_container,
             }
             if kind not in builders:
                 self.error(
                     where,
-                    "an element needs 'fragment', 'widget', 'clientExtension', 'dataSet', 'menu' or a 'type' of Container, Grid, DropZone or CollectionDisplay",
+                    "an element needs 'fragment', 'widget', 'clientExtension', 'dataSet', 'menu' or a 'type' of Container, Grid, DropZone, CollectionDisplay or FormContainer",
                 )
                 return None
             definition, children = builders[kind](item, erc, context, where)
@@ -1225,7 +1239,9 @@ class Assembler:
 
     def fragment(self, item, erc, context, where):
         self.check_keys(
-            where, item, {"id", "fragment", "editables", "config", "dropZones", "menu", "style", "cssClasses"}
+            where,
+            item,
+            {"id", "fragment", "editables", "config", "dropZones", "menu", "style", "cssClasses"} | FORM_FRAGMENT_KEYS,
         )
         key = item["fragment"]
         instance = {}
@@ -1295,6 +1311,13 @@ class Assembler:
         if "menu" in item:
             self.embedded_menu(item, erc, where, source, instance)
 
+        field_types = source.get("fieldTypes")
+        if field_types is not None:
+            return self.form_fragment(item, where, key, field_types, instance), []
+        extra = sorted(FORM_FRAGMENT_KEYS & item.keys())
+        if extra:
+            self.error(where, f"{extra} only apply to form fragments; '{key}' is not one")
+
         children = []
         zone_ids = source.get("dropZones", [])
         for position, (zone_id, zone_items) in enumerate((item.get("dropZones") or {}).items()):
@@ -1315,6 +1338,164 @@ class Assembler:
                 )
             )
         return {"type": "BasicFragment", "fragmentInstance": instance}, children
+
+    def form_fragment(self, item, where, key, field_types, instance):
+        """A form fragment inside a FormContainer: an input mapped to one of the form object's fields, the submit
+        button, or the captcha."""
+        form = self.form
+        if form is None:
+            self.error(where, f"form fragment '{key}' only works inside a FormContainer element")
+            return None
+        if page_catalog.FORM_BUTTON in field_types or FORM_FIELDLESS & set(field_types):
+            extra = sorted(FORM_FRAGMENT_KEYS & item.keys())
+            if extra:
+                self.error(where, f"{extra} do not apply to '{key}': it fills no field")
+            if page_catalog.FORM_BUTTON in field_types:
+                form["buttons"] += 1
+                return {"type": "BasicFragment", "fragmentInstance": instance}
+            return {"type": "FormFragment", "fragmentInstance": instance}
+
+        definition = {"type": "FormFragment", "fragmentInstance": instance}
+        field = item.get("field")
+        if not isinstance(field, str) or not field:
+            self.error(where, f"form fragment '{key}' needs 'field': the name of the object field it fills")
+            return None
+        if field in form["fields"]:
+            self.error(where, f"field '{field}' already has an input in this form")
+        form["fields"].add(field)
+        fields = form["definition"].get("objectFields")
+        if fields is not None:
+            stored = next((f for f in fields if f["name"] == field), None)
+            fillable = sorted(
+                f["name"]
+                for f in fields
+                if not f.get("system") and f.get("businessType") in page_catalog.OBJECT_FIELD_TYPES
+            )
+            business = (stored or {}).get("businessType")
+            info_type = page_catalog.OBJECT_FIELD_TYPES.get(business)
+            if stored is None:
+                self.error(
+                    where,
+                    f"object '{form['definition']['name']}' has no field '{field}' (fields a form can fill: {fillable})",
+                )
+            elif stored.get("system") or info_type is None:
+                self.error(
+                    where,
+                    f"field '{field}' ({business}) is set by Liferay, a form cannot fill it (fields a form can fill: {fillable})",
+                )
+            elif info_type not in field_types:
+                fits = sorted(k for k, f in self.builtin_fragments.items() if info_type in f.get("fieldTypes", []))
+                self.error(where, f"'{key}' cannot fill the {business} field '{field}'; use one of {fits}")
+            elif business == "Attachment":
+                source = next(
+                    (s.get("value") for s in stored.get("objectFieldSettings") or [] if s.get("name") == "fileSource"),
+                    None,
+                )
+                if source == "documentsAndMedia":
+                    self.warnings.append(
+                        f"{where}: attachment field '{field}' takes files from Documents and Media, so visitors "
+                        "pick an existing file instead of uploading one; for uploads the field's fileSource must be "
+                        "'userComputerToDocumentsAndMedia'"
+                    )
+        definition["fieldKey"] = OBJECT_FIELD_KEY + field
+        if "label" in item:
+            definition["label_i18n"] = self.i18n(f"{where} > label", item["label"])
+        if "helpText" in item:
+            definition["helpText_i18n"] = self.i18n(f"{where} > helpText", item["helpText"])
+            definition["showHelpText"] = True
+        if "required" in item:
+            if not isinstance(item["required"], bool):
+                self.error(where, "'required' must be true or false")
+            # Fields the object marks as required are required in every form; this makes an optional one required
+            definition["markAsRequired"] = item["required"] is True
+        return definition
+
+    def form_container(self, item, erc, context, where):
+        """A form that creates an entry of a custom object: form fragments mapped to its fields and a submit button."""
+        self.check_keys(where, item, {"id", "type", "object", "success", "style", "cssClasses", "elements"})
+        if self.form is not None:
+            self.error(where, "a FormContainer cannot contain another FormContainer")
+            return None, []
+        definition = self.object(f"{where} > object", item.get("object"))
+        if definition is None:
+            return None, []
+        if not definition["className"].startswith(OBJECT_CLASS_PREFIX):
+            self.error(where, f"'{item['object']}' is not a custom object; forms create entries of custom objects")
+            return None, []
+        config = {
+            "formContainerType": "Simple",
+            # Liferay 2026.Q4.2 answers a form without numberOfSteps with HTTP 500 (NullPointerException), also
+            # for a simple form, which has no steps (#248)
+            "numberOfSteps": 1,
+            "formContainerReference": {
+                "type": "FormContainerClassSubtypeReference",
+                "className": definition["className"],
+            },
+            "successFormContainerSubmissionResult": self.form_success(f"{where} > success", item.get("success")),
+        }
+        self.form = {"definition": definition, "fields": set(), "buttons": 0}
+        try:
+            children = self.elements(item.get("elements", []), erc, context, where)
+        finally:
+            form, self.form = self.form, None
+        if not form["buttons"]:
+            self.error(where, "a form needs a submit button: add an element with fragment 'INPUTS-submit-button'")
+        if definition.get("objectFields") is not None:
+            missing = sorted(
+                f["name"]
+                for f in definition["objectFields"]
+                if f.get("required") and not f.get("system") and f["name"] not in form["fields"]
+            )
+            if missing:
+                self.error(
+                    where,
+                    f"object '{definition['name']}' requires {missing}; without an input for each, every submit fails",
+                )
+        self.forms.append((where, definition, form["fields"]))
+        element = {"type": "FormContainer", "indexed": True, "formContainerConfig": config}
+        viewports = self.style(where, item.get("style"))
+        if viewports:
+            element["fragmentViewports"] = viewports
+        if item.get("cssClasses"):
+            element["cssClasses"] = list(item["cssClasses"])
+        return element, children
+
+    def form_success(self, where, success):
+        """What visitors see after a successful submit: a message on the same page (default), another page of the
+        site, an external URL, or a message that replaces the form."""
+        notification = {"showNotification": True}
+        if success is None:
+            return {"type": "StayInPage", "successNotificationMessage": notification}
+        if not isinstance(success, dict):
+            self.error(
+                where,
+                "'success' must be an object: {'message': ...}, {'page': ...}, {'url': ...} or {'embeddedMessage': ...}",
+            )
+            return None
+        self.check_keys(where, success, {"message", "page", "url", "embeddedMessage"})
+        targets = [k for k in ("page", "url", "embeddedMessage") if k in success]
+        if len(targets) > 1:
+            self.error(where, f"choose one of 'page', 'url' and 'embeddedMessage', not {targets}")
+            return None
+        if "message" in success:
+            notification["message"] = {"value_i18n": self.i18n(f"{where} > message", success["message"])}
+            if targets and targets[0] != "page":
+                self.error(where, f"'message' only goes with 'page' or alone, not with '{targets[0]}'")
+        if "page" in success:
+            reference = self.page_reference(f"{where} > page", success["page"])
+            if reference is None:
+                return None
+            # This reference has no 'type': Liferay refuses the property here (2026.Q4.2)
+            reference = {k: v for k, v in reference.items() if k != "type"}
+            return {"type": "SitePage", "itemExternalReference": reference, "successNotificationMessage": notification}
+        if "url" in success:
+            if self.check_external(f"{where} > url", success["url"], "'url'"):
+                return {"type": "Url", "url": {"value_i18n": self.i18n(f"{where} > url", success["url"])}}
+            return None
+        if "embeddedMessage" in success:
+            message = self.i18n(f"{where} > embeddedMessage", success["embeddedMessage"])
+            return {"type": "EmbeddedMessage", "message": {"value_i18n": message}}
+        return {"type": "StayInPage", "successNotificationMessage": notification}
 
     def embedded_menu(self, item, erc, where, source, instance):
         """Points the navigation widget embedded in a fragment (<lfr-widget-nav>, e.g. the header and footer
@@ -1984,6 +2165,42 @@ def share_document(liferay, document_id, erc):
 # --------------------------------------------------------------------------------------------------
 
 
+def report_form_access(forms):
+    """Liferay shows a form only to users who may add entries of its object, and hides it from everyone else
+    without a message (verified on 2026.Q4.2). Says who sees each form."""
+    if not forms:
+        return
+    liferay = lda_rest.Liferay()
+    guest = roles.find(liferay, "Guest")
+    for where, definition, mapped in forms:
+        resource = OBJECT_ADD_RESOURCE.format(definition["id"])
+        guests = roles.holds(guest, resource, "ADD_OBJECT_ENTRY")
+        if guests:
+            # Signed-in users hold the Guest role's permissions too (verified on 2026.Q4.2)
+            print(f"Form {where}: everyone sees it: guests may add '{definition['name']}' entries, so every user may.")
+        else:
+            print(
+                f"Form {where}: only users allowed to add '{definition['name']}' entries see it (a role with "
+                f"ADD_OBJECT_ENTRY on object:{definition['externalReferenceCode']}); guests do not, unless the "
+                'object payload has "guestAdd": true.'
+            )
+        for field in definition.get("objectFields") or []:
+            related = field.get("objectDefinitionExternalReferenceCode1")
+            if field["name"] not in mapped or field.get("businessType") != "Relationship" or not related:
+                continue
+            # The select lists only the related entries the visitor may view (verified on 2026.Q4.2)
+            status, other = liferay.get(
+                f"/o/object-admin/v1.0/object-definitions/by-external-reference-code/{lda_rest.quote(related)}"
+            )
+            if guests and status == 200 and not roles.holds(guest, other["className"], "VIEW"):
+                print(
+                    f"Warning: form {where}: the '{field['name']}' list is empty for guests: they cannot view "
+                    f"'{related}' entries (\"guestView\": true in that object's payload)."
+                )
+            else:
+                print(f"Form {where}: '{field['name']}' lists the '{related}' entries each visitor may view.")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Deploy one Liferay page from a layout file.")
     parser.add_argument("layout", help="Path to the layout file (e.g. liferay/specs/pages/home.layout.json)")
@@ -2092,6 +2309,7 @@ def main():
                 print("  Fix the page's 'permissions' (or the roles), deploy again and check again.")
                 sys.exit(1)
             print(f"Visibility {personas.report(layout['checkAs'])}.")
+        report_form_access(assembler.forms)
     elif page_type == "DisplayPageTemplate" and assembler.display_type.get("friendlyURLSeparator"):
         # Verified on 2026.Q4 (2026-11-30): CMS items live in their Space's group, so their URL
         # names the Space; object entries (site- or company-scoped) are found by URL title alone.

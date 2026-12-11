@@ -16,6 +16,7 @@ Name the file after the fragment: `liferay/specs/fragments/<fragment-key>-spec.m
 *   **Fragment Set:** set key (its folder name), display name, description, and the ERC of the design library it is deployed into (from the site spec). The first fragment of a set writes them to `collection.json`.
 *   **Fragment Key:** the fragment's folder name (lowercase, `-`). Pages refer to the fragment by this key.
 *   **Display Name:** as editors see it in the page editor, in the site's default language (a fragment has one name).
+*   **Form Input:** only for a custom input in a form (a page's Form Container): the object field types it fills (`text`, `long-text`, `number`, `date`, `date-time`, `boolean`, `select`, `multiselect`, `html`, `file`, `relationship`). Plan a custom input only when no built-in form fragment fits (page-creation BUILTIN_CATALOG.md, Form Fragments); its Editables and Data are `None`, because Liferay passes the field's label, value and options. Leave the line out for every other fragment.
 
 ### 2. Design
 *   **Layout:** the structure top to bottom and side by side, per viewport where it changes (desktop, tablet, mobile).

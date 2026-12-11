@@ -19,10 +19,37 @@ FRAGMENTS_PATH = SKILL_DIR / "data" / "builtin-fragments.json"
 WIDGETS_PATH = SKILL_DIR / "data" / "builtin-widgets.json"
 MARKDOWN_PATH = SKILL_DIR / "references" / "BUILTIN_CATALOG.md"
 
-# Liferay source modules whose fragments are useful on demo pages (form inputs are out of scope)
+# Liferay source modules whose fragments are useful on demo pages ("inputs" holds the form fragments)
 SOURCE_REPOSITORY = "liferay/liferay-portal"
 SOURCE_BASE = "modules/apps/fragment/fragment-collection-contributor"
-SOURCE_MODULES = ["basic-component", "featured-content", "navigation-bars", "footers"]
+SOURCE_MODULES = ["basic-component", "featured-content", "navigation-bars", "footers", "inputs"]
+
+
+# Object field business types -> the field type (Liferay's InfoFieldType name) a form fragment must accept to be
+# mapped to such a field: a form fragment's fragment.json lists its accepted types in typeOptions.fieldTypes.
+OBJECT_FIELD_TYPES = {
+    "Text": "text",
+    "LongText": "long-text",
+    "RichText": "html",
+    "Integer": "number",
+    "LongInteger": "number",
+    "Decimal": "number",
+    "PrecisionDecimal": "number",
+    "Date": "date",
+    "DateTime": "date-time",
+    "Boolean": "boolean",
+    "Picklist": "select",
+    "MultiselectPicklist": "multiselect",
+    "Attachment": "file",
+    "Relationship": "relationship",
+}
+# Form fragments that are not mapped to a field
+FORM_BUTTON = "formButton"
+
+
+def object_types_for(field_types):
+    """The object field business types a form fragment accepting these field types can be mapped to."""
+    return [business for business, info in OBJECT_FIELD_TYPES.items() if info in field_types]
 
 
 def load_fragments():
@@ -115,7 +142,8 @@ def render_markdown():
         "| Key | Editables (id: type) | Configuration (field: type) | Drop zones | Embedded widgets |",
         "| --- | --- | --- | --- | --- |",
     ]
-    for key, fragment in sorted(data["fragments"].items()):
+
+    def editables_and_config(fragment):
         editables = ", ".join(f"`{i}`: {t}" for i, t in fragment["editables"].items()) or "-"
         options = configuration_options(fragment.get("configuration"))
         config = (
@@ -125,9 +153,36 @@ def render_markdown():
             )
             or "-"
         )
+        return editables, config
+
+    fragments = sorted(data["fragments"].items())
+    for key, fragment in fragments:
+        if "fieldTypes" in fragment:
+            continue
+        editables, config = editables_and_config(fragment)
         zones = ", ".join(f"`{z}`" for z in fragment["dropZones"]) or "-"
         embedded = ", ".join(f"`{w}`" for w in fragment.get("widgets", [])) or "-"
         lines.append(f"| `{key}` | {editables} | {config} | {zones} | {embedded} |")
+    lines += [
+        "",
+        "## Form Fragments",
+        "",
+        "Form fragments work only inside a `FormContainer` element (LAYOUT_FILE_REFERENCE.md, Form Containers). Each one is mapped "
+        "to a field of the form's object with `field`; the field's type must be one the fragment accepts. Fragments with no "
+        "object field type cannot be mapped to an object field, so the script refuses them.",
+        "",
+        "| Key | Object field types | Editables (id: type) | Configuration (field: type) |",
+        "| --- | --- | --- | --- |",
+    ]
+    for key, fragment in fragments:
+        if "fieldTypes" not in fragment:
+            continue
+        editables, config = editables_and_config(fragment)
+        if FORM_BUTTON in fragment["fieldTypes"]:
+            accepts = "the form's button, no field"
+        else:
+            accepts = ", ".join(object_types_for(fragment["fieldTypes"])) or "-"
+        lines.append(f"| `{key}` | {accepts} | {editables} | {config} |")
     lines += [
         "",
         "## Built-in Widgets",

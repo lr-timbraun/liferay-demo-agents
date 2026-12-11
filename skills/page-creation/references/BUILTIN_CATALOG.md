@@ -34,6 +34,35 @@ Use the key in a layout element's `fragment` property. Editable ids go in `edita
 | `NAVIGATION_BARS-header-dark` | `01-logo`: image, `03-link`: link | - | - | `nav` |
 | `NAVIGATION_BARS-header-light` | `01-logo`: image, `03-link`: link | - | - | `nav` |
 
+## Form Fragments
+
+Form fragments work only inside a `FormContainer` element (LAYOUT_FILE_REFERENCE.md, Form Containers). Each one is mapped to a field of the form's object with `field`; the field's type must be one the fragment accepts. Fragments with no object field type cannot be mapped to an object field, so the script refuses them.
+
+| Key | Object field types | Editables (id: type) | Configuration (field: type) |
+| --- | --- | --- | --- |
+| `INPUTS-assignee-input` | - | - | - |
+| `INPUTS-captcha` | - | - | - |
+| `INPUTS-checkbox` | Boolean | - | - |
+| `INPUTS-date-input` | Date | - | - |
+| `INPUTS-date-time-input` | DateTime | - | - |
+| `INPUTS-drag-and-drop-upload` | Attachment | - | `buttonText`: text, `showSupportedFileInfo`: checkbox |
+| `INPUTS-email-input` | - | - | `placeholder`: text |
+| `INPUTS-file-upload` | Attachment | - | `buttonText`: text, `showSupportedFileInfo`: checkbox |
+| `INPUTS-friendly-url-input` | - | - | - |
+| `INPUTS-inline-text-input` | Text, LongText | - | `placeholder`: text, `showCharactersCount`: checkbox |
+| `INPUTS-location-input` | - | - | `placeholder`: text |
+| `INPUTS-multiple-select-from-list` | MultiselectPicklist | - | `numberOfOptions`: text, `showAllOptions`: checkbox |
+| `INPUTS-multiselector-dropdown` | MultiselectPicklist, Relationship | - | - |
+| `INPUTS-numeric-input` | Integer, LongInteger, Decimal, PrecisionDecimal | - | `placeholder`: text |
+| `INPUTS-phone-number-input` | - | - | `placeholder`: text, `showPrefix`: checkbox, `showCountryFlag`: checkbox |
+| `INPUTS-rich-text-input` | RichText | - | - |
+| `INPUTS-select-from-list` | Picklist, Relationship | - | - |
+| `INPUTS-stepper` | - | `step-${i}-text`: text | `numberOfSteps`: text, `showNumbers`: checkbox, `showTitles`: checkbox |
+| `INPUTS-submit-button` | the form's button, no field | `previous-button-text`: text, `next-button-text`: text, `submit-button-text`: text | `type`: select (previous / next / submit), `submittedEntryStatus`: select (0 / 2), `buttonType`: select (primary / secondary / outline-primary / outline-secondary), `buttonSize`: select (sm / nm / lg) |
+| `INPUTS-text-input` | Text, LongText | - | `placeholder`: text, `showCharactersCount`: checkbox |
+| `INPUTS-textarea` | Text, LongText | - | `placeholder`: text, `numberOfLines`: text, `showCharactersCount`: checkbox |
+| `INPUTS-video-previewer-input` | Text, LongText | - | `placeholder`: text, `showCharactersCount`: checkbox, `showPreviewLabel`: checkbox, `previewLabel`: text, `videoTitle`: text |
+
 ## Built-in Widgets
 
 Use the name in a layout element's `widget` property. Widgets marked *needs setup* render nothing until they are configured in the page editor (the script places them unconfigured). *Config keys* are the preferences verified to take effect in a layout element's `config`; the script warns on any other key.
