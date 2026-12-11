@@ -84,6 +84,13 @@ FRAGMENT_KEYS = {
     "fragmentEntryKey",
     "thumbnailPath",
 }
+# FreeMarker interpolations ${...} and directives [#...] / [@...] in index.html
+FREEMARKER = re.compile(r"\$\{[^}]*\}|\[[#@][^\]]*\]")
+# configuration.<name>, its sub-keys, an optional closing parenthesis ((configuration.x)!false), then what follows: a default (!x, not !=), a
+# test (??, ?has_content, ?default) or nothing
+CONFIGURATION_READ = re.compile(
+    r"configuration\.([A-Za-z0-9_]+)(?:\.[A-Za-z0-9_]+)*\s*\)?\s*(!(?!=)|\?\?|\?has_content|\?default)?"
+)
 INTERNAL_LINK = re.compile(r"""(?:href|src)\s*=\s*["'](/web/|/group/|/documents/|/o/|/c/)""")
 
 
@@ -98,16 +105,17 @@ def read_json(path, problems, where):
 
 
 def check_configuration(text, where, problems):
+    """Checks configuration.json. Returns the names of its fields, or None when they cannot be read."""
     if not text.strip():
-        return
+        return set()
     try:
         configuration = json.loads(text)
     except ValueError as error:
         problems.append(f"{where}: configuration.json is not valid JSON ({error})")
-        return
+        return None
     if not isinstance(configuration.get("fieldSets"), list):
         problems.append(f"{where}: configuration.json needs a 'fieldSets' list")
-        return
+        return None
     names = set()
     for field_set in configuration["fieldSets"]:
         for field in (field_set or {}).get("fields") or []:
@@ -121,6 +129,22 @@ def check_configuration(text, where, problems):
                 problems.append(
                     f"{where}: configuration field '{name}' has type {field_type!r}; use one of {sorted(FIELD_TYPES)}"
                 )
+    return names
+
+
+def undefined_configuration(html, names):
+    """The configuration names index.html reads in FreeMarker without a default although configuration.json does
+    not define them. Liferay saves such a template, then replaces the fragment on the page with "FreeMarker syntax
+    is invalid ... has evaluated to null or missing" (verified on 2026.Q4.2)."""
+    found = []
+    for segment in FREEMARKER.findall(html):
+        for match in CONFIGURATION_READ.finditer(segment):
+            name, guard = match.groups()
+            if guard:
+                continue
+            if name not in names and name not in found:
+                found.append(name)
+    return found
 
 
 def load_fragment(folder, problems):
@@ -172,7 +196,14 @@ def load_fragment(folder, problems):
     css = read("cssPath", "index.css", False)
     js = read("jsPath", "index.js", False)
     configuration = read("configurationPath", "configuration.json", False)
-    check_configuration(configuration, where, problems)
+    names = check_configuration(configuration, where, problems)
+    undefined = undefined_configuration(html, names) if names is not None else []
+    if undefined:
+        problems.append(
+            f"{where}: index.html reads configuration {undefined}, which configuration.json does not define "
+            f"(fields: {sorted(names) or 'none'}); Liferay would show an error instead of the fragment. Fix the name, "
+            "add the field, or give a default: ${configuration.x!'...'}, [#if (configuration.x)!false]"
+        )
     if "[resources:" in html + css:
         problems.append(
             f"{where}: [resources:...] files are not supported; make the image an image editable (the page sets it "

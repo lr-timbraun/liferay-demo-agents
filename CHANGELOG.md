@@ -5,6 +5,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 ## [Unreleased]
 
 ### Added
+- **Undefined configuration names refused** (`create-fragment`): `deploy_fragments.py` refuses a fragment whose template reads a `configuration.<name>` that its `configuration.json` does not define and that has no FreeMarker default. Liferay would save such a fragment and then show an error box instead of it on every page.
 - **No theme header and footer on master pages** (`page-creation`, `create-fragment`): master pages the script deploys switch off the Classic theme's own header and footer, which rendered around the master page's custom header and footer fragments, so demo pages showed two of each. `"themeHeader": true` or `"themeFooter": true` in a master page's layout file keeps them. The fragment guide shows the sign-in and sign-out links the site's header fragment now carries.
 - **Classic theme recipes** (`global-css-creation`): the global CSS guide gives tested rules that keep a master page's footer at the bottom of short pages and add space between the rows of a Collection Display.
 - **Visibility checks as demo users and guests** (`data-set-creation`, `liferay-content`, `page-creation`): data set, content and layout files take `checkAs`, a list of demo users (from the users files) and `guest`, each with whether they must see the rows, items or page. After deploying, the scripts check it as each of them and fail on any difference.
