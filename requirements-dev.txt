@@ -1,3 +1,6 @@
 # Tools for developing LDA itself (not needed to use LDA). CI installs the same pinned versions.
-# Install: python -m pip install -r requirements-dev.txt
+# Install: python scripts/dev-setup.py (or python -m pip install -r requirements-dev.txt)
 ruff==0.17.6
+pytest==9.2.0
+# The audit imports the browser scripts; only the Python package is needed, no browsers.
+playwright==1.66.0
