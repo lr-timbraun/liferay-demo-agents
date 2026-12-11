@@ -12,7 +12,6 @@ This skill provides implementation guidance for creating high-impact Liferay UI 
 
 You MUST NOT attempt to build fragments from memory. You MUST read the following reference documents BEFORE generating any code:
 
-- **Fragment Development Guide**: Read **[FRAGMENT_REFERENCE_GUIDE.md](references/FRAGMENT_REFERENCE_GUIDE.md)** for best practices and common import error solutions.
 - **Configuration Types**: Read **[FRAGMENT_LFR_CONFIGURATION_TYPES.md](references/FRAGMENT_LFR_CONFIGURATION_TYPES.md)** to verify valid field types for `configuration.json`.
 - **Editable Types**: Read **[FRAGMENT_LFR_EDITABLE_TYPES.md](references/FRAGMENT_LFR_EDITABLE_TYPES.md)** to verify valid `lfr-editable` syntax for dynamic content.
 - **Form Fragments**: Read **[FORM_FRAGMENT_DEVELOPMENT_GUIDE.md](references/FORM_FRAGMENT_DEVELOPMENT_GUIDE.md)** if building fragments for Form Containers.
@@ -28,6 +27,7 @@ You MUST NOT attempt to build fragments from memory. You MUST read the following
 - **Root Location:** `liferay/fragments/{collection-name}/`
 - **Collection Metadata:** Every collection folder MUST contain a `collection.json` with the set's `name`, `description` and `designLibrary`: the ERC of the design library (from the site file) the set is deployed into, e.g. `{"name": "Acme Components", "description": "...", "designLibrary": "ACME_DESIGN"}`. The spec names all three. If `collection.json` is missing, create it from the spec; if it exists (another fragment of the set), leave it unchanged.
 - **Fragment Folders:** Each fragment is a folder directly inside the collection folder, next to `collection.json`. A fragment set has NO `fragments/` subfolder; never create one. The fragment's folder name is its fragment key.
+- **UTF-8 Without BOM:** Write every fragment file (HTML, CSS, JS, JSON) as UTF-8 without a byte order mark, with your file-writing tool. Shell redirection (`echo ... >`) can write UTF-16, whose null bytes Liferay's database rejects.
 - **Mandatory Hierarchy Pattern:**
   ```
   {collection-name}/
@@ -63,6 +63,8 @@ You MUST NOT attempt to build fragments from memory. You MUST read the following
 - **Liferay Objects:** For dynamic data, use the `lfr-editable` attribute instead of configuration mapping.
 - **Form Fragments:** If building for a form, you MUST bind input attributes to the system-provided `\${input}` variable.
 - **Server-Side Data:** Use the `restClient` object for all server-side API calls within the fragment template.
+- **FreeMarker Defaults:** Give every value the template reads a default: `${configuration.title!'Our services'}` for text, `[#if (configuration.showBadge)!false]` for conditions. A name that is missing or null (a typo, a field not in `configuration.json`, an absent API value) replaces the whole fragment on the page with "FreeMarker syntax is invalid ... has evaluated to null or missing", and the deploy does not catch it (verified on 2026.Q4.2). Configuration fields also take a `defaultValue` (see [FRAGMENT_LFR_CONFIGURATION_TYPES.md](references/FRAGMENT_LFR_CONFIGURATION_TYPES.md)).
+- **Commerce Account:** On a site with a commerce channel, fragment JavaScript reads the buyer's current account from `Liferay.CommerceContext` (api-usage skill, [API_USAGE_GUIDE.md](../api-usage/references/API_USAGE_GUIDE.md#4-the-current-commerce-account)).
 
 ### 5. Validation and Deployment
 - **Structural Integrity:** Verify the fragment is at `liferay/fragments/{collection-name}/{fragment-name}/` (no `fragments/` subfolder) and contains all mandatory files (including `configuration.json`).
@@ -88,7 +90,6 @@ Edit the files in place, keep the folder name (the fragment key) and run `deploy
 - Liferay Learn - Developing Page Fragments: https://learn.liferay.com/w/dxp/development/developing-page-fragments
 - Liferay Learn - Creating Form Fragments: https://learn.liferay.com/w/dxp/sites/creating-pages/page-fragments-and-widgets/using-fragments/using-form-fragments/creating-form-fragments
 - Lexicon/Clay Documentation: https://clayui.com/
-- Reference: Fragment Development Guide: `references/FRAGMENT_REFERENCE_GUIDE.md`
 - Reference: Configuration Types: `references/FRAGMENT_LFR_CONFIGURATION_TYPES.md`
 - Reference: Editable Types: `references/FRAGMENT_LFR_EDITABLE_TYPES.md`
 - Reference: Form Fragment Guide: `references/FORM_FRAGMENT_DEVELOPMENT_GUIDE.md`
