@@ -75,19 +75,24 @@ For anything beyond a small fix, write your plan as a comment on the issue first
 
 You need Git, Python 3.10 or newer, and for live checks [Liferay Docker Manager (LDM)](https://github.com/peterrichards-lr/liferay-docker-manager) with Docker. Node is needed for the MCP proxy (`index.js`).
 
-1. Clone the repository, switch to `develop` (a fresh clone checks out `master`, the release branch; all work starts from `develop`) and enable the hooks once:
+1. Clone the repository and switch to `develop` (a fresh clone checks out `master`, the release branch; all work starts from `develop`):
 
    ```bash
    git clone https://github.com/lr-timbraun/liferay-demo-agents.git
    cd liferay-demo-agents
    git switch develop
-   git config core.hooksPath .githooks
    ```
 
-2. Load your clone as the plugin, as described in the README under [Installation](README.md#-installation--linking): "Load a local clone" (Claude Code) or "Link a local clone" (Gemini CLI).
-3. Create a test workspace for live checks in `test-projects/<name>/` (git-ignored): an LDM project with the feature flags from the README, initialized with `/lda:init`. In Claude Code, register your clone in the workspace's `.claude/settings.json` as a `directory` marketplace and enable `lda@liferay-demo-agents`. Note that Claude Code installs a copy of the clone, not the clone itself, and updates that copy only when the version in `.claude-plugin/plugin.json` changes. To try local changes right away, start Claude Code with `claude --plugin-dir` instead.
+2. Run the setup script, preferably in a virtual environment (`python -m venv .venv`, then activate it):
 
-A setup script that does all of this in one step is planned in [#75](https://github.com/lr-timbraun/liferay-demo-agents/issues/75).
+   ```bash
+   python scripts/dev-setup.py --workspace <name>
+   ```
+
+   It checks the tools (Python and Git are required; LDM, Docker and Node are reported if missing), enables the Git hooks, installs the pinned dev tools from `requirements-dev.txt` (Ruff, pytest, the Playwright package the audit imports) and creates the git-ignored test workspace `test-projects/<name>/`, whose `.claude/settings.json` registers your clone as a `directory` marketplace and enables `lda@liferay-demo-agents`. Running it again changes nothing. Leave out `--workspace` if you keep your test workspace elsewhere.
+3. Open the test workspace in Claude Code and run `/lda:init` there to create its LDM project. For Gemini CLI, link the clone as described in the README under [Installation](README.md#-installation--linking) ("Link a local clone").
+
+**Trying a branch in Claude Code:** Claude Code installs a copy of the clone and updates it only when the version in `.claude-plugin/plugin.json` changes, which issue branches never do. With the CLI, start it with `claude --plugin-dir <clone>` to load the clone in place. In the VS Code extension, run `python scripts/dev-setup.py --skip-install --sync-plugin` after switching branches or editing: it replaces the installed copy with the clone's current files. Then reload the window. `claude plugin update lda@liferay-demo-agents` brings back the published copy.
 
 ## Branches
 

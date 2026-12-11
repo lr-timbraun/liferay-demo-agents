@@ -219,7 +219,7 @@ The sub-agents run in both CLIs, which reward different habits: Gemini CLI caps 
 
 Then run `python scripts/build-agents.py`. It writes `agents/` (Gemini CLI), `build/claude/agents/` (Claude Code, listed in `.claude-plugin/plugin.json`) and `templates/ORCHESTRATOR.<cli>.md`. Never edit those by hand: `python tests/dry_run_audit.py` fails when they are out of date. A workspace's `CLAUDE.md` and `GEMINI.md` import the shared `ORCHESTRATOR.md` plus their CLI's addendum, which `/lda:init` and `/lda:activate` refresh.
 
-**Regenerate automatically on commit.** Enable the repository's pre-commit hook once per clone:
+**Regenerate automatically on commit.** The repository's pre-commit hook does this. `python scripts/dev-setup.py` enables it, together with the rest of the development setup ([CONTRIBUTING.md](CONTRIBUTING.md#development-setup)); to enable only the hook:
 
 ```bash
 git config core.hooksPath .githooks
