@@ -96,7 +96,7 @@ gemini extensions link .
 ### 1. Verification
 Before starting, ensure you have the following installed and configured locally:
 *   **Blade CLI (8.0.1+):** Liferay Workspace tooling.
-*   **Liferay Docker Manager (LDM):** Local container orchestrator.
+*   **Liferay Docker Manager (LDM) (2.27.4+):** Local container orchestrator. [COMPATIBILITY.md](COMPATIBILITY.md#supported-ldm-versions) names the minimum and the version LDA was tested with.
 *   **Python (3.10+):** Available in your shell PATH (`python --version`).
 *   **GitHub CLI (`Optional, only required if you plan to use a github repository`):** Logged in (`gh auth status`) and configured for Git operations.
 *   **Playwright:** Python library installed (`pip install playwright` followed by `playwright install`).
