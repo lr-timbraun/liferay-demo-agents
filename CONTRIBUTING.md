@@ -75,19 +75,24 @@ For anything beyond a small fix, write your plan as a comment on the issue first
 
 You need Git, Python 3.10 or newer, and for live checks [Liferay Docker Manager (LDM)](https://github.com/peterrichards-lr/liferay-docker-manager) with Docker. Node is needed for the MCP proxy (`index.js`).
 
-1. Clone the repository, switch to `develop` (a fresh clone checks out `master`, the release branch; all work starts from `develop`) and enable the hooks once:
+1. Clone the repository and switch to `develop` (a fresh clone checks out `master`, the release branch; all work starts from `develop`):
 
    ```bash
    git clone https://github.com/lr-timbraun/liferay-demo-agents.git
    cd liferay-demo-agents
    git switch develop
-   git config core.hooksPath .githooks
    ```
 
-2. Load your clone as the plugin, as described in the README under [Installation](README.md#-installation--linking): "Load a local clone" (Claude Code) or "Link a local clone" (Gemini CLI).
-3. Create a test workspace for live checks in `test-projects/<name>/` (git-ignored): an LDM project with the feature flags from the README, initialized with `/lda:init`. In Claude Code, register your clone in the workspace's `.claude/settings.json` as a `directory` marketplace and enable `lda@liferay-demo-agents`. Note that Claude Code installs a copy of the clone, not the clone itself, and updates that copy only when the version in `.claude-plugin/plugin.json` changes. To try local changes right away, start Claude Code with `claude --plugin-dir` instead.
+2. Run the setup script, preferably in a virtual environment (`python -m venv .venv`, then activate it):
 
-A setup script that does all of this in one step is planned in [#75](https://github.com/lr-timbraun/liferay-demo-agents/issues/75).
+   ```bash
+   python scripts/dev-setup.py --workspace <name>
+   ```
+
+   It checks the tools (Python and Git are required; LDM, Docker and Node are reported if missing), enables the Git hooks, installs the pinned dev tools from `requirements-dev.txt` (Ruff, pytest, the Playwright package the audit imports) and creates the git-ignored test workspace `test-projects/<name>/`, whose `.claude/settings.json` registers your clone as a `directory` marketplace and enables `lda@liferay-demo-agents`. Running it again changes nothing. Leave out `--workspace` if you keep your test workspace elsewhere.
+3. Open the test workspace in Claude Code and run `/lda:init` there to create its LDM project. For Gemini CLI, link the clone as described in the README under [Installation](README.md#-installation--linking) ("Link a local clone").
+
+**Trying a branch in Claude Code:** Claude Code installs a copy of the clone and updates it only when the version in `.claude-plugin/plugin.json` changes, which issue branches never do. With the CLI, start it with `claude --plugin-dir <clone>` to load the clone in place. In the VS Code extension, run `python scripts/dev-setup.py --skip-install --sync-plugin` after switching branches or editing: it replaces the installed copy with the clone's current files. Then reload the window. `claude plugin update lda@liferay-demo-agents` brings back the published copy.
 
 ## Branches
 
@@ -132,7 +137,8 @@ A feature that is too big for one pull request is planned as a **parent issue** 
 - Each sub-issue still gets its own branch and pull request, into the feature branch. These pull requests say `Refs #N`: issues close only on merges into `develop`.
 - Merge `develop` into the feature branch at least weekly (merge, don't rebase: others build on the branch).
 - The final pull request into `develop` lists every sub-issue and the parent with `Closes`. It is squash-merged like any other; the individual steps stay visible in the merged sub-pull requests.
-- Feature branches aren't protected by a ruleset and don't close issues automatically yet ([#103](https://github.com/lr-timbraun/liferay-demo-agents/issues/103)); until then, keep to pull requests and passing checks by hand.
+- Feature branches are protected like `develop` (the ruleset in `.github/rulesets/feature-branches.json`): pull requests only, squash merges, a code-owner review, passing `audit` and `lint`, no force pushes. Deleting the branch after its final merge stays allowed. A merge into a feature branch closes no issue; the *Close issues on develop* workflow comments on every issue the pull request names, so the issue shows the step is in.
+- Changing the ruleset: edit the JSON file in a pull request; after the merge, the maintainer applies it with `gh api repos/lr-timbraun/liferay-demo-agents/rulesets/<id> --method PUT --input .github/rulesets/feature-branches.json` (the first time: `--method POST` on `.../rulesets`, without an id).
 
 ## Commits
 
@@ -273,9 +279,9 @@ Ideas that come up again and again, and what was decided. Don't propose them aga
 - **Releasing:**
   1. Cut `release/X.Y.Z` from `develop`. On it, set `X.Y.Z` in `.claude-plugin/plugin.json` and `gemini-extension.json`, and move the `Unreleased` entries of `CHANGELOG.md` into a new `X.Y.Z` section with the date. Then merge `master` into the release branch: `master` holds the merge commit of the previous release (and any hotfix), which `develop` lacks, and a pull request into `master` must be up to date with it. Everything on `master` is already on `develop` in its newest form, so in conflicts keep the release branch's side (`git merge -X ours master`). The release branch must then differ from `develop` only in the version and the changelog.
   2. Open a pull request from `release/X.Y.Z` into `master` and merge it with a merge commit (a release keeps its history).
-  3. Tag `vX.Y.Z` on the merge commit and publish a GitHub Release with the changelog section as notes. GitHub deletes the release branch.
+  3. Tag `vX.Y.Z` on the merge commit and push the tag (`git tag vX.Y.Z <merge commit>`, `git push origin vX.Y.Z`). The *Release* workflow checks that the tag is on `master`, that both manifests say `X.Y.Z` and that `CHANGELOG.md` has a dated `X.Y.Z` section, then publishes the GitHub Release "LDA X.Y.Z" with that section as notes. If the check fails, the run says why and nothing is published: delete the tag (`git push origin :refs/tags/vX.Y.Z`), fix the cause and tag again. To check a tag before pushing it, run `python scripts/release-notes.py vX.Y.Z`. GitHub deletes the release branch.
   4. Bring the changelog section over to `develop` (cherry-pick or a small pull request), never the version. `develop` moves on by itself: once the tag exists, the next development stamp switches to the next minor version.
-- A release workflow that checks the tag against the manifests and publishes the GitHub Release is planned in [#69](https://github.com/lr-timbraun/liferay-demo-agents/issues/69).
+- **Release candidates:** to let testers install what `develop` holds before a release, tag a commit on `develop` as `vX.Y.Z-rc.N` (N from 1), where `X.Y.Z` is the release `develop` leads to (its manifests say `X.Y.Z-dev.<n>`). The *Release* workflow publishes it as a pre-release with the `Unreleased` entries as notes. Release candidates don't count as releases: `develop` keeps its next release, and the version stamp ignores `-rc` tags.
 
 ## AI-assisted contributions
 

@@ -123,3 +123,76 @@ def test_compatibility_detects_a_missing_row():
 def test_repository_compatibility_matches_requirements(monkeypatch):
     monkeypatch.undo()
     assert lv.compatibility_problems((ROOT / "COMPATIBILITY.md").read_text(encoding="utf-8")) == []
+
+
+def _tags(*names):
+    # Release tags plus the noise Docker Hub also returns for a '<year>.q' filter.
+    return [*names, "2026.q4.3-slim", "2026.q4.3-d11.0.36-20261210100545", "7.4.13.nightly", "latest"]
+
+
+def test_policy_picks_two_quarterlies_and_the_lts():
+    tags = _tags("2026.q4.2", "2026.q4.3", "2026.q3.9", "2026.q3.10", "2026.q2.20", "2026.q1.15-lts", "2025.q1.30-lts")
+    assert lv.supported_from_tags(tags) == [
+        {"version": "2026.Q4.3", "tag": "2026.q4.3", "why": "Latest quarterly release"},
+        {"version": "2026.Q3.10", "tag": "2026.q3.10", "why": "Previous quarterly release"},
+        {"version": "2026.Q1.15 LTS", "tag": "2026.q1.15-lts", "why": "Latest LTS release"},
+    ]
+
+
+def test_policy_new_patch_replaces_the_old_one():
+    tags = _tags("2026.q4.3", "2026.q4.4", "2026.q3.10", "2026.q1.15-lts")
+    assert [item["tag"] for item in lv.supported_from_tags(tags)] == ["2026.q4.4", "2026.q3.10", "2026.q1.15-lts"]
+
+
+def test_policy_lts_among_the_latest_two_is_listed_once():
+    tags = _tags("2027.q1.0-lts", "2026.q4.5", "2026.q3.12", "2026.q1.16-lts")
+    assert lv.supported_from_tags(tags) == [
+        {"version": "2027.Q1.0 LTS", "tag": "2027.q1.0-lts", "why": "Latest quarterly release"},
+        {"version": "2026.Q4.5", "tag": "2026.q4.5", "why": "Previous quarterly release"},
+    ]
+
+
+def test_policy_without_release_tags():
+    assert lv.supported_from_tags(_tags()) == []
+
+
+def test_policy_on_the_current_list_is_stable():
+    tags = _tags(*(item["tag"] for item in lv.SUPPORTED_VERSIONS))
+    assert lv.supported_from_tags(tags) == [
+        {key: item[key] for key in ("version", "tag", "why")} for item in lv.SUPPORTED_VERSIONS
+    ]
+
+
+RESULTS = """## Results per skill
+
+| Skill | {v} | Known limits |
+| --- | {sep} | --- |
+| `page-creation` | {cells} | |
+| `create-fragment` | {cells} | Needs JSON-WS |
+"""
+
+
+def _results(versions=None, cells="Not run yet"):
+    versions = versions or [item["version"] for item in lv.SUPPORTED_VERSIONS]
+    return RESULTS.format(
+        v=" | ".join(versions), sep=" | ".join("---" for _ in versions), cells=" | ".join(cells for _ in versions)
+    )
+
+
+def test_results_table_matching_skills_and_versions():
+    assert lv.results_problems(_results(), {"page-creation", "create-fragment"}) == []
+
+
+def test_results_table_missing_and_unknown_skills():
+    problems = lv.results_problems(_results(), {"page-creation", "liferay-objects"})
+    assert any("no row for the skill 'liferay-objects'" in p for p in problems)
+    assert any("'create-fragment', which is not a skill" in p for p in problems)
+
+
+def test_results_table_columns_follow_supported_versions():
+    problems = lv.results_problems(_results(versions=["2025.Q1.0"]), {"page-creation", "create-fragment"})
+    assert any("columns are" in p for p in problems)
+
+
+def test_results_table_missing():
+    assert lv.results_problems("## Supported versions\n", {"x"}) == ["no '## Results per skill' section"]

@@ -1,6 +1,6 @@
 # Liferay Demo Agent Framework
 
-> ℹ️ **Community project:** LDA is **not** an official Liferay product and is **not supported by Liferay**. Please don't contact Liferay Support about it; report problems in this repository's [issues](https://github.com/lr-timbraun/liferay-demo-agents/issues). See [About this project](#-about-this-project).
+> ℹ️ **Community project:** LDA is **not** an official Liferay product and is **not supported by Liferay**. Please don't contact Liferay Support about it; report problems in this repository's [issues](https://github.com/lr-timbraun/liferay-demo-agents/issues). See [About this project](#ℹ️-about-this-project).
 
 > ⚠️ **Gemini CLI is not actively maintained.** Google has deprecated Gemini CLI. LDA still ships the Gemini CLI extension and it may keep working, but changes are only required to be tested in Claude Code; Gemini CLI is tested when it is available, without blocking anything. Open Gemini CLI checks are collected in [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166). Use Claude Code for new projects.
 
@@ -219,7 +219,7 @@ The sub-agents run in both CLIs, which reward different habits: Gemini CLI caps 
 
 Then run `python scripts/build-agents.py`. It writes `agents/` (Gemini CLI), `build/claude/agents/` (Claude Code, listed in `.claude-plugin/plugin.json`) and `templates/ORCHESTRATOR.<cli>.md`. Never edit those by hand: `python tests/dry_run_audit.py` fails when they are out of date. A workspace's `CLAUDE.md` and `GEMINI.md` import the shared `ORCHESTRATOR.md` plus their CLI's addendum, which `/lda:init` and `/lda:activate` refresh.
 
-**Regenerate automatically on commit.** Enable the repository's pre-commit hook once per clone:
+**Regenerate automatically on commit.** The repository's pre-commit hook does this. `python scripts/dev-setup.py` enables it, together with the rest of the development setup ([CONTRIBUTING.md](CONTRIBUTING.md#development-setup)); to enable only the hook:
 
 ```bash
 git config core.hooksPath .githooks

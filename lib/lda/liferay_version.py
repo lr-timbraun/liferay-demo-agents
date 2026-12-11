@@ -96,6 +96,31 @@ def upgrade_target(current):
     return max(newer, key=lambda item: item.key)
 
 
+_RELEASE_TAG = re.compile(r"\d{4}\.q[1-4]\.\d+(-lts)?")
+
+
+def supported_from_tags(tags):
+    """The versions the policy in COMPATIBILITY.md supports, given the liferay/dxp image tags: the newest patch of
+    the latest two quarterly releases, plus the newest patch of the latest LTS release if it isn't one of them.
+    Entries are shaped like SUPPORTED_VERSIONS; other tags (nightlies, -slim, dated builds) are ignored (#80)."""
+    newest = {}
+    for tag in tags:
+        if not _RELEASE_TAG.fullmatch(tag):
+            continue
+        version = parse(tag)
+        known = newest.get(version.quarterly)
+        if known is None or version.patch > known.patch or (version.patch == known.patch and version.lts):
+            newest[version.quarterly] = version
+    quarterlies = sorted(newest.values(), key=lambda v: v.key, reverse=True)
+    # strict=False: fewer than two quarterly releases leaves fewer entries
+    roles = ("Latest quarterly release", "Previous quarterly release")
+    chosen = list(zip(quarterlies, roles, strict=False))
+    lts = next((v for v in quarterlies if v.lts), None)
+    if lts is not None and all(v.quarterly != lts.quarterly for v, _ in chosen):
+        chosen.append((lts, "Latest LTS release"))
+    return [{"version": v.label, "tag": v.tag, "why": why} for v, why in chosen]
+
+
 def _read_meta(root):
     path = Path(root) / "meta"
     if not path.exists():
@@ -167,6 +192,38 @@ def compatibility_problems(text):
                 f"row {index + 1}: the table has {' / '.join(found) if found else 'nothing'}, "
                 f"lib/lda/requirements.py SUPPORTED_VERSIONS has {' / '.join(wanted) if wanted else 'nothing'}"
             )
+    return problems
+
+
+#: Skills whose scripts don't call Liferay, so they get no row in "Results per skill".
+LOCAL_SKILLS = {"browser-use", "demo-planning"}
+
+
+def results_problems(text, skills):
+    """Where the 'Results per skill' table of COMPATIBILITY.md is incomplete: its version columns must be the
+    supported versions, in order, and it must have one row for each of `skills` (the skills with scripts that call
+    Liferay) and none for other names. An empty list when it matches."""
+    section = re.search(r"^## Results per skill\s*$(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    if not section:
+        return ["no '## Results per skill' section"]
+    table = [line.strip() for line in section.group(1).splitlines() if line.strip().startswith("|")]
+    if len(table) < 2:
+        return ["'Results per skill' has no table"]
+    header = [cell.strip() for cell in table[0].strip("|").split("|")]
+    problems = []
+    expected_header = ["Skill", *(item["version"] for item in SUPPORTED_VERSIONS), "Known limits"]
+    if header != expected_header:
+        problems.append(f"'Results per skill' columns are {' / '.join(header)}, expected {' / '.join(expected_header)}")
+    rows = [cell.strip() for line in table[2:] for cell in [line.strip("|").split("|")[0]]]
+    names = [row.strip("`") for row in rows]
+    for name in sorted(set(skills) - set(names)):
+        problems.append(f"'Results per skill' has no row for the skill '{name}'")
+    for name in sorted(set(names) - set(skills)):
+        problems.append(f"'Results per skill' has a row for '{name}', which is not a skill with scripts")
+    for line in table[2:]:
+        cells = line.strip("|").split("|")
+        if len(cells) != len(expected_header):
+            problems.append(f"'Results per skill' row '{cells[0].strip()}' has {len(cells)} cells")
     return problems
 
 
