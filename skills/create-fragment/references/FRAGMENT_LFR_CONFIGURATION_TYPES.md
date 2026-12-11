@@ -414,3 +414,27 @@ A dialog for selecting a navigation menu from the Liferay instance.
         "type": "navigationMenuSelector"
     }
     ```
+-   **Rendering:** the template reads the selected menu through the variable `<field name>Object` (here `navigationMenuObject`), never through an API call. Its `navItems` are the menu's top-level items, already resolved for the current language, page and user. Each item has `getName()`, `getURL()`, `getTarget()`, `isSelected()` (the current page), `hasChildren()` and `getChildren()`. Render a submenu entry (an item with children) as a toggle, not a link. Verified on 2026.Q4.2.
+    ```html
+    <nav class="acme-header__nav">
+      <ul>
+      [#if navigationMenuObject?? && navigationMenuObject.navItems??]
+        [#list navigationMenuObject.navItems as navItem]
+          <li class="${navItem.isSelected()?then('active', '')}">
+          [#if navItem.hasChildren()]
+            <button type="button" aria-expanded="false">${navItem.getName()}</button>
+            <ul>
+            [#list navItem.getChildren() as child]
+              <li><a href="${child.getURL()}" ${child.getTarget()}>${child.getName()}</a></li>
+            [/#list]
+            </ul>
+          [#else]
+            <a href="${navItem.getURL()}" ${navItem.getTarget()}>${navItem.getName()}</a>
+          [/#if]
+          </li>
+        [/#list]
+      [/#if]
+      </ul>
+    </nav>
+    ```
+-   **Setting it on a page:** the layout file names the menu by its ERC: `"config": {"navigationMenu": {"menu": "ACME_MAIN_NAVIGATION"}}`.

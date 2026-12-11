@@ -70,7 +70,7 @@ Decide which kind of component each part of a page or feature is before writing 
 4.  **Microservice:** only for logic that must run on the server when data changes (object actions, workflow actions, validation rules).
 
 **Designed sections are custom fragments.** The built-in presentational fragments (Card, Banner Slider, Slider, the built-in headers and footers) look generic and can't carry the demo's design: never use them. In particular:
-*   **Header and footer** are one custom fragment each, placed on the master page, never a stack of built-in fragments. The header holds the logo, its layout and styling, and a drop zone where the master page places a Menu Display of the site's navigation menu; the footer the same for its links.
+*   **Header and footer** are one custom fragment each, placed on the master page, never a stack of built-in fragments. Each renders its own navigation: a `navigationMenuSelector` configuration field takes the site navigation menu, and the fragment's template renders its items in the fragment's own markup (desktop menu, submenus, mobile burger), so the design is not limited by a built-in menu.
 *   **Cards, banners, heroes and teasers** are custom fragments. Cards in a Collection Display are a custom card fragment whose editables the Collection Display maps to the item's fields.
 
 Give each component **one purpose**. Don't build one component that serves two different jobs, such as one custom element for a summary card on one page and a form on another: build two, each with its own spec. When the same section differs between pages only in texts, images or options, that is one fragment with configuration fields, not two components.

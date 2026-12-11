@@ -5,6 +5,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 ## [Unreleased]
 
 ### Added
+- **Navigation menu fields in custom fragments** (`page-creation`, `create-fragment`): a layout file sets a fragment's `navigationMenuSelector` field with `{"menu": "<navigation menu ERC>"}`, and the fragment renders the menu's items from `<field>Object.navItems` in its own markup.
 - **LDA update check** (`init`, `resume`, `activate`, preflight): they say when a newer LDA is published (the latest release, or `develop`'s version for a development build) and give the update commands; offline, they continue with "could not check for LDA updates".
 - **Supported LDM versions** (`init`, `resume`, `activate`, preflight): LDA needs LDM 2.27.4 or newer. `COMPATIBILITY.md` names the minimum and the version LDA was tested with; the preflight fails on an older LDM and warns on a newer, untested one, and init, resume and activate say so when they offer an LDM update. A daily check opens an issue when LDM releases a version newer than the tested one.
 - **Preflight during the build** (`orchestrator`, `workspace-snapshots`): the orchestrator runs the preflight when the build starts in a session without `/lda:resume`, and whenever a sub-agent or script reports that Liferay does not answer or an `/o/` API returns 404; it then tells you the preflight's fix instead of letting agents poll or retry. Sub-agents report such errors after one retry. `snapshot.py take` runs the preflight before the snapshot (no snapshot of a broken stack) and after Liferay's restart.
@@ -33,6 +34,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 - **Validation rules for microservices:** both templates have an `objectValidationRule` route, and `deploy_microservice.py` wires the rules listed in `object-validation-rules.json` to their objects. Liferay waits for the answer and blocks the save with the rule's error message.
 
 ### Changed
+- **Smallest component that fully fits** (`spec-creation`, orchestrator): Phase 1 settles each component's kind before writing tasks: the smallest kind that fully meets the storyboard's requirements, one purpose each. Header, footer, cards, banners and heroes are custom fragments, never the built-in Card, Banner Slider, Slider or built-in headers and footers; headers and footers render their navigation menu from a menu configuration field.
 
 - **Missing tools stop the workspace setup** (`init`, `activate`): when Blade CLI, LDM or Python is not on PATH, the setup stops and tells you how to install it, instead of looking for another copy, such as a Blade jar bundled with an IDE plugin. On Windows, Blade's launcher `blade.cmd` counts.
 - **Sub-agents get only the tools they use** (Claude Code): every agent file lists its tools (file tools, the shell and skills; the Liferay API proxy for the agents that look things up in Liferay; web fetching for the site-copy-agent). Before, every agent carried the definitions of all tools of the session, such as browser and desktop control, which every turn sent again.
