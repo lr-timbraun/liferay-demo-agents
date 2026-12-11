@@ -31,7 +31,7 @@ You MUST NOT attempt to write Object creation or population scripts from memory.
 - **Step 1: Definition:** Use the JSON structure in `templates/object-definition.json` to construct your payload.
   - Run the automated script from the project root, where `<skill_dir>` is this skill's own directory (the directory this `SKILL.md` was loaded from): `python <skill_dir>/scripts/create-object-definition.py <path_to_payload.json>`
   - This script handles both the creation and publication of the Object. Running it again finds the existing object by name and publishes it if needed.
-  - When the spec's Permissions give Guest view, add `"guestView": true` to the payload: the script grants it and checks it as a guest. Permissions for other roles belong in role files (user-permission-management skill); the users script checks them as each demo user.
+  - When the spec's Permissions give Guest view, add `"guestView": true` to the payload: the script grants it and checks it as a guest. When they give Guest add (visitors submit a page's form), add `"guestAdd": true`. Permissions for other roles belong in role files (user-permission-management skill); the users script checks them as each demo user.
 - **Step 2: Population:** Use the pattern in `OBJECT_ENTRY_POPULATION.md` to generate and submit industry-specific demo data.
 
 ### 3b. Demo-Day Dates

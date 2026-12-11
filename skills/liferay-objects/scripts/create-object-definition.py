@@ -99,6 +99,11 @@ def main():
     if not isinstance(guest_view, bool):
         print("Error: 'guestView' must be true or false")
         sys.exit(1)
+    # Also LDA's own: visitors who are not signed in may add entries (they see and can submit the object's forms)
+    guest_add = payload.pop("guestAdd", False)
+    if not isinstance(guest_add, bool):
+        print("Error: 'guestAdd' must be true or false")
+        sys.exit(1)
 
     print(f"Connecting to Liferay instance at {host}...")
 
@@ -140,6 +145,19 @@ def main():
 
     if guest_view:
         grant_guest_view(host, definition_id)
+    if guest_add:
+        grant_guest_add(definition_id)
+
+
+def grant_guest_add(definition_id):
+    """Guest may add entries: Liferay shows an object's form only to users with this permission (2026.Q4.2)."""
+    liferay = Liferay()
+    resource = f"com.liferay.object#{definition_id}"
+    added = roles.grant(liferay, "Guest", resource, ["ADD_OBJECT_ENTRY"])
+    if not roles.holds(roles.find(liferay, "Guest"), resource, "ADD_OBJECT_ENTRY"):
+        print("Error: Guest still has no permission to add entries.")
+        sys.exit(1)
+    print("[SUCCESS] Guests may add entries" + (" (granted)." if added else " (already granted)."))
 
 
 def grant_guest_view(host, definition_id):
