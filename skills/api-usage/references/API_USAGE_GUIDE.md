@@ -37,3 +37,17 @@ Accept-Language: en-US              (optional: the language of localized fields)
 *   **Custom objects:** `/o/c/{pluralObjectName}`, e.g. `/o/c/claims`
 *   **Accounts:** `/o/headless-admin-user/v1.0/accounts`
 *   **Workflow tasks:** `/o/headless-admin-workflow/v1.0/workflow-tasks/{id}/change-transition`
+
+---
+
+## 4. The Current Commerce Account
+
+On a site with a commerce channel, browser code (fragment JavaScript, custom elements) reads the buyer's current account and the channel from `Liferay.CommerceContext`. Pass them as filters to the commerce delivery APIs. Sites without a channel have no `Liferay.CommerceContext`. Verified on 2026.Q4.2:
+
+```javascript
+const context = Liferay.CommerceContext;
+if (context && context.account) {
+  const accountId = context.account.accountId;       // also context.account.accountName
+  const channelId = context.commerceChannelId;
+}
+```
