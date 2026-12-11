@@ -81,8 +81,10 @@ The token decides whose permissions the call back has.
 | Call | Token of |
 | --- | --- |
 | Object action | the user who triggered the event |
-| Workflow action | the task's **first assignee**, when that is a user; otherwise (a role assignment, or no task) Liferay's `default-service-account` |
+| Workflow action | the user the task is **assigned to when the action runs** (after a reassignment, the new assignee; with several assignees, the first entry), when that is a user; otherwise (a role assignment, or no task) Liferay's `default-service-account`. Never the user who completes the task. |
 | Validation rule | `default-service-account` |
+
+Liferay's `FunctionActionExecutorImpl` (in `portal-workflow-kaleo-runtime-impl`) takes the first entry of the task's assignee list as it stands when the action runs.
 
 For a workflow action that takes a transition, assign the task to `<assignments><user/></assignments>`. Liferay then assigns the creator of the entry, and the transition runs as that user. With a role assignment the token belongs to `default-service-account`, and taking the transition fails with 403.
 
