@@ -9,7 +9,7 @@ Run it from the workspace root after Liferay has booted: at /lda:init and /lda:a
 /lda:resume, after an upgrade, before and after each snapshot, before the build, and whenever a build script reports that
 Liferay does not answer. It reports the Liferay version and warns, without failing, when LDA does not support it
 (COMPATIBILITY.md). It fails when LDM is older than LDA needs and warns when it is newer than the version LDA was
-tested with. It checks the admin login, every required feature flag (read from the page's Liferay.FeatureFlags, so it
+tested with, and warns when a newer LDA is published (or the check could not run). It checks the admin login, every required feature flag (read from the page's Liferay.FeatureFlags, so it
 proves the flag is active, not only written), the fragment propagation configuration, the APIs the scripts use, search, the available languages, and for each microservice its container
 (stopped, unhealthy or holding routes from before Liferay's start) and OAuth scope grants (which Liferay can drop when
 it starts). It changes nothing.
@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import env, ldm, ldm_version, liferay_version, microservices
+from lda import version as lda_version
 from lda.requirements import OPTIONAL_FLAGS, OSGI_CONFIGS, REQUIRED_APIS, REQUIRED_FLAGS
 from lda.rest import Liferay
 
@@ -78,6 +79,9 @@ def main():
             f"  warn  Liferay {version.label} is not a version LDA supports, so it is untested (from the {source}). "
             f"Supported: {liferay_version.supported_labels()}. The upgrade skill moves a workspace to one of them."
         )
+
+    lda_state, lda_line = lda_version.check_line()
+    print(f"  {'ok  ' if lda_state == 'current' else 'warn'}  {lda_line}")
 
     ldm_found, reason = ldm_version.installed()
     if ldm_found is None:
