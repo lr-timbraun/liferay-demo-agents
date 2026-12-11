@@ -34,4 +34,4 @@ When Liferay ships a new patch, quarterly or LTS release:
 2. Run the version test suite on the new versions.
 3. Record the results here, and open issues for every failure.
 
-A weekly check that opens an issue when a new release changes the list is planned in [#80](https://github.com/lr-timbraun/liferay-demo-agents/issues/80).
+A weekly check (`.github/workflows/liferay-releases.yml`) reads the `liferay/dxp` tags on Docker Hub and opens an issue, "Liferay releases changed the supported versions", when a new release changes the list. To run the same comparison locally: `python scripts/check-liferay-releases.py`.

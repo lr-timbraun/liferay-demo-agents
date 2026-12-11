@@ -96,6 +96,31 @@ def upgrade_target(current):
     return max(newer, key=lambda item: item.key)
 
 
+_RELEASE_TAG = re.compile(r"\d{4}\.q[1-4]\.\d+(-lts)?")
+
+
+def supported_from_tags(tags):
+    """The versions the policy in COMPATIBILITY.md supports, given the liferay/dxp image tags: the newest patch of
+    the latest two quarterly releases, plus the newest patch of the latest LTS release if it isn't one of them.
+    Entries are shaped like SUPPORTED_VERSIONS; other tags (nightlies, -slim, dated builds) are ignored (#80)."""
+    newest = {}
+    for tag in tags:
+        if not _RELEASE_TAG.fullmatch(tag):
+            continue
+        version = parse(tag)
+        known = newest.get(version.quarterly)
+        if known is None or version.patch > known.patch or (version.patch == known.patch and version.lts):
+            newest[version.quarterly] = version
+    quarterlies = sorted(newest.values(), key=lambda v: v.key, reverse=True)
+    # strict=False: fewer than two quarterly releases leaves fewer entries
+    roles = ("Latest quarterly release", "Previous quarterly release")
+    chosen = list(zip(quarterlies, roles, strict=False))
+    lts = next((v for v in quarterlies if v.lts), None)
+    if lts is not None and all(v.quarterly != lts.quarterly for v, _ in chosen):
+        chosen.append((lts, "Latest LTS release"))
+    return [{"version": v.label, "tag": v.tag, "why": why} for v, why in chosen]
+
+
 def _read_meta(root):
     path = Path(root) / "meta"
     if not path.exists():
