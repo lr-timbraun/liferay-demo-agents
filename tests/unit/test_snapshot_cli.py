@@ -44,6 +44,9 @@ def commands(monkeypatch):
     return calls, fail
 
 
+PREFLIGHT_CALL = [sys.executable, str(cli.PREFLIGHT)]
+
+
 def test_default_name_is_timestamped():
     assert cli.default_name(datetime.datetime(2026, 12, 11, 9, 5, 7)) == "pre_testing_state_20261211_090507"
 
@@ -74,15 +77,43 @@ def test_take_stops_liferay_only_and_starts_it_again(workspace, commands, monkey
 
     monkeypatch.setattr(cli, "take_snapshot", fake_take)
     assert cli.take("fresh") == 0
-    assert calls == [["ldm", "start", "demo", "liferay", "-y"]]
+    assert calls == [PREFLIGHT_CALL, ["ldm", "start", "demo", "liferay", "-y"], PREFLIGHT_CALL]
 
 
 def test_take_starts_liferay_even_when_the_snapshot_fails(workspace, commands, monkeypatch, capsys):
     calls, _ = commands
     monkeypatch.setattr(cli, "take_snapshot", lambda report, name: report.add(False, "snapshot"))
     assert cli.take("fresh") == 1
-    assert calls == [["ldm", "start", "demo", "liferay", "-y"]]
+    assert calls[1] == ["ldm", "start", "demo", "liferay", "-y"]
     assert "Snapshot failed" in capsys.readouterr().out
+
+
+def test_take_snapshots_nothing_when_the_preflight_fails(workspace, commands, monkeypatch, capsys):
+    calls, fail = commands
+    fail.add((sys.executable,))
+    taken = []
+    monkeypatch.setattr(cli, "take_snapshot", lambda report, name: taken.append(name))
+    assert cli.take("fresh") == 1
+    assert taken == []
+    assert calls == [PREFLIGHT_CALL]
+    assert "No snapshot" in capsys.readouterr().out
+
+
+def test_take_fails_when_the_preflight_after_the_restart_fails(workspace, commands, monkeypatch):
+    calls, fail = commands
+    preflights = []
+
+    def fake_run(command, timeout=600):
+        calls.append([str(part) for part in command])
+        if command[0] == sys.executable:
+            preflights.append(1)
+            return len(preflights) == 1  # passes before the snapshot, fails after the restart
+        return True
+
+    monkeypatch.setattr(cli, "run", fake_run)
+    monkeypatch.setattr(cli, "take_snapshot", lambda report, name: report.add(True, "snapshot"))
+    assert cli.take("fresh") == 1
+    assert len(preflights) == 2
 
 
 @pytest.mark.parametrize("database", ["false", None])
