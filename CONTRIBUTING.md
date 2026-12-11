@@ -137,7 +137,8 @@ A feature that is too big for one pull request is planned as a **parent issue** 
 - Each sub-issue still gets its own branch and pull request, into the feature branch. These pull requests say `Refs #N`: issues close only on merges into `develop`.
 - Merge `develop` into the feature branch at least weekly (merge, don't rebase: others build on the branch).
 - The final pull request into `develop` lists every sub-issue and the parent with `Closes`. It is squash-merged like any other; the individual steps stay visible in the merged sub-pull requests.
-- Feature branches aren't protected by a ruleset and don't close issues automatically yet ([#103](https://github.com/lr-timbraun/liferay-demo-agents/issues/103)); until then, keep to pull requests and passing checks by hand.
+- Feature branches are protected like `develop` (the ruleset in `.github/rulesets/feature-branches.json`): pull requests only, squash merges, a code-owner review, passing `audit` and `lint`, no force pushes. Deleting the branch after its final merge stays allowed. A merge into a feature branch closes no issue; the *Close issues on develop* workflow comments on every issue the pull request names, so the issue shows the step is in.
+- Changing the ruleset: edit the JSON file in a pull request; after the merge, the maintainer applies it with `gh api repos/lr-timbraun/liferay-demo-agents/rulesets/<id> --method PUT --input .github/rulesets/feature-branches.json` (the first time: `--method POST` on `.../rulesets`, without an id).
 
 ## Commits
 
