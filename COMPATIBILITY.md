@@ -1,6 +1,6 @@
-# Supported Liferay Versions
+# Supported Liferay and LDM Versions
 
-LDA builds demos through Liferay's APIs, and those APIs change between releases. This page lists the Liferay DXP versions LDA supports and tests against, and the result of the latest test run on each.
+LDA builds demos through Liferay's APIs, and those APIs change between releases. This page lists the Liferay DXP versions LDA supports and tests against, the result of the latest test run on each, and the LDM versions LDA works with.
 
 ## Policy
 
@@ -44,6 +44,20 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 | `user-permission-management` | Not run yet | Not run yet | Not run yet | |
 | `workspace-snapshots` | Not run yet | Not run yet | Not run yet | |
 
+## Supported LDM versions
+
+LDA runs every workspace with [Liferay Docker Manager (LDM)](https://github.com/peterrichards-lr/liferay-docker-manager) and relies on its behavior: the project layout, snapshots and restores, and the containers and routes of microservices. Some LDM bugs need workarounds in LDA, so LDA names the LDM versions it works with:
+
+| LDM | Version | Meaning |
+| --- | --- | --- |
+| Minimum | 2.27.4 | The oldest release LDA works with. The preflight fails on an older one and names the update command. |
+| Tested | 2.27.4 | The newest release a test run passed on. Newer releases should work; the preflight and `/lda:init` say when yours is newer. |
+
+- An LDM release is **supported once a test run passes on it**; then it becomes the tested version. Releases between the minimum and the tested version are expected to work but aren't tested again.
+- When an LDM release fixes a bug LDA works around, the minimum moves up to that release and the workaround is removed.
+- Every test run (the version test suite and the release test) records the LDM version it ran on.
+- `MIN_LDM_VERSION` and `TESTED_LDM_VERSION` in `lib/lda/requirements.py` must name the same versions as this table (the audit fails when they differ). To see them and your installed version: `python lib/lda/ldm_version.py`.
+
 ## Keeping this list current
 
 When Liferay ships a new patch, quarterly or LTS release:
@@ -53,3 +67,5 @@ When Liferay ships a new patch, quarterly or LTS release:
 3. Record the results here, and open issues for every failure.
 
 A weekly check (`.github/workflows/liferay-releases.yml`) reads the `liferay/dxp` tags on Docker Hub and opens an issue, "Liferay releases changed the supported versions", when a new release changes the list. To run the same comparison locally: `python scripts/check-liferay-releases.py`.
+
+A daily check (`.github/workflows/ldm-releases.yml`) reads LDM's latest release on GitHub and opens an issue, "New LDM release: test LDA on it", when it is newer than the tested version. After a test run passes on it, raise `TESTED_LDM_VERSION` and the table above. To check locally: `python scripts/check-ldm-releases.py`.

@@ -1,6 +1,6 @@
 """
 What an LDA workspace needs from Liferay: one list for the scaffold (which writes the settings before Liferay
-starts) and the preflight (which checks the running instance), and the Liferay versions LDA supports.
+starts) and the preflight (which checks the running instance), and the Liferay and LDM versions LDA supports.
 """
 
 # The Liferay DXP versions LDA supports and tests (policy and test results: COMPATIBILITY.md, whose table must list
@@ -12,6 +12,13 @@ SUPPORTED_VERSIONS = [
     {"version": "2026.Q3.10", "tag": "2026.q3.10", "why": "Previous quarterly release"},
     {"version": "2026.Q1.15 LTS", "tag": "2026.q1.15-lts", "why": "Latest LTS release"},
 ]
+
+# The LDM versions LDA works with (policy: COMPATIBILITY.md, "Supported LDM versions", which must name the same two;
+# the audit checks it). MIN_LDM_VERSION is the oldest release whose behavior LDA relies on: the preflight fails below
+# it. TESTED_LDM_VERSION is the newest release a test run passed on: the preflight warns above it, and the weekly
+# check (scripts/check-ldm-releases.py) opens an issue when LDM releases a newer one (lib/lda/ldm_version.py).
+MIN_LDM_VERSION = "2.27.4"  # fixes the service address (#157) and uppercase image names (#159)
+TESTED_LDM_VERSION = "2.27.4"
 
 # Feature flags every LDA workspace needs. The scaffold adds them to files/portal-ext.properties; the preflight
 # reads their state from the page's Liferay.FeatureFlags.

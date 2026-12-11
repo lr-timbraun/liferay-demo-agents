@@ -24,7 +24,7 @@ from pathlib import Path
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import agent_build, liferay_version, markdown_links, page_catalog, registry
+from lda import agent_build, ldm_version, liferay_version, markdown_links, page_catalog, registry
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = ROOT / "skills"
@@ -684,11 +684,16 @@ def check_scaffold_paths(r):
 
 def check_supported_versions(r):
     """COMPATIBILITY.md lists exactly the supported Liferay versions of lib/lda/requirements.py, and its
-    'Results per skill' table has a column for each of them and a row for each skill with scripts (#76)."""
-    check = "Supported Liferay versions"
+    'Results per skill' table has a column for each of them and a row for each skill with scripts (#76), and its
+    'Supported LDM versions' table names MIN_LDM_VERSION and TESTED_LDM_VERSION (#209)."""
+    check = "Supported Liferay and LDM versions"
     text = read(ROOT / "COMPATIBILITY.md")
     skills = {p.parent.parent.name for p in SKILLS_DIR.glob("*/scripts/*.py")} - liferay_version.LOCAL_SKILLS
-    problems = liferay_version.compatibility_problems(text) + liferay_version.results_problems(text, skills)
+    problems = (
+        liferay_version.compatibility_problems(text)
+        + liferay_version.results_problems(text, skills)
+        + ldm_version.compatibility_problems(text)
+    )
     for problem in problems:
         r.error(check, "COMPATIBILITY.md", problem)
     if not problems:
@@ -765,7 +770,7 @@ CHECKS = [
     ("Linters vs templates", check_linters),
     ("Script discoverability", check_unreferenced_scripts),
     ("Scaffold paths", check_scaffold_paths),
-    ("Supported Liferay versions", check_supported_versions),
+    ("Supported Liferay and LDM versions", check_supported_versions),
 ]
 
 
