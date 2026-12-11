@@ -1,14 +1,15 @@
 name: Close issues on develop
 
 # GitHub closes issues named with "Closes #N" only when a pull request is merged into the default branch, which is
-# master. Work is merged into develop, so this workflow closes them there: every issue the pull request names with
-# Closes, Fixes or Resolves (any case, also -s/-d forms) is closed as completed with a comment naming the pull
-# request. Issues that are already closed are left alone. It also sets their LDA Roadmap Status to Done
+# master. Work is merged into develop, so this workflow closes them there: every issue the pull request body names on
+# a line that starts with Closes, Fixes or Resolves (any case, also -s/-d forms; e.g. `Closes #12`) is closed as
+# completed with a comment naming the pull request. Mentions in sentences ("the release that fixes #12") and in the
+# title don't count (#220). Issues that are already closed are left alone. It also sets their LDA Roadmap Status to Done
 # (.github/scripts/roadmap-status.js, needs the ROADMAP_TOKEN secret), because closes made with this workflow's token
 # don't trigger the Roadmap status workflow.
 #
 # A merge into a feature branch (feature/<issue>-<slug>, see CONTRIBUTING, "Larger features") closes nothing: the
-# feature's final pull request into develop does. Each issue the pull request names (Refs or Closes) gets a comment
+# feature's final pull request into develop does. Each issue named on a Refs or Closes line gets a comment
 # that its step is merged into the feature branch, so the issue shows its progress.
 
 on:
@@ -38,10 +39,10 @@ jobs:
         with:
           script: |
             const pr = context.payload.pull_request;
-            const text = `${pr.title}\n${pr.body || ''}`;
+            const text = pr.body || '';
             const base = pr.base.ref;
             if (base.startsWith('feature/')) {
-              const named = /\b(?:refs?|close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gi;
+              const named = /^[ \t]*(?:refs?|close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gim;
               const numbers = [...new Set([...text.matchAll(named)].map(m => Number(m[1])))];
               for (const number of numbers) {
                 try {
@@ -61,7 +62,7 @@ jobs:
             }
             // Loaded only here: a feature branch cut before the module existed has no copy of it.
             const roadmap = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/roadmap-status.js`);
-            const pattern = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gi;
+            const pattern = /^[ \t]*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gim;
             const numbers = [...new Set([...text.matchAll(pattern)].map(m => Number(m[1])))];
             if (numbers.length === 0) {
               core.info('The pull request names no issues to close');
