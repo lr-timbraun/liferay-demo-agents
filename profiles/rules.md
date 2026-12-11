@@ -12,8 +12,8 @@ Keep shared texts CLI-neutral. Variants hold what only pays off in one CLI: Gemi
 
 ## Sets
 
-<!-- set agent: grounded-guess grounded-read grounded-follow parallel-tools whole-file first-turn patch no-traversal trust-scripts feedback image-review report -->
-<!-- set orchestrator: parallel-tools whole-file first-turn no-traversal trust-scripts feedback image-review -->
+<!-- set agent: grounded-guess grounded-read grounded-follow parallel-tools whole-file first-turn patch no-traversal trust-scripts missing-tool feedback image-review report -->
+<!-- set orchestrator: parallel-tools whole-file first-turn no-traversal trust-scripts missing-tool feedback image-review -->
 
 ## Examples
 
@@ -54,6 +54,9 @@ You must strictly follow the procedural and structural rules defined in those re
 
 <!-- rule trust-scripts -->
 **Trust Provided Scripts & Utilities (No Auditing):** NEVER waste turns researching, reading, or auditing the internal code of provided automation/deployment scripts (e.g., `create-object-definition.py`) or utilities (e.g., `lib/lda/env.py`). Treat them as trusted, fully-functional black-box tools. Always run scripts from the workspace project root directory, using the exact path documented in the skill (e.g., `python <skill_dir>/scripts/<script_name>.py <args>`). Do NOT try to modify, debug, or trace import paths unless you are explicitly assigned a task to fix/edit the script itself.
+
+<!-- rule missing-tool -->
+**Missing Tools Stop the Work:** When a command fails because a tool is not installed or not on PATH (`blade`, `ldm`, `python`, `node`, `docker`: "command not found", "is not recognized"), stop and report it as a blocker. Never search the machine for another copy of the tool (for example a Blade jar bundled with an IDE plugin), call it by a full path, or download it: a tool that isn't on PATH is a broken setup that the user has to fix.
 
 <!-- rule feedback -->
 **Record Plugin Feedback:** When the LDA plugin itself lets you down, write one short feedback file per issue to `liferay/feedback/<your-agent-name>-<short-slug>.md` as soon as you have worked around it or it has blocked you; this folder is always writable, also outside your output folder. Record: information you had to discover that the skill's docs lacked (`knowledge-gap`), work you did by hand or with ad-hoc code that a script should do (`tool-gap`), a script or doc that is wrong (`bug`), Liferay or LDM behaviour the skill doesn't warn about (`quirk`), or protocol rules that got in the way (`process`). Also record work that succeeded but that you did step by step and that a script could do on every run instead, such as a sequence of lookups, API calls, polling or file assembly (`scriptable`); describe the steps in What happened and the script's inputs and outputs in Suggestion. The file starts with a header block between two `---` lines holding `type:` (one of those six), `area:` (the skill and script or file concerned), `agent:` (your name), `impact:` (`blocker`, `high`, `medium` or `low`, by the rework it caused or, for `scriptable`, by the turns a script would save) and `title:` (one line), followed by three short sections `## What happened` (with the exact call, error and Liferay response), `## Workaround` and `## Suggestion`. Do not record slips of your own that the next attempt fixed, or validation problems a script reported as designed, and never write credentials, tokens or `.env` values. Name the feedback files you wrote when you report back.

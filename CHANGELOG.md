@@ -31,6 +31,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ### Changed
 
+- **Missing tools stop the work** (`init`, `resume`, `activate`, all agents): when Blade CLI, LDM or Python is not on PATH, the protocols stop and tell you how to install it, instead of agents looking for another copy, such as a Blade jar bundled with an IDE plugin.
 - **Sub-agents get only the tools they use** (Claude Code): every agent file lists its tools (file tools, the shell and skills; the Liferay API proxy for the agents that look things up in Liferay; web fetching for the site-copy-agent). Before, every agent carried the definitions of all tools of the session, such as browser and desktop control, which every turn sent again.
 - **Patch delegations:** a small revision or fix of a built component whose sub-agent cannot be resumed (for example in a new session) goes to a new sub-agent as a `PATCH` delegation naming the component, its files and the change. The sub-agent reads none of its skill's references and rebuilds, deploys and verifies only that component, instead of a full run.
 - **Short sub-agent reports:** every sub-agent ends with the same five lines (`Outcome`, `Changed`, `Verified`, `Open`, `Feedback`) instead of a recap of its work, and the orchestrator delegates the diagnosis of a failure to the sub-agent that owns the component instead of reading logs and files itself. Both keep the orchestrator's context small over a long build.
