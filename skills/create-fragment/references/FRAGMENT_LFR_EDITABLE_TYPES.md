@@ -5,7 +5,7 @@ An editable is an element of the fragment whose content the page sets: its layou
 - `data-lfr-editable-id` is unique within the fragment, case-sensitive, and stays fixed once pages use it: a renamed id shows its default on every page until their layout files use the new one.
 - The element's own content is the default: what the fragment shows until a page sets the editable. Write real, short default text, never "Lorem ipsum".
 - Editables have no `configuration.json` field. Configuration is for settings (a layout variant, a color, a toggle), editables are for content.
-- Editables cannot sit inside a link editable. For a card that is clickable as a whole, see "Clickable Cards" in SKILL.md.
+- Editables cannot sit inside a link editable. For a card that is clickable as a whole, see "Clickable Cards" in FRAGMENT_RECIPES.md.
 
 ## `text`
 

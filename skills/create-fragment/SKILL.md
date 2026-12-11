@@ -56,64 +56,18 @@ Read these before writing any code; never build fragments from memory:
 
 ## 5. Recipes
 
-Verified on 2026.Q4.2.
+[FRAGMENT_RECIPES.md](references/FRAGMENT_RECIPES.md) has tested code for parts many demos need. Read its section when your spec calls for it:
+- **The site header** (the header fragment on a master page): sign-in and sign-out, a logo linked to the site home, navigation, search and the language selector.
+- **Embedding widgets:** the spec places a Liferay widget (search bar, breadcrumb, language selector) inside the fragment.
+- **Translations:** the site has more than one language.
+- **Clickable cards:** a click anywhere on a card or tile must follow its link.
+- **Formatted dates:** the fragment shows a date.
 
-### The Site Header: Sign-In, Sign-Out, Logo, Language
-Master pages switch off the Classic theme's own header, which held sign-in and the user menu, so the site's header fragment carries them.
-- **Sign-in and sign-out:** take the URLs from `themeDisplay`, never a hardcoded link; signing in returns users to the page they came from.
-  ```html
-  [#if themeDisplay.isSignedIn()]
-    <span class="acme-header__user">${themeDisplay.getUser().getFirstName()}</span>
-    <a class="acme-header__sign-out" href="${themeDisplay.getURLSignOut()}">${languageUtil.get(locale, "sign-out")}</a>
-  [#else]
-    <a class="acme-header__sign-in" href="${themeDisplay.getURLSignIn()}">${languageUtil.get(locale, "sign-in")}</a>
-  [/#if]
-  ```
-- **Logo:** an image editable inside a plain link to the site's home page. The master page's layout file sets the logo file (SVG works); Liferay's own site logo setting is not used.
-  ```html
-  <a class="acme-header__home" href="${themeDisplay.getScopeGroup().getDisplayURL(themeDisplay)}">
-    <img class="acme-header__logo" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="" data-lfr-editable-id="logo" data-lfr-editable-type="image">
-  </a>
-  ```
-- **Navigation:** a `navigationMenuSelector` field (FRAGMENT_LFR_CONFIGURATION_TYPES.md).
-- **Language selector:** embed Liferay's widget (below).
-
-### Embedding Widgets
-A fragment embeds a Liferay widget with a widget tag or the runtime macro. The widget renders with its default settings.
-- **Widget tags** exist only for these aliases: `nav`, `breadcrumb`, `search-bar`, `site-map`, `categories-nav`, `tags-nav`, `tag-cloud`, `related-assets`, `media-gallery`, `iframe`, `form`, `asset-list`, `web-content`, `rss`. Liferay rejects any other alias, and `deploy_fragments.py` refuses it. `asset-list`, `web-content` and `rss` are legacy widgets: show content with a Collection Display instead.
-  ```html
-  <div class="acme-header__search"><lfr-widget-search-bar></lfr-widget-search-bar></div>
-  ```
-- **Any other widget** by its portlet id (see the widget catalog of the page-creation skill), e.g. the language selector:
-  ```html
-  <div class="acme-header__language">
-    [@liferay_portlet["runtime"] portletName="com_liferay_site_navigation_language_web_portlet_SiteNavigationLanguagePortlet" /]
-  </div>
-  ```
-- Never embed the Sign-In widget in a header: link to sign-in as above.
-
-### Translations
-- **Editables and localized configuration:** the default content is in the site's default language; the page's layout file sets every language (`{"en-US": "...", "de-DE": "..."}`). A `text` configuration field takes per-language values with `"localizable": true`.
-- **Fixed interface text** that is neither (a "Sign in" link, a "Read more" label, an empty-state message): use Liferay's own translation key where one exists, `${languageUtil.get(locale, "read-more")}`, which renders "Read More" and "Weiterlesen". Otherwise make the text an editable.
-- `fragment.json` and configuration labels have one value, in the site's default language.
-
-### Clickable Cards
-Editables cannot sit inside a link editable. To make a whole card clickable, put a link editable with Clay's `stretched-link` last in the card: it stretches over the nearest positioned ancestor, so a click anywhere on the card follows the link, while the title and text stay editables.
-```html
-<article class="acme-card card position-relative">
-  <img class="card-img-top" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="" data-lfr-editable-id="image" data-lfr-editable-type="image">
-  <div class="card-body">
-    <h3 class="card-title" data-lfr-editable-id="title" data-lfr-editable-type="text">Smart metering</h3>
-    <p class="card-text" data-lfr-editable-id="text" data-lfr-editable-type="text">Read your meter from your phone.</p>
-    <a class="stretched-link" href="#" data-lfr-editable-id="link" data-lfr-editable-type="link">Learn more</a>
-  </div>
-</article>
-```
-In a Collection Display, the page maps the link to each item's display page.
-
-### Formatted Dates
-- A date the page maps from a content item or object field: a `date-time` editable; the layout file sets the field and the Java date pattern.
-- A date from an API: `${(item.dateCreated?datetime.iso?string("dd.MM.yyyy"))!''}` (FRAGMENT_API_CALLS_FREEMARKER.md, "Dates").
+These rules apply to every fragment:
+- **No Hardcoded Interface Text:** text that is neither an editable nor a configuration value (a "Read more" label, an empty-state message) uses Liferay's translation key where one exists, `${languageUtil.get(locale, "read-more")}`; otherwise it is an editable.
+- **Widgets:** `<lfr-widget-*>` tags exist only for 14 aliases (FRAGMENT_RECIPES.md, "Embedding Widgets"); any other widget is embedded with `[@liferay_portlet["runtime"] portletName="<portlet id>" /]`. `deploy_fragments.py` refuses other aliases.
+- **Sign-In Is a Link:** never embed the Sign-In widget; link to `${themeDisplay.getURLSignIn()}`.
+- **No Editables Inside a Link Editable:** a clickable area with editables inside uses a `stretched-link` link editable (FRAGMENT_RECIPES.md, "Clickable Cards").
 
 ## 6. Validation and Deployment
 - **Check Yourself:** the fragment sits at `liferay/fragments/{collection-name}/{fragment-name}/` (no `fragments/` subfolder); `index.css` has no hardcoded colors or spacing and every rule is scoped; no link or image in `index.html` points into this Liferay by URL.
@@ -139,3 +93,4 @@ Form fragments (`"type": "input"`) work only inside a Form Container, and the pa
 - Liferay Learn - Developing Page Fragments: https://learn.liferay.com/w/dxp/development/developing-page-fragments
 - Clay CSS: https://clayui.com/docs/css/
 - Template: `templates/acme-components/`
+- Recipes: `references/FRAGMENT_RECIPES.md`
