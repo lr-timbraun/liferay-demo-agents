@@ -11,7 +11,8 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import env
+from lda import env, roles
+from lda.rest import Liferay
 
 
 def make_request(url, payload=None, method="POST"):
@@ -93,6 +94,12 @@ def main():
             print(f"Error: Failed to parse JSON payload ({e})")
             sys.exit(1)
 
+    # LDA's own property, not Liferay's: visitors who are not signed in may view the entries (public pages)
+    guest_view = payload.pop("guestView", False)
+    if not isinstance(guest_view, bool):
+        print("Error: 'guestView' must be true or false")
+        sys.exit(1)
+
     print(f"Connecting to Liferay instance at {host}...")
 
     # 1. Create the Object Definition
@@ -104,8 +111,9 @@ def main():
     if code in (200, 201):
         definition_id = res.get("id")
         print(f"[SUCCESS] Object Definition created! ID: {definition_id}")
-    elif code == 409:  # Conflict - Object already exists
-        print("[INFO] Object already exists (Conflict 409). Attempting to resolve details...")
+    elif code == 409 or (code == 400 and "Duplicate" in str(res.get("title", ""))):
+        # Liferay answers an existing object with 400 "Duplicate name ..." (2026.Q4), older releases with 409
+        print("[INFO] Object already exists. Attempting to resolve details...")
         definition_id = find_existing_definition(host, payload)
         if definition_id:
             print(f"Found existing Object Definition ID: {definition_id}")
@@ -124,12 +132,35 @@ def main():
 
     if pub_code in (200, 202):
         print("[SUCCESS] Object Definition published and synchronized successfully!")
-    elif pub_code == 409:
-        # Already published
+    elif pub_code == 409 or (pub_code == 400 and "already published" in str(pub_res.get("title", ""))):
         print("[INFO] Object Definition is already published.")
     else:
         print(f"Error: Failed to publish Object Definition. HTTP {pub_code}: {pub_res.get('title', 'Unknown error')}")
         sys.exit(1)
+
+    if guest_view:
+        grant_guest_view(host, definition_id)
+
+
+def grant_guest_view(host, definition_id):
+    """Guest may view every entry of the object (company scope), checked with a call that has no credentials."""
+    code, definition = make_request(f"{host}/o/object-admin/v1.0/object-definitions/{definition_id}", method="GET")
+    if code != 200:
+        print(f"Error: cannot read the Object Definition back (HTTP {code}).")
+        sys.exit(1)
+    liferay = Liferay()
+    added = roles.grant(liferay, "Guest", definition["className"], ["VIEW"])
+    if not roles.holds(roles.find(liferay, "Guest"), definition["className"], "VIEW"):
+        print("Error: Guest still has no view permission on the entries.")
+        sys.exit(1)
+    # A site-scoped object lists entries per site (/scopes/<site>); the role check above covers it
+    status = 200
+    if definition.get("scope") != "site":
+        status, _ = liferay.as_guest().get(f"{definition['restContextPath']}?pageSize=1")
+    if status != 200:
+        print(f"Error: a visitor who is not signed in cannot read the entries (HTTP {status}).")
+        sys.exit(1)
+    print("[SUCCESS] Guests may view the entries" + (" (granted)." if added else " (already granted)."))
 
 
 if __name__ == "__main__":

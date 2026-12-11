@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import personas
 from lda.rest import Liferay, error_text, quote
 
 DATA_SETS = "/o/data-set-admin/data-sets"
@@ -87,6 +88,7 @@ def validate(data):
         "sorts",
         "actions",
         "creationActions",
+        "checkAs",
     }
     for key in data:
         if key not in allowed:
@@ -95,6 +97,7 @@ def validate(data):
         p.append("erc: must be uppercase letters, digits and '_'")
     if not isinstance(data.get("label"), str) or not data["label"].strip():
         p.append("label: the data set name is required (a plain string)")
+    p += personas.validate(data.get("checkAs"))
     source = data.get("source")
     if not isinstance(source, dict) or not (
         ("object" in source and set(source) <= {"object", "site"})
@@ -373,6 +376,8 @@ class Deployer:
             print(
                 f"Data source {url} answers with {rows.get('totalCount', 0) if isinstance(rows, dict) else '?'} item(s)."
             )
+        # As the people the demo shows the data set to: they see the rows the source returns for them.
+        problems += personas.run(self.liferay, self.data.get("checkAs"), personas.rows(url), "the data set's rows")
         return problems
 
 
@@ -402,8 +407,10 @@ def main():
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
+    checked = personas.report(data.get("checkAs"))
     print(
-        f'Data set \'{data["erc"]}\' deployed and verified. Place it on a page with {{"dataSet": "{data["erc"]}"}} in a layout file.'
+        f"Data set '{data['erc']}' deployed and verified{' (' + checked + ')' if checked else ''}. "
+        f'Place it on a page with {{"dataSet": "{data["erc"]}"}} in a layout file.'
     )
 
 

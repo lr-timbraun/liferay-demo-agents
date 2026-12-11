@@ -18,7 +18,7 @@ Never create data sets with hand-written API calls: the script handles Liferay's
 
 ## Workflow
 
-1. **Write the data set file** from the Data Set specification: every field, label, filter, sort and action exactly as the spec states.
+1. **Write the data set file** from the Data Set specification: every field, label, filter, sort and action exactly as the spec states; the spec's Check As rows go into `checkAs`: the script then checks, as each demo user and as a guest, who sees the rows.
 2. **Validate offline:**
    ```
    python <skill_dir>/scripts/deploy_data_set.py liferay/data-sets/<slug>/data-set.json --check

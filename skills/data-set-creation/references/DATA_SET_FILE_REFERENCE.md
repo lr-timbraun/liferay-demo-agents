@@ -17,6 +17,7 @@ Child labels are a plain string in the default language or a map per language: `
 | `search`, `searchAsYouType` | no | Show the search box (default `true`); search while typing (default `false`). |
 | `hideManagementBarWhenEmpty` | no | Hide search, filters and sorting when there are no items. |
 | `fixedFilter` | no | Parameters always added to the request, e.g. `filter=status eq 'open'`. Tokens `{siteId}`, `{scopeKey}`, `{userId}` and `{userExternalReferenceCode}` are replaced per request. |
+| `checkAs` | no | Who must and must not see the rows, checked after the deploy: `[{"user": "<email>", "sees": true}, {"user": "guest", "sees": false}]`. A user is a demo user from `liferay/users/*/users.json` (the script reads the password there); `guest` is a visitor who is not signed in. The deploy fails when someone sees rows they must not see, or none they must (seeing means at least one row). |
 
 ## Views
 
@@ -43,5 +44,6 @@ One filter per field. Visitors can switch a selection to exclude.
 ## Behavior
 
 - Running the same file again updates in place. Children removed from the file are deleted, so the data set always matches the file.
-- Visitors only see rows the source returns for them: for public pages, Guest needs view permission on the entries (nothing on the data set itself).
+- Visitors only see rows the source returns for them: for public pages, Guest needs view permission on the entries (nothing on the data set itself; for objects, `guestView` in the object file).
+- A data set over CMS content is empty for guests: Liferay answers the Space listing with 403 to visitors who are not signed in, whatever the item permissions. Show CMS content on public pages with a Collection Display (page-creation skill); keep data sets over CMS content for signed-in members of the site.
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

@@ -23,6 +23,7 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 | `hiddenFromNavigation` | no | `true` keeps the page out of navigation menus. Default `false`. |
 | `priority` | no | Content pages: position among the pages with the same parent, from `0` (first). A top-level page with `0` is the site's home page. Without it, a redeploy keeps the page's current position, and a new page is added at the end. |
 | `permissions` | no | `{"<role name>": ["VIEW", ...]}`: each listed role gets exactly these actions on the page, `[]` removes all; roles not listed keep theirs. E.g. a members-only page: `{"Guest": [], "Site Member": ["VIEW"]}`. Role names must match existing roles exactly. The script reads the permissions back, and a redeploy keeps them. |
+| `checkAs` | no | Who must and must not see the page (content pages), checked after the deploy: `[{"user": "<email>", "sees": true}, {"user": "guest", "sees": false}]`. A user is a demo user from `liferay/users/*/users.json` (the script reads the password there); `guest` is a visitor who is not signed in. The deploy fails when someone sees a page they must not see, or cannot open one they must. A user is checked through the site pages API; a guest opens the page URL, and a sign-in redirect or 404 counts as not seeing it. |
 | `documentSpace` | no | ERC of the Space that stores this page's images and files (see [Images](#images)). Needed when an image or download uses `file` or `document` without its own `space`. |
 | `elements` | yes | The page's elements, top to bottom. |
 

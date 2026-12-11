@@ -16,11 +16,14 @@ from lda import env
 
 
 class Liferay:
-    def __init__(self, email=None, password=None):
+    def __init__(self, email=None, password=None, guest=False):
         self.host = env.get_host().rstrip("/")
-        email = email or env.get_admin_email()
-        password = password or env.get_admin_password()
-        self._auth = "Basic " + base64.b64encode(f"{email}:{password}".encode()).decode()
+        if guest:
+            self._auth = None
+        else:
+            email = email or env.get_admin_email()
+            password = password or env.get_admin_password()
+            self._auth = "Basic " + base64.b64encode(f"{email}:{password}".encode()).decode()
         # Local LDM instances use self-signed certificates.
         self._ssl = ssl._create_unverified_context()
 
@@ -28,8 +31,14 @@ class Liferay:
         """A client that authenticates as another user (e.g. to check that a demo login works)."""
         return Liferay(email, password)
 
+    def as_guest(self):
+        """A client without credentials: Liferay treats its calls as a visitor who is not signed in."""
+        return Liferay(guest=True)
+
     def request(self, method, path, body=None, form=None, files=None):
-        headers = {"Authorization": self._auth, "Accept": "application/json"}
+        headers = {"Accept": "application/json"}
+        if self._auth:
+            headers["Authorization"] = self._auth
         data = None
         if files is not None:
             boundary = uuid.uuid4().hex

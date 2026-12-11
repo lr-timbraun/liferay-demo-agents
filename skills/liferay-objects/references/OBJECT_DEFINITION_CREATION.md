@@ -11,6 +11,7 @@ This document provides the mandatory field requirements and schema logic for con
 - **`externalReferenceCode`**: The object ERC from the spec, unchanged. Pages, data sets and other specs refer to the object by it.
 - **`panelCategoryKey`**: The menu category from the spec's Menu Placement (e.g. `control_panel.users`).
 - **`friendlyURLSeparator`**: The spec's URL Separator (e.g. `tickets`), when it names one; leave it out for `None`. Set it in the creation payload: Liferay lowercases it silently, and changing it later breaks existing entry URLs without a redirect.
+- **`guestView`** (optional, LDA only, not sent to Liferay): `true` when the spec's Permissions give Guest view, i.e. visitors who are not signed in must see the entries (data sets, Collection Displays or display pages on public pages). After publishing, the script grants Guest view on the object's entries (company-scoped objects), keeps every other Guest permission, reads the grant back and lists the entries as a guest. Liferay does not grant it by default: without it, guests get an empty list.
 
 ## Object Field Requirements
 Every field in the `objectFields` array must define the following:

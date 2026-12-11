@@ -26,7 +26,8 @@ from pathlib import Path
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import client_extensions, page_catalog
+from lda import client_extensions, page_catalog, personas
+from lda import rest as lda_rest
 
 API = "/o/headless-admin-site/v1.0"
 VIEWPORTS = ["Desktop", "Tablet", "LandscapeMobile", "PortraitMobile"]
@@ -1612,7 +1613,9 @@ class Assembler:
                 "site's header, footer, global CSS and JS",
             )
         if page_type == "ContentPage":
-            allowed |= {"friendlyUrl", "parentPage", "hiddenFromNavigation", "masterPage", "priority"}
+            allowed |= {"friendlyUrl", "parentPage", "hiddenFromNavigation", "masterPage", "priority", "checkAs"}
+            for problem in personas.validate(layout.get("checkAs")):
+                self.error(*problem.split(": ", 1))
         elif page_type == "DisplayPageTemplate":
             allowed |= {"displays", "default", "masterPage"}
             if "displays" not in layout:
@@ -2047,6 +2050,20 @@ def main():
     if page_type == "ContentPage":
         url = assembler.i18n("friendlyUrl", layout["friendlyUrl"])[assembler.language]
         print(f"URL: {site_url}{url}")
+        if layout.get("checkAs"):
+            # As the people the demo shows the page to (pages render for guests only; personas use the API)
+            probe = personas.page(
+                f"/o/headless-delivery/v1.0/sites/{assembler.site['id']}/site-pages{url}",
+                f"/web{assembler.site.get('friendlyUrlPath', '')}{url}",
+            )
+            problems = personas.run(lda_rest.Liferay(), layout["checkAs"], probe, "the page")
+            if problems:
+                print(f"Error: {kind} '{layout['page']}' is deployed, but not as the demo needs it:")
+                for problem in problems:
+                    print(f"  - {problem}")
+                print("  Fix the page's 'permissions' (or the roles), deploy again and check again.")
+                sys.exit(1)
+            print(f"Visibility {personas.report(layout['checkAs'])}.")
     elif page_type == "DisplayPageTemplate" and assembler.display_type.get("friendlyURLSeparator"):
         # Verified on 2026.Q4 (2026-11-30): CMS items live in their Space's group, so their URL
         # names the Space; object entries (site- or company-scoped) are found by URL title alone.

@@ -56,6 +56,8 @@ One row per filter, in display order:
 ### 8. Audience
 *   **Shown To:** the users or roles the demo shows the data set to, and the page it is placed on (by page ERC).
 *   **Visible Items:** which items each of these users sees. The data set shows only what the REST source returns for that user (object permissions, account restriction), so state the expected result, e.g. `anna.berger@acme.com sees her 3 open tickets`.
+*   **Check As:** who must and must not see rows of the data set, by email address of a demo user or `guest` for visitors who are not signed in (e.g. `anna.berger@acme.com: sees`, `guest: does not see`). The deploy script checks each one.
+*   Data sets over CMS content are empty for guests (Liferay refuses them the Space listing): on public pages, show CMS content with a Collection Display instead.
 
 ### Demo Requirements
 Concrete outcomes the demo relies on, e.g. "the table opens sorted by due date, oldest first", "filtering Status = Overdue leaves exactly 2 rows", "the View action opens the ticket's display page".

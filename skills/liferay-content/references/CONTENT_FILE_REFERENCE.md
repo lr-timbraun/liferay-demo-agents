@@ -12,6 +12,7 @@ Text values are a plain string in the default language or a map per language: `{
 | `defaultLanguage` | no | e.g. `en-US` (default). |
 | `languages` | no | Languages the texts are written in, including the default. |
 | `guestView` | no | `true` lets visitors who are not signed in see the items (needed on public pages; Liferay does not grant it by default). Default `false`. |
+| `checkAs` | no | Who must and must not see the items, checked after the deploy: `[{"user": "<email>", "sees": true}, {"user": "guest", "sees": false}]`. A user is a demo user from `liferay/users/*/users.json` (the script reads the password there); `guest` is a visitor who is not signed in. The deploy fails when someone sees items they must not see, or misses one they must (each item is read by its id). |
 | `structure` | yes | The structure (below). |
 | `items` | no | The content items (below). |
 
@@ -45,5 +46,6 @@ Images are uploaded as CMS documents of the Space. On a re-run, the script compa
 - Running the same file again updates the structure and items in place; nothing is duplicated.
 - Categories are checked before any item is saved. If one is missing, the script stops after deploying the structure: deploy the Space's taxonomy (a vocabulary limited to this structure can only be created once the structure exists), then run the file again.
 - Guest view is added to each item's existing permissions; nothing else is changed.
+- Guests can read an item by its id, but not the Space's item list (Liferay answers it with 403 to visitors who are not signed in). On public pages, show CMS content with a Collection Display or a display page, not a data set.
 - Items are visible on a site only through a display page template (page-creation skill) or a Collection Display, and only on sites connected to the Space.
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

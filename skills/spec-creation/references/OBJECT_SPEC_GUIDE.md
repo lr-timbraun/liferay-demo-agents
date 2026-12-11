@@ -34,7 +34,7 @@ One block per picklist the fields use: picklist ERC, name, and every item as `ke
 One row per relationship: name, type (one-to-many or many-to-many), the related object ERC or system entity (User, Account, Organization), which side is the parent, deletion behavior, and the relationship field the entries fill.
 
 ### 5. Permissions
-Which roles may view, add, update and delete entries, and, for an object with attachment fields, download its files (e.g. Guest: view; Customer Service Agent: view, update, download files). State it even when the defaults apply, so the demo users can do what the demo shows.
+Which roles may view, add, update and delete entries, and, for an object with attachment fields, download its files (e.g. Guest: view; Customer Service Agent: view, update, download files). State it even when the defaults apply, so the demo users can do what the demo shows. Guest view is set on the object; every other role's permissions go into its role spec, and the users script checks them as each demo user.
 
 ### 6. Entries
 *   **Explicit entries:** one row per entry the demo depends on: entry ERC, the value of every field (picklist keys, ISO 8601 dates), related entries by their ERC, and the owner (the user's email address) when the entry must belong to a specific user.
