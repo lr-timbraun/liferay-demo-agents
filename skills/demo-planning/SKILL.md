@@ -54,6 +54,7 @@ You MUST NOT attempt to plan or author artifacts from memory. You MUST load and 
   * Whenever a step requires text or form input (such as typing login credentials, search keywords, form field values, triage assessment notes, or approval comments), the storyboard MUST provide the exact literal text to be entered in backticks for copy-pasting.
   * Never write vague instructions such as "enter mock details", "fill out customer fields", or "type triage notes". Explicitly specify each field name and its exact string value.
   * This enables the live presenter to seamlessly copy and paste exact values during the demo without hesitation or typos, and ensures automated browser validation (`browser-use`) enters precise, reproducible test data.
+  * **No run-time generated values:** never name values that are generated when an entry is created (case or order numbers, ids, generated ERCs, counts that change with every rehearsal). Refer to entries by values the seed data sets (title, name, a fixed ERC), e.g. "open the claim *Water damage, Elm Street 12*", not "open claim CLM-00042". Values the presenter types stay literal (see the authoring guide, "No Run-Time Generated Values").
   * Put every value in the step's **Inputs** column (`Label = value`, `select: option`, `file: <path>`), group the steps into scenes, and keep the sections of the template; the presenter page is built from exactly that structure (see the authoring guide).
 - **Interactive UI Navigation & In-UI Authentication Mandate (CRITICAL):**
   * **Start Unauthenticated (Guest):** Demos must ALWAYS begin in an unauthenticated guest state. Use cases that do not require authentication (such as public landing pages, brand exploration, or open catalog browsing) should be demonstrated as a guest as fitting for the demo.
@@ -92,6 +93,15 @@ python <skill_dir>/scripts/set_status.py <task> <status> ["<message>"]
 
 It sets the status, ticks the checkbox of completed tasks, appends to the Execution Log, recomputes the HUD and prints the new state. A wrong task or status changes nothing and names the problem.
 
+The same script keeps the plan's **Project State** section, which `/lda:resume` reads to propose the next step: the phase, the next action and handoff notes (decisions and user requests that are in neither a spec nor a task). Progress is not written there; it comes from the tasks.
+```
+python <skill_dir>/scripts/set_status.py --phase "<phase>" --next "<next action>"
+python <skill_dir>/scripts/set_status.py --note "<text>"      (add a handoff note)
+python <skill_dir>/scripts/set_status.py --drop-note <n>      (remove note n)
+python <skill_dir>/scripts/set_status.py --state              (print phase, next action, notes and progress)
+```
+State options can go with a task update in the same command.
+
 ---
 
 ## Available Resources
@@ -100,4 +110,4 @@ It sets the status, ticks the checkbox of completed tasks, appends to the Execut
 - Demo Plan Template: `templates/DEMO_PLAN.template.md`
 - Presenter page: `scripts/build_storyboard_page.py` (template `templates/DEMO_STORYBOARD.template.html`)
 - Implementation Plan Template: `templates/IMPLEMENTATION_PLAN.template.md`
-- Task status updates: `scripts/set_status.py` (see Step 4)
+- Task status and project state updates: `scripts/set_status.py` (see Step 4)

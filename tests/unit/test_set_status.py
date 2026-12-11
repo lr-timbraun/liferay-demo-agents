@@ -187,3 +187,84 @@ def test_spec_shared_by_two_tasks_needs_the_task_number():
         ps.update(plan, ["SPEC-FRAGMENT-HERO"], "Completed")
     text, _ = ps.update(plan, ["3"], "Completed", now=NOW)
     assert ps.parse(text)[2]["status"] == "Completed"
+
+
+# Project state in the plan (#188)
+
+
+def test_template_has_the_default_state():
+    state = ps.read_state(TEMPLATE.read_text(encoding="utf-8"))
+    assert state == {"phase": ps.DEFAULT_PHASE, "next": "Write the specs for every task", "notes": []}
+
+
+def test_set_state_creates_the_section_before_the_hud_and_logs():
+    text, entries = ps.set_state(PLAN, "Phase 2 in progress: build", "Build task 2", ["Use the dark logo"], now=NOW)
+    assert text.index("## Project State") < text.index("## Swarm Execution HUD")
+    assert ps.read_state(text) == {
+        "phase": "Phase 2 in progress: build",
+        "next": "Build task 2",
+        "notes": ["Use the dark logo"],
+    }
+    assert entries == [
+        "- 2026-12-10 14:30 Handoff note added: Use the dark logo",
+        "- 2026-12-10 14:30 Phase: Phase 2 in progress: build",
+        "- 2026-12-10 14:30 Next action: Build task 2",
+    ]
+    assert "## Execution Log" in text and entries[0] in text
+    assert [(t["id"], t["status"]) for t in ps.parse(text)] == [(t["id"], t["status"]) for t in ps.parse(PLAN)]
+
+
+def test_set_state_replaces_the_section_and_drops_notes():
+    text, _ = ps.set_state(PLAN, "P1", "N1", ["a", "b", "c"], now=NOW)
+    text, entries = ps.set_state(text, next_action="N2", drop_notes=[1, 3], now=NOW)
+    assert text.count("## Project State") == 1
+    assert ps.read_state(text) == {"phase": "P1", "next": "N2", "notes": ["b"]}
+    assert entries == [
+        "- 2026-12-10 14:30 Handoff note removed: c",
+        "- 2026-12-10 14:30 Handoff note removed: a",
+        "- 2026-12-10 14:30 Next action: N2",
+    ]
+
+
+def test_set_state_unchanged_values_are_not_logged():
+    text, _ = ps.set_state(PLAN, "P1", "N1", now=NOW)
+    again, entries = ps.set_state(text, "P1", "N1", now=NOW)
+    assert entries == [] and again == text
+
+
+def test_set_state_unknown_note_raises():
+    text, _ = ps.set_state(PLAN, "P1", "N1", ["a"], now=NOW)
+    with pytest.raises(ps.PlanError, match="no handoff note 2"):
+        ps.set_state(text, drop_notes=[2], now=NOW)
+
+
+def test_script_task_update_and_state_together(workspace):
+    root, plan = workspace
+    result = run(root, "1", "Completed", "--phase", "Phase 2 in progress: build", "--next", "Build task 2")
+    assert result.returncode == 0, result.stderr
+    assert "Task 1 (SPEC-SITE-ACME): Planned -> Completed" in result.stdout
+    assert "Next action: Build task 2" in result.stdout
+    assert "Progress: 1 / 3 Completed, 2 Planned" in result.stdout
+    text = plan.read_text(encoding="utf-8")
+    assert ps.read_state(text)["phase"] == "Phase 2 in progress: build"
+    assert ps.parse(text)[0]["status"] == "Completed"
+
+
+def test_script_note_and_drop_note(workspace):
+    root, plan = workspace
+    assert run(root, "--note", "first", "--note", "second").returncode == 0
+    result = run(root, "--drop-note", "1")
+    assert result.returncode == 0, result.stderr
+    assert "  1. second" in result.stdout
+    before = plan.read_text(encoding="utf-8")
+    result = run(root, "--drop-note", "5")
+    assert result.returncode != 0 and "unchanged" in result.stderr
+    assert plan.read_text(encoding="utf-8") == before
+
+
+def test_script_state_without_section(workspace):
+    root, _ = workspace
+    result = run(root, "--state")
+    assert result.returncode == 0, result.stderr
+    assert "Phase: (not recorded)" in result.stdout
+    assert "Progress: 0 / 3 Completed, 3 Planned" in result.stdout
