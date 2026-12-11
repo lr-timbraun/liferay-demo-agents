@@ -49,7 +49,7 @@ You must strictly separate planning from implementation:
 ### Phase 1: Demo Planning & Technical Preparation
 1. **Activate Demo Planning Skill (Collaborative Storyboard):** Immediately load and activate the **`demo-planning`** skill. Follow the protocols inside `skills/demo-planning/SKILL.md` to ingest `liferay/input/` and collaborate interactively with the User to produce and refine the presenter storyboard (`DEMO_PLAN.md`). You MUST NOT draft `IMPLEMENTATION_PLAN.md` until the User has reviewed and approved `DEMO_PLAN.md`.
 2. **Presenter Page:** Once `DEMO_PLAN.md` is approved and locked, build the presenter page (`demo-planning` skill, Step 2b) and tell the User where it is.
-3. **Autonomous Implementation Plan Generation:** Once `DEMO_PLAN.md` is approved and locked, autonomously convert it into the technical execution plan (`IMPLEMENTATION_PLAN.md`) unassisted, without asking the User questions.
+3. **Autonomous Implementation Plan Generation:** Once `DEMO_PLAN.md` is approved and locked, autonomously convert it into the technical execution plan (`IMPLEMENTATION_PLAN.md`) unassisted, without asking the User questions. Then move the `## Planning State` notes of `DEMO_PLAN.md` into the plan (see **Project State**).
 4. **Activate Spec-Creation Skill (Autonomous):** Once `IMPLEMENTATION_PLAN.md` is initialized, load and activate the **`spec-creation`** skill. Draft all needed technical specifications inside `liferay/specs/` autonomously following `skills/spec-creation/SKILL.md`, in the way your CLI's addendum describes ("Writing Specs"). Each spec is self-contained: it carries every detail its sub-agent needs to build the item, and never refers to the storyboard, the plan or other specs. Use the spec `id` each task in `IMPLEMENTATION_PLAN.md` already names.
    * **The Modular Fragment Mandate:** When specifying Page Fragments, you MUST define them as small, highly modular, single elements of a page (such as heroes, product cards, testimonials, CTAs) rather than full page templates. Proper page layouts are assembled dynamically by arranging multiple granular fragments on the canvas, never by bundling a whole page into a single monolithic fragment.
 5. **Asset Discovery Mandate:** Check `REUSABLE_ASSETS.md` at the root of the workspace for existing, reusable components before planning or designing any new ones.
@@ -62,6 +62,20 @@ The "Project State" section at the top of `liferay/specs/IMPLEMENTATION_PLAN.md`
 * `--note "<text>"` for decisions, open issues and user requests that are in neither a spec nor a task, and `--drop-note <n>` once one no longer applies.
 
 Set the phase and the next action at every phase boundary (end of Phase 1, Phase 2 and Phase 3) and whenever you stop with work open; they can go with a task update in the same command.
+
+**Before the plan exists** (Phase 1, while the storyboard is being written), keep the same three things in a `## Planning State` section of `DEMO_PLAN.md`, placed between the introduction and section 1 (the presenter page ignores it). Write it whenever you stop before the plan exists:
+
+```
+## Planning State
+
+**Phase:** <e.g. "Phase 1 in progress: storyboard drafted, awaiting the User's review">
+**Next action:** <one sentence the next session proposes to the User>
+
+**Handoff Notes:**
+- <decisions, open issues and user requests the storyboard does not show>
+```
+
+When you generate the plan (Phase 1, step 3), carry each handoff note that still applies into the plan with `--note`, then delete the `## Planning State` section from `DEMO_PLAN.md`.
 
 ### Phase 2: Implementation
 Phase 2 starts in a new session through `/lda:resume`, which runs the preflight (every feature flag, setting and API the builder scripts need) and asks the User to confirm the next action. When the build starts or continues in a session where `/lda:resume` did not run, run the preflight yourself before the first delegation: `python "<extension_root>/scripts/preflight.py"` from the workspace root, where `<extension_root>` is the LDA plugin's folder, two levels above any LDA skill's folder (exit code 0: ready; 1: each problem names its fix).

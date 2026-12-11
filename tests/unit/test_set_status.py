@@ -191,16 +191,6 @@ def test_spec_shared_by_two_tasks_needs_the_task_number():
 
 # Project state in the plan (#188)
 
-OLD_STATE = """# Project State
-Updated: 2026-12-01
-Phase: Phase 2 in progress: 2 of 3 tasks completed
-Next action: Build the home page
-
-## Handoff Notes
-- The user wants the hero in dark blue
-- <decisions, open issues and user requests>
-"""
-
 
 def test_template_has_the_default_state():
     state = ps.read_state(TEMPLATE.read_text(encoding="utf-8"))
@@ -248,14 +238,6 @@ def test_set_state_unknown_note_raises():
         ps.set_state(text, drop_notes=[2], now=NOW)
 
 
-def test_parse_old_state_skips_placeholders():
-    assert ps.parse_old_state(OLD_STATE) == {
-        "phase": "Phase 2 in progress: 2 of 3 tasks completed",
-        "next": "Build the home page",
-        "notes": ["The user wants the hero in dark blue"],
-    }
-
-
 def test_script_task_update_and_state_together(workspace):
     root, plan = workspace
     result = run(root, "1", "Completed", "--phase", "Phase 2 in progress: build", "--next", "Build task 2")
@@ -286,38 +268,3 @@ def test_script_state_without_section(workspace):
     assert result.returncode == 0, result.stderr
     assert "Phase: (not recorded)" in result.stdout
     assert "Progress: 0 / 3 Completed, 3 Planned" in result.stdout
-
-
-def test_script_migrates_old_state_once(workspace):
-    root, plan = workspace
-    old = root / "liferay" / "specs" / "PROJECT_STATE.md"
-    old.write_text(OLD_STATE, encoding="utf-8")
-    result = run(root, "--migrate-state")
-    assert result.returncode == 0, result.stderr
-    assert not old.exists()
-    assert ps.read_state(plan.read_text(encoding="utf-8"))["next"] == "Build the home page"
-    assert "nothing to migrate" in run(root, "--migrate-state").stdout
-
-
-def test_script_migration_refuses_when_the_plan_has_a_state(workspace):
-    root, plan = workspace
-    assert run(root, "--phase", "Phase 2 in progress: build").returncode == 0
-    old = root / "liferay" / "specs" / "PROJECT_STATE.md"
-    old.write_text(OLD_STATE, encoding="utf-8")
-    before = plan.read_text(encoding="utf-8")
-    result = run(root, "--migrate-state")
-    assert result.returncode == 1
-    assert "already records a project state" in result.stderr
-    assert old.exists() and plan.read_text(encoding="utf-8") == before
-
-
-def test_script_migration_into_the_default_template_state(tmp_path):
-    plan = tmp_path / "liferay" / "specs" / "IMPLEMENTATION_PLAN.md"
-    plan.parent.mkdir(parents=True)
-    plan.write_text(TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
-    (plan.parent / "PROJECT_STATE.md").write_text(OLD_STATE, encoding="utf-8")
-    result = run(tmp_path, "--migrate-state")
-    assert result.returncode == 0, result.stderr
-    state = ps.read_state(plan.read_text(encoding="utf-8"))
-    assert state["phase"] == "Phase 2 in progress: 2 of 3 tasks completed"
-    assert state["notes"] == ["The user wants the hero in dark blue"]

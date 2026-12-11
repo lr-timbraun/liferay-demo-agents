@@ -8,8 +8,6 @@ Sets the status of tasks in the implementation plan and logs the change.
                                                                            task update).
   python <skill_dir>/scripts/set_status.py --note "<text>" | --drop-note <n>   Add or remove a handoff note.
   python <skill_dir>/scripts/set_status.py --state                         Print the project state and progress.
-  python <skill_dir>/scripts/set_status.py --migrate-state                 Move an old liferay/specs/PROJECT_STATE.md
-                                                                           into the plan once, then delete it.
 
 Run it from the workspace root. It changes liferay/specs/IMPLEMENTATION_PLAN.md (structure:
 templates/IMPLEMENTATION_PLAN.template.md):
@@ -41,7 +39,6 @@ for stream in (sys.stdout, sys.stderr):
     stream.reconfigure(encoding="utf-8", errors="replace")
 
 PLAN = Path("liferay/specs/IMPLEMENTATION_PLAN.md")
-OLD_STATE = Path("liferay/specs/PROJECT_STATE.md")  # written by LDA before #188; --migrate-state moves it
 
 
 def write(path, text):
@@ -67,9 +64,7 @@ def main():
     parser.add_argument("--note", action="append", default=[], help="add a handoff note (repeatable)")
     parser.add_argument("--drop-note", type=int, action="append", default=[], help="remove handoff note <n>")
     parser.add_argument("--state", action="store_true", help="print the project state and progress")
-    parser.add_argument("--migrate-state", action="store_true", help="move an old PROJECT_STATE.md into the plan")
     parser.add_argument("--plan", default=str(PLAN), help=argparse.SUPPRESS)
-    parser.add_argument("--old-state", default=str(OLD_STATE), help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     plan = Path(args.plan)
@@ -90,10 +85,6 @@ def main():
 
     if args.state:
         print_state(text)
-        return
-
-    if args.migrate_state:
-        migrate(plan, text, Path(args.old_state))
         return
 
     state_change = args.phase is not None or args.next_action is not None or args.note or args.drop_note
@@ -129,25 +120,6 @@ def print_state(text):
         print(f"  {number}. {note}")
     tasks = ps.parse(text)
     print(f"Progress: {ps.summary(tasks) if tasks else 'no tasks yet'}")
-
-
-def migrate(plan, text, old_state):
-    """Moves an old PROJECT_STATE.md into the plan once; never overwrites a state the plan already records."""
-    if not old_state.is_file():
-        print(f"No {old_state.as_posix()}: nothing to migrate.")
-        return
-    current = ps.read_state(text)
-    if current and (current["phase"] not in ("", ps.DEFAULT_PHASE) or current["notes"]):
-        sys.exit(
-            f"ERROR: {plan.as_posix()} already records a project state; {old_state.as_posix()} was not migrated. "
-            "Compare the two, set what is missing with --phase, --next or --note, then delete the old file."
-        )
-    old = ps.parse_old_state(old_state.read_text(encoding="utf-8"))
-    new_text, _ = ps.set_state(text, old["phase"] or None, old["next"] or None, old["notes"])
-    write(plan, new_text)
-    old_state.unlink()
-    print(f"Moved {old_state.as_posix()} into {plan.as_posix()} and deleted it.")
-    print_state(new_text)
 
 
 if __name__ == "__main__":

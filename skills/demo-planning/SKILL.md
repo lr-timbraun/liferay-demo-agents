@@ -99,7 +99,7 @@ python <skill_dir>/scripts/set_status.py --note "<text>"      (add a handoff not
 python <skill_dir>/scripts/set_status.py --drop-note <n>      (remove note n)
 python <skill_dir>/scripts/set_status.py --state              (print phase, next action, notes and progress)
 ```
-State options can go with a task update in the same command. `--migrate-state` moves the separate state file older LDA versions wrote into the plan once (`/lda:resume` runs it).
+State options can go with a task update in the same command.
 
 ---
 

@@ -7,7 +7,7 @@ completed, appends a line to the "Execution Log" section and recomputes the "Swa
 
 The "Project State" section at the top holds what the tasks can't show (#188): the phase, the next action /lda:resume
 proposes, and handoff notes (decisions and user requests that are in neither a spec nor a task). set_state() changes
-it, read_state() reads it, and parse_old_state() reads the liferay/specs/PROJECT_STATE.md that LDA wrote before.
+it and read_state() reads it.
 Every function works on the text; the caller reads and writes the file.
 """
 
@@ -278,18 +278,3 @@ def set_state(text, phase=None, next_action=None, add_notes=(), drop_notes=(), n
         cut = hud.start() if hud else len(text)
         text = text[:cut] + section + "---\n\n" + text[cut:]
     return (append_log(text, entries) if entries else text), entries
-
-
-def parse_old_state(text):
-    """{'phase', 'next', 'notes'} from an old liferay/specs/PROJECT_STATE.md ("Phase: ...", "Next action: ...",
-    and the bullets under "## Handoff Notes")."""
-    fields = {}
-    for key, name in (("phase", "Phase"), ("next", "Next action")):
-        match = re.search(rf"^\s*(?:\*\*)?{name}:(?:\*\*)?[ \t]*(.*)$", text, re.M | re.I)
-        fields[key] = match.group(1).strip() if match else ""
-    notes = []
-    section = re.search(r"^## Handoff Notes[ \t]*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
-    if section:
-        notes = [re.sub(r"^\s*-\s+", "", line).strip() for line in section.group(1).splitlines()]
-        notes = [note for note in notes if note and note.lower() != "none" and not note.startswith("<")]
-    return {"phase": fields["phase"], "next": fields["next"], "notes": notes}
