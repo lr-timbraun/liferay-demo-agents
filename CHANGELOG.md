@@ -5,6 +5,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 ## [Unreleased]
 
 ### Added
+- **Classic theme recipes** (`global-css-creation`): the global CSS guide gives tested rules that keep a master page's footer at the bottom of short pages and add space between the rows of a Collection Display.
 - **Visibility checks as demo users and guests** (`data-set-creation`, `liferay-content`, `page-creation`): data set, content and layout files take `checkAs`, a list of demo users (from the users files) and `guest`, each with whether they must see the rows, items or page. After deploying, the scripts check it as each of them and fail on any difference.
 - **Guest view on objects** (`liferay-objects`): `"guestView": true` in an object payload grants Guest view on the entries, keeps every other Guest permission and checks it as a guest. Running the script again on an existing object now finds it instead of failing on Liferay's "Duplicate name" answer.
 - **Object checks as each demo user** (`user-permission-management`): after deploying a users file, the script signs in as each user and checks that the objects their roles may view list their entries, with download links where a role may download attachments.
