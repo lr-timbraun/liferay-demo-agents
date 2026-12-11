@@ -22,5 +22,5 @@ Set at least one property. A property you leave out keeps its current value.
 ## Not Covered
 
 - **Home URL** (where `/` goes): Liferay's only remote call for it also overwrites the instance name and legal details, and those can't be read back first. Instead, give the site a `virtualHost` in the site file so a hostname opens the site directly.
-- **Site logo and "show site name":** there is no safe remote call. Set them in the UI if the demo needs them.
+- **Site logo and "show site name":** there is no headless API for them (the site's `logo` is read-only), and Liferay's site logo rejects SVG files ("Unsupported image type", verified on 2026.Q4.2). Put the logo in the site's header fragment instead: an image editable that the master page's layout file sets from the logo file. The page script uploads it, SVG included.
 - **Site default Style Book and site-wide global CSS/JS:** set them on the master page in its layout file. Every page that uses the master gets them.

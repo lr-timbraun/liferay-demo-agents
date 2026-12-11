@@ -68,7 +68,11 @@ You MUST NOT attempt to build fragments from memory. You MUST read the following
   The script checks the files (structure, JSON, configuration field types, form field types, editable ids, links into Liferay, resources), creates or updates the set and your fragment in the design library, publishes it and reads it back. Success ends with `deployed and verified`; any other outcome is a failure: fix the files and run it again, or report the script's message.
 
 ### 6. Changing a Fragment
-Edit the files in place, keep the folder name (the fragment key) and run `deploy_fragments.py` again. Liferay updates the fragment on every page that uses it (fragment propagation) and keeps the values pages set for its editables and configuration. Pages are never redeployed or rebuilt because a fragment changed. Only when you rename, remove or retype an editable or configuration field do the layout files that set it need updating: a renamed editable shows its default text on pages until their layout files use the new id. A fragment's type (component or input) cannot change; a new type needs a new key.
+Edit the files in place, keep the folder name (the fragment key) and run `deploy_fragments.py` again. Liferay updates the fragment on every page that uses it (fragment propagation) and keeps the values pages set for its editables and configuration. Pages are never redeployed or rebuilt because a fragment changed. Only when you rename, remove or retype an editable or configuration field do the layout files that set it need updating: a renamed editable shows its default text on pages until their layout files use the new id. Verified on 2026.Q4.2, for content pages, master pages and display page templates alike:
+- A removed configuration field: pages keep rendering and keep their other values. The page script refuses a layout file that still sets the field; remove it there.
+- A renamed drop zone: what pages placed in it disappears from every page until their layout files use the new id and are deployed again.
+- An added drop zone: the other drop zones keep their content; the new one stays empty until a layout file fills it.
+- Fragment propagation (`propagateChanges` in `osgi/configs/com.liferay.fragment.configuration.FragmentServiceConfiguration.config`) takes effect on a running Liferay as soon as the file changes; no restart. A fragment's type (component or input) cannot change; a new type needs a new key.
 - **Form Mapping:** For form fragments, confirm that `name="\${input.name}"` is correctly implemented.
 
 ## Available Resources
