@@ -80,6 +80,39 @@ Liferay adds a `<link rel="stylesheet" data-senna-track="temporary">` to the pag
 
 The spec names the classes and where they go. Page-creation sets them as CSS classes on containers and fragments (`cssClasses`). A fragment can use them in its markup. Document every class in the spec, so the page and fragment agents use the same names.
 
+## Recipes for the Classic theme
+
+Both verified on Liferay 2026.Q4.2. Replace `agc-` with the project's prefix.
+
+**Footer at the bottom of short pages.** Classic makes `#wrapper` a column as high as the window and stretches `#content` to fill it, but the master page inside `#content` (`#master-layout-wrapper`) only takes the height of its content, so on a short page the master page's footer sits right below the content. Put the class `agc-footer` on the footer container of the master page (a top-level element, after the drop zone), and pass the height on to the drop zone (`#main-content`):
+
+```css
+:where(#wrapper) #content:has(> #master-layout-wrapper > .agc-footer) {
+	display: flex;
+	flex-direction: column;
+}
+
+:where(#wrapper) #master-layout-wrapper:has(> .agc-footer) {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+}
+
+:where(#wrapper) #master-layout-wrapper:has(> .agc-footer) > #main-content {
+	flex: 1 0 auto;
+}
+```
+
+The rules apply only to pages whose master page has the class, and not in the page editor, which has no `#master-layout-wrapper`. Classic's own footer ("Powered by Liferay") still renders below the master page, with a small margin, until the master page switches it off with Classic's `show-footer` theme setting.
+
+**Space between the rows of a Collection Display.** A Collection Display puts all items into one wrapping `.row`: the columns have gutters, but the rows touch. A Collection Display takes no CSS classes, so put the class `agc-collection-gap` on a container around it:
+
+```css
+:where(#wrapper) .agc-collection-gap .row {
+	row-gap: var(--spacer-4);
+}
+```
+
 ## Packaging and deployment
 
 - **The key is the ERC.** The `globalCSS` key in `client-extension.yaml` is the ERC that master pages store. Renaming it detaches the stylesheet from every master page that uses it.
