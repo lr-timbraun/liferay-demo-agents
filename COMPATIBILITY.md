@@ -24,13 +24,31 @@ During development, the skills were checked live on 2026.Q4.0, 2026.Q4.1 and 202
 
 ## Results per skill
 
-The version test suite fills in this table: one row per skill, one column per supported version, each cell pass, fail or not available, with the date of the run ([#76](https://github.com/lr-timbraun/liferay-demo-agents/issues/76)).
+One row per skill whose scripts call Liferay, one column per supported version. The version test suite ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)) fills in each cell with pass, fail or not available and the date of the run; "Known limits" names what a skill can't do on a version. The audit fails when a skill with scripts has no row or the columns differ from the supported versions.
+
+| Skill | 2026.Q4.3 | 2026.Q3.10 | 2026.Q1.15 LTS | Known limits |
+| --- | --- | --- | --- | --- |
+| `catalog-management` | Not run yet | Not run yet | Not run yet | |
+| `create-custom-element` | Not run yet | Not run yet | Not run yet | |
+| `create-fragment` | Not run yet | Not run yet | Not run yet | |
+| `data-set-creation` | Not run yet | Not run yet | Not run yet | |
+| `global-css-creation` | Not run yet | Not run yet | Not run yet | |
+| `global-js-creation` | Not run yet | Not run yet | Not run yet | |
+| `liferay-content` | Not run yet | Not run yet | Not run yet | |
+| `liferay-microservices` | Not run yet | Not run yet | Not run yet | |
+| `liferay-objects` | Not run yet | Not run yet | Not run yet | |
+| `page-creation` | Not run yet | Not run yet | Not run yet | |
+| `space-site-management` | Not run yet | Not run yet | Not run yet | |
+| `style-book-creation` | Not run yet | Not run yet | Not run yet | |
+| `upgrade` | Not run yet | Not run yet | Not run yet | |
+| `user-permission-management` | Not run yet | Not run yet | Not run yet | |
+| `workspace-snapshots` | Not run yet | Not run yet | Not run yet | |
 
 ## Keeping this list current
 
 When Liferay ships a new patch, quarterly or LTS release:
 
-1. Update the table above by the policy, and the list `SUPPORTED_VERSIONS` in `lib/lda/requirements.py` in the same change (the audit fails when they differ).
+1. Update the table above by the policy, the version columns of "Results per skill" (with "Not run yet" in the new ones), and the list `SUPPORTED_VERSIONS` in `lib/lda/requirements.py` in the same change (the audit fails when they differ).
 2. Run the version test suite on the new versions.
 3. Record the results here, and open issues for every failure.
 

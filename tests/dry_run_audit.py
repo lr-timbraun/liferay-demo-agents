@@ -661,9 +661,12 @@ def check_scaffold_paths(r):
 
 
 def check_supported_versions(r):
-    """COMPATIBILITY.md lists exactly the supported Liferay versions of lib/lda/requirements.py."""
+    """COMPATIBILITY.md lists exactly the supported Liferay versions of lib/lda/requirements.py, and its
+    'Results per skill' table has a column for each of them and a row for each skill with scripts (#76)."""
     check = "Supported Liferay versions"
-    problems = liferay_version.compatibility_problems(read(ROOT / "COMPATIBILITY.md"))
+    text = read(ROOT / "COMPATIBILITY.md")
+    skills = {p.parent.parent.name for p in SKILLS_DIR.glob("*/scripts/*.py")} - liferay_version.LOCAL_SKILLS
+    problems = liferay_version.compatibility_problems(text) + liferay_version.results_problems(text, skills)
     for problem in problems:
         r.error(check, "COMPATIBILITY.md", problem)
     if not problems:
