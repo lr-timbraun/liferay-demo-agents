@@ -1,0 +1,78 @@
+name: Release
+
+# Publishes the GitHub Release for a pushed tag (#69). scripts/release-notes.py checks the tag first and fails the run
+# when it doesn't qualify:
+#   vX.Y.Z       on master, both manifests say X.Y.Z, CHANGELOG.md has a dated X.Y.Z section (the notes);
+#   vX.Y.Z-rc.N  on develop, both manifests say X.Y.Z-dev.<n>, Unreleased has entries (the notes); a pre-release.
+# A release that already exists gets its notes updated. The default token is enough: only contents are written.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the branch check needs master's and develop's history
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Check the tag and write the notes
+        id: check
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git fetch -q origin "+refs/heads/master:refs/remotes/origin/master" "+refs/heads/develop:refs/remotes/origin/develop"
+          python scripts/release-notes.py "$TAG" --notes "$RUNNER_TEMP/notes.md"
+          case "$TAG" in *-rc.*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
+          cp "$RUNNER_TEMP/notes.md" notes.md
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notes
+          path: notes.md
+
+  # The only job with write access. It checks out nothing and runs no repository code.
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: notes
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          title="LDA ${TAG#v}"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "$title" --notes-file notes.md --prerelease="$PRERELEASE"
+            echo "Updated the release $TAG"
+          elif [ "$PRERELEASE" = "true" ]; then
+            gh release create "$TAG" --verify-tag --title "$title" --notes-file notes.md --prerelease --latest=false
+            echo "Published the pre-release $TAG"
+          else
+            gh release create "$TAG" --verify-tag --title "$title" --notes-file notes.md --latest
+            echo "Published the release $TAG"
+          fi
