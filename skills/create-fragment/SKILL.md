@@ -49,6 +49,15 @@ You MUST NOT attempt to build fragments from memory. You MUST read the following
 
 - **Images Are Set by the Page:** Fragments carry no image files (no `resources/` folder, no `[resources:...]`). Every image is an image editable with a neutral placeholder (an inline SVG data URI or an empty `src`); the page sets the real image from a Space document.
 - **Links Are Set by the Page:** Never hardcode a link into this Liferay (`href="/web/..."`, `/documents/...`, a page or item URL) in the HTML. Make every link a link editable (`data-lfr-editable-type="link"`) or a `url` configuration field, and every image an image editable, so the page sets them as references to pages, content items and documents. Only links outside Liferay may be fixed.
+- **The Site Header Signs Users In and Out:** Master pages switch off the Classic theme's own header, which held sign-in and the user menu, so the site's header fragment carries them. Take the URLs from `themeDisplay`, never a hardcoded link; signing in returns users to the page they came from. Verified on 2026.Q4.2:
+  ```html
+  [#if themeDisplay.isSignedIn()]
+    <span class="acme-header__user">${themeDisplay.getUser().getFirstName()}</span>
+    <a class="acme-header__sign-out" href="${themeDisplay.getURLSignOut()}">Sign out</a>
+  [#else]
+    <a class="acme-header__sign-in" href="${themeDisplay.getURLSignIn()}">Sign in</a>
+  [/#if]
+  ```
 
 ### 4. Implementation: Dynamic Data & Forms
 - **Liferay Objects:** For dynamic data, use the `lfr-editable` attribute instead of configuration mapping.

@@ -84,6 +84,9 @@ COLOR_TOKENS = set(
 )
 HEX_COLOR = re.compile(r"^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
 DECORATION_KEY = "portletSetupPortletDecoratorId"
+# Classic theme settings (liferay-look-and-feel.xml) a master page sends in settings.themeSettings
+THEME_HEADER = "lfr-theme:regular:show-header"
+THEME_FOOTER = "lfr-theme:regular:show-footer"
 DECORATIONS = ["barebone", "borderless", "decorate"]
 LINK_KEYS = {"page", "content", "document", "file", "space", "field", "object", "entry", "href", "target"}
 HTML_TAGS = ["Article", "Aside", "Div", "Footer", "Header", "Nav", "Section"]
@@ -1596,14 +1599,16 @@ class Assembler:
             "permissions",
             "globalCSS",  # master pages only; other pages get the error below
             "globalJS",
+            "themeHeader",
+            "themeFooter",
         }
         if page_type != "MasterPage":
-            for key in ("globalCSS", "globalJS"):
+            for key in ("globalCSS", "globalJS", "themeHeader", "themeFooter"):
                 if key in layout:
                     self.error(
                         key,
-                        "belongs on the site's master page: bind global CSS and JS once in the MasterPage layout file, "
-                        "and every page that uses that master loads them",
+                        "belongs on the site's master page: set it once in the MasterPage layout file, and every "
+                        "page that uses that master gets it",
                     )
         if page_type in ("ContentPage", "DisplayPageTemplate") and not layout.get("masterPage"):
             # Liferay's blank master has no header, footer or the site's global CSS and JS
@@ -1628,6 +1633,9 @@ class Assembler:
         else:
             self.error("layout", "'type' must be 'ContentPage', 'MasterPage' or 'DisplayPageTemplate'")
         self.check_keys("layout", layout, allowed)
+        for key in ("themeHeader", "themeFooter"):
+            if key in layout and not isinstance(layout[key], bool):
+                self.error(key, "must be true or false")
         if "default" in layout and not isinstance(layout["default"], bool):
             self.error("default", "must be true or false")
         if "priority" in layout and (
@@ -1689,6 +1697,7 @@ class Assembler:
         if page_type == "MasterPage":
             self.global_bindings = self.global_client_extensions()
             settings.update(self.global_bindings)
+            settings["themeSettings"] = theme_settings(layout)
 
         if page_type == "DisplayPageTemplate" and "displays" in layout:
             self.display_type = self.object("displays", layout["displays"])
@@ -1761,6 +1770,16 @@ class Assembler:
                 )
 
 
+def theme_settings(layout):
+    """The Classic theme settings of a master page. The master page's header and footer fragments replace
+    Classic's own header (site name, sign-in, navigation) and footer, so both are off unless the layout file sets
+    themeHeader or themeFooter to true. Pages using the master page inherit them (verified on 2026.Q4.2)."""
+    return {
+        THEME_HEADER: str(bool(layout.get("themeHeader", False))).lower(),
+        THEME_FOOTER: str(bool(layout.get("themeFooter", False))).lower(),
+    }
+
+
 def specifications_for(page, elements, settings, languages):
     """The published and the draft specification. Liferay requires both when updating a page."""
 
@@ -1830,6 +1849,13 @@ def binding_problems(where, sent, stored):
     return problems
 
 
+def theme_problems(where, layout, stored):
+    """Differences between a master page's theme settings and those Liferay stored in a specification's settings."""
+    wanted = theme_settings(layout)
+    kept = {key: str((stored.get("themeSettings") or {}).get(key)).lower() for key in wanted}
+    return [] if kept == wanted else [f"{where} has theme settings {kept}, expected {wanted}"]
+
+
 def verify(liferay, path, layout, expected, widget_configs, global_bindings=None):
     status, data = liferay.request("GET", f"{path}?nestedFields=pageSpecifications")
     if status != 200:
@@ -1873,6 +1899,8 @@ def verify(liferay, path, layout, expected, widget_configs, global_bindings=None
         ):
             problems.append(f"specification '{erc}' does not use master page '{layout['masterPage']}'")
         problems += binding_problems(f"specification '{erc}'", global_bindings or {}, settings)
+        if layout.get("type") == "MasterPage":
+            problems += theme_problems(f"specification '{erc}'", layout, settings)
     if "priority" in layout and (data.get("pageSettings") or {}).get("priority") != layout["priority"]:
         problems.append(
             f"priority is {(data.get('pageSettings') or {}).get('priority')}, expected {layout['priority']}"
