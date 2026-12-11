@@ -108,6 +108,7 @@ You need Git, Python 3.10 or newer, and for live checks [Liferay Docker Manager 
 - Keep a branch to one concern, and merge it within days, not weeks. Rebase on `develop` when it falls behind.
 - Branches are deleted after merging.
 - An urgent fix for a released version branches from `master` as `fix/<issue>-<slug>`, is merged into `master` and released as a patch. The fix itself (not the version change) is then cherry-picked into `develop`.
+- **Pull requests into `master` and `Closes`:** GitHub itself closes the issues a pull request names with `Closes` as soon as it is merged into `master`. When an issue has steps after the merge (the tag, the published release, bringing the changelog to `develop`), name it with `Refs #N` instead, and close it once those steps are done.
 - Never merge `master` back into `develop`: it would carry the release version into `develop`'s manifests. Bring individual changes over by cherry-picking.
 
 `develop` and `master` are protected by rulesets:
