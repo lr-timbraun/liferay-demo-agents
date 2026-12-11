@@ -1,6 +1,6 @@
 ---
 name: page-creation
-description: Builds one Liferay content page, master page or display page template from a layout file (containers, grids, built-in and custom fragments, widgets, client extensions, data sets, menus, collection displays, mapped fields, translations) and deploys it with the Page Management API.
+description: Builds one Liferay content page, master page or display page template from a layout file (containers, grids, built-in and custom fragments, widgets, client extensions, data sets, menus, collection displays, forms, mapped fields, translations) and deploys it with the Page Management API.
 ---
 
 # Skill: Page Creation
@@ -49,6 +49,7 @@ Deploying the same layout file again replaces the page's layout, so redeploying 
 - **Structure with built-in layout elements.** Use Containers for sections (spacing, background, width) and Grids for columns. Keep custom fragments for the components the design actually needs.
 - **Global elements belong to the master page.** Headers, navigation and footers go on the master page around its single DropZone; every content page and display page template must reference it with `masterPage` (never Liferay's blank master; the script refuses a page without one). The site's global CSS and JS go there too (`globalCSS`, `globalJS`); the script refuses them on other pages. Every master page the script deploys switches off the Classic theme's own header and footer (`themeHeader` and `themeFooter` default to `false`), so the master's header fragment, with its sign-in and sign-out links, is the page's only header.
 - **Repeating content uses a Collection Display** over CMS content (or, for business records, an object), never copies of the same fragment.
+- **Forms that create object entries use a FormContainer** with built-in form fragments mapped to the object's fields and a submit button. Check who must submit it: Liferay hides the form from users who may not add entries of the object; the script prints who sees it.
 - **Prefer CMS content over objects** for anything editors publish (news, offers, events, teams, testimonials): map fragments to content items instead of hardcoding texts that belong in the CMS.
 - **Link by reference, never by URL.** Links to pages use `page`, links to CMS items and object entries use `content`, images are `file` or `document` references; URLs are only for targets outside Liferay. The script rejects URLs into Liferay.
 - **Style with Style Book tokens** (`brandColor1`, spacer steps) rather than fixed values, so the page follows the site's design. Margins and paddings are only spacer steps `0`-`10`: the Style Book sets their sizes, so spacing changes go into the Style Book, not into pages.

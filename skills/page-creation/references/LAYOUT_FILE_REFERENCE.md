@@ -136,6 +136,44 @@ Repeats elements for every item of a CMS content structure or every entry of an 
 
 Visitors only see entries they have permission to view; for public pages, Guest needs view permission on the entries. CMS content items do not grant it by default, and their Space must be connected to the site.
 
+### Form Container (`"type": "FormContainer"`)
+
+A form that creates an entry of a custom object when visitors submit it (a contact request, an application, a claim). Its elements are form fragments mapped to the object's fields, a submit button, and any other elements for the layout (headings, containers, grids).
+
+```json
+{
+  "id": "request-form",
+  "type": "FormContainer",
+  "object": "ACME_REQUEST",
+  "success": {"page": "acme-thanks", "message": "Thanks, we will get back to you."},
+  "elements": [
+    {"id": "title", "fragment": "INPUTS-text-input", "field": "title", "label": "What do you need?", "helpText": "One line is enough."},
+    {"id": "priority", "fragment": "INPUTS-select-from-list", "field": "priority", "required": true},
+    {"id": "send", "fragment": "INPUTS-submit-button", "editables": {"submit-button-text": "Send request"}}
+  ]
+}
+```
+
+| Property | Description |
+| --- | --- |
+| `object` | ERC of the custom object the form creates entries of. |
+| `success` | What visitors see after a successful submit. Default: a notification on the same page. `{"message": text}`: the same page with this notification. `{"page": "<page ERC>", "message": text}`: another page of the site, `message` optional. `{"url": "https://..."}`: a page outside this Liferay. `{"embeddedMessage": text}`: the message replaces the form. |
+| `elements` | The form's elements. Form fragments only work here, also inside containers and grids within the form. A FormContainer cannot contain another one. |
+| `style`, `cssClasses` | As on a container. |
+
+Form fragments are the built-ins in the *Form Fragments* table of [BUILTIN_CATALOG.md](BUILTIN_CATALOG.md) and custom fragments of type `input`. Each takes these keys besides `id`, `fragment`, `config` and `editables`:
+
+| Key | Description |
+| --- | --- |
+| `field` | The object field the input fills. The field's type must be one the fragment accepts (catalog column *Object field types*): `INPUTS-text-input` or `INPUTS-textarea` for Text and LongText, `INPUTS-numeric-input` for numbers, `INPUTS-date-input`, `INPUTS-date-time-input`, `INPUTS-checkbox` for Boolean, `INPUTS-select-from-list` for a picklist or a relationship, `INPUTS-multiple-select-from-list` for a multiselect picklist, `INPUTS-rich-text-input`, `INPUTS-file-upload` for an attachment. The submit button and `INPUTS-captcha` fill no field. |
+| `label` | Text value; default: the field's label. |
+| `helpText` | Text value shown below the input. |
+| `required` | `true` makes an optional field required in this form. Fields the object requires are always required. |
+
+The script refuses a form fragment outside a FormContainer, a form without a submit button, a field the object doesn't have or Liferay sets itself, a fragment that cannot fill the field's type, a field with two inputs, and a form without an input for every field the object requires, because every submit would fail. It warns about an attachment field that takes files from Documents and Media (`fileSource` `documentsAndMedia`): visitors then pick an existing file instead of uploading one.
+
+Who sees the form: Liferay shows it only to users who may add entries of the object, and hides it from everyone else without a message. Demo users need a role with `ADD_OBJECT_ENTRY` on `object:<ERC>` (role file); guests need `"guestAdd": true` in the object payload, and then every signed-in user sees the form too, because signed-in users also hold the Guest role's permissions. A select for a relationship lists only the related entries the visitor may view. After deploying, the script prints who sees each form.
+
 ### Drop Zone (`"type": "DropZone"`)
 
 Master pages only, exactly one: marks where content pages place their elements. Everything before it and after it (header, footer) appears on every page that uses the master page.
@@ -199,5 +237,6 @@ Liferay has no setting for these, in the page editor or the API. Do not look for
 | --- | --- |
 | HTML id of a container (anchor targets, skip links) | A custom fragment whose HTML carries the `id` (e.g. an anchor fragment placed at the start of the section). |
 | Aspect ratio of an image | Crop the image file to the ratio you need, or set `height`/`width` in `style` and object-fit through a CSS class. |
+| A form that writes into CMS content, a system object or a Liferay Forms form | A FormContainer creates entries of custom objects only. Model the submissions as a custom object. |
 
 Where users land after signing in is set for the whole instance, not on a page or the Sign-In widget: `landingPage` in the instance file (space-site-management skill).

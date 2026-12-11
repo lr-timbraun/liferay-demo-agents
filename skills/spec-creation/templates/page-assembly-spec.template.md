@@ -35,6 +35,17 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | [Section] | [ERC] | [Space ERC or -] | [Item ERC or -] | [Field names] | [Count / columns] |
 
+## 4. Forms
+[Forms that create object entries, or `None`. One table per form.]
+*   **Object ERC:** [custom object the form creates entries of]
+*   **After Submit:** [message | page ERC (+ message) | external URL | message replacing the form]
+*   **Submitted By:** [demo users by role | guests (Guest add permission in the object spec)]
+
+| Input | Form Fragment | Object Field | Label / Help Text | Required |
+| :--- | :--- | :--- | :--- | :--- |
+| [Input] | [INPUTS-text-input] | [field name] | [Label / help text] | [object requires it / form makes it required / no] |
+| Submit | INPUTS-submit-button | - | [Button text] | - |
+
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "at least 3 entries with status Overdue", or `None`]
 
