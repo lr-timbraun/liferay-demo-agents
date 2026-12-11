@@ -1,6 +1,6 @@
 # Liferay Demo Agent Framework
 
-> ℹ️ **Community project:** LDA is **not** an official Liferay product and is **not supported by Liferay**. Please don't contact Liferay Support about it; report problems in this repository's [issues](https://github.com/lr-timbraun/liferay-demo-agents/issues). See [About this project](#-about-this-project).
+> ℹ️ **Community project:** LDA is **not** an official Liferay product and is **not supported by Liferay**. Please don't contact Liferay Support about it; report problems in this repository's [issues](https://github.com/lr-timbraun/liferay-demo-agents/issues). See [About this project](#ℹ️-about-this-project).
 
 > ⚠️ **Gemini CLI is not actively maintained.** Google has deprecated Gemini CLI. LDA still ships the Gemini CLI extension and it may keep working, but changes are only required to be tested in Claude Code; Gemini CLI is tested when it is available, without blocking anything. Open Gemini CLI checks are collected in [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166). Use Claude Code for new projects.
 

@@ -161,3 +161,38 @@ def test_policy_on_the_current_list_is_stable():
     assert lv.supported_from_tags(tags) == [
         {key: item[key] for key in ("version", "tag", "why")} for item in lv.SUPPORTED_VERSIONS
     ]
+
+
+RESULTS = """## Results per skill
+
+| Skill | {v} | Known limits |
+| --- | {sep} | --- |
+| `page-creation` | {cells} | |
+| `create-fragment` | {cells} | Needs JSON-WS |
+"""
+
+
+def _results(versions=None, cells="Not run yet"):
+    versions = versions or [item["version"] for item in lv.SUPPORTED_VERSIONS]
+    return RESULTS.format(
+        v=" | ".join(versions), sep=" | ".join("---" for _ in versions), cells=" | ".join(cells for _ in versions)
+    )
+
+
+def test_results_table_matching_skills_and_versions():
+    assert lv.results_problems(_results(), {"page-creation", "create-fragment"}) == []
+
+
+def test_results_table_missing_and_unknown_skills():
+    problems = lv.results_problems(_results(), {"page-creation", "liferay-objects"})
+    assert any("no row for the skill 'liferay-objects'" in p for p in problems)
+    assert any("'create-fragment', which is not a skill" in p for p in problems)
+
+
+def test_results_table_columns_follow_supported_versions():
+    problems = lv.results_problems(_results(versions=["2025.Q1.0"]), {"page-creation", "create-fragment"})
+    assert any("columns are" in p for p in problems)
+
+
+def test_results_table_missing():
+    assert lv.results_problems("## Supported versions\n", {"x"}) == ["no '## Results per skill' section"]
