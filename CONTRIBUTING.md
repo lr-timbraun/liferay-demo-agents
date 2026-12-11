@@ -66,7 +66,7 @@ For anything beyond a small fix, write your plan as a comment on the issue first
 
 ### Closing issues
 
-- A merged pull request with `Closes #N` (or `Fixes`, `Resolves`) closes its issue as completed and sets Status to Done. GitHub does this itself only for merges into the default branch (`master`); for merges into `develop` the workflow *Close issues on develop* does it and comments which pull request closed it.
+- A merged pull request with a `Closes #N` line (or `Fixes`, `Resolves`) closes its issue as completed and sets Status to Done. Into `develop`, only a line that starts with the keyword counts; a sentence such as "the release that fixes #N" doesn't. GitHub's own closing on merges into `master` also matches such sentences, so don't write a keyword before an issue number the pull request doesn't close. GitHub does this itself only for merges into the default branch (`master`); for merges into `develop` the workflow *Close issues on develop* does it and comments which pull request closed it.
 - Won't Fix: close as "not planned" with the reason in a comment. Invalid: the same, and add the `invalid` label first.
 - Duplicate: close as "duplicate" (or as "not planned" with the `duplicate` label) with the comment `Duplicate of #N`.
 - The *Roadmap status* workflow sets the Status from the close reason (Done, Won't Fix, Invalid, Duplicate; Todo when an issue is reopened) and adds the `wontfix` or `duplicate` label. *Close issues on develop* sets Done for the issues it closes. Both need the repository secret `ROADMAP_TOKEN`, a token with read and write access to Projects, because the default token can't write to a user-owned project. Without it, set the Status by hand.
