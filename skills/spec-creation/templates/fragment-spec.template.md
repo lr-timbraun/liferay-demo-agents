@@ -15,8 +15,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 1. Identity
 *   **Fragment Set:** [set-key] ([Set Display Name]; description: [Description]; design library: [DESIGN_LIBRARY_ERC])
 *   **Fragment Key:** [fragment-key]
-*   **Display Name:** [en-US: Name; de-DE: ...]
-*   **Fragment Type:** [component | input]
+*   **Display Name:** [Name in the site's default language]
 
 ## 2. Design
 *   **Layout:** [Structure per viewport]
@@ -24,27 +23,24 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Visual Reference:** [Description, and path in liferay/input/ if any]
 
 ## 3. Editables
-| Editable ID | Type | Shows | Default Content (per language) |
+| Editable ID | Type | Shows | Default Content (site's default language) |
 | :--- | :--- | :--- | :--- |
-| [title] | [text] | [Headline] | [en-US: Real text; de-DE: ...] |
+| [title] | [text] | [Headline] | [Real text] |
 
 *   **Drop Zones:** [drop zone id: what belongs in it, or `None`]
 
 ## 4. Configuration
-| Field Name | Label | Type | Options | Default |
-| :--- | :--- | :--- | :--- | :--- |
-| [fieldName] | [Label] | [select] | [option-a, option-b] | [option-a] |
+| Field Name | Label | Type | Localizable | Options | Default |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [fieldName] | [Label] | [select] | [no] | [option-a, option-b] | [option-a] |
 
 ## 5. Data
-*   **Source:** [REST path with filter, sort and page size, or `None`]
+*   **Source:** [REST path after /o (e.g. /c/tickets) with filter, sort and page size, or `None`]
 *   **Fields Shown:** [response field: where and how it is formatted]
 *   **Audience:** [signed-in user specific? what guests see]
 *   **Empty and Error States:** [texts]
 
-## 6. Form Input
-*   [Accepted field types, control, label, help text, validation, or `None`]
-
-## 7. Behavior
+## 6. Behavior
 *   [Client-side interactions, keyboard and screen-reader behavior, or `None`]
 
 ## Demo Requirements

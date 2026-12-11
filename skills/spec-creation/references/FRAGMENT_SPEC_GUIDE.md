@@ -15,8 +15,7 @@ Name the file after the fragment: `liferay/specs/fragments/<fragment-key>-spec.m
 ### 1. Identity
 *   **Fragment Set:** set key (its folder name), display name, description, and the ERC of the design library it is deployed into (from the site spec). The first fragment of a set writes them to `collection.json`.
 *   **Fragment Key:** the fragment's folder name (lowercase, `-`). Pages refer to the fragment by this key.
-*   **Display Name:** per language, as editors see it in the page editor.
-*   **Fragment Type:** `component` (a regular fragment) or `input` (a form fragment inside a Form Container).
+*   **Display Name:** as editors see it in the page editor, in the site's default language (a fragment has one name).
 
 ### 2. Design
 *   **Layout:** the structure top to bottom and side by side, per viewport where it changes (desktop, tablet, mobile).
@@ -24,22 +23,19 @@ Name the file after the fragment: `liferay/specs/fragments/<fragment-key>-spec.m
 *   **Visual Reference:** a short description of the intended look; when an image or design exists in `liferay/input/`, its path.
 
 ### 3. Editables
-One row per editable: editable id (pages fill it by this id, case-sensitive), type (`text`, `rich-text`, `image`, `link`, `date-time`, `action`, `html`), what it shows, and its default content per language: the real text, image (file path plus alt text) or link (label and target). Every link and image the page decides is an editable or a `url` configuration field, never a URL into Liferay fixed in the HTML. Name every drop zone by its id and say what belongs in it.
+One row per editable: editable id (pages fill it by this id, case-sensitive), type (`text`, `rich-text`, `html`, `image`, `link`, `date-time`), what it shows, and its default content in the site's default language: the real text, an image placeholder, or a link label. Pages set the real values in every language. A whole card that is clickable is a link editable over the card (create-fragment skill, "Clickable Cards"), never editables inside a link. Every link and image the page decides is an editable or a `url` configuration field, never a URL into Liferay fixed in the HTML. Name every drop zone by its id and say what belongs in it.
 
 ### 4. Configuration
-One row per configuration field: field name, label, type (`text`, `select`, `checkbox`, `colorPicker`, `colorPalette`, `length`, `itemSelector`, `url`, `videoSelector`, `collectionSelector`, `navigationMenuSelector`), the options of a select, and the default value. Write `None` if the fragment has no configuration.
+One row per configuration field: field name, label, type (`text`, `select`, `checkbox`, `colorPicker`, `colorPalette`, `length`, `url`, `navigationMenuSelector`: the types pages can set), whether a text field is localizable (one value per language), the options of a select, and the default value. Write `None` if the fragment has no configuration.
 
 ### 5. Data
 Write `None` for a fragment that shows only its editables. Otherwise:
-*   **Source:** the REST path the fragment calls server-side (`restClient`), with filter, sort and page size, e.g. `/o/c/supporttickets?filter=status eq 'open'&sort=dateCreated:desc&pageSize=5`.
+*   **Source:** the REST path the fragment calls server-side (`restClient`), written as `restClient` takes it, after `/o`, with filter, sort and page size, e.g. `/c/supporttickets?filter=status eq 'open'&sort=dateCreated:desc&pageSize=5`. Content items and entries a page shows in a Collection Display or display page template need no Source: their fields are mapped into the editables.
 *   **Fields Shown:** which response fields appear where, and how they are formatted (dates, numbers, picklist keys turned into labels).
 *   **Audience:** whether the data depends on the signed-in user, and what a guest sees.
 *   **Empty and Error States:** the text shown when the call returns nothing or fails.
 
-### 6. Form Input (input fragments only)
-The field types the fragment accepts (e.g. text, date, picklist), the input control it renders, its label and help text, and its validation. Write `None` for component fragments.
-
-### 7. Behavior
+### 6. Behavior
 Client-side interactions (open/close, tabs, carousels, copy to clipboard, events it listens to), keyboard and screen-reader behavior, and anything that must happen on load. Write `None` if the fragment is static.
 
 ### Demo Requirements

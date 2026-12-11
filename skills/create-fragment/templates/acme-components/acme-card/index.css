@@ -1,0 +1,63 @@
+.acme-card {
+	border: 1px solid var(--gray-300);
+	border-radius: var(--border-radius-lg);
+	box-shadow: var(--box-shadow-sm);
+	height: 100%;
+	overflow: hidden;
+	transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.acme-card:hover,
+.acme-card:focus-within {
+	box-shadow: var(--box-shadow);
+	transform: translateY(-2px);
+}
+
+.acme-card .acme-card__image {
+	aspect-ratio: 16 / 9;
+	object-fit: cover;
+	width: 100%;
+}
+
+.acme-card .acme-card__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacer-2);
+	padding: var(--spacer-4);
+}
+
+.acme-card .acme-card__badge {
+	align-self: flex-start;
+	background-color: var(--primary);
+	color: var(--white);
+}
+
+.acme-card .acme-card__title {
+	color: var(--gray-900);
+	font-size: var(--h4-font-size);
+	margin: 0;
+}
+
+.acme-card .acme-card__text {
+	color: var(--gray-700);
+}
+
+.acme-card .acme-card__link {
+	color: var(--primary);
+	font-weight: var(--font-weight-semi-bold);
+	margin-top: auto;
+}
+
+.acme-card--dark {
+	background-color: var(--gray-900);
+	border-color: var(--gray-900);
+}
+
+.acme-card--dark .acme-card__title,
+.acme-card--dark .acme-card__text {
+	color: var(--white);
+}
+
+.acme-card--dark .acme-card__link {
+	color: var(--white);
+}

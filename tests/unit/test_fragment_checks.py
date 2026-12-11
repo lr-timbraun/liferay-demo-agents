@@ -108,3 +108,10 @@ def test_rejection_messages(data, expected):
     with pytest.raises(SystemExit) as raised:
         deployer.call("fragment.fragmententry/add-fragment-entry")
     assert expected in str(raised.value)
+
+
+def test_template_passes_the_checks():
+    fragment_set, fragments, problems = api.load(ROOT / "skills/create-fragment/templates/acme-components")
+    assert problems == []
+    assert [f["key"] for f in fragments] == ["acme-card"]
+    assert fragment_set["library"] == "ACME_DESIGN"
