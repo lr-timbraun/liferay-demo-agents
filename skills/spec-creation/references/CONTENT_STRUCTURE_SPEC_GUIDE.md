@@ -31,3 +31,4 @@ One row per item: item ERC (pages use it to show one specific item) and the valu
 
 ### 4. Visibility
 *   **Guest View:** `yes` when visitors who are not signed in must see the items (any public page), `no` for signed-in users only. Liferay does not grant Guest view by default; without it, Collection Displays show the empty message, mapped fields stay blank and display pages return 404.
+*   **Check As:** who must and must not see the items, by email address of a demo user or `guest` for visitors who are not signed in (e.g. `anna.berger@acme.com: sees`, `guest: does not see`). The deploy script checks each one.

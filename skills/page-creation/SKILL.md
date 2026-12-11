@@ -29,7 +29,7 @@ Never write Page Management API requests by hand, and never place a building blo
    - Style Book key: the folder name in `liferay/stylebooks/`;
    - page ERCs of the pages the page links to (from the page specifications; they may be deployed later), and the Space that stores the page's images;
    - content structure, Space and item external reference codes and field names: from the content specifications (object codes and field names from object specifications).
-2. **Write the layout file** to `liferay/specs/pages/<page>.layout.json`.
+2. **Write the layout file** to `liferay/specs/pages/<page>.layout.json`. For a content page, the spec's Check As rows go into `checkAs`: the script then checks, as each demo user and as a guest, who sees the page.
 3. **Validate offline:**
    ```
    python <skill_dir>/scripts/page_assembly_api.py liferay/specs/pages/<page>.layout.json --check

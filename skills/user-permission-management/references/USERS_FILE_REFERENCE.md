@@ -81,4 +81,5 @@ Each row names `user` (an email from `users`) or, for Space memberships only, `u
 
 - Running the same file again updates everything in place. Memberships and roles are only added, never removed: to take one away, remove it in Liferay.
 - The password is only set when the demo login does not work yet, because Liferay refuses setting the current password again.
+- After the memberships, the script signs in as each user with regular roles and checks the company-scoped objects those roles may view: the user must list the entries the administrator sees, and where a role has `DOWNLOAD_FILE`, an entry with an attachment must carry its download link. A role without the permission fails the deploy here, because roles are deployed before their users exist.
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

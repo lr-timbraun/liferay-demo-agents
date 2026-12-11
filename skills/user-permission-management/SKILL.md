@@ -32,7 +32,7 @@ Never create roles, users, accounts or memberships with hand-written API calls: 
    Fix every reported problem; the scripts list them all at once.
 4. **Deploy** (from the workspace root), the same commands without `--check`. Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message, do not work around it with manual API calls.
 
-Roles, sites and Spaces a users file refers to must be deployed before it; the script stops and names what is missing.
+Roles, sites and Spaces a users file refers to must be deployed before it; the script stops and names what is missing. After deploying, the users script signs in as each user and checks the objects their roles may view (and the download links where a role may download attachments): a failure there means a role file lacks a permission.
 
 ## Available Resources
 - Scripts: `scripts/deploy_role.py`, `scripts/deploy_users.py`

@@ -22,7 +22,7 @@ Never create structures, items, vocabularies or categories with hand-written API
 
 ## Workflow
 
-1. **Write the file** from the specification: every ERC, field, text, category and tag exactly as the spec states.
+1. **Write the file** from the specification: every ERC, field, text, category and tag exactly as the spec states. In a content file, the spec's Check As rows go into `checkAs`: the script then checks, as each demo user and as a guest, who sees the items.
 2. **Images (content file):** generate each image the spec describes with the `generate-images` skill (compressed, web-ready) and save it next to the content file under the name the content file uses.
 3. **Validate offline:**
    ```
