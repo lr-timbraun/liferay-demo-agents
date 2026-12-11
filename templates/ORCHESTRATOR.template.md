@@ -97,17 +97,14 @@ Execute the construction of the demo backing infrastructure by orchestrating the
 ### Phase 3: Testing
 Once the environment is fully built and deployed, execute the automated scenario validation protocol:
 1. **Pristine Data Backup (LDM):**
- * **MANDATE:** Before running any interactive test execution, you MUST take a system backup of the database and filestore using LDM. Dynamically resolve the current date and time within your execution loop to generate a unique, timestamped backup name (e.g. `pre_testing_state_YYYYMMDD_HHMMSS`) to prevent previous states from being overridden:
-  ```bash
-  ldm snapshot -y --name pre_testing_state_YYYYMMDD_HHMMSS
-  ```
+ * **MANDATE:** Before running any interactive test execution, you MUST take a consistent snapshot of the database, documents and search index with the **`workspace-snapshots`** skill's `take` command (see its SKILL.md). It names the snapshot `pre_testing_state_YYYYMMDD_HHMMSS` and prints the name; use that timestamp for this test run. Never run `ldm snapshot` or `ldm restore` directly: LDM's own commands can save a snapshot without the database or leave Liferay stopped after a restore.
   This ensures test interactions (e.g. submitting forms, moving workflows) do not corrupt or alter the pristine base demo data.
 2. **Human-Like Browser Testing:**
  * You MUST load and activate the **`browser-use`** skill. Do NOT write or execute automated test script files.
  * Utilize the headless browser automation capabilities of the `browser-use` skill to interact with the live portal as if you were a real human click-through presenter, executing the exact steps, inputs, and validating the Expected Outcomes defined inside the locked **`liferay/specs/DEMO_PLAN.md`**.
  * Capture visual screenshots at each designated storyboard scene checkpoint, saving them inside a unique, timestamped directory under `tests/receipts/YYYYMMDD_HHMMSS/` (using the same unique timestamp generated for the LDM backup in step 1) to preserve a complete historical record of the testing runs. Ensure filenames match the defined "Visual Receipt Checkpoint" column.
 3. **Self-Healing Delegation Loop:**
- * **MANDATE:** If a browser interaction or expected visual outcome fails, you MUST identify from the storyboard step and `IMPLEMENTATION_PLAN.md` which component the failing step exercises, restore the pristine backup state (by running `ldm restore --name {timestamped_backup_name}` using the exact unique name generated in step 1), delegate the diagnosis and fix to that component's sub-agent with the failing lines and the screenshot path (**Delegate Diagnoses**), and re-test until all tests pass flawlessly.
+ * **MANDATE:** If a browser interaction or expected visual outcome fails, you MUST identify from the storyboard step and `IMPLEMENTATION_PLAN.md` which component the failing step exercises, restore the pristine backup state (with the **`workspace-snapshots`** skill's `restore` command and the exact snapshot name from step 1), delegate the diagnosis and fix to that component's sub-agent with the failing lines and the screenshot path (**Delegate Diagnoses**), and re-test until all tests pass flawlessly.
 4. **Verification Report:** Generate a timestamped `TEST_REPORT.md` inside `tests/` incorporating and referencing the captured visual receipts inside the matching timestamped folder, and describing the pass/fail status.
 5. **Presenter Page Update:** Record in section 5 of `DEMO_PLAN.md` ("Presenter Notes After Testing") the wait times the test run measured and every deviation from the storyboard the User accepted; the steps stay locked. Then build the presenter page again (`demo-planning` skill, Step 2b): it now carries the personas' passwords and the Style Book's brand colour. Then update `liferay/specs/PROJECT_STATE.md`, and tell the User how many feedback files `liferay/feedback/` holds and that `/lda:feedback` turns them into a report for the LDA maintainer.
 
