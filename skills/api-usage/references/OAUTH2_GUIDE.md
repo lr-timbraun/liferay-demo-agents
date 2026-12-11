@@ -10,7 +10,7 @@ Sources: Liferay's source (`oauth2-provider-service` and `oauth2-provider-web`, 
 |---|---|---|
 | Custom element → Liferay's own APIs | `Liferay.Util.fetch`: the user's session and CSRF token | None |
 | Custom element → microservice | `OAuth2Client` from `@liferay/oauth2-provider-web/client`: a token for the signed-in user | `oAuthApplicationUserAgent` |
-| Liferay → microservice (object action, workflow action, validation, notification) | Liferay sends a token: the triggering user's for object actions, the task's first assignee's for workflow actions, `default-service-account`'s for validation rules (the liferay-microservices skill's guide, "Whose token it is") | `oAuthApplicationUserAgent` |
+| Liferay → microservice (object action, workflow action, validation, notification) | Liferay sends a token: the triggering user's for object actions, the task's current assignee's for workflow actions (when that is a user), `default-service-account`'s for validation rules (the liferay-microservices skill's guide, "Whose token it is") | `oAuthApplicationUserAgent` |
 | Microservice → Liferay, during a call | The caller's token, passed on unchanged: Liferay sees the same user | (the caller's) |
 | Microservice → Liferay, with no caller (scheduled or background job) | Client credentials, as a service user | `oAuthApplicationHeadlessServer` |
 
