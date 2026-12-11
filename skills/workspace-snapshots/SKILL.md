@@ -19,7 +19,7 @@ python <skill_dir>/scripts/snapshot.py take
 
 It runs the preflight first and takes no snapshot when it fails: every restore would bring the problem back. Then it stops Liferay (the database keeps running), takes the snapshot, checks that it includes the database, starts Liferay again, waits until it answers and runs the preflight again, because a restart is where Liferay can come up before search. Liferay is unavailable for 5 to 10 minutes. The snapshot is named `pre_testing_state_<date>_<time>`; the last lines print the name. Use `--name <name>` for another name (letters, digits, `_`, `.`, `-`).
 
-Success ends with `Snapshot <name>: N passed, 0 failed`. A failing preflight names its fix (usually a restart); report it to the User and run `take` again once it is fixed. Anything else is a failure: report the failing lines, and do not start testing without a snapshot.
+Success ends with `Snapshot <name>: N passed, 0 failed`. A failing preflight names its fix. When it fails before the snapshot, nothing was taken: apply the fix (ask the User when it is a restart) and run `take` again. When only the preflight after the restart fails, the snapshot is complete and the script says so: keep it, apply the fix and run the preflight again before testing. Anything else is a failure: report the failing lines, and do not start testing without a snapshot.
 
 ## Restore a snapshot
 

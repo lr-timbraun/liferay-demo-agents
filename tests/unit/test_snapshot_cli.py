@@ -99,7 +99,7 @@ def test_take_snapshots_nothing_when_the_preflight_fails(workspace, commands, mo
     assert "No snapshot" in capsys.readouterr().out
 
 
-def test_take_fails_when_the_preflight_after_the_restart_fails(workspace, commands, monkeypatch):
+def test_take_fails_when_the_preflight_after_the_restart_fails(workspace, commands, monkeypatch, capsys):
     calls, fail = commands
     preflights = []
 
@@ -114,6 +114,7 @@ def test_take_fails_when_the_preflight_after_the_restart_fails(workspace, comman
     monkeypatch.setattr(cli, "take_snapshot", lambda report, name: report.add(True, "snapshot"))
     assert cli.take("fresh") == 1
     assert len(preflights) == 2
+    assert "is complete: keep it" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("database", ["false", None])

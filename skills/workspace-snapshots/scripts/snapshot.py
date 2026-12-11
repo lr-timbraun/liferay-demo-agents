@@ -66,7 +66,10 @@ def take(name):
     ) and wait_reachable(report):
         # The restart is where Liferay can come up before search or drop OAuth scope grants
         section("Preflight")
-        report.add(run([sys.executable, PREFLIGHT], timeout=600), "preflight after the restart")
+        if not report.add(run([sys.executable, PREFLIGHT], timeout=600), "preflight after the restart") and taken:
+            print(
+                f"The snapshot {name} is complete: keep it. Apply the preflight's repair before testing; don't take it again."
+            )
     report.summary(f"Snapshot {name}" if taken else "Snapshot failed")
     return 1 if report.failed else 0
 
