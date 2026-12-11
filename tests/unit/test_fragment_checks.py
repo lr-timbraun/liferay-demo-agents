@@ -110,11 +110,49 @@ def test_rejection_messages(data, expected):
     assert expected in str(raised.value)
 
 
-def test_template_passes_the_checks():
-    fragment_set, fragments, problems = api.load(ROOT / "skills/create-fragment/templates/acme-components")
+def test_new_fragment_and_set_from_the_template(tmp_path):
+    folder = tmp_path / "liferay" / "fragments" / "acme-components" / "acme-hero"
+    assert api.create(folder, "Acme Hero", "ACME_DESIGN") == []
+    fragment_set, fragments, problems = api.load(folder)
     assert problems == []
-    assert [f["key"] for f in fragments] == ["acme-card"]
-    assert fragment_set["library"] == "ACME_DESIGN"
+    assert fragment_set["library"] == "ACME_DESIGN" and fragment_set["name"] == "Acme Components"
+    assert [f["key"] for f in fragments] == ["acme-hero"]
+    assert json.loads((folder / "fragment.json").read_text(encoding="utf-8"))["name"] == "Acme Hero"
+    html = (folder / "index.html").read_text(encoding="utf-8")
+    assert '<div class="acme-hero">' in html and ">Acme Hero</h2>" in html
+    assert ".acme-hero .acme-hero__title" in (folder / "index.css").read_text(encoding="utf-8")
+    assert json.loads((folder / "configuration.json").read_text(encoding="utf-8")) == {"fieldSets": []}
+    assert "fragment-key" not in html + (folder / "index.css").read_text(encoding="utf-8")
+
+
+def test_new_fragment_in_an_existing_set_keeps_collection_json(tmp_path):
+    first = tmp_path / "acme-components" / "acme-hero"
+    assert api.create(first, "Acme Hero", "ACME_DESIGN", "Acme Parts") == []
+    before = (first.parent / "collection.json").read_text(encoding="utf-8")
+    assert api.create(first.parent / "acme-card", "Acme Card") == []
+    assert (first.parent / "collection.json").read_text(encoding="utf-8") == before
+    assert json.loads(before)["name"] == "Acme Parts"
+
+
+@pytest.mark.parametrize(
+    ("relative", "name", "library", "expected"),
+    [
+        ("acme-components/acme-hero", "Acme Hero", None, "is a new fragment set: --library"),
+        ("acme-components/Acme_Hero", "Acme Hero", "ACME_DESIGN", "the folder name is the fragment key"),
+        ("acme-components/acme-hero", " ", "ACME_DESIGN", "--name is required"),
+        ("fragments/acme-hero", "Acme Hero", "ACME_DESIGN", "give the path as liferay/fragments/<set>/<fragment>"),
+    ],
+)
+def test_new_fragment_refusals(tmp_path, relative, name, library, expected):
+    problems = api.create(tmp_path / relative, name, library)
+    assert any(expected in p for p in problems), problems
+    assert not (tmp_path / relative).exists()
+
+
+def test_new_fragment_refuses_an_existing_folder(tmp_path):
+    folder = tmp_path / "acme-components" / "acme-hero"
+    assert api.create(folder, "Acme Hero", "ACME_DESIGN") == []
+    assert any("already exists" in p for p in api.create(folder, "Acme Hero", "ACME_DESIGN"))
 
 
 def test_a_named_file_must_exist(tmp_path):

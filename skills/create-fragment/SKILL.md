@@ -21,7 +21,7 @@ Read these before writing any code; never build fragments from memory:
 - **Analyze Intent:** Identify the fragment set and key, the layout and Style Book tokens, the editables (ids, types and default content), the configuration fields, any data call, and the behavior. The spec is complete: build from it alone, and keep its editable ids, drop zone ids, configuration names and fragment key exactly, because pages refer to them.
 
 ## 2. Fragment Structure
-- **Start From the Template:** Copy `templates/acme-components/` (a set with the card fragment `acme-card`) to `liferay/fragments/{collection-name}/`, or only its `acme-card/` folder into an existing set, then rename the fragment folder to your fragment key and rewrite every file from the spec. The template shows each part working together, verified on 2026.Q4.2: a `select` variant, a checkbox, a localized text field, image, text, rich-text and link editables, a clickable card, scoped CSS with Style Book tokens. Keep what the spec needs, remove the rest.
+- **Create the Fragment From the Template:** Run, from the workspace root, `python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/{collection-name}/{fragment-key} --new --name "<Display Name>"`, adding `--library <DESIGN_LIBRARY_ERC>` (and `--set-name "<Set Name>"`) when the set does not exist yet. It creates the fragment folder from `templates/fragment/` (`fragment.json` with the name and file paths, `index.html` with a root element named after the key and one text editable, `index.css` with one scoped rule, `configuration.json` with no fields yet) and the set's `collection.json` when the set is new. Then write the files from the spec.
 - **Root Location:** `liferay/fragments/{collection-name}/`
 - **Collection Metadata:** Every collection folder contains a `collection.json` with the set's `name`, `description` and `designLibrary`: the ERC of the design library (from the site file) the set is deployed into, e.g. `{"name": "Acme Components", "description": "...", "designLibrary": "ACME_DESIGN"}`. The spec names all three. If `collection.json` is missing, create it from the spec; if it exists (another fragment of the set), leave it unchanged.
 - **Fragment Folders:** Each fragment is a folder directly inside the collection folder, next to `collection.json`. A fragment set has NO `fragments/` subfolder; never create one. The fragment's folder name is its fragment key.
@@ -32,11 +32,11 @@ Read these before writing any code; never build fragments from memory:
   └── {fragment-name}/
       ├── fragment.json      the name editors see in the page editor, and the paths of the other files
       ├── index.html         the markup (FreeMarker, square-bracket syntax)
-      ├── index.css          the styles (when the fragment has any)
+      ├── index.css          the styles
       ├── index.js           the behavior (when the fragment has any)
-      └── configuration.json the configuration fields (when the fragment has any)
+      └── configuration.json the configuration fields (`{"fieldSets": []}` when there are none)
   ```
-  `fragment.json` names every file the fragment has, as Liferay's fragment format requires: `{"name": "Acme Hero", "htmlPath": "index.html", "cssPath": "index.css", "jsPath": "index.js", "configurationPath": "configuration.json"}`; leave out the keys of files the fragment does not have. `deploy_fragments.py` refuses a path to a missing file.
+  Every fragment has `fragment.json`, `index.html`, `index.css` and `configuration.json`; `index.js` only when it has behavior. `fragment.json` names every file, as Liferay's fragment format requires: `{"name": "Acme Hero", "htmlPath": "index.html", "cssPath": "index.css", "jsPath": "index.js", "configurationPath": "configuration.json"}`; leave out `jsPath` without `index.js`. `deploy_fragments.py` refuses a path to a missing file.
 - **UTF-8 Without BOM:** Write every fragment file as UTF-8 without a byte order mark, with your file-writing tool. Shell redirection (`echo ... >`) can write UTF-16, whose null bytes Liferay's database rejects.
 
 ## 3. Styling
@@ -92,5 +92,5 @@ Form fragments (`"type": "input"`) work only inside a Form Container, and the pa
 ## Available Resources
 - Liferay Learn - Developing Page Fragments: https://learn.liferay.com/w/dxp/development/developing-page-fragments
 - Clay CSS: https://clayui.com/docs/css/
-- Template: `templates/acme-components/`
+- Template: `templates/fragment/` (used by `--new`)
 - Recipes: `references/FRAGMENT_RECIPES.md`

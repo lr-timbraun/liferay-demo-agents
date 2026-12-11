@@ -2,6 +2,8 @@
 """
 Creates or updates one fragment set and its fragments in a design library, then verifies them.
 
+  python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/<set>/<fragment> --new --name "<Name>" [--library <ERC>]
+                                                                                       New fragment from the template.
   python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/<set>                Deploy the set and all its fragments.
   python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/<set>/<fragment>     Deploy the set and this one fragment.
   python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/<set> --check        Validate offline, without Liferay.
@@ -21,12 +23,16 @@ services (JSON-WS) and reads back through both.
 import argparse
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda.rest import Liferay, error_text, quote
 
+TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "fragment"
+# Placeholders in the template that --new replaces with the fragment's key and name
+TEMPLATE_KEY, TEMPLATE_NAME = "fragment-key", "Fragment Name"
 LIBRARIES = "/o/headless-asset-library/v1.0/asset-libraries"
 SITES = "/o/headless-admin-site/v1.0/sites"
 FRAGMENT_API = "/o/headless-admin-fragment/v1.0"
@@ -496,11 +502,67 @@ class Deployer:
         return problems
 
 
+def create(path, name, library=None, set_name=None):
+    """Creates a fragment folder from the template, and the set's collection.json when the set is new. Returns the
+    problems (nothing is written when there are any)."""
+    folder = Path(path)
+    set_dir = folder.parent
+    problems = []
+    if not KEY.match(folder.name):
+        problems.append(f"{folder.as_posix()}: the folder name is the fragment key: lowercase letters, digits and '-'")
+    if folder.exists():
+        problems.append(f"{folder.as_posix()} already exists; edit it, or choose another fragment key")
+    if not (name or "").strip():
+        problems.append("--name is required: the fragment's name in the page editor")
+    if set_dir.name == "fragments" or not KEY.match(set_dir.name):
+        problems.append(
+            f"{folder.as_posix()}: give the path as liferay/fragments/<set>/<fragment>; the set folder name is its key"
+        )
+    new_set = not (set_dir / "collection.json").is_file()
+    if new_set and not (library and ERC.match(library)):
+        problems.append(
+            f"{set_dir.as_posix()} is a new fragment set: --library names the design library ERC from the site file"
+        )
+    if problems:
+        return problems
+    if new_set:
+        set_dir.mkdir(parents=True, exist_ok=True)
+        title = set_name or set_dir.name.replace("-", " ").title()
+        (set_dir / "collection.json").write_text(
+            json.dumps({"name": title, "description": "", "designLibrary": library}, indent=2) + "\n", encoding="utf-8"
+        )
+    shutil.copytree(TEMPLATE, folder)
+    for file in folder.iterdir():
+        text = file.read_text(encoding="utf-8")
+        file.write_text(text.replace(TEMPLATE_KEY, folder.name).replace(TEMPLATE_NAME, name.strip()), encoding="utf-8")
+    return []
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("path", help="a fragment set folder (liferay/fragments/<set>) or one fragment folder inside it")
     parser.add_argument("--check", action="store_true", help="validate the files offline, without Liferay")
+    parser.add_argument("--new", action="store_true", help="create the fragment folder from the template")
+    parser.add_argument("--name", help="with --new: the fragment's name in the page editor")
+    parser.add_argument("--library", help="with --new for a new set: the design library ERC (from the site file)")
+    parser.add_argument("--set-name", help="with --new for a new set: the set's name (default: from its folder)")
     args = parser.parse_args()
+    if args.new:
+        problems = create(args.path, args.name, args.library, args.set_name)
+        if not problems:
+            problems = load(args.path)[2]
+            if problems:
+                problems.insert(0, "the new fragment does not pass its own check (a template bug)")
+        if problems:
+            print("Error: " + "\n  - ".join(problems))
+            sys.exit(1)
+        folder = Path(args.path)
+        print(
+            f"Fragment '{folder.name}' created in {folder.as_posix()} ({', '.join(sorted(p.name for p in folder.iterdir()))}). "
+            "Write it from the spec (add index.js, and jsPath in fragment.json, only for behavior), "
+            "then deploy it with this script."
+        )
+        return
     fragment_set, fragments, problems = load(args.path)
     if problems:
         print(f"Error: {args.path} has {len(problems)} problem(s):")
