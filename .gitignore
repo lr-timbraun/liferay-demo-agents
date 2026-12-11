@@ -11,6 +11,7 @@ deploy/
 # IDE & Editor Exclusions
 *.code-workspace
 
-# Gradle output from local template builds
+# Gradle and IDE output from local template builds
 skills/liferay-microservices/templates/*/.gradle/
 skills/liferay-microservices/templates/*/build/
+skills/liferay-microservices/templates/*/bin/
