@@ -61,6 +61,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 - Microservice actions failed after `ldm run` or a restore, because LDM switched the service's scheme to https while the service listens on http.
 
 ### Removed
+- **Image name workaround for uppercase LDM project names** (`liferay-microservices`): LDM 2.27.4, LDA's minimum, names microservice images in lowercase itself. `deploy_microservice.py` no longer writes `docker-compose.override.yml`, and deletes the one older LDA versions wrote.
 
 - **The `ldm-sysadmin` skill** ([#147](https://github.com/lr-timbraun/liferay-demo-agents/issues/147)). Each client extension agent deploys and verifies its own extension with its skill's script, so the orchestrator no longer has a deploy step, and the bulk redeploy `deploy-client-extensions.py` is gone (a restore brings extensions back from the LDM snapshot). Each client extension guide has a short "Packaging and deployment" section for its type, and the generic packaging rules from `DEPLOYMENT_GUIDE.md` are documented in `lib/lda/client_extensions.py`.
 - The global JS skill's old templates, `lint_js.py` and `LIFERAY_JS_CLIENT_EXTENSION_GUIDE.md`, replaced by the new template and `GLOBAL_JS_GUIDE.md`.

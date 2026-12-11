@@ -6,7 +6,7 @@ call that writes the object fails with 403 while Liferay reports healthy. There 
 grants, so this reads them from the database, read-only (PostgreSQL, LDM's default).
 
 It also wires a built extension's addresses for LDM (wire_addresses), and holds the workarounds for LDM bugs that
-deploy_microservice.py applies (repair_dxp_routes, the image override), each tracked in its own LDA issue.
+deploy_microservice.py applies (repair_dxp_routes), each tracked in its own LDA issue.
 """
 
 import datetime
@@ -587,35 +587,19 @@ def repair_dxp_routes(routes_dir):
     return changed
 
 
-#: First line of the docker-compose.override.yml that LDA writes; LDA never touches an override without it.
+#: First line of the docker-compose.override.yml that LDA wrote for LDM before 2.27.4 (#159): lowercase image names for
+#: an LDM project with an uppercase letter in its name. LDM 2.27.4 names them lowercase itself.
 OVERRIDE_HEADER = "# Written by LDA's deploy_microservice.py. Do not edit: the script rewrites it."
-_OVERRIDE_NOTE = (
-    "# Lowercase image names for microservices of an LDM project whose name has an uppercase letter; Docker rejects\n"
-    "# the names LDM writes. Remove once LDM lowercases them: peterrichards-lr/liferay-docker-manager#2653 (LDA #159).\n"
-)
-_OVERRIDE_ENTRY = re.compile(
-    r"^  (?P<service>\S+):\n    image: (?P<image>\S+)\n    build:\n      context: (?P<context>.+)$", flags=re.M
-)
 
 
-def needs_image_override(service):
-    """Whether Docker would reject LDM's image name `<service>:latest` (#159): image names must be lowercase."""
-    return service != service.lower()
-
-
-def read_image_overrides(text):
-    """{service: (image, build context)} of an override LDA wrote, or None if the text isn't LDA's."""
-    if not text.startswith(OVERRIDE_HEADER):
-        return None
-    return {m["service"]: (m["image"], m["context"].strip()) for m in _OVERRIDE_ENTRY.finditer(text)}
-
-
-def render_image_overrides(entries):
-    """The override file for {service: (image, build context)}; '' when there are no entries."""
-    if not entries:
-        return ""
-    lines = [OVERRIDE_HEADER, _OVERRIDE_NOTE.rstrip("\n"), "services:"]
-    for service in sorted(entries):
-        image, context = entries[service]
-        lines += [f"  {service}:", f"    image: {image}", "    build:", f"      context: {context}"]
-    return "\n".join(lines) + "\n"
+def remove_old_image_override(workspace):
+    """Deletes the docker-compose.override.yml LDA wrote for LDM before 2.27.4 (#159), and only that one: a leftover
+    entry would make Docker Compose start a microservice --remove took away. Returns whether it deleted the file."""
+    path = Path(workspace) / "docker-compose.override.yml"
+    try:
+        if not path.read_text(encoding="utf-8").startswith(OVERRIDE_HEADER):
+            return False
+    except OSError:
+        return False
+    path.unlink()
+    return True
