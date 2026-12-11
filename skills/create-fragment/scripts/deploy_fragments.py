@@ -35,21 +35,40 @@ ERC = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 FIELD_NAME = re.compile(r"^[A-Za-z0-9]+$")
 # Liferay's FragmentConstants: component fragments are type 1, form (input) fragments type 3
 TYPES = {"component": 1, "input": 3}
-FIELD_TYPES = {
-    "categoryTreeNodeSelector",
-    "checkbox",
-    "collectionSelector",
-    "colorPalette",
-    "colorPicker",
-    "itemSelector",
-    "length",
-    "navigationMenuSelector",
-    "select",
-    "targetCollectionDisplay",
-    "text",
-    "url",
-    "videoSelector",
+# The configuration field types a layout file can set (page-creation skill). Liferay offers more, but a field no page
+# can set keeps its default forever in an LDA demo.
+FIELD_TYPES = {"checkbox", "colorPalette", "colorPicker", "length", "navigationMenuSelector", "select", "text", "url"}
+# What to use instead of the types Liferay offers that pages cannot set
+OTHER_FIELD_TYPES = {
+    "itemSelector": "map the item's fields into editables (Collection Display or display page template) or read it with restClient",
+    "collectionSelector": "place a Collection Display on the page around the fragment",
+    "videoSelector": "use the built-in External Video fragment",
+    "categoryTreeNodeSelector": "read the categories with restClient",
+    "targetCollectionDisplay": "place a Collection Display with filters on the page",
 }
+# <lfr-widget-*> aliases Liferay accepts (2026.Q4.2; others are rejected on save). Any other widget is embedded with
+# [@liferay_portlet["runtime"] portletName="<portlet id>" /]
+WIDGET_ALIASES = {
+    "asset-list",
+    "breadcrumb",
+    "categories-nav",
+    "form",
+    "iframe",
+    "media-gallery",
+    "nav",
+    "related-assets",
+    "rss",
+    "search-bar",
+    "site-map",
+    "tag-cloud",
+    "tags-nav",
+    "web-content",
+}
+# The editable types a layout file can fill (page-creation skill)
+EDITABLE_TYPES = {"date-time", "html", "image", "link", "rich-text", "text"}
+WIDGET_TAG = re.compile(r"<lfr-widget-([A-Za-z0-9_-]+)")
+# restClient paths start after /o (/c/tickets, /headless-delivery/v1.0/...); a path with /o throws and breaks the page
+RESTCLIENT_O_PATH = re.compile(r"""restClient\.\w+\(\s*["']/o/""")
 # The field types a form fragment can serve, as Liferay stores them (read back from the Fragment Management API,
 # 2026.Q4.1). captcha, stepper and formButton stand alone. Liferay's services accept any string, so check here.
 INPUT_FIELD_TYPES = {
@@ -125,7 +144,12 @@ def check_configuration(text, where, problems):
             elif name in names:
                 problems.append(f"{where}: configuration field '{name}' is defined twice")
             names.add(name)
-            if field_type not in FIELD_TYPES:
+            if field_type in OTHER_FIELD_TYPES:
+                problems.append(
+                    f"{where}: configuration field '{name}' has type '{field_type}', which no layout file can set; "
+                    f"{OTHER_FIELD_TYPES[field_type]}"
+                )
+            elif field_type not in FIELD_TYPES:
                 problems.append(
                     f"{where}: configuration field '{name}' has type {field_type!r}; use one of {sorted(FIELD_TYPES)}"
                 )
@@ -217,6 +241,29 @@ def load_fragment(folder, problems):
             f"{where}: index.html links into Liferay by URL ({match.group(1)}...); use a link or image editable, "
             "or a url configuration field, so the page sets it as a reference"
         )
+    editable_types = sorted(set(re.findall(r'data-lfr-editable-type="([^"]+)"', html)) - EDITABLE_TYPES)
+    if editable_types:
+        problems.append(
+            f"{where}: editable type(s) {editable_types} cannot be filled by a layout file; use one of "
+            f"{sorted(EDITABLE_TYPES)}"
+        )
+    unknown_widgets = sorted({alias for alias in WIDGET_TAG.findall(html) if alias.lower() not in WIDGET_ALIASES})
+    if unknown_widgets:
+        problems.append(
+            f"{where}: index.html uses <lfr-widget-{unknown_widgets[0]}>, which Liferay does not know (aliases: "
+            f"{sorted(WIDGET_ALIASES)}); embed other widgets with "
+            '[@liferay_portlet["runtime"] portletName="<portlet id>" /]'
+        )
+    if RESTCLIENT_O_PATH.search(html):
+        problems.append(
+            f"{where}: index.html calls restClient with a path starting with /o/; restClient paths start after /o "
+            '(restClient.get("/c/tickets"), not "/o/c/tickets"). With /o Liferay throws and shows an error instead of '
+            "the fragment"
+        )
+    if re.search(r"<lfr-drop-zone(?![^>]*data-lfr-drop-zone-id=)[^>]*>", html):
+        problems.append(
+            f'{where}: every <lfr-drop-zone> needs data-lfr-drop-zone-id="<id>"; pages fill drop zones by that id'
+        )
     ids = re.findall(r'data-lfr-editable-id="([^"]+)"', html)
     duplicates = sorted({i for i in ids if ids.count(i) > 1})
     if duplicates:
@@ -297,8 +344,10 @@ class Deployer:
         if status != 200 or (isinstance(data, dict) and ("exception" in data or "error" in data)):
             if soft:
                 return None
-            message = data.get("exception") or data.get("error") if isinstance(data, dict) else error_text(data)
-            sys.exit(f"Error: Liferay rejected {method} (HTTP {status}): {message}")
+            message = (data.get("exception") or data.get("error")) if isinstance(data, dict) else data
+            if not message:
+                message = "Liferay gave no reason; the Liferay container's log (docker logs <container>) names it"
+            sys.exit(f"Error: Liferay rejected {method} (HTTP {status}): {error_text(message)}")
         return data
 
     def library_group(self):
