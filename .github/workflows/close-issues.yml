@@ -3,7 +3,9 @@ name: Close issues on develop
 # GitHub closes issues named with "Closes #N" only when a pull request is merged into the default branch, which is
 # master. Work is merged into develop, so this workflow closes them there: every issue the pull request names with
 # Closes, Fixes or Resolves (any case, also -s/-d forms) is closed as completed with a comment naming the pull
-# request. Issues that are already closed are left alone.
+# request. Issues that are already closed are left alone. It also sets their LDA Roadmap Status to Done
+# (.github/scripts/roadmap-status.js, needs the ROADMAP_TOKEN secret), because closes made with this workflow's token
+# don't trigger the Roadmap status workflow.
 
 on:
   pull_request:
@@ -11,6 +13,7 @@ on:
     branches: [develop]
 
 permissions:
+  contents: read
   issues: write
 
 jobs:
@@ -18,9 +21,19 @@ jobs:
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     steps:
+      # The shared Roadmap Status module, from the branch the pull request was merged into
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
       - uses: actions/github-script@v9
+        env:
+          ROADMAP_TOKEN: ${{ secrets.ROADMAP_TOKEN }}
         with:
           script: |
+            const roadmap = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/roadmap-status.js`);
             const pr = context.payload.pull_request;
             const text = `${pr.title}\n${pr.body || ''}`;
             const pattern = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gi;
@@ -57,4 +70,11 @@ jobs:
                 state_reason: 'completed',
               });
               core.info(`#${number} closed`);
+              // Closes made with this workflow's token trigger no other workflow, so the Roadmap Status is set here.
+              await roadmap.update({
+                github, getOctokit, core, context, number,
+                action: 'closed',
+                stateReason: 'completed',
+                labels: issue.labels.map((label) => label.name),
+              });
             }
