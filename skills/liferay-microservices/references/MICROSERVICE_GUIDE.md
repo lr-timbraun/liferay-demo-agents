@@ -192,7 +192,7 @@ Run from the LDM project root. The script:
    - the OAuth application gets the service's public LDM route, `https://<LCP id>.<LDM host>`, where browsers (custom elements) call it;
    - each action's `resourcePath` becomes the absolute URL of the service's container on LDM's network, `http://<ldm project>-<LCP id>:<port><path>`. Inside Liferay's container the public host resolves to Liferay itself, and Liferay calls an absolute `resourcePath` as it is.
 
-   LDM (2.27.4 and newer) sets addresses itself only when `ldm run` scans the workspace, not when the script deploys into a running stack with `ldm deploy`, and it gives a user agent application the public host only, the one browsers need. So the script always sets both, and LDM leaves values that are already right alone (checked live with LDM 2.27.4, #157);
+   LDM 2.27.4 sets these addresses itself only partly, so the script always sets both, and LDM leaves values that are already right alone (see [LDM workarounds](#ldm-workarounds));
 2. builds the project with Gradle and hands the zip to Liferay and LDM; for Java it adds the public certificate of LDM's local certificate authority to the image, because LDM's https certificates are self-signed;
 3. on the **first** deployment of a project, stops with exit code 2: LDM has to add the container, which needs `ldm stop` and `ldm run` in the LDM project (the user approves an administrator prompt for the hosts entry); then run the script again;
 4. rebuilds the container, waits until it is healthy and Liferay has registered the application with the new address;
@@ -220,6 +220,7 @@ The script works around these LDM bugs. Each LDA issue tracks the LDM fix; remov
 
 | LDM bug | What the script does | Issue |
 |---|---|---|
+| LDM sets an OAuth application's address only at `ldm run`, not on `ldm deploy`, and gives a user agent application only the public host, which inside Liferay's container resolves to Liferay itself; Liferay calls the application's actions there. | Sets the application's public address and each action's absolute `resourcePath` to the container's address in the built zip on every deployment (see [Deployment](#deployment)). Checked live with LDM 2.27.4. | #157 |
 | On Liferay 2026.Q4, after `ldm run` of an existing project, `routes/default/dxp` publishes `<host>:8080`, so microservices call `https://<host>:8080`, where nothing listens. | Deploy and `--verify` strip `:8080` from the domain files when the protocol is https, and restart a service that stopped or started before the repair (the Spring Boot library reads the routes once and exits when it can't reach Liferay). The preflight reports every microservice that needs `--verify`. | #158 |
 | LDM names a microservice's image after the LDM project, keeping uppercase letters, and Docker rejects uppercase image names: `ldm run` fails. | For an LDM project with an uppercase letter in its name, writes the service into `docker-compose.override.yml` with a lowercase image. LDM runs Docker Compose without `-f`, so Compose merges that file. The script never edits an override it didn't write. | #159 |
 | LDM has no command to remove a microservice. | `--remove` (see [Removing a Microservice](#removing-a-microservice)). | #160 |
