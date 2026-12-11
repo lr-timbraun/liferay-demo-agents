@@ -23,6 +23,18 @@ A role file describes one role and every permission it grants. `scripts/deploy_r
 
 Sites, Spaces and objects named in the file must be deployed first; the script stops with a message otherwise.
 
+## Permissions demo users often need
+
+Admins have these; every other user needs them from a role, or the demo works for the admin only. Verified on 2026.Q4.2.
+
+| The user | Row | Without it |
+| --- | --- | --- |
+| Uses a custom element that calls a microservice | `{"resource": "com.liferay.oauth2.provider.model.OAuth2Application", "actions": ["VIEW", "CREATE_TOKEN"], "scope": "company"}` in a **regular** role | The browser gets no token for the microservice's user agent application: HTTP 400 (`invalid_grant`). |
+| Downloads an object's attachments | `{"resource": "object:<object ERC>", "actions": ["VIEW", "DOWNLOAD_FILE"]}` | The entry's file link (`file.link.href`) is empty, and the file URL answers 401. |
+
+- **Token:** Liferay checks it without a site, so a site, organization, account or Space role does not work. Company scope covers every OAuth2 application of the instance; a grant for one application would need its id, which changes when the client extension is deployed again. Object actions and workflow actions need no such row: Liferay creates their token on the server for the user who triggered them.
+- **Attachments:** `DOWNLOAD_FILE` is one action for every attachment field of the object. The files themselves need no row: Liferay's built-in roles already let users view and download them.
+
 ## Behavior
 
 - Running the same file again updates the role; permissions removed from the file are removed from the role.
