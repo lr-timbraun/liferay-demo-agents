@@ -32,7 +32,7 @@ Roadmap field ids, for `gh project item-edit --project-id PVT_kwHOCU-E6M4Bui1R -
 | Field | Field id | Options |
 |---|---|---|
 | Status | `PVTSSF_lAHOCU-E6M4Bui1Rzhsm2hU` | Todo `f75ad846`, In Progress `47fc9ee4`, Blocked `8e54bd54`, Done `98236657`, Duplicate `81d07af7`, Won't Fix `405e682f`, Invalid `c1c3f7d4` |
-| Target version | `PVTSSF_lAHOCU-E6M4Bui1Rzhsm2ng` | v1.0.0 `e59b9884`, 1.x `cda6d39e` |
+| Target version | `PVTSSF_lAHOCU-E6M4Bui1Rzhsm2ng` | one per planned release, named with a v (`v1.1`, `v1.x`); list them with `gh project field-list 2 --owner lr-timbraun --format json` |
 | Priority | `PVTSSF_lAHOCU-E6M4Bui1Rzhs8ta8` | P0 `d85d4516`, P1 `577b6dd2`, P2 `9f440271`, P3 `35e753fd` |
 | Area | `PVTSSF_lAHOCU-E6M4Bui1Rzhsm2pQ` | list them with `gh project field-list 2 --owner lr-timbraun` |
 

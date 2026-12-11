@@ -40,7 +40,7 @@ The [LDA Roadmap](https://github.com/users/lr-timbraun/projects/2) is the master
 | Field | Values | Meaning |
 | --- | --- | --- |
 | Status | Todo, In Progress, Blocked, Done, Duplicate, Won't Fix, Invalid | Where the work stands. Blocked needs a comment saying on what. |
-| Target version | v1.0.0, 1.x | The release the work is planned for. |
+| Target version | v1.0.0, v1.1, v1.x | The release the work is planned for; v1.x is a later release not yet planned. Version names start with a v, like the release tags, also in milestone names ("v1.1: AI Hub"). |
 | Priority | P0 critical, P1 high, P2 medium, P3 low | P0 blocks demos or the release and is done first. |
 | Area | Orchestrator, a skill folder name, site-copy-agent, All skills, Repository / CI, Upstream: LDM, Upstream: Liferay, New skill: … | The part of the code the change lands in. |
 
@@ -252,7 +252,7 @@ Ideas that come up again and again, and what was decided. Don't propose them aga
 - **No seed engine, no reset or redeploy-everything tooling.** Each agent generates the data of its component; LDM snapshots reset a demo.
 - **Restore after every test run.** Phase 3 restores the snapshot after each test run, passed or failed, and fixes are deployed onto the restored system from their source files ([#56](https://github.com/lr-timbraun/liferay-demo-agents/issues/56)). When the restore is incomplete, the restore gets fixed ([#57](https://github.com/lr-timbraun/liferay-demo-agents/issues/57)); no cleanup scripts as a workaround.
 - **Supported Liferay versions** are the latest two quarterly releases plus the latest LTS, each on its newest patch ([COMPATIBILITY.md](COMPATIBILITY.md)). Other versions get a warning, never a block.
-- **Deferred to 1.x:** segments and experiences (with the Liferay Data Platform), the AI Hub and MCP server profiles, Proxy Objects, API Builder.
+- **Not in v1.0.0:** segments and experiences (with the Liferay Data Platform) and the AI Hub with MCP server profiles are planned for v1.1; Proxy Objects and API Builder for a later v1.x.
 - **Upstream bugs are worked around in LDA**, and an issue with Area "Upstream: LDM" or "Upstream: Liferay" stays open (Status Blocked) until the upstream fix ships and the workaround can go.
 - **Gemini CLI is not actively maintained.** Claude Code tests are required; Gemini CLI is tested when available and never blocks ([#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166)).
 
