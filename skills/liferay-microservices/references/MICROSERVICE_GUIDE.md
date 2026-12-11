@@ -224,7 +224,6 @@ The script works around these LDM bugs. Each LDA issue tracks the LDM fix; remov
 |---|---|---|
 | LDM sets an OAuth application's address only at `ldm run`, not on `ldm deploy`, and gives a user agent application only the public host, which inside Liferay's container resolves to Liferay itself; Liferay calls the application's actions there. | Sets the application's public address and each action's absolute `resourcePath` to the container's address in the built zip on every deployment (see [Deployment](#deployment)). Checked live with LDM 2.27.4. | #157 |
 | On Liferay 2026.Q4, after `ldm run` of an existing project, `routes/default/dxp` publishes `<host>:8080`, so microservices call `https://<host>:8080`, where nothing listens. | Deploy and `--verify` strip `:8080` from the domain files when the protocol is https, and restart a service that stopped or started before the repair (the Spring Boot library reads the routes once and exits when it can't reach Liferay). The preflight reports every microservice that needs `--verify`. | #158 |
-| LDM names a microservice's image after the LDM project, keeping uppercase letters, and Docker rejects uppercase image names: `ldm run` fails. | For an LDM project with an uppercase letter in its name, writes the service into `docker-compose.override.yml` with a lowercase image. LDM runs Docker Compose without `-f`, so Compose merges that file. The script never edits an override it didn't write. | #159 |
 | LDM has no command to remove a microservice. | `--remove` (see [Removing a Microservice](#removing-a-microservice)). | #160 |
 
 ## Removing a Microservice
@@ -238,7 +237,7 @@ Run from the LDM project root, before deleting the project folder (the script re
 1. **Refuses while an active workflow still calls it,** and lists those workflows. Change or deactivate them first: a workflow task action whose extension is gone fails, and the entry stays pending. The script doesn't change workflows.
 2. **Deletes the object actions and validation rules** that use its functions (`function#<ERC>`). A validation rule whose extension is gone blocks every save of its object ("Engine function#... does not exist").
 3. **Undeploys it:** deletes `<project>.zip` from `osgi/client-extensions/` and waits until Liferay has removed its OAuth application.
-4. **Removes LDM's copy** (`client-extensions/<project>/` and `.zip`), the container, its image and its entry in `docker-compose.override.yml`. LDM builds a container for every folder in `client-extensions/` and has no command to remove one (#160).
+4. **Removes LDM's copy** (`client-extensions/<project>/` and `.zip`), the container and its image. LDM builds a container for every folder in `client-extensions/` and has no command to remove one (#160).
 
 No restart is needed: `docker-compose.yml` still names the service until the next `ldm run`, and Docker Compose skips a service without a container. Afterwards delete the project from `liferay/client-extensions/` if it shouldn't be deployed again.
 

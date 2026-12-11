@@ -1,4 +1,4 @@
-"""Unit tests for the LDM workarounds in lib/lda/microservices.py (#158, #159)."""
+"""Unit tests for the LDM workarounds in lib/lda/microservices.py (#158) and the cleanup of the old #159 one."""
 
 import pathlib
 import sys
@@ -33,24 +33,22 @@ def test_repair_leaves_other_ports_and_http_alone(tmp_path):
     assert ms.repair_dxp_routes(tmp_path / "missing") == []
 
 
-def test_image_override_round_trip():
-    entries = {
-        "LdaUpper-acme": ("ldaupper-acme:latest", "C:/Liferay/Projects/LdaUpper/client-extensions/acme"),
-        "LdaUpper-other": ("ldaupper-other:latest", "/home/demo/LdaUpper/client-extensions/other"),
-    }
-    text = ms.render_image_overrides(entries)
-    assert text.startswith(ms.OVERRIDE_HEADER) and "\nservices:\n" in text
-    assert ms.read_image_overrides(text) == entries
-    assert ms.render_image_overrides({}) == ""
+def test_old_image_override_is_deleted(tmp_path):
+    path = tmp_path / "docker-compose.override.yml"
+    path.write_text(ms.OVERRIDE_HEADER + "\nservices:\n  LdaUpper-acme:\n    image: ldaupper-acme:latest\n")
+    assert ms.remove_old_image_override(tmp_path)
+    assert not path.exists()
 
 
-def test_foreign_override_is_not_ours():
-    assert ms.read_image_overrides("services:\n  web:\n    image: nginx\n") is None
+def test_foreign_override_is_kept(tmp_path):
+    path = tmp_path / "docker-compose.override.yml"
+    path.write_text("services:\n  web:\n    image: nginx\n")
+    assert not ms.remove_old_image_override(tmp_path)
+    assert path.exists()
 
 
-def test_needs_image_override():
-    assert ms.needs_image_override("LdaUpper-acmeclaimsactions")
-    assert not ms.needs_image_override("ldatest-acmeclaimsactions")
+def test_no_override_is_fine(tmp_path):
+    assert not ms.remove_old_image_override(tmp_path)
 
 
 def deployed(tmp_path, name="acme-actions", spring=False):

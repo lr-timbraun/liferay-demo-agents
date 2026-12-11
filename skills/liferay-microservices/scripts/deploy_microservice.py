@@ -23,8 +23,9 @@ Missing grants are repaired by redeploying the extension's zip. Run it after eve
 reports which projects need it).
 
 Workarounds for LDM bugs, each tracked in an LDA issue until LDM fixes it: deploy and --verify strip Liferay's
-container port from routes/default/dxp (#158), and give microservices of an LDM project with an uppercase name a
-lowercase image name in docker-compose.override.yml (#159). --remove does what LDM has no command for (#160).
+container port from routes/default/dxp (#158). --remove does what LDM has no command for (#160). An LDM project
+with an uppercase name needs LDM 2.27.4 or newer (#159); the docker-compose.override.yml older LDA versions wrote for
+it is deleted.
 
 Run it from the LDM project root (the folder with `meta`). The project layout is documented in
 references/MICROSERVICE_GUIDE.md.
@@ -47,9 +48,7 @@ from lda.microservices import (
     STACKS,
     check_scope_grants,
     consistency_problems,
-    needs_image_override,
-    read_image_overrides,
-    render_image_overrides,
+    remove_old_image_override,
     repair_dxp_routes,
     scaffold,
     started_before,
@@ -239,40 +238,11 @@ def restart_if_stale(workspace, service, name):
         )
 
 
-def set_image_override(workspace, service, context=None):
-    """
-    LDM workaround (#159): Docker rejects LDM's image name for a service of an LDM project whose name has an uppercase
-    letter. LDM runs Docker Compose without -f, so Compose merges docker-compose.override.yml into LDM's file; LDA
-    writes the service there with a lowercase image and LDM's build context. context=None removes the entry.
-    """
-    path = workspace / "docker-compose.override.yml"
-    text = path.read_text(encoding="utf-8") if path.is_file() else ""
-    entries = read_image_overrides(text) if text else {}
-    if entries is None:
-        if context is None:
-            return
-        fail(
-            f"{path} exists and wasn't written by LDA. Add this service to it by hand (LDM bug, LDA #159):\n"
-            f"  {service}:\n    image: {service.lower()}:latest\n    build:\n      context: {context.as_posix()}"
-        )
-    if context is None:
-        if service not in entries:
-            return
-        del entries[service]
-    else:
-        wanted = (f"{service.lower()}:latest", context.as_posix())
-        if entries.get(service) == wanted:
-            return
-        entries[service] = wanted
-    rendered = render_image_overrides(entries)
-    if rendered:
-        path.write_text(rendered, encoding="utf-8")
-    elif path.is_file():
-        path.unlink()
-    if context is not None:
+def drop_old_image_override(workspace):
+    if remove_old_image_override(workspace):
         print(
-            f"Wrote {path.name}: image {service.lower()}:latest for {service}, because Docker rejects uppercase image "
-            "names (LDM bug, LDA #159)."
+            "Deleted docker-compose.override.yml: LDA wrote it for LDM before 2.27.4, which named images of an "
+            "uppercase LDM project wrongly (#159); LDM names them correctly now."
         )
 
 
@@ -305,8 +275,7 @@ def verify(project, lcp):
     service = f"{meta.get('project_name') or workspace.name}-{lcp['id']}"
     address = f"{service}:{lcp['loadBalancer']['targetPort']}"
     readiness = lcp["readinessProbe"]["httpGet"]["path"]
-    if needs_image_override(service):
-        set_image_override(workspace, service, workspace / "client-extensions" / name)
+    drop_old_image_override(workspace)
     repair_routes(workspace)
     restart_if_stale(workspace, service, name)
     problems = []
@@ -473,7 +442,7 @@ def remove(project, lcp):
         print(f"Removed container {service}.")
     if docker("image", "ls", "-q", f"{service.lower()}:latest"):
         docker("image", "rm", "-f", f"{service.lower()}:latest")
-    set_image_override(workspace, service, None)
+    drop_old_image_override(workspace)
     print(
         f"\nMicroservice '{name}' removed. docker-compose.yml still names {service} until the next `ldm run`, which "
         "is harmless: Docker Compose skips a service without a container."
@@ -598,8 +567,7 @@ def main():
         (workspace / folder).mkdir(parents=True, exist_ok=True)
         shutil.copy2(built, workspace / folder / f"{name}.zip")
     print(f"Deployed {name}.zip to Liferay.")
-    if needs_image_override(service):
-        set_image_override(workspace, service, context)
+    drop_old_image_override(workspace)
 
     application = next(
         (pid.split("~", 1)[1] for pid, c in config.items() if c.get("type") == "oAuthApplicationUserAgent"), None
