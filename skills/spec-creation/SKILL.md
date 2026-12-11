@@ -62,6 +62,17 @@ Every specification file created under `liferay/specs/` MUST terminate with thes
     | **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |
     ```
 
+### 6. The Smallest Component That Fits, One Purpose Each
+Decide which kind of component each part of a page or feature is before writing its spec, and choose the smallest kind that does the job. Every step up costs a build, and a component that turns out too big or too small is rebuilt later. In order of preference:
+1.  **Built-in:** a built-in fragment or widget, a Collection Display over CMS content or object entries, or a data set. Lists, cards and tables of existing data need no custom code.
+2.  **Custom fragment:** for a designed section of a page. Its configuration fields and editables let each page set its own texts, images and options, so one fragment serves every page that shows that section.
+3.  **Custom element:** only for client-side interactivity a fragment can't do: state across several steps, live calculations, calls whose results change the UI. Its properties are the same on every page that places it.
+4.  **Microservice:** only for logic that must run on the server when data changes (object actions, workflow actions, validation rules).
+
+Give each component **one purpose**. Don't build one component that serves two different jobs, such as one custom element for a summary card on one page and a form on another: build two, each with its own spec. When the same section differs between pages only in texts, images or options, that is one fragment with configuration fields, not two components.
+
+Never wrap built-in components in a custom fragment only to add a heading, a text or a button: place a built-in Heading, Paragraph or Button next to them on the page. A heading that differs per page above a list of existing data is a built-in Heading plus a Collection Display (or data set) on each page, with no custom fragment at all. Plan a custom fragment only when the storyboard asks for a design the built-in components and the Style Book can't give.
+
 ---
 
 ## Type-Specific Skill Directories
