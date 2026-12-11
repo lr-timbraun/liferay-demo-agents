@@ -1,3 +1,6 @@
 {
-  "name": "Acme Card"
+  "name": "Acme Card",
+  "htmlPath": "index.html",
+  "cssPath": "index.css",
+  "configurationPath": "configuration.json"
 }

@@ -115,3 +115,17 @@ def test_template_passes_the_checks():
     assert problems == []
     assert [f["key"] for f in fragments] == ["acme-card"]
     assert fragment_set["library"] == "ACME_DESIGN"
+
+
+def test_a_named_file_must_exist(tmp_path):
+    folder = tmp_path / "acme-set" / "acme-card"
+    folder.mkdir(parents=True)
+    (folder.parent / "collection.json").write_text(
+        json.dumps({"name": "Acme", "designLibrary": "ACME_DESIGN"}), encoding="utf-8"
+    )
+    meta = {"name": "Acme Card", "htmlPath": "index.html", "jsPath": "index.js"}
+    (folder / "fragment.json").write_text(json.dumps(meta), encoding="utf-8")
+    (folder / "index.html").write_text("<p>x</p>", encoding="utf-8")
+    problems = []
+    api.load_fragment(folder, problems)
+    assert problems == [f"{folder.as_posix()}: index.js is missing (fragment.json jsPath)"]

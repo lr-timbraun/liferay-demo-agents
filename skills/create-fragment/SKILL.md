@@ -30,13 +30,13 @@ Read these before writing any code; never build fragments from memory:
   {collection-name}/
   ├── collection.json
   └── {fragment-name}/
-      ├── fragment.json      {"name": "Acme Hero"}: the name editors see in the page editor
+      ├── fragment.json      the name editors see in the page editor, and the paths of the other files
       ├── index.html         the markup (FreeMarker, square-bracket syntax)
       ├── index.css          the styles (when the fragment has any)
       ├── index.js           the behavior (when the fragment has any)
       └── configuration.json the configuration fields (when the fragment has any)
   ```
-  `fragment.json` finds the other files by these names; `htmlPath`, `cssPath`, `jsPath` and `configurationPath` are needed only for other names.
+  `fragment.json` names every file the fragment has, as Liferay's fragment format requires: `{"name": "Acme Hero", "htmlPath": "index.html", "cssPath": "index.css", "jsPath": "index.js", "configurationPath": "configuration.json"}`; leave out the keys of files the fragment does not have. `deploy_fragments.py` refuses a path to a missing file.
 - **UTF-8 Without BOM:** Write every fragment file as UTF-8 without a byte order mark, with your file-writing tool. Shell redirection (`echo ... >`) can write UTF-16, whose null bytes Liferay's database rejects.
 
 ## 3. Styling

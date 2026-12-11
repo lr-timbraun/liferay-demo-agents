@@ -212,8 +212,8 @@ def load_fragment(folder, problems):
         path = folder / meta.get(key, default)
         if path.is_file():
             return path.read_text(encoding="utf-8")
-        if required:
-            problems.append(f"{where}: {path.name} is missing")
+        if required or key in meta:
+            problems.append(f"{where}: {path.name} is missing" + (f" (fragment.json {key})" if key in meta else ""))
         return ""
 
     html = read("htmlPath", "index.html", True)
