@@ -5,6 +5,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 ## [Unreleased]
 
 ### Added
+- **No theme header and footer on master pages** (`page-creation`, `create-fragment`): master pages the script deploys switch off the Classic theme's own header and footer, which rendered around the master page's custom header and footer fragments, so demo pages showed two of each. `"themeHeader": true` or `"themeFooter": true` in a master page's layout file keeps them. The fragment guide shows the sign-in and sign-out links the site's header fragment now carries.
 - **Classic theme recipes** (`global-css-creation`): the global CSS guide gives tested rules that keep a master page's footer at the bottom of short pages and add space between the rows of a Collection Display.
 - **Visibility checks as demo users and guests** (`data-set-creation`, `liferay-content`, `page-creation`): data set, content and layout files take `checkAs`, a list of demo users (from the users files) and `guest`, each with whether they must see the rows, items or page. After deploying, the scripts check it as each of them and fail on any difference.
 - **Guest view on objects** (`liferay-objects`): `"guestView": true` in an object payload grants Guest view on the entries, keeps every other Guest permission and checks it as a guest. Running the script again on an existing object now finds it instead of failing on Liferay's "Duplicate name" answer.

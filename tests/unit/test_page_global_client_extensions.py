@@ -72,7 +72,8 @@ def test_script_binding_options():
 
 def test_no_keys_send_no_bindings():
     assembler, settings = assemble()
-    assert assembler.errors == [] and settings == {}
+    assert assembler.errors == []
+    assert "globalCSSClientExtensions" not in settings and "globalJSClientExtensions" not in settings
 
 
 @pytest.mark.parametrize(

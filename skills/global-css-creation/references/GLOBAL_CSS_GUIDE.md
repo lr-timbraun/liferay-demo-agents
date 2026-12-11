@@ -103,7 +103,7 @@ Both verified on Liferay 2026.Q4.2. Replace `agc-` with the project's prefix.
 }
 ```
 
-The rules apply only to pages whose master page has the class, and not in the page editor, which has no `#master-layout-wrapper`. Classic's own footer ("Powered by Liferay") still renders below the master page, with a small margin, until the master page switches it off with Classic's `show-footer` theme setting.
+The rules apply only to pages whose master page has the class, and not in the page editor, which has no `#master-layout-wrapper`. Master pages deployed by the page-creation skill switch off Classic's own footer ("Powered by Liferay"), so the master page's footer ends exactly at the bottom of the window; a master page with `"themeFooter": true` shows Classic's footer below it, with a small margin.
 
 **Space between the rows of a Collection Display.** A Collection Display puts all items into one wrapping `.row`: the columns have gutters, but the rows touch. A Collection Display takes no CSS classes, so put the class `agc-collection-gap` on a container around it:
 
