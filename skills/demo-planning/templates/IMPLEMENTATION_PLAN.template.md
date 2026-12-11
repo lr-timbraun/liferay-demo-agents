@@ -1,6 +1,16 @@
 # Technical Implementation Plan: [Scenario / Prospect Name]
 
-This document serves as the active, dynamic status tracking ledger for the swarm's parallel construction. The Orchestrator updates task statuses with the demo-planning skill's `set_status.py` only, never by hand: it sets the *Status:* field, ticks the checkbox of completed tasks, recomputes the HUD and appends to the Execution Log. Statuses: `Planned`, `In Progress`, `Completed`, `Blocked`, `Failed`.
+This document serves as the active, dynamic status tracking ledger for the swarm's parallel construction. The Orchestrator updates task statuses with the demo-planning skill's `set_status.py` only, never by hand: it sets the *Status:* field, ticks the checkbox of completed tasks, recomputes the HUD and appends to the Execution Log. Statuses: `Planned`, `In Progress`, `Completed`, `Blocked`, `Failed`. It also keeps the Project State below with the same script (`--phase`, `--next`, `--note`, `--drop-note`); `/lda:resume` reads it to propose the next step.
+
+---
+
+## Project State
+
+**Phase:** Phase 1 in progress: planning
+**Next action:** Write the specs for every task
+
+**Handoff Notes:**
+- None
 
 ---
 
