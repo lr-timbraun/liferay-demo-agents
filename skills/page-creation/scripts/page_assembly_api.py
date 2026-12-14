@@ -617,10 +617,15 @@ class Assembler:
         elif "content" in value:
             link_value = self.content_link(where, value["content"], context)
         elif "field" in value:
-            # The file of an image/file field of a CMS item or object entry. Verified on 2026.Q4 with image fields:
-            # '#fileURL' gives the file's URL, '#downloadURL' renders an empty link.
+            # The file of an image or file field of a CMS item or object entry. '#downloadURL' is the file's download
+            # URL for any file type (2026.Q4.3: PNG and PDF); '#fileURL' is filled only for images
+            # (ObjectEntryInfoItemValuesProviderUtil returns null unless the MIME type is image/*), so a link to a PDF
+            # mapped to it rendered with an empty href.
             mapped = self.mapped_file(
-                where, {k: value[k] for k in ("field", "object", "space", "entry") if k in value}, context, "fileURL"
+                where,
+                {k: value[k] for k in ("field", "object", "space", "entry") if k in value},
+                context,
+                "downloadURL",
             )
             link_value = dict(mapped, type="FragmentMappedValue") if mapped else None
         elif "document" in value or "file" in value:
@@ -1222,7 +1227,7 @@ class Assembler:
         return f"ObjectField_{match['id']}#{suffix}"
 
     def mapped_file(self, where, value, context, suffix):
-        """A mapping to a file property ('fileURL') of an attachment field."""
+        """A mapping to a file property of an attachment field: 'fileURL' (images only) or 'downloadURL' (any file)."""
         if "object" in value or "entry" in value or "space" in value:
             reference, definition = self.entry_reference(where, value)
         else:
