@@ -19,7 +19,7 @@ Text values are a plain string in the default language or a map per language.
 | `erc` | yes | Vocabulary ERC, e.g. `ACME_REGION`. |
 | `name` | yes | Text value. |
 | `description` | no | Text value. |
-| `visibility` | no | `public` (default; visitors see the categories, e.g. in facets) or `internal` (editors only). |
+| `visibility` | no | `public` (default; visitors see the categories, e.g. in facets) or `internal` (editors only). For `public`, the script grants Guest view on the vocabulary and its categories: Liferay gives taxonomy in a Space no Guest view, and a Category Facet shows visitors only the categories they may view (without it, the facet renders nothing for guests). |
 | `multiValued` | no | `true` (default): an item can carry several categories of this vocabulary. |
 | `contentTypes` | no | `[{"type": "<structure ERC>", "required": false}]`: limit the vocabulary to these content structures. Leave out for all content types. The structures must exist. |
 
@@ -36,4 +36,5 @@ A list of lowercase tag names: `["solar", "grid storage"]`. Items can also use t
 ## Behavior
 
 - Running the same file again updates in place; nothing is duplicated. Categories removed from the file stay in Liferay.
+- Guest view is added to the existing permissions of a public vocabulary and of each category in the file; nothing else is changed, and an `internal` vocabulary is left as it is.
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.
