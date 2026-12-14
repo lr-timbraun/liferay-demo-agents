@@ -38,7 +38,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | [review] | [reject] | [en-US: Reject; de-DE: Ablehnen] | [rejected] | [no] |
 
 ## 5. Actions and Notifications
-| Node | When | Action (status, backend action ERC) | Notify | Channel | Message (per language) |
+| Node | When | Action (status, backend action ERC) | Notify | Channel | Message (main language) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | [review] | [assigned] | - | [assignees] | [in-app] | [Full text] |
 | [approved] | [entry] | [status approved] | [creator] | [in-app] | [Full text] |

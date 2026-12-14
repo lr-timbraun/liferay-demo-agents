@@ -38,7 +38,7 @@ One row per transition: from node, transition name (lowercase, `-`), button labe
 ### 5. Actions and Notifications
 *   **Statuses:** each end state sets the item's status: `approved` or `denied`. A task that sends the item back to its creator keeps it `pending`.
 *   **Backend actions:** the node (a task, assigned to the item's creator) and the backend action's ERC; which transitions the service takes and when.
-*   **Notifications:** per node, when (the task is assigned, the item reaches or leaves a state), who is notified (the task's assignees, the creator, a role, a user by email), the channel (in-app notification, the default for demos, or email, which needs a mail server) and the full text per language. Texts may use the item's type, the creator's name, the task's name and the reviewer's comment; nothing else about the item.
+*   **Notifications:** per node, when (the task is assigned, the item reaches or leaves a state), who is notified (the task's assignees, the creator, a role, a user by email), the channel (in-app notification, the default for demos, or email, which needs a mail server) and the full text in the demo's main language (a notification has one text for every recipient, whatever their language). Texts may use the item's type, the creator's name, the task's name and the reviewer's comment; nothing else about the item.
 
 ### 6. Timers and Escalation
 Per task: after how long (minutes for something the presenter shows live, otherwise hours or days), whether it repeats, and what happens: a reminder notification (to whom, text) or reassignment to a role or user. Write `None` if the workflow has no timers.

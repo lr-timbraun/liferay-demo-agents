@@ -134,7 +134,7 @@ A task's labels are its name in My Workflow Tasks and on the item; a transition'
 </notification>
 ```
 
-- `template`: the message; not empty. Wrap it in CDATA when it holds `<` or `&`.
+- `template`: the message; not empty. Wrap it in CDATA when it holds `<` or `&`. A notification has one template for every recipient, in one language: write it in the demo's main language (the first language of the title).
 - `template-language`: `freemarker` (for `${...}` variables) or `text`. Liferay refuses `velocity`.
 - `notification-type`: one or more of `user-notification` (the bell menu, shown at once; checked live) and `email` (Liferay sends it through the instance's mail server; a demo instance usually has none, so demos rely on user notifications). Liferay refuses `im`; LDA does not build `private-message` and `push-notification`.
 - `recipients`: `<assignees />` (the task's assignees; in tasks only), `<user />` (the item's creator), `<user><email-address>...</email-address></user>` (that user; must exist), `<roles><role>...</role></roles>` (every member of the role; must exist), `<address>someone@example.com</address>` (an email address). `receptionType="cc"` or `"bcc"` on `<recipients>` for email; the default is `to`.
