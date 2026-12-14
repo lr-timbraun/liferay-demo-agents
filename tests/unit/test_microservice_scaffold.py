@@ -175,3 +175,17 @@ def test_a_project_serving_only_its_readiness_path_is_refused(tmp_path):
     only_custom_routes(project, '@app.get("/ready")\ndef r(): ...\n')
     problems, _ = check(project)
     assert any("serves nothing but its readiness path" in p for p in problems)
+
+
+@pytest.mark.parametrize("stack", sorted(ms.STACKS))
+@pytest.mark.parametrize("name", ["acme-claims-actions", "acme-claims-portal"])
+def test_new_project_named_like_the_template(tmp_path, stack, name):
+    """#261: names that start with the template's name or prefix are replaced once, not twice."""
+    project = new(tmp_path, stack, name)
+    descriptor = (project / "client-extension.yaml").read_text(encoding="utf-8")
+    assert re.search(rf"^{name}-oaua:$", descriptor, flags=re.M)
+    assert re.search(rf"^{name}-triage:$", descriptor, flags=re.M)
+    assert f"{name}-actions-" not in descriptor and "-actions-actions" not in descriptor
+    lcp = json.loads((project / "LCP.json").read_text(encoding="utf-8"))
+    assert lcp["env"]["LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES"] == f"{name}-oaua"
+    assert check(project)[0] == []

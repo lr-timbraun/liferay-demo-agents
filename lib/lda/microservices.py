@@ -287,15 +287,18 @@ def scaffold(templates_dir, target, name, stack, title=None):
     if target.exists():
         raise ValueError(f"{target} already exists")
     package = java_package(name)
-    replacements = [
-        (application_erc(_TEMPLATE_NAME), application_erc(name)),
-        (_TEMPLATE_NAME, name),
-        (_TEMPLATE_NAME.rsplit("-", 1)[0] + "-", name + "-"),  # example function ERCs: acme-claims-triage
-        (lcp_id(_TEMPLATE_NAME), lcp_id(name)),
-        (_TEMPLATE_TITLE, title or title_of(name)),
-        (_TEMPLATE_APPLICATION_CLASS, application_class(name)),
-        (f"package {_TEMPLATE_PACKAGE};", f"package {package};"),
-    ]
+    replacements = {
+        application_erc(_TEMPLATE_NAME): application_erc(name),
+        _TEMPLATE_NAME: name,
+        _TEMPLATE_NAME.rsplit("-", 1)[0] + "-": name + "-",  # example function ERCs: acme-claims-triage
+        lcp_id(_TEMPLATE_NAME): lcp_id(name),
+        _TEMPLATE_TITLE: title or title_of(name),
+        _TEMPLATE_APPLICATION_CLASS: application_class(name),
+        f"package {_TEMPLATE_PACKAGE};": f"package {package};",
+    }
+    # One pass, longest name first: a replacement must never apply to text another one wrote (#261: the prefix
+    # acme-claims- would otherwise turn a new acme-claims-actions-oaua into acme-claims-actions-actions-oaua).
+    names = re.compile("|".join(re.escape(k) for k in sorted(replacements, key=len, reverse=True)))
     template_package_dir = Path(*_TEMPLATE_PACKAGE.split("."))
     written = []
     for source in sorted(template.rglob("*")):
@@ -320,8 +323,7 @@ def scaffold(templates_dir, target, name, stack, title=None):
             except UnicodeDecodeError:
                 destination.write_bytes(source.read_bytes())
             else:
-                for old, new in replacements:
-                    text = text.replace(old, new)
+                text = names.sub(lambda match: replacements[match.group(0)], text)
                 destination.write_text(text, encoding="utf-8", newline="")
         written.append(destination)
     return written
