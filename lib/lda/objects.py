@@ -229,11 +229,33 @@ def validate_definition(data):
 
     for index, relationship in enumerate(data.get("objectRelationships") or []):
         validate_relationship(relationship, f"objectRelationships[{index}]", erc, problems)
-    if data.get("accountEntryRestricted"):
+    restricted = data.get("accountEntryRestricted", False)
+    if not isinstance(restricted, bool):
+        problems.add("accountEntryRestricted", "must be true or false")
+    elif restricted and not any(
+        isinstance(r, dict)
+        and r.get("objectDefinitionExternalReferenceCode1") == "L_ACCOUNT"
+        and r.get("objectDefinitionExternalReferenceCode2") == erc
+        and r.get("type") == "oneToMany"
+        for r in data.get("objectRelationships") or []
+    ):
         problems.add(
             "accountEntryRestricted",
-            "restrict by account in a recipe's second step: it needs the relationship to L_ACCOUNT published first",
+            "needs a oneToMany relationship from L_ACCOUNT to this object in 'objectRelationships'",
         )
+    if "accountEntryRestrictedObjectFieldName" in data:
+        problems.add("accountEntryRestrictedObjectFieldName", "leave it out: the script takes it from the relationship")
+    for index, rule in enumerate(data.get("objectValidationRules") or []):
+        where = f"objectValidationRules[{index}]"
+        if not isinstance(rule, dict):
+            problems.add(where, "must be an object")
+            continue
+        localized(rule.get("name"), f"{where}.name", problems)
+        localized(rule.get("errorLabel"), f"{where}.errorLabel", problems)
+        if rule.get("engine") != "ddm":
+            problems.add(f"{where}.engine", "must be 'ddm' (expression builder; Groovy needs the script console)")
+        if not isinstance(rule.get("script"), str) or not rule["script"].strip():
+            problems.add(f"{where}.script", "must be the condition entries must meet, e.g. 'amount <= 10000'")
 
     workflow = data.get("workflow")
     if workflow is not None and (not isinstance(workflow, str) or not workflow.strip()):

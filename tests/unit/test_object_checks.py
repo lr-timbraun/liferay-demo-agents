@@ -1,0 +1,349 @@
+"""Unit tests for the liferay-objects skill (#247): the definition and entries checks (#27), the comparison that
+lets a second run skip unchanged entries (#120), and the read-only --verify modes (#180)."""
+
+import copy
+import importlib.util
+import json
+import pathlib
+import sys
+
+import pytest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "skills/liferay-objects/scripts"
+sys.path.insert(0, str(ROOT / "lib"))
+
+from lda import objects  # noqa: E402
+
+
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / file)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+definition_script = load("create_object_definition", "create-object-definition.py")
+entries_script = load("deploy_entries", "deploy_entries.py")
+demo_day = load("demo_day", "demo_day.py")
+
+TEMPLATE = json.loads((ROOT / "skills/liferay-objects/templates/definition.json").read_text(encoding="utf-8"))
+ENTRIES = json.loads((ROOT / "skills/liferay-objects/templates/entries.json").read_text(encoding="utf-8"))
+
+
+def field(name, business_type, **extra):
+    return {"name": name, "label": {"en_US": name}, "businessType": business_type, **extra}
+
+
+def definition_with(*fields, **extra):
+    data = copy.deepcopy(TEMPLATE)
+    data["objectFields"] += list(fields)
+    data.update(extra)
+    return data
+
+
+def problems_for(*fields, **extra):
+    return "\n".join(objects.validate_definition(definition_with(*fields, **extra)))
+
+
+# ---- definition checks ---------------------------------------------------------------------------------------
+
+
+def test_template_is_valid():
+    assert objects.validate_definition(TEMPLATE) == []
+
+
+def test_template_entries_are_valid(tmp_path):
+    assert objects.validate_entries(ENTRIES, TEMPLATE, tmp_path) == []
+
+
+@pytest.mark.parametrize("name", ["status", "creator", "keywords", "uuid", "externalReferenceCode", "userName"])
+def test_reserved_field_names_are_refused(name):
+    assert "reserved" in problems_for(field(name, "Text"))
+
+
+@pytest.mark.parametrize("name", ["Title", "my_field", "due-date", "1st"])
+def test_field_names_must_be_camel_case(name):
+    assert "lowercase letter" in problems_for(field(name, "Text"))
+
+
+def test_dbtype_is_refused_because_liferay_ignores_it():
+    assert "leave it out" in problems_for(field("amount", "Decimal", DBType="BigDecimal"))
+
+
+def test_datetime_needs_time_storage():
+    assert "timeStorage" in problems_for(field("closedAt", "DateTime"))
+    ok = field("closedAt", "DateTime", objectFieldSettings=[{"name": "timeStorage", "value": "convertToUTC"}])
+    assert problems_for(ok) == ""
+
+
+def test_required_autoincrement_and_boolean_are_refused():
+    auto = field("caseNo", "AutoIncrement", required=True, objectFieldSettings=[{"name": "initialValue", "value": "1"}])
+    assert "cannot be required" in problems_for(auto)
+    assert "refuses every entry with false" in problems_for(field("urgent", "Boolean", required=True))
+
+
+def test_phone_number_needs_country_source():
+    assert "countrySource" in problems_for(field("phone", "PhoneNumber"))
+    fixed = [{"name": "countrySource", "value": "fixed"}]
+    assert "'country'" in problems_for(field("phone", "PhoneNumber", objectFieldSettings=fixed))
+
+
+def test_attachment_settings_are_checked():
+    old = field(
+        "receipt",
+        "Attachment",
+        objectFieldSettings=[
+            {"name": "fileSource", "value": "userComputer"},
+            {"name": "showFilesInDocumentsAndMedia", "value": "false"},
+        ],
+    )
+    text = problems_for(old)
+    assert "fileSource must be one of" in text
+    assert "showFilesInLibrary" in text
+    assert "acceptedFileExtensions" in text and "maximumFileSize" in text
+
+
+@pytest.mark.parametrize("business_type", ["Encrypted", "Formula", "Relationship", "Textt"])
+def test_business_types_lda_does_not_build_are_refused(business_type):
+    assert "businessType" in problems_for(field("thing", business_type))
+
+
+@pytest.mark.parametrize("key", ["in_review", "in-review", "a.b", "ünter", "a" * 76])
+def test_picklist_keys_liferay_cannot_store_are_refused(key):
+    picklists = [{"externalReferenceCode": "ACME_STAGE", "name_i18n": {"en_US": "Stage"},
+                  "listTypeEntries": [{"key": key, "name_i18n": {"en_US": "X"}}]}]  # fmt: skip
+    assert "only ASCII letters and digits" in problems_for(picklists=picklists)
+
+
+def test_picklist_field_needs_its_picklist():
+    assert "needs its picklist ERC" in problems_for(field("stage", "Picklist"))
+
+
+def test_relationship_must_include_this_object():
+    other = {"name": "rel", "label": {"en_US": "R"}, "type": "oneToMany",
+             "objectDefinitionExternalReferenceCode1": "A", "objectDefinitionExternalReferenceCode2": "B"}  # fmt: skip
+    assert "one side must be this object" in problems_for(objectRelationships=[other])
+
+
+def test_relationship_ends_default_to_this_object_as_parent():
+    assert objects.relationship_ends({"objectDefinitionExternalReferenceCode2": "B"}, "A") == ("A", "B")
+
+
+def test_site_scoped_workflow_needs_sites():
+    assert "workflowSites" in problems_for(scope="site", workflow="Single Approver")
+    assert problems_for(scope="site", workflow="Single Approver", workflowSites=["ACME"]) == ""
+
+
+# ---- entries checks ------------------------------------------------------------------------------------------
+
+STAGE = {"externalReferenceCode": "ACME_STAGE", "name_i18n": {"en_US": "Stage"},
+         "listTypeEntries": [{"key": "open", "name_i18n": {"en_US": "Open"}}]}  # fmt: skip
+
+
+def entry_problems(tmp_path, values, definition=None, **entry):
+    definition = definition or definition_with(
+        field("stage", "Picklist", listTypeDefinitionExternalReferenceCode="ACME_STAGE"),
+        field("phone", "PhoneNumber", objectFieldSettings=[{"name": "countrySource", "value": "definedByUser"}]),
+        field("due", "Date"),
+        field("units", "Integer"),
+        field(
+            "receipt",
+            "Attachment",
+            objectFieldSettings=[
+                {"name": "fileSource", "value": "documentsAndMedia"},
+                {"name": "acceptedFileExtensions", "value": "pdf"},
+                {"name": "maximumFileSize", "value": "10"},
+            ],
+        ),
+        picklists=[STAGE],
+    )
+    data = {"object": "ACME_TICKET", "entries": [{"erc": "ACME_1", "values": {"title": "T", **values}, **entry}]}
+    return "\n".join(objects.validate_entries(data, definition, tmp_path))
+
+
+def test_entry_values_are_checked_against_the_definition(tmp_path):
+    assert "is not a key of picklist" in entry_problems(tmp_path, {"stage": "closed"})
+    assert "E.164" in entry_problems(tmp_path, {"phone": "+49 40 1234567"})
+    assert "must be a date" in entry_problems(tmp_path, {"due": "2027-02-30"})
+    assert "too large" in entry_problems(tmp_path, {"units": 2**31})
+    assert "not a field" in entry_problems(tmp_path, {"color": "red"})
+    assert "at most 280" in entry_problems(tmp_path, {"title": "x" * 281})
+    assert entry_problems(tmp_path, {"stage": "open", "phone": "+49401234567", "due": "2027-02-28"}) == ""
+
+
+def test_attachments_must_exist_with_an_accepted_extension(tmp_path):
+    assert "not found" in entry_problems(tmp_path, {"receipt": "missing.pdf"})
+    (tmp_path / "photo.png").write_bytes(b"x")
+    assert "accepts only" in entry_problems(tmp_path, {"receipt": "photo.png"})
+    (tmp_path / "receipt.pdf").write_bytes(b"%PDF")
+    assert entry_problems(tmp_path, {"receipt": "receipt.pdf"}) == ""
+
+
+def test_required_fields_and_workflow_steps(tmp_path):
+    assert "required field 'title'" in "\n".join(
+        objects.validate_entries({"object": "ACME_TICKET", "entries": [{"erc": "A", "values": {}}]}, TEMPLATE, tmp_path)
+    )
+    assert "need a workflow" in entry_problems(tmp_path, {}, transitions=["approve"])
+
+
+@pytest.mark.parametrize(
+    ("business_type", "expected", "stored"),
+    [
+        ("Picklist", "open", {"key": "open", "name": "Open"}),
+        ("MultiselectPicklist", ["a", "b"], [{"key": "b"}, {"key": "a"}]),
+        ("Date", "2027-01-20", "2027-01-20T00:00:00.000Z"),
+        ("DateTime", "2027-01-22T14:30:00Z", "2027-01-22T14:30:00.000Z"),
+        ("Decimal", 12.5, 12.5),
+        ("EmailAddress", "Lars@Example.com", "lars@example.com"),
+    ],
+)
+def test_stored_values_match_the_file(business_type, expected, stored):
+    assert objects.stored_matches({"businessType": business_type}, expected, stored)
+
+
+def test_changed_values_do_not_match():
+    assert not objects.stored_matches({"businessType": "Picklist"}, "open", {"key": "closed"})
+    assert not objects.stored_matches({"businessType": "Date"}, "2027-01-20", "2027-01-21T00:00:00.000Z")
+
+
+def test_relationship_field_is_named_after_the_parent():
+    definition = {"objectFields": [{"name": "r_customerCases_c_acmeCustomerId", "businessType": "Relationship"}]}
+    assert objects.relationship_field(definition, "customerCases") == "r_customerCases_c_acmeCustomerId"
+    assert objects.relationship_field(definition, "other") is None
+
+
+# ---- read-only --verify ------------------------------------------------------------------------------------------
+
+
+class ReadOnly:
+    """A Liferay client that answers GETs from a table and fails the test on any write."""
+
+    def __init__(self, answers):
+        self.answers = answers
+
+    def get(self, path):
+        return self.answers.get(path, (404, {}))
+
+    def request(self, method, path, body=None):
+        if method != "GET":
+            raise AssertionError(f"--verify wrote to Liferay: {method} {path}")
+        return self.get(path)
+
+    def as_guest(self):
+        return self
+
+
+STORED_DEFINITION = {
+    "id": 7,
+    "externalReferenceCode": "ACME_TICKET",
+    "name": "AcmeTicket",
+    "scope": "company",
+    "status": {"label": "approved"},
+    "label": {"en_US": "Acme Ticket"},
+    "pluralLabel": {"en_US": "Acme Tickets"},
+    "titleObjectFieldName": "title",
+    "panelCategoryKey": "control_panel.object",
+    "className": "com.liferay.object.model.ObjectDefinition#AB12",
+    "restContextPath": "/o/c/acmetickets",
+    "objectFields": [
+        {"name": "title", "label": {"en_US": "Title"}, "businessType": "Text", "required": True, "localized": False}
+    ],
+    "objectRelationships": [],
+}
+DEFINITION_PATH = f"{objects.DEFINITIONS}/by-external-reference-code/ACME_TICKET"
+
+
+def test_definition_verify_matches_without_writing():
+    deployer = definition_script.Deployer(ReadOnly({DEFINITION_PATH: (200, STORED_DEFINITION)}), TEMPLATE)
+    assert deployer.verify() == []
+
+
+def test_definition_verify_names_a_difference():
+    stored = copy.deepcopy(STORED_DEFINITION)
+    stored["objectFields"][0]["label"] = {"en_US": "Headline"}
+    deployer = definition_script.Deployer(ReadOnly({DEFINITION_PATH: (200, stored)}), TEMPLATE)
+    assert deployer.verify() == ["field 'title': label is {'en_US': 'Headline'}, expected {'en_US': 'Title'}"]
+
+
+def test_definition_verify_reports_a_missing_object():
+    assert definition_script.Deployer(ReadOnly({}), TEMPLATE).verify() == ["object 'ACME_TICKET' does not exist"]
+
+
+def entries_client(title, status="approved"):
+    stored = {"id": 70, "externalReferenceCode": "ACME_TICKET_001", "title": title, "status": {"label": status}}
+    return ReadOnly(
+        {
+            DEFINITION_PATH: (200, STORED_DEFINITION),
+            "/o/c/acmetickets/by-external-reference-code/ACME_TICKET_001": (200, stored),
+        }
+    )
+
+
+def test_entries_verify_matches_without_writing(tmp_path):
+    title = ENTRIES["entries"][0]["values"]["title"]
+    entries = entries_script.Entries(entries_client(title), ENTRIES, tmp_path)
+    assert entries.verify(has_workflow=False) == []
+
+
+def test_entries_verify_names_field_expected_and_found(tmp_path):
+    entries = entries_script.Entries(entries_client("Changed in Liferay"), ENTRIES, tmp_path)
+    [problem] = entries.verify(has_workflow=False)
+    assert "ACME_TICKET_001" in problem and "'Changed in Liferay'" in problem and "expected" in problem
+
+
+def test_entries_of_a_workflow_object_are_expected_pending(tmp_path):
+    title = ENTRIES["entries"][0]["values"]["title"]
+    entries = entries_script.Entries(entries_client(title), ENTRIES, tmp_path)
+    assert entries.verify(has_workflow=True) == ["entry 'ACME_TICKET_001' is approved, expected pending"]
+
+
+def test_unchanged_entry_is_not_written_again(tmp_path):
+    """A second run must not update an entry that already holds the file's values: every update restarts its
+    workflow (#121), and skipping it makes the run idempotent (#120)."""
+    title = ENTRIES["entries"][0]["values"]["title"]
+    entries = entries_script.Entries(entries_client(title), ENTRIES, tmp_path)
+    assert entries.deploy() == {"created": 0, "updated": 0, "unchanged": 1}
+
+
+def test_demo_day_fields_are_left_to_demo_day(tmp_path):
+    (tmp_path / "demo-day.json").write_text(
+        json.dumps({"object": "ACME_TICKET", "entries": [{"erc": "ACME_TICKET_001", "dates": {"title": "today"}}]}),
+        encoding="utf-8",
+    )
+    entries = entries_script.Entries(entries_client("moved by demo day"), ENTRIES, tmp_path)
+    assert entries.verify(has_workflow=False) == []
+
+
+def test_demo_day_verify_writes_nothing():
+    stored = {"objectFields": [{"name": "due", "businessType": "Date"}], "restContextPath": "/o/c/acmetickets"}
+    import datetime
+
+    today = datetime.date(2027, 3, 1)
+    client = ReadOnly(
+        {
+            f"{demo_day.DEFINITIONS}/ACME_TICKET": (200, stored),
+            "/o/c/acmetickets/by-external-reference-code/ACME_1": (200, {"due": "2027-03-02T00:00:00.000Z"}),
+        }
+    )
+    data = {"object": "ACME_TICKET", "entries": [{"erc": "ACME_1", "dates": {"due": "today+1"}}]}
+    assert demo_day.apply(client, data, today, write=False)[1] == []
+    data["entries"][0]["dates"]["due"] = "today+2"
+    assert demo_day.apply(client, data, today, write=False)[1] == [
+        "entry 'ACME_1': due is 2027-03-02T00:00:00.000Z, expected 2027-03-03"
+    ]
+
+
+def test_account_restriction_needs_the_relationship_to_accounts():
+    assert "L_ACCOUNT" in problems_for(accountEntryRestricted=True)
+    relationship = {"name": "accountTickets", "label": {"en_US": "Tickets"}, "type": "oneToMany",
+                    "objectDefinitionExternalReferenceCode1": "L_ACCOUNT",
+                    "objectDefinitionExternalReferenceCode2": "ACME_TICKET"}  # fmt: skip
+    assert problems_for(accountEntryRestricted=True, objectRelationships=[relationship]) == ""
+    assert "leave it out" in problems_for(accountEntryRestrictedObjectFieldName="r_x_accountEntryId")
+
+
+def test_validation_rules_use_the_expression_builder():
+    rule = {"name": {"en_US": "Limit"}, "errorLabel": {"en_US": "Too high"}, "engine": "groovy", "script": "x"}
+    assert "must be 'ddm'" in problems_for(objectValidationRules=[rule])
+    assert problems_for(objectValidationRules=[dict(rule, engine="ddm", script="amount <= 10000")]) == ""

@@ -78,12 +78,16 @@ class Deployer:
         for picklist in self.data.get("picklists") or []:
             self.deploy_picklist(picklist)
         stored = self.deploy_definition()
+        # Relationships before publishing: account restriction needs the relationship to L_ACCOUNT on the draft
+        for relationship in self.data.get("objectRelationships") or []:
+            self.deploy_relationship(relationship)
+        if self.data.get("accountEntryRestricted"):
+            self.restrict_to_accounts(stored)
         if (stored.get("status") or {}).get("label") != "approved":
             self.call("POST", f"{DEFINITIONS}/{stored['id']}/publish", what=f"publishing '{self.erc}'")
             print(f"Object '{self.erc}' published.")
         stored = self.definition()
-        for relationship in self.data.get("objectRelationships") or []:
-            self.deploy_relationship(relationship)
+        self.deploy_validation_rules(stored)
         if self.data.get("workflow"):
             self.deploy_workflow(stored)
         if self.data.get("guestView"):
@@ -91,6 +95,44 @@ class Deployer:
         if self.data.get("guestAdd"):
             self.grant_guest(f"com.liferay.object#{stored['id']}", "ADD_OBJECT_ENTRY", "add entries")
         return stored
+
+    def account_field(self):
+        """The relationship field that ties each entry to an account (from the relationship with L_ACCOUNT)."""
+        stored = self.definition()
+        for relationship in self.data.get("objectRelationships") or []:
+            if objects.relationship_ends(relationship, self.erc) == ("L_ACCOUNT", self.erc):
+                return objects.relationship_field(stored, relationship["name"])
+        return None
+
+    def restrict_to_accounts(self, stored):
+        field = self.account_field()
+        if stored.get("accountEntryRestricted") and stored.get("accountEntryRestrictedObjectFieldName") == field:
+            return
+        if (stored.get("status") or {}).get("label") == "approved":
+            raise Stop(
+                f"object '{self.erc}' is published without account restriction; Liferay sets it only before "
+                "publishing. Delete the object in Liferay (its entries too) and run this file again"
+            )
+        self.call(
+            "PATCH",
+            f"{DEFINITIONS}/{stored['id']}",
+            {"accountEntryRestricted": True, "accountEntryRestrictedObjectFieldName": field},
+            f"restricting '{self.erc}' to accounts",
+        )
+        print(f"Object '{self.erc}': entries restricted to their account ({field}).")
+
+    def deploy_validation_rules(self, stored):
+        held = {_first(r.get("name") or {"": ""}) for r in stored.get("objectValidationRules") or []}
+        for rule in self.data.get("objectValidationRules") or []:
+            if _first(rule["name"]) in held:
+                continue
+            self.call(
+                "POST",
+                f"{DEFINITIONS}/{stored['id']}/object-validation-rules",
+                rule,
+                f"adding validation rule '{_first(rule['name'])}'",
+            )
+            print(f"Validation rule '{_first(rule['name'])}' added to '{self.erc}'.")
 
     def deploy_picklist(self, picklist):
         erc = picklist["externalReferenceCode"]
@@ -123,6 +165,8 @@ class Deployer:
     def payload(self):
         body = {k: copy.deepcopy(v) for k, v in self.data.items() if k in objects.DEFINITION_KEYS}
         body.pop("objectRelationships", None)  # created from the parent's side afterwards (see deploy_relationship)
+        body.pop("accountEntryRestricted", None)  # set once the relationship to L_ACCOUNT exists
+        body.pop("accountEntryRestrictedObjectFieldName", None)
         body.setdefault("active", True)
         body.setdefault("scope", "company")
         return body
@@ -282,6 +326,14 @@ class Deployer:
             problems += self.picklist_differences(picklist)
         for relationship in self.data.get("objectRelationships") or []:
             problems += self.relationship_differences(relationship)
+        if self.data.get("accountEntryRestricted"):
+            field = self.account_field()
+            if not stored.get("accountEntryRestricted") or stored.get("accountEntryRestrictedObjectFieldName") != field:
+                problems.append(f"object '{self.erc}' is not restricted to accounts through {field}")
+        held = {_first(r.get("name") or {"": ""}) for r in stored.get("objectValidationRules") or []}
+        for rule in self.data.get("objectValidationRules") or []:
+            if _first(rule["name"]) not in held:
+                problems.append(f"validation rule '{_first(rule['name'])}' does not exist")
         if self.data.get("workflow"):
             problems += self.workflow_differences(stored)
         problems += self.guest_differences(stored)
