@@ -1,0 +1,860 @@
+"""Browser sessions for LDA scripts (#34): Chromium through Playwright, signed in as a demo persona, the admin or a
+guest, with waits that never rely on network idle, screenshots and a record of what each step did.
+
+    from lda.browser import Browser
+
+    with Browser() as browser:
+        session = browser.open("anna.berger@acme-industries.com")   # or "guest", or "admin"
+        session.goto("/web/acme/claims")
+        session.run([{"click": "New Claim"}, {"fill": {"label": "Asset ID", "value": "PUMP-704B"}}])
+        problems = session.expect([{"text": "Claim submitted"}, {"no_errors": True}])
+        session.screenshot("tests/receipts/run/step_04_submitted.png")
+
+Run it from the workspace root: the host comes from .env (lda.env), persona passwords from liferay/users/*/users.json
+(lda.personas), and the admin's from .env. Each persona signs in once through Liferay's login form; the session is
+kept in tests/.sessions/ (the workspace root is not versioned) and used again until Liferay asks to sign in again.
+
+Actions and expectations are plain JSON (references/UI_LIBRARY.md in the browser-use skill), so scene test files
+(lda.scene) and agents exploring a page (browse.py) use the same vocabulary.
+"""
+
+import json
+import re
+import time
+import urllib.parse
+from pathlib import Path
+
+from lda import env, personas
+
+SESSIONS = Path("tests/.sessions")
+SESSION_MAX_AGE = 20 * 60  # seconds; Liferay ends an idle session after 30 minutes by default
+VIEWPORT = {"width": 1440, "height": 900}
+TIMEOUT = 15.0  # seconds an action or expectation waits for its element
+NAV_TIMEOUT = 60.0  # seconds a page load may take
+QUIET = 0.5  # seconds without DOM changes that count as settled
+SETTLE_MAX = 10.0  # seconds ready() waits for a settled page before it carries on anyway
+ADMIN = "admin"
+GUEST = personas.GUEST
+LOGIN_FIELD = "#_com_liferay_login_web_portlet_LoginPortlet_login"
+PASSWORD_FIELD = "#_com_liferay_login_web_portlet_LoginPortlet_password"
+# The login portlet's own button: a bare button[type=submit] is the search bar's, and the login never happens
+LOGIN_BUTTON = 'button[id*="LoginPortlet_"][type="submit"]'
+# Liferay's and Clay's loading indicators; ready() waits until none is visible
+BUSY = ".loading-animation, .spinner-border, .lfr-spinner, .loading-icon"
+# Error messages Liferay shows in a page (expect no_errors)
+ERROR_SELECTORS = (
+    ".alert-danger, .portlet-msg-error, .lfr-alert-container .alert-danger, .has-error .form-feedback-item"
+)
+UNAVAILABLE = re.compile(r"is temporarily unavailable|An unexpected error occurred", re.I)
+# Pages Liferay sends a new user to after the first sign-in, instead of the page they asked for
+FIRST_LOGIN_PAGES = {
+    "update_terms_of_use": "accept the terms of use",
+    "update_password": "set a new password (passwordReset)",
+    "update_reminder_query": "answer a password reminder question",
+}
+TOKEN_HINT = (
+    "the OAuth2 token request was refused (invalid_grant): a demo user who is not an administrator needs VIEW and "
+    "CREATE_TOKEN on com.liferay.oauth2.provider.model.OAuth2Application in one of their roles "
+    "(user-permission-management skill)"
+)
+
+SETTLE_JS = """([busy, quiet, max]) => new Promise(resolve => {
+  const start = performance.now();
+  let last = start;
+  // Only elements added or removed count as change (content rendering); text updates (clocks, counters) and
+  // attribute changes (animations, carousels) do not, or a page with a clock would never settle
+  const observer = new MutationObserver(list => {
+    if (list.some(m => [...m.addedNodes, ...m.removedNodes].some(n => n.nodeType === 1))) last = performance.now();
+  });
+  observer.observe(document, {subtree: true, childList: true});
+  const visible = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
+  const tick = () => {
+    const now = performance.now();
+    const settled = document.readyState === 'complete'
+      && ![...document.querySelectorAll(busy)].some(visible) && now - last >= quiet;
+    if (settled || now - start >= max) { observer.disconnect(); resolve(settled); }
+    else setTimeout(tick, 100);
+  };
+  tick();
+})"""
+
+
+class BrowserError(Exception):
+    """A problem that stops a browser script: Playwright missing, Liferay unreachable, a login that fails."""
+
+
+def setup_problems():
+    """What the browser scripts miss on this machine, each as (what, the command that installs it)."""
+    problems = []
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return [
+            ("the Playwright package", "python -m pip install playwright"),
+            ("Chromium for Playwright", "python -m playwright install chromium"),
+        ] + _pypdf_problem()
+    try:
+        with sync_playwright() as playwright:
+            if not Path(playwright.chromium.executable_path).exists():
+                problems.append(("Chromium for Playwright", "python -m playwright install chromium"))
+    except Exception:
+        problems.append(("Chromium for Playwright", "python -m playwright install chromium"))
+    return problems + _pypdf_problem()
+
+
+def _pypdf_problem():
+    try:
+        import pypdf  # noqa: F401
+    except ImportError:
+        return [("the pypdf package (reads PDFs)", "python -m pip install pypdf")]
+    return []
+
+
+def url(path, host=None):
+    """An absolute URL for a path on the Liferay host (from .env), with forward slashes on every OS. Absolute URLs
+    are returned as they are."""
+    path = str(path).strip()
+    if re.match(r"^https?://", path, re.I):
+        return path
+    host = (host or env.get_host()).rstrip("/")
+    return host + "/" + path.replace("\\", "/").lstrip("/")
+
+
+def origin(address):
+    """scheme://host[:port] of a URL; the .env host for anything else (about:blank)."""
+    split = urllib.parse.urlsplit(address or "")
+    return f"{split.scheme}://{split.netloc}" if split.scheme in ("http", "https") else env.get_host().rstrip("/")
+
+
+def slug(user):
+    return re.sub(r"[^a-z0-9.@_-]+", "_", user.lower())
+
+
+def credentials(user, root="."):
+    """(email, password) for a persona's email address or 'admin'."""
+    if user == ADMIN:
+        return env.get_admin_email(), env.get_admin_password()
+    try:
+        return user, personas.password(user, root)
+    except personas.PersonaError as error:
+        # The admin's own email address works as well as 'admin'
+        if env.get_env_path() and user.lower() == env.get_admin_email().lower():
+            return env.get_admin_email(), env.get_admin_password()
+        raise BrowserError(str(error)) from None
+
+
+def target_text(target):
+    """A short description of a target for messages: 'button "Submit"', 'label "Asset ID"'."""
+    if isinstance(target, str):
+        return f'"{target}"'
+    for key in ("role", "label", "text", "placeholder", "selector", "testid"):
+        if key in target:
+            value = target[key]
+            if key == "role":
+                return f'{value} "{target.get("name", "")}"'
+            return f'{key} "{value}"'
+    return json.dumps(target)
+
+
+class Browser:
+    """A headless Chromium; open() gives a Session per persona. Use it as a context manager."""
+
+    def __init__(self, root=".", headless=True, timeout=TIMEOUT):
+        self.root = Path(root)
+        self.headless = headless
+        self.timeout = timeout
+        self._playwright = None
+        self._browser = None
+
+    def __enter__(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            raise BrowserError(
+                "Playwright is not installed: python -m pip install playwright, then python -m playwright install "
+                "chromium"
+            ) from None
+        self._playwright = sync_playwright().start()
+        try:
+            self._browser = self._playwright.chromium.launch(headless=self.headless)
+        except Exception as error:
+            self._playwright.stop()
+            if "Executable doesn't exist" in str(error) or "playwright install" in str(error):
+                raise BrowserError(
+                    "Chromium for Playwright is missing: python -m playwright install chromium"
+                ) from None
+            raise
+        return self
+
+    def __exit__(self, *exc):
+        if self._browser:
+            self._browser.close()
+        if self._playwright:
+            self._playwright.stop()
+
+    def open(self, user=GUEST):
+        """A new session (its own cookies, like a separate browser window) for a persona, 'admin' or 'guest'."""
+        session = Session(self, user)
+        session.start()
+        return session
+
+
+class Session:
+    """One browser window signed in as one user. Records console errors, uncaught page errors and the responses
+    of Liferay's APIs, so a step can check what happened while it ran."""
+
+    def __init__(self, browser, user=GUEST):
+        self.browser = browser
+        self.user = user
+        self.timeout = browser.timeout
+        self.context = None
+        self.page = None
+        self.events = []  # (kind, detail): console, pageerror, response, token
+        self._signed_in_origins = set()
+
+    # --- lifecycle -----------------------------------------------------------------------------------------
+
+    def state_file(self, user=None):
+        return self.browser.root / SESSIONS / f"{slug(user or self.user)}.json"
+
+    def start(self):
+        state = self.state_file()
+        use_state = self.user != GUEST and state.exists() and time.time() - state.stat().st_mtime < SESSION_MAX_AGE
+        self.context = self.browser._browser.new_context(
+            ignore_https_errors=True,  # local LDM instances use self-signed certificates
+            viewport=VIEWPORT,
+            storage_state=str(state) if use_state else None,
+        )
+        self.context.set_default_timeout(self.timeout * 1000)
+        self.context.set_default_navigation_timeout(NAV_TIMEOUT * 1000)
+        self.context.route("**/o/oauth2/token*", self._token_route)
+        self.page = self.context.new_page()
+        self._listen(self.page)
+        self.context.on("page", self._listen)
+
+    def close(self):
+        if self.user != GUEST and self.signed_in():
+            self.save()  # keeps the session fresh for the next script
+        self.context.close()
+
+    def save(self):
+        path = self.state_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.context.storage_state(path=str(path))
+
+    def switch(self, user):
+        """Continue as another user, at the same URL (a new window with that user's cookies)."""
+        where = self.page.url if self.page and self.page.url.startswith("http") else None
+        self.close()
+        self.user = user
+        self._signed_in_origins = set()
+        self.start()  # events go on in the same record, so marks taken before the switch stay valid
+        if where:
+            self.goto(where)
+
+    def _listen(self, page):
+        page.on("console", lambda m: m.type == "error" and self.events.append(("console", m.text[:300])))
+        page.on("pageerror", lambda e: self.events.append(("pageerror", str(e)[:300])))
+        page.on("response", self._response)
+
+    def _response(self, response):
+        try:
+            request = response.request
+            path = urllib.parse.urlsplit(response.url).path
+            if "/o/" not in path and request.resource_type != "document":
+                return
+            self.events.append(("response", {"method": request.method, "url": response.url, "status": response.status}))
+        except Exception:
+            pass  # a response of a closed page
+
+    def mark(self):
+        """A position in the event record; events_since(mark) is what happened after it."""
+        return len(self.events)
+
+    def events_since(self, mark, kind=None):
+        return [detail for k, detail in self.events[mark:] if kind is None or k == kind]
+
+    def token_hints(self, mark=0):
+        """One hint per refused OAuth2 token request (a custom element calling a microservice as the user)."""
+        hints = []
+        for hint in self.events_since(mark, "token"):
+            if hint not in hints:
+                hints.append(hint)
+        return hints
+
+    def _token_route(self, route):
+        """Token requests pass through here, so a refusal's reason can be read (a response's body can't be read
+        from an event handler)."""
+        try:
+            response = route.fetch()
+        except Exception:
+            route.continue_()
+            return
+        if response.status == 400:
+            try:
+                body = response.text()
+            except Exception:
+                body = ""
+            self.events.append(
+                (
+                    "token",
+                    TOKEN_HINT if "invalid_grant" in body else f"the OAuth2 token request answered 400: {body[:200]}",
+                )
+            )
+        route.fulfill(response=response)
+
+    # --- navigation and waiting ----------------------------------------------------------------------------
+
+    def goto(self, path):
+        """Open a page and wait until it is ready. A persona whose session ended signs in again first."""
+        target = url(path)
+        self.page.goto(target, wait_until="domcontentloaded")
+        if self.user != GUEST and not self.signed_in():
+            self.login()
+            self.page.goto(target, wait_until="domcontentloaded")
+        self.ready()
+        return self.page
+
+    def signed_in(self):
+        try:
+            return bool(
+                self.page.evaluate(
+                    "() => !!(window.Liferay && Liferay.ThemeDisplay && Liferay.ThemeDisplay.isSignedIn())"
+                )
+            )
+        except Exception:
+            return False
+
+    def ready(self, settle_max=SETTLE_MAX):
+        """Wait until the page has loaded, no loading indicator shows and no element has been added or removed for
+        a moment. Never waits for network idle: pages that poll would never reach it. A page that keeps adding
+        elements is accepted after settle_max seconds. Returns True when the page settled."""
+        try:
+            self.page.wait_for_load_state("load", timeout=NAV_TIMEOUT * 1000)
+        except Exception:
+            pass  # a slow third-party resource must not fail the step; the DOM check below decides
+        try:
+            return bool(self.page.evaluate(SETTLE_JS, [BUSY, QUIET * 1000, settle_max * 1000]))
+        except Exception:
+            # The page navigated while we waited (a click that loads a new page): wait for the new one
+            try:
+                self.page.wait_for_load_state("domcontentloaded", timeout=NAV_TIMEOUT * 1000)
+                return bool(self.page.evaluate(SETTLE_JS, [BUSY, QUIET * 1000, settle_max * 1000]))
+            except Exception:
+                return False
+
+    def login(self, user=None):
+        """Sign in through Liferay's login form on the current page's host and keep the session."""
+        email, password = credentials(user or self.user, self.browser.root)
+        host = origin(self.page.url)
+        self.page.goto(url("/c/portal/login", host), wait_until="domcontentloaded")
+        try:
+            self.page.locator(LOGIN_FIELD).fill(email)
+        except Exception:
+            raise BrowserError(f"{host} shows no Liferay login form (is Liferay running?)") from None
+        self.page.locator(PASSWORD_FIELD).fill(password)
+        self.page.locator(LOGIN_BUTTON).first.click()
+        deadline = time.time() + NAV_TIMEOUT
+        while time.time() < deadline:
+            for marker, need in FIRST_LOGIN_PAGES.items():
+                if marker in self.page.url:
+                    raise BrowserError(
+                        f"{email} signed in, but Liferay asks them to {need}: fix the user in its users file and "
+                        "deploy it again"
+                    )
+            if self.signed_in():
+                self._signed_in_origins.add(host)
+                self.save()
+                return
+            alert = self.page.locator(".alert-danger").filter(visible=True)
+            if alert.count():
+                raise BrowserError(f"{email} cannot sign in: {alert.first.inner_text().strip()}")
+            self.page.wait_for_timeout(250)
+        raise BrowserError(f"{email} did not get signed in within {NAV_TIMEOUT:.0f} s")
+
+    # --- finding elements ----------------------------------------------------------------------------------
+
+    def scope(self, where=None):
+        """The page, or a part of it: 'modal' (the open dialog; its iframe when it has one) or a CSS selector."""
+        page = self.page
+        if not where:
+            return page
+        if where == "modal":
+            dialog = page.locator(".modal.show, .modal[style*='display: block'], [role=dialog]").filter(visible=True)
+            if dialog.count() == 0:
+                raise LookupError("no dialog is open")
+            dialog = dialog.last
+            if dialog.locator("iframe").count():
+                return dialog.frame_locator("iframe").first
+            return dialog
+        return page.locator(where).filter(visible=True).first
+
+    def locate(self, target):
+        """A Playwright locator for a target's first visible match (or its nth, counted from 0): a string (a
+        button, link, menu item, tab or option with that name, else that text) or an object with role+name, label,
+        text, placeholder, selector or testid, plus optional in ('modal' or a CSS selector), exact and nth."""
+        found = self.matches(target)
+        return found.nth(target["nth"]) if isinstance(target, dict) and "nth" in target else found.first
+
+    def matches(self, target, default_roles=("button", "link", "menuitem", "tab", "option")):
+        """All visible matches of a target (see locate)."""
+        if isinstance(target, str):
+            target = {"name": target}
+        root = self.scope(target.get("in"))
+        exact = target.get("exact", False)
+        if "role" in target:
+            found = root.get_by_role(target["role"], name=target.get("name"), exact=exact)
+        elif "label" in target:
+            found = root.get_by_label(target["label"], exact=exact)
+            found = found.or_(root.get_by_placeholder(target["label"], exact=exact))
+        elif "placeholder" in target:
+            found = root.get_by_placeholder(target["placeholder"], exact=exact)
+        elif "selector" in target:
+            found = root.locator(target["selector"])
+        elif "testid" in target:
+            found = root.locator(f"[data-qa-id='{target['testid']}'], [data-testid='{target['testid']}']")
+        elif "text" in target:
+            found = root.get_by_text(target["text"], exact=exact)
+        elif "name" in target:
+            name = target["name"]
+            found = None
+            for role in default_roles:
+                by_role = root.get_by_role(role, name=name, exact=exact)
+                found = by_role if found is None else found.or_(by_role)
+            found = found.or_(root.get_by_text(name, exact=True))
+        else:
+            raise ValueError(f"target {json.dumps(target)} needs role, label, text, placeholder, selector or name")
+        return found.filter(visible=True)
+
+    def find(self, target, timeout=None):
+        """The visible element for a target; LookupError naming the target when none appears in time."""
+        limit = timeout or self.timeout
+        if isinstance(target, str) or ("name" in target and "role" not in target and "exact" not in target):
+            # A bare name: an element with exactly that name wins ("Request" is not "Rita Request User Profile");
+            # a name that merely contains it counts only when no exact match shows within a third of the time
+            spec = {"name": target} if isinstance(target, str) else dict(target)
+            exact, loose = self.locate({**spec, "exact": True}), self.locate({**spec, "exact": False})
+            deadline = time.time() + limit
+            while True:
+                if exact.count():
+                    return exact
+                if time.time() >= deadline - limit * 2 / 3 and loose.count():
+                    return loose
+                if time.time() >= deadline:
+                    raise LookupError(f"{target_text(target)} not found on {self.page.url}")
+                time.sleep(0.2)
+        locator = self.locate(target)
+        try:
+            locator.wait_for(state="visible", timeout=limit * 1000)
+        except Exception:
+            raise LookupError(f"{target_text(target)} not found on {self.page.url}") from None
+        return locator
+
+    # --- actions -------------------------------------------------------------------------------------------
+
+    def run(self, actions, timeout=None):
+        """Run actions in order; raises LookupError or BrowserError at the first that fails."""
+        from lda import liferay_ui
+
+        for index, action in enumerate(actions):
+            if not isinstance(action, dict) or len(action) != 1:
+                raise ValueError(f"action {index + 1}: must be an object with one key, e.g. {{'click': 'Save'}}")
+            ((name, arg),) = action.items()
+            handler = ACTIONS.get(name) or liferay_ui.ACTIONS.get(name)
+            if handler is None:
+                raise ValueError(f"action {index + 1}: unknown action '{name}'")
+            try:
+                handler(self, arg, timeout or self.timeout)
+            except (LookupError, BrowserError) as error:
+                raise type(error)(f"action {index + 1} ({name}): {error}") from None
+            except Exception as error:  # Playwright errors: keep the first line, it says what went wrong
+                first = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
+                raise LookupError(f"action {index + 1} ({name}): {first}") from None
+            self.ready()
+
+    # --- expectations --------------------------------------------------------------------------------------
+
+    def expect(self, expectations, since=0, timeout=None):
+        """Check expectations; returns the problems (an empty list when all hold). Each waits up to timeout."""
+        from lda import liferay_ui
+
+        problems = []
+        for index, expectation in enumerate(expectations or []):
+            if not isinstance(expectation, dict) or not expectation:
+                problems.append(f"expectation {index + 1}: must be an object, e.g. {{'text': 'Saved'}}")
+                continue
+            name = next(iter(expectation))
+            handler = EXPECTATIONS.get(name) or liferay_ui.EXPECTATIONS.get(name)
+            if handler is None:
+                problems.append(f"expectation {index + 1}: unknown expectation '{name}'")
+                continue
+            try:
+                problem = handler(self, expectation, since, timeout or self.timeout)
+            except Exception as error:
+                first = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
+                problem = first
+            if problem:
+                problems.append(problem)
+        return problems
+
+    # --- output --------------------------------------------------------------------------------------------
+
+    def screenshot(self, path, full_page=False):
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.page.screenshot(path=str(path), full_page=full_page)
+        return path.as_posix()
+
+    def outline(self, full=False, urls=False, max_lines=200):
+        """The page as a short accessibility outline (roles and names, as targets use them): the page's own
+        content (the site's header and the main content) and any open dialog or menu. full=True outlines the whole
+        page, Liferay's control and product menus included, without a line limit."""
+        page = self.page
+        parts = []
+        main = page.locator("#main-content")
+        if full or not main.count():
+            parts.append(("page", page.locator("body")))
+            max_lines = None if full else max_lines
+        else:
+            header = page.locator("#wrapper [role=banner], #wrapper header").filter(visible=True)
+            if header.count():
+                parts.append(("header", header.first))
+            parts.append(("main content", main.first))
+        overlays = page.locator(
+            ".modal.show, [role=dialog], .dropdown-menu.show, [role=menu]:not(nav [role=menu]), [role=listbox]"
+        ).filter(visible=True)
+        for i in range(min(overlays.count(), 3)):
+            overlay = overlays.nth(i)
+            if overlay.locator("iframe").count():
+                parts.append(("dialog (iframe)", overlay.frame_locator("iframe").first.locator("body")))
+            else:
+                parts.append(("open " + (overlay.get_attribute("role") or "dialog"), overlay))
+        lines, shown = [], set()
+        for title, locator in parts:
+            try:
+                snapshot = locator.aria_snapshot()
+            except Exception:
+                continue
+            body = snapshot.split("\n", 1)[-1]
+            if body in shown:
+                continue  # the same menu matched as dialog and as menu
+            shown.add(body)
+            lines.append(f"## {title}")
+            kept = [line for line in snapshot.splitlines() if urls or not line.strip().startswith("- /url:")]
+            for i, line in enumerate(kept):
+                indent = len(line) - len(line.lstrip())
+                following = kept[i + 1] if i + 1 < len(kept) else ""
+                if line.endswith(":") and len(following) - len(following.lstrip()) <= indent:
+                    line = line[:-1]  # its only children were URLs
+                lines.append(line if len(line) <= 160 else line[:157] + "...")
+        if max_lines and len(lines) > max_lines:
+            hidden = len(lines) - max_lines
+            lines = lines[:max_lines] + [f"... {hidden} more lines (--full-outline to see all, --in to narrow)"]
+        who = self.user if self.signed_in() or self.user == GUEST else f"{self.user} (NOT signed in)"
+        head = [f"URL: {page.url}", f"Title: {page.title()}", f"User: {who}"]
+        return "\n".join(head + lines)
+
+
+# --- actions: handler(session, argument, timeout) ------------------------------------------------------------
+
+
+def _goto(session, path, timeout):
+    session.goto(path)
+
+
+def _click(session, target, timeout):
+    element = session.find(target, timeout)
+    element.click()
+
+
+def _fill(session, arg, timeout):
+    if "value" not in arg:
+        raise ValueError("fill needs a value")
+    element = session.find({k: v for k, v in arg.items() if k != "value"}, timeout)
+    element.fill(str(arg["value"]))
+
+
+def _select(session, arg, timeout):
+    """A choice: a native select, a Clay or ARIA dropdown (open it, pick the option), or a radio button or
+    checkbox labelled with the option when no label is given."""
+    option = str(arg.get("option", ""))
+    if not option:
+        raise ValueError("select needs an option")
+    field = {k: v for k, v in arg.items() if k != "option"}
+    if not field:
+        choice = session.locate({"label": option, "exact": arg.get("exact", False)})
+        if choice.count() and choice.evaluate("e => e.type === 'radio' || e.type === 'checkbox'"):
+            choice.check()
+            return
+        session.find(option, timeout).click()
+        return
+    if "label" in field:
+        # A radio group or checkbox group named by the label: pick its option
+        root = session.scope(field.get("in"))
+        groups = root.get_by_role("radiogroup", name=field["label"]).or_(root.get_by_role("group", name=field["label"]))
+        groups = groups.filter(visible=True)
+        plain = session.locate(field)
+        deadline = time.time() + timeout
+        while time.time() < deadline and not groups.count() and not plain.count():
+            time.sleep(0.2)
+        if groups.count():
+            group = groups.first
+            choice = group.get_by_role("radio", name=option).or_(group.get_by_role("checkbox", name=option))
+            if not choice.count():
+                raise LookupError(f'{target_text(field)} has no option "{option}"')
+            choice.first.check()
+            return
+    element = session.find(field, timeout)
+    tag = element.evaluate("e => e.tagName.toLowerCase()")
+    if tag == "select":
+        element.select_option(label=option)
+        return
+    element.click()
+    session.ready(settle_max=2)
+    for role in ("option", "menuitem", "menuitemradio"):
+        candidate = session.page.get_by_role(role, name=option).filter(visible=True)
+        if candidate.count():
+            candidate.first.click()
+            return
+    session.find({"text": option, "exact": True}, timeout).click()
+
+
+def _check(session, target, timeout):
+    session.find(target, timeout).check()
+
+
+def _uncheck(session, target, timeout):
+    session.find(target, timeout).uncheck()
+
+
+def _upload(session, arg, timeout):
+    file = Path(str(arg.get("file", "")).strip())
+    if not file.is_file():
+        raise BrowserError(f"file to upload not found: {file.as_posix()}")
+    target = {k: v for k, v in arg.items() if k != "file"} or {"selector": "input[type=file]"}
+    locator = session.locate(target)
+    if locator.count() and locator.evaluate("e => e.tagName === 'INPUT' && e.type === 'file'"):
+        locator.set_input_files(str(file))
+        return
+    element = session.find(target, timeout)
+    with session.page.expect_file_chooser(timeout=timeout * 1000) as chooser:
+        element.click()
+    chooser.value.set_files(str(file))
+
+
+def _press(session, arg, timeout):
+    if isinstance(arg, str):
+        session.page.keyboard.press(arg)
+    else:
+        session.find({k: v for k, v in arg.items() if k != "key"}, timeout).press(arg["key"])
+
+
+def _hover(session, target, timeout):
+    session.find(target, timeout).hover()
+
+
+def _scroll(session, target, timeout):
+    session.find(target, timeout).scroll_into_view_if_needed()
+
+
+def _wait(session, arg, timeout):
+    """Wait for text, an element, or an element to go away; or a number of seconds."""
+    if isinstance(arg, (int, float)):
+        session.page.wait_for_timeout(float(arg) * 1000)
+        return
+    limit = float(arg.get("timeout", timeout))
+    if "gone" in arg:
+        try:
+            session.locate(arg["gone"]).wait_for(state="hidden", timeout=limit * 1000)
+        except Exception:
+            raise LookupError(f"{target_text(arg['gone'])} is still there after {limit:.0f} s") from None
+        return
+    session.find({k: v for k, v in arg.items() if k != "timeout"}, limit)
+
+
+def _login(session, user, timeout):
+    """Continue as another user without the UI (scene start states, switching personas between steps)."""
+    session.switch(user)
+
+
+ACTIONS = {
+    "goto": _goto,
+    "click": _click,
+    "fill": _fill,
+    "select": _select,
+    "check": _check,
+    "uncheck": _uncheck,
+    "upload": _upload,
+    "press": _press,
+    "hover": _hover,
+    "scroll": _scroll,
+    "wait": _wait,
+    "login": _login,
+}
+
+
+# --- expectations: handler(session, expectation, since, timeout) -> problem or None -------------------------
+
+
+def _poll(check, timeout):
+    """Call check() until it returns a true value or the time is up; return its last value."""
+    deadline = time.time() + timeout
+    while True:
+        value = check()
+        if value or time.time() >= deadline:
+            return value
+        time.sleep(0.25)
+
+
+def _frames_text(session, text, exact=False):
+    """True when the text is visible in the page or in one of its frames (dialogs load pages in iframes)."""
+    for frame in session.page.frames:
+        try:
+            if frame.get_by_text(text, exact=exact).filter(visible=True).count():
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def _expect_text(session, e, since, timeout):
+    text, exact = str(e["text"]), e.get("exact", False)
+    if _poll(lambda: _frames_text(session, text, exact), timeout):
+        return None
+    return f'text "{text}" not visible on {session.page.url}'
+
+
+def _expect_no_text(session, e, since, timeout):
+    text = str(e["no_text"])
+    return f'text "{text}" is visible on {session.page.url}' if _frames_text(session, text) else None
+
+
+def _expect_visible(session, e, since, timeout):
+    try:
+        session.find(e["visible"], timeout)
+        return None
+    except LookupError as error:
+        return str(error)
+
+
+def _expect_hidden(session, e, since, timeout):
+    locator = session.locate(e["hidden"])
+    try:
+        locator.wait_for(state="hidden", timeout=timeout * 1000)
+        return None
+    except Exception:
+        return f"{target_text(e['hidden'])} is visible"
+
+
+def _expect_count(session, e, since, timeout):
+    target = e["count"]
+    low = e.get("min", e.get("equals", 0))
+    high = e.get("max", e.get("equals"))
+
+    def within():
+        n = session.matches(target).count()
+        return n >= low and (high is None or n <= high)
+
+    if _poll(within, timeout):
+        return None
+    want = f"exactly {low}" if "equals" in e else f"{low} to {high if high is not None else 'any number'}"
+    return f"{target_text(target)}: {session.matches(target).count()} visible, expected {want}"
+
+
+def _expect_url(session, e, since, timeout):
+    want = str(e["url"])
+    if _poll(lambda: want in urllib.parse.unquote(session.page.url), timeout):
+        return None
+    return f'URL {session.page.url} does not contain "{want}"'
+
+
+def _expect_title(session, e, since, timeout):
+    want = str(e["title"])
+    if _poll(lambda: want.lower() in session.page.title().lower(), timeout):
+        return None
+    return f'page title "{session.page.title()}" does not contain "{want}"'
+
+
+def _expect_value(session, e, since, timeout):
+    element = session.find(e["value"], timeout)
+    want = str(e.get("equals", ""))
+    if _poll(lambda: element.input_value() == want, timeout):
+        return None
+    return f'{target_text(e["value"])} has "{element.input_value()}", expected "{want}"'
+
+
+def _expect_request(session, e, since, timeout):
+    """A response to a request whose URL contains the given text answered with the expected status (default:
+    any 2xx) after the step started."""
+    part, method = str(e["request"]), e.get("method")
+    status = e.get("status")
+
+    def matches():
+        return [
+            r
+            for r in session.events_since(since, "response")
+            if part in r["url"] and (method is None or r["method"].upper() == str(method).upper())
+        ]
+
+    def good():
+        return any((r["status"] == status) if status else 200 <= r["status"] < 300 for r in matches())
+
+    if _poll(good, timeout):
+        return None
+    seen = matches()
+    want = status or "2xx"
+    hint = "".join(f"; {h}" for h in session.token_hints(since))
+    if not seen:
+        return f'no request to "{part}" was made (expected {want}){hint}'
+    statuses = ", ".join(f"{r['method']} {r['status']}" for r in seen[-3:])
+    return f'request to "{part}" answered {statuses}, expected {want}{hint}'
+
+
+def errors_on_page(session, since=0, ignore=()):
+    """Errors a viewer would notice or that break the page: visible error messages, portlets that failed,
+    uncaught script errors, Liferay API calls that failed (4xx/5xx) and refused OAuth2 tokens."""
+    found = []
+    for frame in session.page.frames:
+        try:
+            alerts = frame.locator(ERROR_SELECTORS).filter(visible=True)
+            for i in range(min(alerts.count(), 3)):
+                text = alerts.nth(i).inner_text().strip().replace("\n", " ")
+                if text:
+                    found.append(f'error message "{text[:200]}"')
+            body = frame.locator("body").inner_text(timeout=2000)
+            match = UNAVAILABLE.search(body or "")
+            if match:
+                found.append(f'page says "{match.group(0)}"')
+        except Exception:
+            continue
+    for error in session.events_since(since, "pageerror"):
+        found.append(f"script error: {error}")
+    for response in session.events_since(since, "response"):
+        if response["status"] >= 400 and "/o/" in response["url"] and not any(i in response["url"] for i in ignore):
+            found.append(f"{response['method']} {response['url']} answered {response['status']}")
+    found.extend(session.token_hints(since))
+    unique = []
+    for item in found:
+        if item not in unique:
+            unique.append(item)
+    return unique
+
+
+def _expect_no_errors(session, e, since, timeout):
+    options = e["no_errors"] if isinstance(e["no_errors"], dict) else {}
+    found = errors_on_page(session, since, options.get("ignore", ()))
+    return "errors: " + "; ".join(found[:5]) if found else None
+
+
+EXPECTATIONS = {
+    "text": _expect_text,
+    "no_text": _expect_no_text,
+    "visible": _expect_visible,
+    "hidden": _expect_hidden,
+    "count": _expect_count,
+    "url": _expect_url,
+    "title": _expect_title,
+    "value": _expect_value,
+    "request": _expect_request,
+    "no_errors": _expect_no_errors,
+}

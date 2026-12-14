@@ -99,7 +99,7 @@ Before starting, ensure you have the following installed and configured locally:
 *   **Liferay Docker Manager (LDM) (2.27.4+):** Local container orchestrator. [COMPATIBILITY.md](COMPATIBILITY.md#supported-ldm-versions) names the minimum and the version LDA was tested with.
 *   **Python (3.10+):** Available in your shell PATH (`python --version`).
 *   **GitHub CLI (`Optional, only required if you plan to use a github repository`):** Logged in (`gh auth status`) and configured for Git operations.
-*   **Playwright:** Python library installed (`pip install playwright` followed by `playwright install`).
+*   **Playwright and pypdf:** Python libraries for the browser tests and for reading PDFs (`python -m pip install playwright pypdf`, then `python -m playwright install chromium`).
 
 LDA will automatically check if these have been installed and won't initialize projects without them.
 
@@ -198,10 +198,10 @@ Progress is tracked live in `IMPLEMENTATION_PLAN.md`.
 
 ### Phase 3: Testing (Orchestrator)
 1.  **Snapshots Every Run:** Takes a consistent, timestamped LDM snapshot (database, documents and search index from one moment) with the `workspace-snapshots` skill before each test run.
-2.  **Clicks Through the Storyboard:** Uses the `browser-use` skill to walk through every step of the locked `DEMO_PLAN.md` like a human presenter, checking each expected outcome and saving screenshots to `tests/receipts/<timestamp>/`.
+2.  **Runs the Storyboard as Scene Tests:** On the first run, the `browser-use` skill drafts one test file per storyboard scene (`liferay/tests/scene-NN.json`) and a `test-agent` completes each one in the browser. Every later run is a script (`run_tests.py`) that clicks through every step of the locked `DEMO_PLAN.md` as the personas, checks each expected outcome, runs visual and UX checks (one H1, contrast, card heights, gaps, alignment) and saves screenshots to `tests/receipts/<timestamp>/`, without spending agent tokens until a step fails.
 3.  **Always Restores:** Restores the run's snapshot after every run, passed or failed, so no test data stays in the demo.
 4.  **Fixes at the Source:** After the restore, hands each failing step to the responsible sub-agent, which fixes the component's source and redeploys it. The next run starts with a new snapshot that includes the fixes, until a run passes.
-5.  **Reports:** Writes a timestamped `TEST_REPORT.md` in `tests/` with the pass/fail status of every step and links to its screenshots.
+5.  **Reports:** The test script writes `tests/TEST_REPORT_<timestamp>.md` with the result of every step, links to its screenshots, the failures, the wait times for the presenter notes and the deviations the User accepted.
 
 ---
 

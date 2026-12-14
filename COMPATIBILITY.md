@@ -28,6 +28,7 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 
 | Skill | 2026.Q4.3 | 2026.Q3.10 | 2026.Q1.15 LTS | Known limits |
 | --- | --- | --- | --- | --- |
+| `browser-use` | Not run yet | Not run yet | Not run yet | |
 | `catalog-management` | Not run yet | Not run yet | Not run yet | |
 | `create-custom-element` | Not run yet | Not run yet | Not run yet | |
 | `create-fragment` | Not run yet | Not run yet | Not run yet | |
