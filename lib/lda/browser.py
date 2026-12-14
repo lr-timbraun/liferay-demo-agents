@@ -105,11 +105,14 @@ def slug(user):
 
 def credentials(user, root="."):
     """(email, password) for a persona's email address or 'admin'."""
-    if user == ADMIN or user.lower() == env.get_admin_email().lower():
+    if user == ADMIN:
         return env.get_admin_email(), env.get_admin_password()
     try:
         return user, personas.password(user, root)
     except personas.PersonaError as error:
+        # The admin's own email address works as well as 'admin'
+        if env.get_env_path() and user.lower() == env.get_admin_email().lower():
+            return env.get_admin_email(), env.get_admin_password()
         raise BrowserError(str(error)) from None
 
 
@@ -398,9 +401,24 @@ class Session:
 
     def find(self, target, timeout=None):
         """The visible element for a target; LookupError naming the target when none appears in time."""
+        limit = timeout or self.timeout
+        if isinstance(target, str) or ("name" in target and "role" not in target and "exact" not in target):
+            # A bare name: an element with exactly that name wins ("Request" is not "Rita Request User Profile");
+            # a name that merely contains it counts only when no exact match shows within a third of the time
+            spec = {"name": target} if isinstance(target, str) else dict(target)
+            exact, loose = self.locate({**spec, "exact": True}), self.locate({**spec, "exact": False})
+            deadline = time.time() + limit
+            while True:
+                if exact.count():
+                    return exact
+                if time.time() >= deadline - limit * 2 / 3 and loose.count():
+                    return loose
+                if time.time() >= deadline:
+                    raise LookupError(f"{target_text(target)} not found on {self.page.url}")
+                time.sleep(0.2)
         locator = self.locate(target)
         try:
-            locator.wait_for(state="visible", timeout=(timeout or self.timeout) * 1000)
+            locator.wait_for(state="visible", timeout=limit * 1000)
         except Exception:
             raise LookupError(f"{target_text(target)} not found on {self.page.url}") from None
         return locator
@@ -484,12 +502,16 @@ class Session:
                 parts.append(("dialog (iframe)", overlay.frame_locator("iframe").first.locator("body")))
             else:
                 parts.append(("open " + (overlay.get_attribute("role") or "dialog"), overlay))
-        lines = []
+        lines, shown = [], set()
         for title, locator in parts:
             try:
                 snapshot = locator.aria_snapshot()
             except Exception:
                 continue
+            body = snapshot.split("\n", 1)[-1]
+            if body in shown:
+                continue  # the same menu matched as dialog and as menu
+            shown.add(body)
             lines.append(f"## {title}")
             kept = [line for line in snapshot.splitlines() if urls or not line.strip().startswith("- /url:")]
             for i, line in enumerate(kept):
@@ -539,6 +561,22 @@ def _select(session, arg, timeout):
             return
         session.find(option, timeout).click()
         return
+    if "label" in field:
+        # A radio group or checkbox group named by the label: pick its option
+        root = session.scope(field.get("in"))
+        groups = root.get_by_role("radiogroup", name=field["label"]).or_(root.get_by_role("group", name=field["label"]))
+        groups = groups.filter(visible=True)
+        plain = session.locate(field)
+        deadline = time.time() + timeout
+        while time.time() < deadline and not groups.count() and not plain.count():
+            time.sleep(0.2)
+        if groups.count():
+            group = groups.first
+            choice = group.get_by_role("radio", name=option).or_(group.get_by_role("checkbox", name=option))
+            if not choice.count():
+                raise LookupError(f'{target_text(field)} has no option "{option}"')
+            choice.first.check()
+            return
     element = session.find(field, timeout)
     tag = element.evaluate("e => e.tagName.toLowerCase()")
     if tag == "select":

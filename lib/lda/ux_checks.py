@@ -3,7 +3,7 @@
     findings = ux_checks.run(session)        # [{"check", "selector", "message"}], empty when the page is clean
 
 Checks (ids for a step's "allow" list):
-  h1          exactly one visible H1
+  h1          exactly one visible H1 in the page's main content (the theme header's site name is not counted)
   headings    no heading text (H1 to H3) twice on the page
   contrast    text contrast meets WCAG AA: 4.5:1, or 3:1 for large text (24px, or 18.66px bold)
   heights     cards side by side in a row have the same height
@@ -58,7 +58,8 @@ CHECK_JS = r"""(skip) => {
   const text = el => (el.innerText || '').replace(/\s+/g, ' ').trim();
 
   // h1 and headings
-  const h1s = [...root.querySelectorAll('h1')].filter(visible);
+  // the theme's header shows the site name as an H1 on every page: count the page's own content only
+  const h1s = [...(root.querySelector('#main-content') || root).querySelectorAll('h1')].filter(visible);
   if (h1s.length !== 1) {
     if (h1s.length === 0) { if (!skip.includes('h1')) findings.push({check: 'h1', selector: 'h1', message: 'the page has no visible H1'}); }
     else h1s.slice(1).forEach(h => add('h1', h, `${h1s.length} visible H1 headings ("${h1s.map(text).join('", "').slice(0, 160)}"); a page has one`));
