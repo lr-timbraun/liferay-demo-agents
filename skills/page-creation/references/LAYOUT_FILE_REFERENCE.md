@@ -203,7 +203,7 @@ Everything inside this Liferay is linked by reference, never by URL. A reference
 | A content page of this site | `"page": "<page ERC>"`. Pages can link to each other in any order: until the linked page is deployed, the link points to `#` (the script warns). |
 | A CMS content item or object entry (opens its display page) | `"content": {"object": "<ERC>", "space": "<Space ERC>", "entry": "<item ERC>"}` (leave out `space` for an object entry). Inside a Collection Display `item`, or on a display page template, `"content": "current"` links to the current entry. A display page template for the structure or object must exist on the site, otherwise the link is empty. |
 | A file to download | `"file": "files/brochure.pdf"` (uploaded like [image files](#images)) or `"document": "<document ERC>"`, with an optional `"space"` (default: the page's `documentSpace`). |
-| The file of an image field | `"field": "<field>"` for the current entry, plus `object`, `space`, `entry` for one specific item. |
+| The file of an image or file field (a download) | `"field": "<field>"` for the current entry, plus `object`, `space`, `entry` for one specific item. Works for any file type (PDF, Word, images), e.g. `"field": "file"` for the file of a CMS file type. Visitors need the right to download it: for a CMS file type, the content file's `guestView` grants it to guests. |
 | Anything outside Liferay | `"href": "https://..."`, `"mailto:..."`, `"tel:..."` or `"#anchor"` (a section of the same page). |
 
 ## Images
