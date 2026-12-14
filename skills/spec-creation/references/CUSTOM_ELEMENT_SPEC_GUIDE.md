@@ -33,6 +33,10 @@ One row per property the element reads from its attributes: key, allowed values,
 ### 4. Data and API Calls
 One row per call: method, path, purpose, request body (fields and where their values come from), and the response fields used. For objects, use their REST path (e.g. `/o/c/supporttickets`). State the authentication: the signed-in user's session for Liferay's own APIs (`Liferay.Util.fetch`, no OAuth application), or, for a call to a microservice, the ERC of the microservice's user agent application (declared in the microservice's project, with its scopes). For a microservice call, name the regular role that lets the personas who use the element get a token (`VIEW` and `CREATE_TOKEN` on OAuth2 applications; see the Roles & Permissions guide). State what a guest sees: a guest never gets a token.
 
+A call to a microservice is the last choice (the spec-creation skill's `SKILL.md`, "Where a custom element's logic runs"): logic that needs no server stays in the element, and a result that changes or belongs to a record comes from an object action or workflow action after the element saves the entry. For each microservice call, add a line `**Direct Call Reason:**` that says why the logic needs a server (a secret, an outside system, protected computation) and why its answer is not stored on a record. `deploy_custom_element.py` warns when the element calls a microservice and its spec has no such line.
+
+When the element saves an entry or runs a `standalone` object action and then shows what the backend action wrote, state how it waits: Liferay runs the action after it has answered the element, so the element reads the entry again (e.g. every 2 seconds, for at most 20 seconds) until the field the action writes is set, and names the state it shows meanwhile and after the last try.
+
 ### 5. Behavior
 Interactions (filtering, sorting, paging, submitting, navigation inside the element, links out to pages by URL), validation rules for forms, events the element sends or listens to, and what happens after a successful write. Write `None` for a read-only element without interaction.
 

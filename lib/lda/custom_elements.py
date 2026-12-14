@@ -146,6 +146,34 @@ def source_problems(project, entries):
     return problems
 
 
+MICROSERVICE_CLIENT = re.compile(r"@liferay/oauth2-provider-web/client|FromUserAgentApplication")
+
+
+def direct_call_warnings(workspace, project):
+    """
+    A warning when src/ calls a microservice (OAuth2Client) and the element's spec gives no reason (#233): a result
+    that changes or belongs to a record comes from an object or workflow action, and a direct call needs a
+    "Direct Call Reason" in liferay/specs/client-extensions/<project>-spec.md (or <project>.md).
+    """
+    project = Path(project)
+    if not any(MICROSERVICE_CLIENT.search(text) for text in _sources(project).values()):
+        return []
+    folder = Path(workspace) / "liferay" / "specs" / "client-extensions"
+    spec = next((s for s in (folder / f"{project.name}-spec.md", folder / f"{project.name}.md") if s.is_file()), None)
+    rule = (
+        "a result that changes or belongs to a record comes from an object or workflow action instead "
+        '(spec-creation SKILL.md, "Where a custom element\'s logic runs")'
+    )
+    if spec is None:
+        return [
+            f"src/ calls a microservice, and no spec {folder.name}/{project.name}-spec.md gives the Direct Call "
+            f"Reason: {rule}"
+        ]
+    if "direct call reason" not in spec.read_text(encoding="utf-8", errors="replace").lower():
+        return [f"src/ calls a microservice, but {spec.name} gives no Direct Call Reason: {rule}"]
+    return []
+
+
 def project_problems(project):
     """Every problem --check finds before building. Returns (problems, customElement entries)."""
     project = Path(project)
