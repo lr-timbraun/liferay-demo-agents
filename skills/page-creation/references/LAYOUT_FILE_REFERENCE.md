@@ -108,7 +108,7 @@ A built-in widget from the catalog, e.g. `com_liferay_site_navigation_language_w
 
 ### Client extension widget (`"clientExtension": "<id>"`)
 
-A custom element client extension from `liferay/client-extensions/<project>/client-extension.yaml`, by its id (the top-level key of the extension in that file). It must be deployed before the page. `properties` sets this instance's properties (`{"apiBase": "/o/c/tickets", "theme": "dark"}`): Liferay merges them over the extension's default properties and passes them to the element as attributes, so one extension can serve several pages with different settings. `decoration`, `style` and `cssClasses` apply.
+A custom element client extension from `liferay/client-extensions/<project>/client-extension.yaml`, by its id (the top-level key of the extension in that file). It must be deployed before the page. `properties` sets this instance's properties (`{"apiBase": "/o/c/tickets", "theme": "dark"}`): Liferay merges them over the extension's default properties and passes them to the element as attributes (verified in the browser on 2026.Q4.2: the same element on two pages shows each page's values), so one extension can serve several pages with different settings. `decoration`, `style` and `cssClasses` apply.
 
 ### Data Set (`"dataSet": "<ERC>"`)
 

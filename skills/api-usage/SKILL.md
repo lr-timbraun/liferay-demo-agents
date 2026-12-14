@@ -11,7 +11,7 @@ Authentication, headers and endpoints for calling Liferay's headless REST APIs, 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
 Never call Liferay's APIs from memory. Before writing code that calls them, read:
-- **[references/API_USAGE_GUIDE.md](references/API_USAGE_GUIDE.md)**: authentication per caller, headers and endpoint paths.
+- **[references/API_USAGE_GUIDE.md](references/API_USAGE_GUIDE.md)**: authentication per caller, headers, endpoint paths, finding one object entry and uploading documents.
 - **[references/OAUTH2_GUIDE.md](references/OAUTH2_GUIDE.md)**, whenever a custom element calls a microservice, a microservice receives calls from Liferay or a browser, or a microservice calls Liferay. It covers which authentication applies, the user agent and headless server applications, `OAuth2Client`, token verification, scopes, routes and the scope grant check.
 
 ## Available Resources

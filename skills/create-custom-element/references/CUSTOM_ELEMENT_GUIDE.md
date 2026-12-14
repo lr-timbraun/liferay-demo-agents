@@ -60,7 +60,7 @@ acme-claim-tracker:
   - `friendlyURLMapping`: routes under `/-/<mapping>/`.
   - `instanceable`: whether a page may hold the widget more than once; default `false`.
   - `portletCategoryName`: the widget menu category; default `category.client-extensions`.
-  - `properties`: a **map** of defaults. Liferay renders them as attributes of the element, and each widget instance can override them (page-creation's `properties`).
+  - `properties`: a **map** of defaults. Liferay renders them as attributes of the element, and each widget instance can override them: a layout file's `properties` give the element on each page its own values (verified in the browser on 2026.Q4.2). Use them when the same component needs different settings per page; one element for two different purposes is still two elements.
   - `panelCategoryKey` with `panelAppOrder` (only together): shows the element as an application in a Control Panel or Site Menu category.
   - `description`, `sourceCodeURL`.
 - **`useESM: true`:** the bundle is an ES module that imports React from Liferay's import map.
