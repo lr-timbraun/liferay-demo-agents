@@ -28,6 +28,7 @@ ERC = re.compile(r"^[A-Z][A-Z0-9_]*$")
 FIELD_NAME = re.compile(r"^[a-z][A-Za-z0-9]*$")
 LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
 SEPARATOR = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+URL_TITLE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"}
 # Spec field type -> (businessType, DBType)
 FIELD_TYPES = {
@@ -163,16 +164,32 @@ def validate(data, base_dir):
             "structure.titleField", "must name a text field of the structure (it becomes the item title and URL)"
         )
 
+    url_titles = {}
     for index, item in enumerate(data.get("items") or []):
         where = f"items[{index}]"
         if not isinstance(item, dict):
             problems.add(where, "must be an object")
             continue
         for key in item:
-            if key not in {"erc", "values", "categories", "tags"}:
+            if key not in {"erc", "values", "urlTitle", "categories", "tags"}:
                 problems.add(where, f"unknown property '{key}'")
         if not isinstance(item.get("erc"), str) or not ERC.match(item["erc"]):
             problems.add(f"{where}.erc", "must be uppercase letters, digits and '_'")
+        if "urlTitle" in item:
+            titles = text_map(item["urlTitle"], languages, default, f"{where}.urlTitle", problems)
+            for language, url_title in titles.items():
+                if not isinstance(url_title, str) or not URL_TITLE.match(url_title):
+                    problems.add(
+                        f"{where}.urlTitle",
+                        f"'{url_title}' must be lowercase letters and digits joined by '-', such as 'new-plant-opens'",
+                    )
+                elif url_title in url_titles.setdefault(language, {}):
+                    problems.add(
+                        f"{where}.urlTitle",
+                        f"'{url_title}' [{language}] is already the URL title of item '{url_titles[language][url_title]}'",
+                    )
+                else:
+                    url_titles[language][url_title] = item.get("erc")
         values = item.get("values")
         if not isinstance(values, dict):
             problems.add(f"{where}.values", "must be an object of field values")
@@ -220,6 +237,42 @@ def validate(data, base_dir):
             if not ERC.match(category):
                 problems.add(f"{where}.categories", f"'{category}' must be a category ERC")
     return problems
+
+
+def plan_field_updates(erc, fields, stored_fields, approved):
+    """Compares the file's fields with the stored ones. Returns (problems, updates): problems stop the deploy
+    before anything is written; updates are {field id: changes} to PATCH. Liferay lets a field of a published
+    structure stop being required, but refuses to make an existing field required (ObjectFieldRequiredException
+    in ObjectFieldLocalServiceImpl.validateRequired, whatever the default value or the number of items)."""
+    problems, updates = [], {}
+    for field in fields:
+        stored = stored_fields.get(field["name"])
+        if stored is None:
+            continue
+        if stored["businessType"] != FIELD_TYPES[field["type"]][0]:
+            problems.append(
+                f"field '{field['name']}' of '{erc}' is a {stored['businessType']} field in Liferay; "
+                "a field's type cannot change"
+            )
+            continue
+        changes = {}
+        required = bool(field.get("required"))
+        if required != bool(stored.get("required")):
+            if required and approved:
+                problems.append(
+                    f"field '{field['name']}' of '{erc}' is optional in Liferay and the file makes it required; "
+                    "Liferay cannot make a field of a published structure required. Keep it optional in the file, "
+                    "or add a new required field under another name"
+                )
+            else:
+                changes["required"] = required
+        if field["type"] == "boolean" and not stored.get("indexed"):
+            # Collection displays can filter only by indexed boolean fields; the items are re-saved (and
+            # reindexed) after the structure
+            changes["indexed"] = True
+        if changes:
+            updates[stored["id"]] = (field["name"], changes)
+    return problems, updates
 
 
 class Deployer:
@@ -275,6 +328,9 @@ class Deployer:
                 "scope": "depot",
                 "objectFolderExternalReferenceCode": "L_CMS_CONTENT_STRUCTURES",
                 "friendlyURLSeparator": s["urlSeparator"],
+                # As the CMS structure builder does: without it, Liferay ignores an item's URL title and editors
+                # cannot change it.
+                "enableFriendlyURLCustomization": True,
                 "titleObjectFieldName": s["titleField"],
                 "enableLocalization": any(f.get("translated") for f in s["fields"]),
                 "enableCategorization": True,
@@ -296,9 +352,12 @@ class Deployer:
                     "Changing it breaks every existing item URL; keep the existing one in the file or change it in Liferay deliberately."
                 )
             existing = {f["name"]: f for f in definition.get("objectFields") or []}
+            approved = (definition.get("status") or {}).get("label") == "approved"
+            problems, updates = plan_field_updates(erc, s["fields"], existing, approved)
+            if problems:
+                sys.exit("Error: nothing was changed: " + "; ".join(problems) + ".")
             for field in s["fields"]:
-                stored = existing.get(field["name"])
-                if stored is None:
+                if field["name"] not in existing:
                     self.call(
                         "POST",
                         f"{OBJECTS}/{definition['id']}/object-fields",
@@ -306,20 +365,19 @@ class Deployer:
                         f"adding field '{field['name']}'",
                     )
                     print(f"Field '{field['name']}' added to structure '{erc}'.")
-                elif stored["businessType"] != FIELD_TYPES[field["type"]][0]:
-                    sys.exit(
-                        f"Error: field '{field['name']}' of '{erc}' is a {stored['businessType']} field in Liferay; a field's type cannot change."
-                    )
-                elif field["type"] == "boolean" and not stored.get("indexed"):
-                    # Collection displays can filter only by indexed boolean fields; the items are re-saved
-                    # (and reindexed) below
-                    self.call(
-                        "PATCH",
-                        f"/o/object-admin/v1.0/object-fields/{stored['id']}",
-                        {"indexed": True},
-                        f"indexing field '{field['name']}'",
-                    )
-                    print(f"Field '{field['name']}' of structure '{erc}' is now indexed.")
+            for field_id, (name, changes) in updates.items():
+                self.call(
+                    "PATCH", f"/o/object-admin/v1.0/object-fields/{field_id}", changes, f"updating field '{name}'"
+                )
+                print(f"Field '{name}' of structure '{erc}': {', '.join(f'{k} {v}' for k, v in changes.items())}.")
+            if not definition.get("enableFriendlyURLCustomization"):
+                self.call(
+                    "PATCH",
+                    f"{OBJECTS}/{definition['id']}",
+                    {"enableFriendlyURLCustomization": True},
+                    f"allowing URL titles on structure '{erc}'",
+                )
+                print(f"Structure '{erc}' now takes the URL title of each item.")
             print(f"Structure '{erc}' up to date.")
         if (definition.get("status") or {}).get("label") != "approved":
             self.call("POST", f"{OBJECTS}/{definition['id']}/publish", what=f"publishing structure '{erc}'")
@@ -370,6 +428,11 @@ class Deployer:
                 "keywords": item.get("tags") or [],
                 "taxonomyCategoryIds": [self.category_id(c) for c in item.get("categories") or []],
             }
+            if "urlTitle" in item:
+                # Sent on every save: an item saved without it gets the URL title derived from its title again.
+                url_titles = self.i18n(item["urlTitle"])
+                body["friendlyUrlPath"] = url_titles[underscore(self.default)]
+                body["friendlyUrlPath_i18n"] = url_titles
             for name, value in item["values"].items():
                 field = self.fields[name]
                 if field["type"] in TRANSLATABLE and field.get("translated"):
@@ -424,9 +487,16 @@ class Deployer:
     def verify(self):
         problems = []
         stored_fields = {f["name"]: f for f in self.definition.get("objectFields") or []}
-        for name in self.fields:
+        for name, field in self.fields.items():
             if name not in stored_fields:
                 problems.append(f"structure field '{name}' is missing")
+            elif bool(stored_fields[name].get("required")) != bool(field.get("required")):
+                problems.append(
+                    f"structure field '{name}' has required {stored_fields[name].get('required')}, "
+                    f"expected {bool(field.get('required'))}"
+                )
+        if not self.definition.get("enableFriendlyURLCustomization"):
+            problems.append("the structure does not take URL titles (enableFriendlyURLCustomization is off)")
         space = self.data["space"]
         item_ids = []
         for item in self.data.get("items") or []:
@@ -450,6 +520,13 @@ class Deployer:
                             problems.append(f"item '{item['erc']}' {name} [{language}] is {got.get(language)!r}")
                 elif field["type"] in ("text", "boolean", "integer") and stored.get(name) != value:
                     problems.append(f"item '{item['erc']}' {name} is {stored.get(name)!r}, expected {value!r}")
+            if "urlTitle" in item:
+                got = stored.get("friendlyUrlPath_i18n") or {}
+                for language, url_title in self.i18n(item["urlTitle"]).items():
+                    if got.get(language) != url_title:
+                        problems.append(
+                            f"item '{item['erc']}' URL title [{language}] is {got.get(language)!r}, expected {url_title!r}"
+                        )
             wanted = set(item.get("categories") or [])
             held = {b.get("taxonomyCategoryExternalReferenceCode") for b in stored.get("taxonomyCategoryBriefs") or []}
             if not wanted <= held:

@@ -24,9 +24,9 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | [headline] | [Headline] | [text] | [yes] | [yes] | [yes] |
 
 ## 3. Content Items
-| Item ERC | [field name] (per language if needed) | [field name] | Categories / Tags |
-| :--- | :--- | :--- | :--- |
-| [item-erc] | [value] | [value] | [CATEGORY_ERC; tag] |
+| Item ERC | URL Title | [field name] (per language if needed) | [field name] | Categories / Tags |
+| :--- | :--- | :--- | :--- | :--- |
+| [item-erc] | [new-plant-opens, or `None`] | [value] | [value] | [CATEGORY_ERC; tag] |
 
 *   **Image Files:** [per item: file name, and source in `liferay/input/` or a description to generate it; or `None`]
 
