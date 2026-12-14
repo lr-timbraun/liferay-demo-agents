@@ -196,7 +196,7 @@ def compatibility_problems(text):
 
 
 #: Skills whose scripts don't call Liferay, so they get no row in "Results per skill".
-LOCAL_SKILLS = {"browser-use", "demo-planning"}
+LOCAL_SKILLS = {"browser-use", "demo-planning", "spec-creation"}
 
 
 def results_problems(text, skills):
