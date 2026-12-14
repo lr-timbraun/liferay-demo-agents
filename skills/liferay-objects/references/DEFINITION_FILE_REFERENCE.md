@@ -14,9 +14,9 @@ Labels are maps per language id with an underscore: `{"en_US": "Support Ticket",
 | `scope` | no | `company` (default: one set of entries for the whole instance) or `site` (entries per site, under `/o/c/<plural>/scopes/<site ERC>`). Fixed after publishing. |
 | `panelCategoryKey` | no | Where the object's entries appear in the menus, e.g. `control_panel.object` (Control Panel > Object). Leave it out to hide them. |
 | `titleObjectFieldName` | no | The field shown as the entry's title (in lists, workflow tasks, display pages). |
-| `friendlyURLSeparator` | no | Path segment of entry URLs on display pages, e.g. `tickets`: lowercase letters, digits and `-`, unique among objects and structures. Set it at creation: changing it breaks every entry URL, so the script refuses to. |
+| `friendlyURLSeparator` | no | Leave it out when the spec's URL Separator is `None`. Path segment of entry URLs on display pages, e.g. `tickets`: lowercase letters, digits and `-`, unique among objects and structures. Set it at creation: changing it breaks every entry URL, so the script refuses to. |
 | `enableLocalization` | no | `true` when fields are `localized` (entry texts per language). |
-| `enableCategorization`, `enableComments`, `enableObjectEntryHistory` | no | Features the spec lists. |
+| `enableCategorization`, `enableComments`, `enableObjectEntryHistory` | no | `true` for each feature the spec's Features line turns on; leave out the others. |
 | `objectFields` | yes | The fields (below). |
 | `picklists` | no | LDA: the picklists the fields use (below). |
 | `objectRelationships` | no | Relationships (below). |
@@ -98,4 +98,4 @@ On the child, Liferay adds the relationship field `r_<name>_c_<parentName>Id` (c
 ## Running the file again
 The script adds fields, relationships and validation rules that are new in the file, changes labels, the title field and the menu placement, and saves the picklists. It refuses to change a name, scope, field type, required setting or URL separator, and names the change. Fields removed from the file stay in Liferay.
 
-`--verify` compares the object, fields (type, required, picklist, labels, settings), picklists, relationships, validation rules, account restriction, workflow link and guest permissions with the file and writes nothing. It also reports other workflow links of the object: Liferay accepts links that entries then ignore (OBJECT_RECIPES.md, "Workflow").
+`--verify` compares the object, fields (type, required, picklist, labels, settings), picklists, relationships, validation rules (by name), account restriction, workflow link and guest permissions with the file and writes nothing. It also reports other workflow links of the object: Liferay accepts links that entries then ignore (OBJECT_RECIPES.md, "Workflow").

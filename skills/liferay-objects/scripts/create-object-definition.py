@@ -125,6 +125,7 @@ class Deployer:
         held = {_first(r.get("name") or {"": ""}) for r in stored.get("objectValidationRules") or []}
         for rule in self.data.get("objectValidationRules") or []:
             if _first(rule["name"]) in held:
+                print(f"Validation rule '{_first(rule['name'])}' up to date.")
                 continue
             self.call(
                 "POST",
@@ -176,6 +177,8 @@ class Deployer:
         if stored is None:
             created = self.call("POST", DEFINITIONS, self.payload(), f"creating object '{self.erc}'")
             print(f"Object '{self.erc}' created (id {created['id']}).")
+            for rule in self.data.get("objectValidationRules") or []:
+                print(f"Validation rule '{_first(rule['name'])}' added to '{self.erc}'.")
             return created
         problems = []
         if stored.get("name") != self.data["name"]:
