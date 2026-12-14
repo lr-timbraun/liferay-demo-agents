@@ -23,6 +23,9 @@ app = FastAPI()
 # Routes are plain `def`, not `async def`: FastAPI then runs each call in its thread pool. The calls back to Liferay
 # block, and Liferay may call this service again while one is running (a write-back triggers this service's
 # validation rule); in an `async def` route that second call would wait for the first and both would time out.
+# Callback rules (MICROSERVICE_GUIDE.md): actions check the token, then do their work with liferay.run_later() and
+# answer at once; a handler skips the update its own write caused (liferay.own_update) and writes only what changes
+# (liferay.changes); when it writes several entries, it writes the parent entry last.
 # Custom elements on the instance's own domains may call the routes from the browser (OAUTH2_GUIDE.md).
 app.middleware("http")(liferay.cors)
 
@@ -32,21 +35,30 @@ def ready():
     return {"status": "READY"}
 
 
+TRIAGE_WRITES = {"priority"}  # the fields triage_claim writes: its loop guard ignores updates of only these
+
+
 @app.post("/claims/triage")
 def triage_claim(request: Request, payload: Annotated[dict, Body()]):
-    """Object action (onAfterAdd on ACME_CLAIM): sets the priority from the claimed amount."""
+    """Object action (onAfterAdd or onAfterUpdate on ACME_CLAIM): sets the priority from the claimed amount."""
     token, claims, portal = liferay.verify(request)
     entry_id = payload["classPK"]
-    values = payload["objectEntry"]["values"]
+    if liferay.own_update(payload, TRIAGE_WRITES):
+        log.info("ACTION triage claim %s skipped: the update only changed %s", entry_id, sorted(TRIAGE_WRITES))
+        return {"status": "skipped"}
     log.info("ACTION triage claim %s by %s", entry_id, payload.get("userName"))
+    liferay.run_later(f"ACTION triage claim {entry_id}", triage, portal, entry_id, payload["objectEntry"]["values"])
+    return {"status": "accepted"}
+
+
+def triage(portal, entry_id, values):
     priority = "high" if float(values.get("claimedAmount") or 0) >= 10000 else "normal"
-    try:
-        portal.patch(f"/o/c/claims/{entry_id}", {"priority": priority})
-    except RuntimeError as error:
-        log.error("ACTION triage claim %s failed: %s", entry_id, error)
-        raise HTTPException(500, str(error)) from error
+    update = liferay.changes(values, {"priority": priority})
+    if not update:
+        log.info("ACTION triage claim %s done: priority already %s", entry_id, priority)
+        return
+    portal.patch(f"/o/c/claims/{entry_id}", update)  # with several entries to write: this one, the parent, last
     log.info("ACTION triage claim %s done: priority=%s", entry_id, priority)
-    return {"priority": priority}
 
 
 @app.post("/claims/auto-approve")
@@ -59,12 +71,17 @@ def auto_approve(request: Request, payload: Annotated[dict, Body()]):
         log.info("WORKFLOW claim %s stays in review (amount %s)", payload["entryClassPK"], amount)
         return {"transition": None}
     try:
-        portal.post(payload["transitionURL"], {"transitionName": "approve"})
-    except ValueError as error:  # a transitionURL outside this Liferay (see liferay.resolve)
+        liferay.resolve(portal.url, payload["transitionURL"])
+    except ValueError as error:  # a transitionURL outside this Liferay
         log.error("WORKFLOW claim %s refused: %s", payload["entryClassPK"], error)
         raise HTTPException(400, str(error)) from error
-    log.info("WORKFLOW claim %s approved automatically (amount %s)", payload["entryClassPK"], amount)
+    liferay.run_later(f"WORKFLOW claim {payload['entryClassPK']}", approve, portal, payload, amount)
     return {"transition": "approve"}
+
+
+def approve(portal, payload, amount):
+    portal.post(payload["transitionURL"], {"transitionName": "approve"})
+    log.info("WORKFLOW claim %s approved automatically (amount %s)", payload["entryClassPK"], amount)
 
 
 @app.post("/claims/validate")

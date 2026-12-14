@@ -38,7 +38,7 @@ One row per handler:
 Per handler, one row per value the service reads: the field name as in the object (case-sensitive), its type, and what the logic uses it for. For `onAfterUpdate`, state which fields are compared with their previous values. If the service fetches further data (a related entry, the account, the user), name it and the fields used.
 
 ### 5. Logic
-The business rules, numbered, in the order the service applies them. Write every threshold, formula, mapping and text out, e.g. "1. Score = 40 if `claimAmount` > 10000, else 10. 2. Add 30 if `policyAgeDays` < 90. 3. Score >= 60 sets `riskLevel` to `high`." Use a decision table when several inputs combine. State the guard that prevents loops: a handler on `onAfterUpdate` that updates the same entry must stop when nothing relevant changed.
+The business rules, numbered, in the order the service applies them. Write every threshold, formula, mapping and text out, e.g. "1. Score = 40 if `claimAmount` > 10000, else 10. 2. Add 30 if `policyAgeDays` < 90. 3. Score >= 60 sets `riskLevel` to `high`." Use a decision table when several inputs combine. State the guard that prevents loops: a handler on `onAfterUpdate` that updates the same entry must stop when nothing relevant changed, and name the fields it writes (the loop guard ignores updates of only those). When a handler writes a parent entry and its children, list the children's writes first and the parent's last.
 
 ### 6. Outputs
 *   **Field Updates:** object ERC, field name and the exact value or formula written.

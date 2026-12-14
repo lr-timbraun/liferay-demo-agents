@@ -9,6 +9,9 @@
   a transitionURL in a forged payload) is refused before the caller's token is sent.
 - cors(request, call_next): lets custom elements on the instance's own domains call this service from the browser
   (as Liferay's Spring Boot library does); every other origin gets no CORS headers.
+- Callback rules (MICROSERVICE_GUIDE.md, "Callback rules"): run_later() hands an action's work to a worker pool so
+  Liferay's request never waits for this service's calls back; own_update() and changes() keep a handler from
+  triggering itself again; calls back to Liferay wait up to LIFERAY_READ_TIMEOUT seconds.
 """
 
 import logging
@@ -17,6 +20,7 @@ import pathlib
 import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 import jwt
 import requests
@@ -32,6 +36,53 @@ if not TLS_VERIFY:
 ROUTE_VARIABLES = ("LIFERAY_ROUTES_CLIENT_EXTENSION", "LIFERAY_ROUTES_DXP")
 MAIN_DOMAIN = "com.liferay.lxc.dxp.mainDomain"
 JWKS_REFRESH_SECONDS = 30  # an unknown key id refetches Liferay's keys at most this often
+# A write to an entry can make Liferay run its workflow, validation rules and actions before it answers: wait for that.
+READ_TIMEOUT = float(os.environ.get("LIFERAY_READ_TIMEOUT", "120"))
+# Object and workflow actions run here, off Liferay's request (run_later).
+WORKERS = ThreadPoolExecutor(max_workers=int(os.environ.get("LIFERAY_WORKERS", "8")), thread_name_prefix="action")
+
+
+def run_later(what, function, *args):
+    """Runs an action's work on the worker pool, so the route can answer Liferay at once: Liferay does not use the
+    answer of an object or workflow action, and a call back to Liferay that makes Liferay call this service again
+    (a validation rule, a new workflow run) must not wait for the request that started it. Failures are logged."""
+
+    def work():
+        try:
+            function(*args)
+        except Exception:
+            log.exception("%s failed", what)
+
+    WORKERS.submit(work)
+
+
+def _value(value):
+    """A field value as written back: a picklist value's key, else the value itself."""
+    return value.get("key") if isinstance(value, dict) and "key" in value else value
+
+
+def changed_fields(payload):
+    """The fields an onAfterUpdate changed (objectEntry against originalObjectEntry); None without the original."""
+    original = (payload.get("originalObjectEntry") or {}).get("values")
+    if original is None:
+        return None
+    values = (payload.get("objectEntry") or {}).get("values") or {}
+    return {k for k in set(values) | set(original) if _value(values.get(k)) != _value(original.get(k))}
+
+
+def own_update(payload, written):
+    """Loop guard: True for an onAfterUpdate that changed nothing but the fields this handler writes itself (the
+    update its own write caused). A user's edit of any other field runs the handler again."""
+    if payload.get("objectActionTriggerKey") != "onAfterUpdate":
+        return False
+    changed = changed_fields(payload)
+    return changed is not None and changed <= set(written)
+
+
+def changes(values, wanted):
+    """The fields of wanted whose value differs from the entry's values: write only those, and nothing when empty.
+    Every write to an entry under a workflow starts a new workflow run, and every update fires onAfterUpdate."""
+    return {k: v for k, v in wanted.items() if _value(values.get(k)) != v}
 
 
 def config():
@@ -118,7 +169,9 @@ class Liferay:
 
     def request(self, method, path, body=None):
         target = resolve(self.url, path)
-        response = requests.request(method, target, json=body, headers=self.headers, verify=TLS_VERIFY, timeout=30)
+        response = requests.request(
+            method, target, json=body, headers=self.headers, verify=TLS_VERIFY, timeout=(10, READ_TIMEOUT)
+        )
         log.info("%s %s -> %s", method, path, response.status_code)
         if response.status_code == 403:
             # Never treat this as "no permission, skip": it is usually a missing OAuth scope grant (Liferay can drop
