@@ -347,3 +347,35 @@ def test_validation_rules_use_the_expression_builder():
     rule = {"name": {"en_US": "Limit"}, "errorLabel": {"en_US": "Too high"}, "engine": "groovy", "script": "x"}
     assert "must be 'ddm'" in problems_for(objectValidationRules=[rule])
     assert problems_for(objectValidationRules=[dict(rule, engine="ddm", script="amount <= 10000")]) == ""
+
+
+class FakeWorkflow:
+    """Answers the task search and next-transitions like Liferay does for an entry in a parallel review."""
+
+    def __init__(self):
+        self.taken = []
+
+    def request(self, method, path, body=None):
+        if path.endswith("/workflow-tasks?pageSize=20"):
+            return 200, {"items": [{"id": 1, "name": "finance-review"}, {"id": 2, "name": "legal-review"}]}
+        if path.endswith("/next-transitions"):
+            return 200, {
+                "workflowTaskTransitions": [
+                    {"workflowTaskName": "finance-review", "transitions": [{"name": "finance-approve"}]},
+                    {"workflowTaskName": "legal-review", "transitions": [{"name": "legal-approve"}]},
+                ]
+            }
+        self.taken.append(path)
+        return 200, {}
+
+
+def test_take_transition_picks_the_task_that_offers_it():
+    liferay = FakeWorkflow()
+    line = objects.take_transition(liferay, "ACME_1", 42, "legal-approve")
+    assert line == "Entry 'ACME_1': legal-review -> legal-approve."
+    assert liferay.taken[-1].endswith("/workflow-tasks/2/change-transition")
+
+
+def test_take_transition_names_the_open_tasks():
+    with pytest.raises(objects.WorkflowError, match="finance-review, legal-review"):
+        objects.take_transition(FakeWorkflow(), "ACME_1", 42, "approve")
