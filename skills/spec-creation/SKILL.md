@@ -107,7 +107,18 @@ Never wrap built-in plumbing in a custom fragment only to add a heading, a text 
 
 ---
 
+## Checking Site Copy Specifications
+
+The Site Copy Agent checks the specifications it drafted for a scenario before it hands back, and fixes every problem the script lists until it prints `OK`:
+```
+python <skill_dir>/scripts/check_site_copy_specs.py liferay/specs/site-copy/<scenario-name>/
+```
+Run it from the workspace root; it does not contact Liferay. Each problem names its file and line. Per spec, it checks that every `##` section of the spec type's template is there, in order and filled, that no template placeholder is left and that the spec refers to no other document (Section 2). Across the scenario, it checks that the site design spec and one master page spec exist, that every fragment key and content structure ERC a page names in backticks has its spec, that every page uses the site design spec's Style Book and the scenario's master page, and, when the scenario's site copy spec is found (in the folder, or next to it with the folder as its Output), that the Copy Scope pages have page specs and the Naming is used. Fenced code blocks, which hold the copied source markup, are not checked.
+
+---
+
 ## Available Resources
+- Site copy spec check: `scripts/check_site_copy_specs.py`
 - Fragment Template: `templates/fragment-spec.template.md`
 - Object Template: `templates/object-spec.template.md`
 - CMS Content Template: `templates/content-structure-spec.template.md`
