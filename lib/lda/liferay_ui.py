@@ -13,12 +13,15 @@ Labels are the ones Liferay shows in the user's language. Selectors use Liferay'
 the same across the supported versions (lib/lda/requirements.py SUPPORTED_VERSIONS).
 """
 
+import re
+
 from lda.browser import GUEST, LOGIN_BUTTON, LOGIN_FIELD, PASSWORD_FIELD, BrowserError, credentials, origin
 
 APPLICATIONS_MENU = "[data-qa-id=globalMenu]"
 PRODUCT_MENU = "[data-qa-id=productMenu]"
 USER_MENU = "[data-qa-id=userPersonalMenu]"
 PRODUCT_MENU_PANEL = ".lfr-product-menu-panel"
+CONFIRM = re.compile(r"^(Done|Save|Submit|OK)$")
 MENU_ROLES = ("menuitem", "tab", "link", "button", "treeitem")
 
 
@@ -134,64 +137,84 @@ def sign_out(session, arg, timeout):
 
 
 def workflow_task(session, arg, timeout):
-    """Act on a workflow task from My Workflow Tasks: find the row of the item, assign the task to the user when
-    it is only assigned to their role, then run the transition (with an optional comment)."""
+    """Act on a workflow task from My Workflow Tasks: find the item's row (searching for it), assign the task to the
+    user when it is only assigned to their role, then run the transition (with an optional comment)."""
     item, transition = arg.get("item"), arg.get("transition")
     if not item or not transition:
         raise ValueError("workflow_task needs item and transition")
     user_menu(session, "My Workflow Tasks", timeout)
     for tab in ("Assigned to Me", "Assigned to My Roles"):
-        tab_link = session.page.get_by_role("link", name=tab).or_(session.page.get_by_role("tab", name=tab))
-        tab_link = tab_link.filter(visible=True)
-        if tab_link.count():
-            tab_link.first.click()
-            session.ready()
-        row = session.page.locator("tr, li.list-group-item, .card").filter(has_text=item).filter(visible=True)
-        if not row.count():
+        row = _task_row(session, tab, item)
+        if row is None:
             continue
-        row = row.first
-        _open_row_actions(session, row)
+        _row_menu(session, row)
         assign = session.page.get_by_role("menuitem", name="Assign to Me").filter(visible=True)
-        if assign.count():
+        if tab == "Assigned to My Roles" and assign.count():
             assign.first.click()
             _finish_dialog(session, None, timeout)
-            return workflow_task(session, arg, timeout) if tab == "Assigned to My Roles" else None
+            row = _task_row(session, "Assigned to Me", item)
+            if row is None:
+                raise LookupError(f'the task of "{item}" was assigned, but is not under Assigned to Me')
+            _row_menu(session, row)
         option = session.page.get_by_role("menuitem", name=transition).filter(visible=True)
         if not option.count():
-            names = session.page.get_by_role("menuitem").filter(visible=True).all_inner_texts()
-            raise LookupError(f'task of "{item}" has no transition "{transition}" (it offers: {", ".join(names)})')
+            names = [n.strip() for n in session.page.get_by_role("menuitem").filter(visible=True).all_inner_texts()]
+            session.page.keyboard.press("Escape")
+            raise LookupError(f'the task of "{item}" offers no "{transition}" (it offers: {", ".join(names)})')
         option.first.click()
         _finish_dialog(session, arg.get("comment"), timeout)
-        return None
+        return
     raise LookupError(f'no workflow task for "{item}" in My Workflow Tasks')
 
 
-def _open_row_actions(session, row):
-    kebab = row.locator("button.dropdown-toggle, button[aria-haspopup], [data-qa-id*=ction] button").filter(
-        visible=True
-    )
-    if not kebab.count():
+def _task_row(session, tab, item):
+    """The row of the item's task under a tab of My Workflow Tasks, after searching for the item; None if none."""
+    page = session.page
+    link = page.get_by_role("link", name=tab, exact=True).filter(visible=True)
+    if link.count():
+        link.first.click()
+        session.ready()
+    search = page.get_by_role("searchbox").filter(visible=True)
+    if search.count():
+        search.first.fill(item)
+        search.first.press("Enter")
+        session.ready()
+    rows = page.get_by_role("row").filter(has_text=item).filter(visible=True)
+    return rows.first if rows.count() else None
+
+
+def _row_menu(session, row):
+    button = row.get_by_role("button", name="Open Actions Menu").or_(row.locator("button.dropdown-toggle"))
+    button = button.filter(visible=True)
+    if not button.count():
         raise LookupError("the task row has no actions menu")
-    kebab.last.click()
+    button.first.click()
     session.ready(settle_max=2)
 
 
 def _finish_dialog(session, comment, timeout):
-    """Fill the comment of a workflow dialog (when one opens) and confirm it."""
-    try:
-        dialog = session.scope("modal")
-    except LookupError:
+    """Fill the comment of the dialog a workflow action opens (it can take a moment) and confirm it."""
+    dialog = None
+    for _ in range(25):
+        try:
+            dialog = session.scope("modal")
+            break
+        except LookupError:
+            session.page.wait_for_timeout(200)
+    if dialog is None:
         session.ready()
         return
     if comment:
         box = dialog.locator("textarea").filter(visible=True)
         if box.count():
             box.first.fill(comment)
-    for name in ("Done", "Save", "Submit", "OK"):
-        button = dialog.get_by_role("button", name=name, exact=True).filter(visible=True)
-        if button.count():
-            button.first.click()
-            break
+    confirm = dialog.get_by_role("button", name=CONFIRM).filter(visible=True).first
+    try:
+        confirm.wait_for(state="visible", timeout=timeout * 1000)
+    except Exception:
+        raise LookupError("the workflow dialog has no Done, Save, Submit or OK button") from None
+    confirm.click()
+    session.page.locator(".modal.show").last.wait_for(state="hidden", timeout=timeout * 1000)
     session.ready()
 
 
