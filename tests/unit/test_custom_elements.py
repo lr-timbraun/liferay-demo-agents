@@ -167,3 +167,45 @@ acme-x:
 def test_read_descriptor_rejects_garbage():
     with pytest.raises(ValueError):
         cx.read_descriptor("acme-x:\n    no colon here\n")
+
+
+# ---- Direct microservice calls need a reason in the spec (#233) ---------------------------------------------------
+
+
+def element_calling_a_microservice(tmp_path, spec_text=None, spec_name="acme-quote-spec.md"):
+    project = tmp_path / "liferay" / "client-extensions" / "acme-quote"
+    (project / "src").mkdir(parents=True)
+    (project / "src" / "App.jsx").write_text(
+        "import {FromUserAgentApplication} from '@liferay/oauth2-provider-web/client';\n", encoding="utf-8"
+    )
+    if spec_text is not None:
+        specs = tmp_path / "liferay" / "specs" / "client-extensions"
+        specs.mkdir(parents=True)
+        (specs / spec_name).write_text(spec_text, encoding="utf-8")
+    return project
+
+
+def test_direct_call_without_a_spec_warns(tmp_path):
+    project = element_calling_a_microservice(tmp_path)
+    [warning] = ce.direct_call_warnings(tmp_path, project)
+    assert "no spec client-extensions/acme-quote-spec.md" in warning
+
+
+def test_direct_call_without_a_reason_warns(tmp_path):
+    project = element_calling_a_microservice(tmp_path, "### 4. Data and API Calls\nGET /quotes\n")
+    [warning] = ce.direct_call_warnings(tmp_path, project)
+    assert "acme-quote-spec.md gives no Direct Call Reason" in warning
+
+
+@pytest.mark.parametrize("spec_name", ["acme-quote-spec.md", "acme-quote.md"])
+def test_direct_call_with_a_reason_is_quiet(tmp_path, spec_name):
+    text = "*   **Direct Call Reason:** the quote is shown, not stored; pricing rules are confidential.\n"
+    project = element_calling_a_microservice(tmp_path, text, spec_name)
+    assert ce.direct_call_warnings(tmp_path, project) == []
+
+
+def test_element_without_a_microservice_call_is_quiet(tmp_path):
+    project = tmp_path / "liferay" / "client-extensions" / "acme-board"
+    (project / "src").mkdir(parents=True)
+    (project / "src" / "App.jsx").write_text("Liferay.Util.fetch('/o/c/tickets');\n", encoding="utf-8")
+    assert ce.direct_call_warnings(tmp_path, project) == []

@@ -20,7 +20,7 @@ Run every command from the LDM project root.
 
 1. **Create:** `python <skill_dir>/scripts/deploy_custom_element.py --new <ERC> [--title "<Display Name>"]`, with the spec's ERC (lowercase words joined by `-`, at least two).
 2. **Implement the spec** in `src/App.jsx`, `src/i18n.js`, `src/index.css` and `client-extension.yaml`, keeping the template's structure. Add each property to `ATTRIBUTES` in `src/index.jsx`.
-3. **Check:** `python <skill_dir>/scripts/deploy_custom_element.py <ERC> --check`. Fix every problem it lists.
+3. **Check:** `python <skill_dir>/scripts/deploy_custom_element.py <ERC> --check`. Fix every problem it lists. A warning that the element calls a microservice without a `Direct Call Reason` in its spec goes into your report: the spec, not the code, decides whether the call belongs in an object action.
 4. **Deploy:** the same command without `--check`. Done when it prints `Custom element '<ERC>' deployed and verified`.
 
 Never build or deploy by hand: no Gradle, npm or `ldm deploy` calls, and no copies into LDM's folders.
