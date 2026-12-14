@@ -65,6 +65,7 @@ class Deployer:
         self.liferay = liferay
         self.workflow = workflow
         self.workspace = Path(workspace)
+        self._links = None  # every workflow link of the instance, read once
 
     def call(self, method, path, body=None, what=""):
         status, data = self.liferay.request(method, path, body)
@@ -98,12 +99,24 @@ class Deployer:
                 )
         problems += self.function_problems(workflows.named_functions(root))
         for link in self.workflow.links:
-            if self.structure(link["structure"]) is None:
+            structure = self.structure(link["structure"])
+            if structure is None:
                 problems.append(
                     f"content structure '{link['structure']}' does not exist: deploy its content file first"
                 )
-            if self.get(f"{SPACES}/by-external-reference-code/{quote(link['space'])}", "the Space") is None:
+            if self.get(f"{SPACES}/{quote(link['space'])}", "the Space") is None:
                 problems.append(f"Space '{link['space']}' does not exist: deploy its site file first")
+            elif structure is not None:
+                other = [
+                    k for k in self.links_of(structure, link) if k.get("workflowDefinitionName") != self.workflow.name
+                ]
+                if other:
+                    problems.append(
+                        f"structure '{link['structure']}' in Space '{link['space']}' is linked to workflow "
+                        f"'{other[0].get('workflowDefinitionName')}' (link {other[0].get('externalReferenceCode')}). "
+                        "Liferay's API cannot switch a link to another workflow reliably (#255): choose this workflow "
+                        "for the structure in the Space's workflow settings, then run this folder again"
+                    )
         return problems
 
     def function_problems(self, functions):
@@ -178,20 +191,7 @@ class Deployer:
     def link(self, link):
         wf = self.workflow
         structure = self.structure(link["structure"])
-        existing = [
-            k
-            for k in self.all_links()
-            if k.get("className") == structure["className"] and k.get("groupExternalReferenceCode") == link["space"]
-        ]
-        other = [k for k in existing if k.get("workflowDefinitionName") != wf.name]
-        if other:
-            raise Stop(
-                f"structure '{link['structure']}' in Space '{link['space']}' is already linked to workflow "
-                f"'{other[0].get('workflowDefinitionName')}' (link {other[0].get('externalReferenceCode')}). Liferay's "
-                "API cannot switch a link to another workflow reliably (#255): choose this workflow for the structure "
-                "in the Space's workflow settings, then run this folder again"
-            )
-        if existing:
+        if self.links_of(structure, link):
             print(f"Structure '{link['structure']}' in Space '{link['space']}' is linked already.")
             return
         stored = self.stored()
@@ -209,6 +209,16 @@ class Deployer:
             f"linking structure '{link['structure']}' in Space '{link['space']}'",
         )
         print(f"Workflow '{wf.name}' linked to structure '{link['structure']}' in Space '{link['space']}' ({erc}).")
+
+    def links_of(self, structure, link):
+        """The links of a structure in a Space, whatever workflow they belong to."""
+        if self._links is None:
+            self._links = self.all_links()
+        return [
+            k
+            for k in self._links
+            if k.get("className") == structure["className"] and k.get("groupExternalReferenceCode") == link["space"]
+        ]
 
     def all_links(self):
         """Every workflow link of the instance (links are listed per definition)."""
@@ -333,7 +343,7 @@ def main():
     try:
         missing = deployer.missing()
         if missing:
-            print(f"Error: workflow '{workflow.name}' names what does not exist; nothing was deployed:")
+            print(f"Error: workflow '{workflow.name}' cannot be deployed yet; nothing was deployed:")
             for problem in missing:
                 print(f"  - {problem}")
             sys.exit(1)
