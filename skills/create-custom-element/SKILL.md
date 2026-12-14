@@ -12,7 +12,7 @@ A custom element is a React app in `liferay/client-extensions/<name>/` that Life
 
 Before writing any code, read:
 - **[references/CUSTOM_ELEMENT_GUIDE.md](references/CUSTOM_ELEMENT_GUIDE.md)**: workflow, project layout, `client-extension.yaml`, the esbuild build with Liferay's React, the element wrapper, API calls, texts, styling, and what the check covers.
-- The api-usage skill's **[OAUTH2_GUIDE.md](../api-usage/references/OAUTH2_GUIDE.md)**, whenever the element calls an API. Liferay's own APIs use `Liferay.Util.fetch` (session and CSRF token, no OAuth application). A microservice is called with `OAuth2Client` and the microservice's user agent application.
+- The api-usage skill's **[API_USAGE_GUIDE.md](../api-usage/references/API_USAGE_GUIDE.md)** and **[OAUTH2_GUIDE.md](../api-usage/references/OAUTH2_GUIDE.md)**, whenever the element calls an API (finding one entry, uploading documents, authentication). Liferay's own APIs use `Liferay.Util.fetch` (session and CSRF token, no OAuth application). A microservice is called with `OAuth2Client` and the microservice's user agent application.
 
 ## Workflow
 
