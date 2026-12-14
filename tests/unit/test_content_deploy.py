@@ -109,3 +109,43 @@ def test_boolean_field_gets_indexed_with_required_change():
     )
     assert problems == []
     assert updates == {5: ("featured", {"required": False, "indexed": True})}
+
+
+# ---- structure settings ------------------------------------------------------------------------------------------
+
+
+def settings(**values):
+    return [{"name": k, "value": v} for k, v in values.items()]
+
+
+def test_structure_that_takes_url_titles_needs_no_change():
+    definition = {
+        "enableFriendlyURLCustomization": True,
+        "objectDefinitionSettings": settings(visible="true", domain="space", acceptAllGroups="true"),
+    }
+    assert deploy_content.definition_changes(definition) == {}
+
+
+def test_enabling_url_titles_sends_every_stored_setting():
+    # Liferay deletes every setting a PATCH leaves out, so the stored ones go along with the flag.
+    definition = {
+        "enableFriendlyURLCustomization": False,
+        "objectDefinitionSettings": settings(visible="true", domain="space", acceptAllGroups="true"),
+    }
+    changes = deploy_content.definition_changes(definition)
+    assert changes["enableFriendlyURLCustomization"] is True
+    assert {s["name"]: s["value"] for s in changes["objectDefinitionSettings"]} == {
+        "visible": "true",
+        "domain": "space",
+        "acceptAllGroups": "true",
+    }
+
+
+def test_lost_space_settings_are_restored():
+    changes = deploy_content.definition_changes(
+        {"enableFriendlyURLCustomization": True, "objectDefinitionSettings": []}
+    )
+    assert {s["name"]: s["value"] for s in changes["objectDefinitionSettings"]} == {
+        "domain": "space",
+        "acceptAllGroups": "true",
+    }

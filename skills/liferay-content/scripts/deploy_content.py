@@ -29,6 +29,8 @@ FIELD_NAME = re.compile(r"^[a-z][A-Za-z0-9]*$")
 LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
 SEPARATOR = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 URL_TITLE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+# A CMS structure lives in Spaces; without acceptAllGroups, Spaces refuse its items.
+SPACE_SETTINGS = {"domain": "space", "acceptAllGroups": "true"}
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"}
 # Spec field type -> (businessType, DBType)
 FIELD_TYPES = {
@@ -275,6 +277,24 @@ def plan_field_updates(erc, fields, stored_fields, approved):
     return problems, updates
 
 
+def stored_settings(definition):
+    return {s["name"]: s.get("value") for s in definition.get("objectDefinitionSettings") or []}
+
+
+def definition_changes(definition):
+    """The PATCH that lets a stored structure take URL titles and keeps it a Space structure, or {} when it already
+    does. The PATCH always carries every setting: Liferay replaces objectDefinitionSettings with the list it is
+    sent, and a PATCH without it deletes them all (domain and acceptAllGroups included)."""
+    settings = stored_settings(definition)
+    wanted = {**settings, **SPACE_SETTINGS}
+    if definition.get("enableFriendlyURLCustomization") and settings == wanted:
+        return {}
+    return {
+        "enableFriendlyURLCustomization": True,
+        "objectDefinitionSettings": [{"name": k, "value": v} for k, v in wanted.items()],
+    }
+
+
 class Deployer:
     def __init__(self, liferay, data, base_dir):
         self.liferay = liferay
@@ -334,11 +354,7 @@ class Deployer:
                 "titleObjectFieldName": s["titleField"],
                 "enableLocalization": any(f.get("translated") for f in s["fields"]),
                 "enableCategorization": True,
-                # A CMS structure lives in Spaces; without acceptAllGroups, Spaces refuse its items.
-                "objectDefinitionSettings": [
-                    {"name": "domain", "value": "space"},
-                    {"name": "acceptAllGroups", "value": "true"},
-                ],
+                "objectDefinitionSettings": [{"name": k, "value": v} for k, v in SPACE_SETTINGS.items()],
                 "objectFields": [self.field_body(f) for f in s["fields"]],
             }
             definition = self.call("POST", OBJECTS, body, f"creating structure '{erc}'")
@@ -370,14 +386,10 @@ class Deployer:
                     "PATCH", f"/o/object-admin/v1.0/object-fields/{field_id}", changes, f"updating field '{name}'"
                 )
                 print(f"Field '{name}' of structure '{erc}': {', '.join(f'{k} {v}' for k, v in changes.items())}.")
-            if not definition.get("enableFriendlyURLCustomization"):
-                self.call(
-                    "PATCH",
-                    f"{OBJECTS}/{definition['id']}",
-                    {"enableFriendlyURLCustomization": True},
-                    f"allowing URL titles on structure '{erc}'",
-                )
-                print(f"Structure '{erc}' now takes the URL title of each item.")
+            changes = definition_changes(definition)
+            if changes:
+                self.call("PATCH", f"{OBJECTS}/{definition['id']}", changes, f"updating structure '{erc}'")
+                print(f"Structure '{erc}' updated: it takes the URL title of each item and stores its items in Spaces.")
             print(f"Structure '{erc}' up to date.")
         if (definition.get("status") or {}).get("label") != "approved":
             self.call("POST", f"{OBJECTS}/{definition['id']}/publish", what=f"publishing structure '{erc}'")
@@ -497,6 +509,10 @@ class Deployer:
                 )
         if not self.definition.get("enableFriendlyURLCustomization"):
             problems.append("the structure does not take URL titles (enableFriendlyURLCustomization is off)")
+        settings = stored_settings(self.definition)
+        for key, value in SPACE_SETTINGS.items():
+            if str(settings.get(key)).lower() != value:
+                problems.append(f"the structure setting {key} is {settings.get(key)!r}, expected {value!r}")
         space = self.data["space"]
         item_ids = []
         for item in self.data.get("items") or []:
