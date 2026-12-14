@@ -172,6 +172,32 @@ A validation rule asks the service whether an entry may be saved. Use it for che
 - **Answer** `{"validationCriteriaMet": true}` to allow the save, `false` to block it.
 - **While the service is down, every save of the object fails** with the rule's message. Deploy the service before the object gets entries, and mention this in the demo notes.
 
+## Custom routes
+
+A custom route is a plain GET or POST route that a custom element calls from the browser, with the signed-in user's token. Use one only for a request whose answer the user waits for and that is not stored (an estimate, a quote, an eligibility check, a live lookup) and that needs a server (a secret, an outside system, protected logic). When the result changes or belongs to a record, use an object action or workflow action instead: it stores the result, and Liferay's permissions, workflow and audit trail apply.
+
+The templates serve one example, `GET /claims/estimate?amount=<amount>&deductible=<deductible>`:
+
+- **Python:** a plain `def` route that calls `liferay.verify(request)` first, as every route does. The token's `sub` claim is the calling user's id.
+- **Spring Boot:** a `@RestController` with `@GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)`; Liferay's library checks the token before the method runs, and the method receives the `Jwt` (`jwt.getSubject()` is the user's id). Without `produces`, Spring answers a `String` as `text/plain`, and the custom element receives a `Response` instead of the parsed JSON.
+
+A custom route has no entry in `client-extension.yaml`: Liferay doesn't call it. `--check` accepts a project whose only routes are custom routes, and warns while the template's example route is still served.
+
+**The custom element:**
+
+```js
+import {FromUserAgentApplication} from '@liferay/oauth2-provider-web/client';
+
+const client = await FromUserAgentApplication('<project>-oaua');
+const estimate = await client.fetch('/claims/estimate?amount=12500');
+```
+
+- The client finds the service by the application's home page URL, which the deploy script sets to the service's public LDM address (`https://<LCP id>.<LDM host>`). The element never names a host.
+- Both templates answer the browser's CORS preflight for the instance's own domains (`com.liferay.lxc.dxp.domains`) and refuse every other origin.
+- **Who can call it:** signed-in users with a **regular** role that has `VIEW` and `CREATE_TOKEN` on `com.liferay.oauth2.provider.model.OAuth2Application` at company scope. Users without it get HTTP 400 when the client asks for a token, and the route is never called. Guests get no token. Name that role in the spec.
+
+Details (the client's errors, the bundle setting): the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md), "Custom element → microservice". Checked on Liferay 2026.Q4.3 with both templates, as a signed-in user who is not an administrator.
+
 ## External services
 
 Demos must not depend on third-party systems: mock external calls inside the service (a fixed, realistic response) unless the spec names a public endpoint that needs no credentials. Secrets never go into the project; when one is unavoidable, read it from an environment variable named in the spec.
