@@ -2,7 +2,7 @@
 
 A Page Assembly specification describes exactly one page: a **master page** (the shared shell around all content pages), a **content page**, or a **display page template** (the page design Liferay renders for every item of one content type). Each specification goes to its own page-assembly-agent task. Master pages are built first; a content page task may only start once its master page is deployed.
 
-Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a site copy scenario, page specifications go to `liferay/specs/site-copy/[scenario-name]/pages/<page-erc>-spec.md` instead.
+Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a site copy scenario, page specifications go to `liferay/specs/site-copy/[scenario-name]/pages/<page-erc>-spec.md` instead. There, write every fragment key and content structure ERC of the Page Structure table in backticks: the site copy check matches them to their specifications.
 
 ---
 

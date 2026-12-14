@@ -84,6 +84,11 @@ Never wrap built-in plumbing in a custom fragment only to add a heading, a text 
 
 ---
 
+### 7. Identifiers That Cannot Collide
+Every identifier a spec defines must work on every redeploy and every time the demo runs:
+*   **In spec and data files** (ERCs, keys, friendly URLs, URL titles, file names): derived from what the item is (`ACME_NEWS_PLANT_OPENING`, `acme-hero-banner`), never from a date, a counter or a random value, so a redeploy finds and updates the same item instead of creating a copy. Unique within their scope: ERCs per type across the whole demo (prefix them with the demo's short name), friendly URLs per site, URL titles and keys per structure or set. Only the characters the target format allows; the deploy scripts list the rules and refuse anything else at `--check`.
+*   **Created at run time** by code a spec describes (a custom element, fragment JavaScript or a microservice that creates entries or uploads files): the spec says how each identifier is made unique per record, following the api-usage skill's "Identifiers Created at Run Time": a generated id in every uploaded file name, a unique or no document title, ERCs of new entries left to Liferay or generated, never derived from user input. A demo step that repeats an action (two users uploading `receipt.pdf`, the presenter submitting twice) must work every time.
+
 ## Type-Specific Skill Directories
 
 | Spec Type | Target Directory | Active Reference Guide (Read on Demand ONLY) |
@@ -107,7 +112,18 @@ Never wrap built-in plumbing in a custom fragment only to add a heading, a text 
 
 ---
 
+## Checking Site Copy Specifications
+
+The Site Copy Agent checks the specifications it drafted for a scenario before it hands back, and fixes every problem the script lists until it prints `OK`:
+```
+python <skill_dir>/scripts/check_site_copy_specs.py liferay/specs/site-copy/<scenario-name>/
+```
+Run it from the workspace root; it does not contact Liferay. Each problem names its file and line. Per spec, it checks that every `##` section of the spec type's template is there, in order and filled, that no template placeholder is left and that the spec refers to no other document (Section 2). Across the scenario, it checks that the site design spec and one master page spec exist, that every fragment key and content structure ERC a page names in backticks has its spec, that every page uses the site design spec's Style Book and the scenario's master page, and, when the scenario's site copy spec is found (in the folder, or next to it with the folder as its Output), that the Copy Scope pages have page specs and the Naming is used. Fenced code blocks, which hold the copied source markup, are not checked.
+
+---
+
 ## Available Resources
+- Site copy spec check: `scripts/check_site_copy_specs.py`
 - Fragment Template: `templates/fragment-spec.template.md`
 - Object Template: `templates/object-spec.template.md`
 - CMS Content Template: `templates/content-structure-spec.template.md`

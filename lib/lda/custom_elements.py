@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 from lda import client_extensions as cx
+from lda import identifiers
 
 # Every property a customElement entry accepts (CustomElementCET, the workspace plugin's schema)
 KNOWN_KEYS = {
@@ -147,6 +148,14 @@ def source_problems(project, entries):
 
 
 MICROSERVICE_CLIENT = re.compile(r"@liferay/oauth2-provider-web/client|FromUserAgentApplication")
+
+
+def upload_warnings(project):
+    """Warnings for uploads in src/ that would collide on the second file with the same name (#60)."""
+    project = Path(project)
+    return identifiers.upload_warnings(
+        {path.relative_to(project).as_posix(): text for path, text in _sources(project).items()}
+    )
 
 
 def direct_call_warnings(workspace, project):
