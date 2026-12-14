@@ -52,5 +52,5 @@ Images are uploaded as CMS documents of the Space. On a re-run, the script compa
 - Guest view is added to each item's existing permissions; nothing else is changed. For a file type it also grants Guest the download (`DOWNLOAD_FILE`): without it, guests see the item but its download link is empty.
 - Every structure is offered in the CMS "New" menu of its section (Contents or Files), so editors can add items in the CMS. Items the script saves are published at once.
 - Guests can read an item by its id, but not the Space's item list (Liferay answers it with 403 to visitors who are not signed in). On public pages, show CMS content with a Collection Display or a display page, not a data set.
-- Items are visible on a site only through a display page template (page-creation skill) or a Collection Display, and only on sites connected to the Space.
+- Items are visible on a site only through a display page template (page-creation skill) or a Collection Display, and only on sites connected to the Space. An item's own URL works only when the site has a display page template for the structure marked as its default (`"default": true` in the layout file); without one the URL returns 404, so every structure whose items need their own page needs that template.
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

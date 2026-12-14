@@ -9,6 +9,8 @@ and/or the Space's tags. Then verifies the result.
 Run it from the workspace root. The file format is documented in references/TAXONOMY_FILE_REFERENCE.md.
 Everything is matched by external reference code, so running the file again updates in place.
 Taxonomy lives only in Spaces: vocabularies and tags are created in the Space the file names.
+A public vocabulary and its categories are made visible to guests: Liferay gives Space taxonomy no Guest
+view, and the Category Facet hides categories the visitor cannot view.
 """
 
 import argparse
@@ -123,6 +125,22 @@ def tag_erc(name):
     return "TAG_" + re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_")
 
 
+def with_guest_view(permissions):
+    """The permission list with Guest VIEW merged in, or None when Guest can already view."""
+    roles = {p["roleName"]: set(p.get("actionIds") or []) for p in (permissions or {}).get("items", [])}
+    if "VIEW" in roles.get("Guest", set()):
+        return None
+    roles.setdefault("Guest", set()).add("VIEW")
+    return [{"roleName": role, "actionIds": sorted(actions)} for role, actions in roles.items()]
+
+
+def guest_can_view(permissions):
+    return any(
+        p.get("roleName") == "Guest" and "VIEW" in (p.get("actionIds") or [])
+        for p in (permissions or {}).get("items", [])
+    )
+
+
 class Deployer:
     def __init__(self, liferay, data):
         self.liferay = liferay
@@ -219,6 +237,31 @@ class Deployer:
             ids[category["erc"]] = saved["id"]
         if ids:
             print(f"{len(ids)} categories saved: " + ", ".join(f"{erc} ({cid})" for erc, cid in ids.items()))
+        self.category_ids = ids
+        if self.public():
+            granted = [
+                path
+                for path in [f"{TAXONOMY}/taxonomy-vocabularies/{self.vocabulary_id}"]
+                + [f"{TAXONOMY}/taxonomy-categories/{cid}" for cid in ids.values()]
+                if self.grant_guest_view(path)
+            ]
+            if granted:
+                print(f"Guest view granted ({len(granted)} of the vocabulary and its {len(ids)} categories).")
+
+    def public(self):
+        return self.data["vocabulary"].get("visibility", "public") == "public"
+
+    def grant_guest_view(self, path):
+        # Space taxonomy has no Guest view by default, and the Category Facet shows guests nothing without it.
+        # PUT replaces the whole permission list, so Guest VIEW is merged into the current one.
+        status, permissions = self.liferay.get(f"{path}/permissions")
+        if status != 200:
+            sys.exit(f"Error: cannot read the permissions of {path} (HTTP {status}).")
+        merged = with_guest_view(permissions)
+        if merged is None:
+            return False
+        self.call("PUT", f"{path}/permissions", merged, f"granting Guest view on {path}")
+        return True
 
     def verify(self):
         problems = []
@@ -231,6 +274,10 @@ class Deployer:
                 problems.append(
                     f"vocabulary content types are {sorted(stored_types)}, expected {sorted(self.expected_types)}"
                 )
+            if self.public() and not guest_can_view(
+                self.liferay.get(f"{TAXONOMY}/taxonomy-vocabularies/{self.vocabulary_id}/permissions")[1]
+            ):
+                problems.append("the vocabulary is public but not visible to Guest")
             for category in self.data.get("categories") or []:
                 status, stored = self.liferay.get(
                     f"{TAXONOMY}/taxonomy-vocabularies/{self.vocabulary_id}/taxonomy-categories/by-external-reference-code/{quote(category['erc'])}"
@@ -238,6 +285,10 @@ class Deployer:
                 if status != 200:
                     problems.append(f"category '{category['erc']}' cannot be read back")
                     continue
+                if self.public() and not guest_can_view(
+                    self.liferay.get(f"{TAXONOMY}/taxonomy-categories/{stored['id']}/permissions")[1]
+                ):
+                    problems.append(f"category '{category['erc']}' is not visible to Guest")
                 parent = (stored.get("parentTaxonomyCategory") or {}).get("externalReferenceCode")
                 if parent != category.get("parent"):
                     problems.append(
