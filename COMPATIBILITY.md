@@ -37,6 +37,7 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 | `liferay-content` | Not run yet | Not run yet | Not run yet | |
 | `liferay-microservices` | Not run yet | Not run yet | Not run yet | |
 | `liferay-objects` | Not run yet | Not run yet | Not run yet | |
+| `liferay-workflows` | Not run yet | Not run yet | Not run yet | |
 | `page-creation` | Not run yet | Not run yet | Not run yet | |
 | `space-site-management` | Not run yet | Not run yet | Not run yet | |
 | `style-book-creation` | Not run yet | Not run yet | Not run yet | |

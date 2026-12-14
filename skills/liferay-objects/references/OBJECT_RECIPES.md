@@ -124,6 +124,8 @@ Seeding entries in different stages:
 - An entry without `transitions` stays `pending` with a task for the workflow's reviewers ("Assigned to My Roles" in My Workflow Tasks).
 - `transitions` are taken by the admin, one after the other, from the entry's open task: names as the workflow defines them (`approve`, `reject` in Single Approver; the workflow spec's names otherwise).
 - In Single Approver, `reject` is not final: the entry goes back to its submitter (task "update") and stays `pending`. Entries that end `denied` need a workflow whose rejected state is final.
+- Parallel review: list the transition of each branch (`["legal-approve", "finance-approve"]`); the script takes each from the open task that offers it.
+- A workflow whose backend action decides: no `transitions`, and `status` is what the service sets (`approved`); the script waits for it.
 - Every update of an entry, also by `demo_day.py`, restarts its workflow; both scripts take the entry's `transitions` again afterwards.
 
 ## Demo-Day Dates
