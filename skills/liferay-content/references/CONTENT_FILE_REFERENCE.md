@@ -23,18 +23,19 @@ Text values are a plain string in the default language or a map per language: `{
 | `erc` | yes | Structure ERC, e.g. `ACME_NEWS_ARTICLE`. Liferay's system name and REST path are derived from it (`AcmeNewsArticle`, `/o/c/acmenewsarticles`). |
 | `name`, `pluralName` | yes / no | Text values; editors see them in the CMS. The name in the default language is also how vocabularies refer to the structure. |
 | `urlSeparator` | yes | Path segment of every item URL: items open at `/web/<site>/<separator>/<space friendly URL>/<item URL title>`. A short lowercase word, unique among all structures and objects. Set once: the script refuses to change it later, because that breaks every item URL. |
-| `titleField` | yes | The `text` field used as the item title; the item URL title is derived from it. |
+| `titleField` | yes | The `text` field used as the item title; an item without `urlTitle` gets its URL title from it. |
 | `fields` | yes | One entry per field: `name` (camelCase; pages map editables to it), `label` (text value), `type`, `required`, `translated`. |
 
 Field types: `text`, `longText`, `richText`, `image`, `date`, `dateTime`, `boolean`, `integer`, `decimal`. Only `text`, `longText` and `richText` can be `translated`.
 
-Running the file again adds fields that are new in the file. A field's type cannot change, and fields removed from the file stay in Liferay.
+Running the file again adds fields that are new in the file and updates `required`: a required field can become optional, but Liferay cannot make an existing field of a published structure required, so the script refuses that before changing anything (add a new required field under another name instead). A field's type cannot change, and fields removed from the file stay in Liferay.
 
 ## `items`
 
 | Property | Required | Description |
 | --- | --- | --- |
 | `erc` | yes | Item ERC; pages show one specific item by it. |
+| `urlTitle` | no | The item's readable URL title, the last part of its URL (`new-plant-opens`): lowercase letters and digits joined by `-`, unique among the file's items. A text value, so it can differ per language. Without it, Liferay derives the URL title from the title field (`Acme opens its plant!` gives `acme-opens-its-plant-`). Changing it later keeps the old URL working: Liferay redirects it to the new one. |
 | `values` | yes | Field name to value. Translated fields take a text value; `image` takes a file name next to the content file (`plant-opening.jpg`); `date` is `2027-03-15`; `dateTime` is `2027-03-15T09:00:00Z`; numbers and booleans are JSON values. Required fields must be present. |
 | `categories` | no | Category ERCs from a vocabulary of the same Space (taxonomy lives only in Spaces). |
 | `tags` | no | Tag names (lowercase). |
@@ -47,5 +48,5 @@ Images are uploaded as CMS documents of the Space. On a re-run, the script compa
 - Categories are checked before any item is saved. If one is missing, the script stops after deploying the structure: deploy the Space's taxonomy (a vocabulary limited to this structure can only be created once the structure exists), then run the file again.
 - Guest view is added to each item's existing permissions; nothing else is changed.
 - Guests can read an item by its id, but not the Space's item list (Liferay answers it with 403 to visitors who are not signed in). On public pages, show CMS content with a Collection Display or a display page, not a data set.
-- Items are visible on a site only through a display page template (page-creation skill) or a Collection Display, and only on sites connected to the Space.
+- Items are visible on a site only through a display page template (page-creation skill) or a Collection Display, and only on sites connected to the Space. An item's own URL works only when the site has a display page template for the structure marked as its default (`"default": true` in the layout file); without one the URL returns 404, so every structure whose items need their own page needs that template.
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

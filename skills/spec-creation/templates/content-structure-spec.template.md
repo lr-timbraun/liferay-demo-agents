@@ -17,6 +17,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Structure ERC:** [STRUCTURE_ERC]
 *   **Space ERC:** [Space ERC], connected to [site ERCs]
 *   **URL Separator:** [news] (items open at `/web/[site]/[news]/[space friendly URL]/[item URL title]`)
+*   **Item Pages:** [yes: default display page template [page spec / DPT ERC] on [site ERCs] | no: items appear only in Collection Displays or mapped fields]
 
 ## 2. Fields
 | Field Name | Label | Type | Required | Translated | Title |
@@ -24,9 +25,9 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | [headline] | [Headline] | [text] | [yes] | [yes] | [yes] |
 
 ## 3. Content Items
-| Item ERC | [field name] (per language if needed) | [field name] | Categories / Tags |
-| :--- | :--- | :--- | :--- |
-| [item-erc] | [value] | [value] | [CATEGORY_ERC; tag] |
+| Item ERC | URL Title | [field name] (per language if needed) | [field name] | Categories / Tags |
+| :--- | :--- | :--- | :--- | :--- |
+| [item-erc] | [new-plant-opens, or `None`] | [value] | [value] | [CATEGORY_ERC; tag] |
 
 *   **Image Files:** [per item: file name, and source in `liferay/input/` or a description to generate it; or `None`]
 
