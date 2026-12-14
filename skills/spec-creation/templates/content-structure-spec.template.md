@@ -17,6 +17,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Structure ERC:** [STRUCTURE_ERC]
 *   **Space ERC:** [Space ERC], connected to [site ERCs]
 *   **URL Separator:** [news] (items open at `/web/[site]/[news]/[space friendly URL]/[item URL title]`)
+*   **Item Pages:** [yes: default display page template [page spec / DPT ERC] on [site ERCs] | no: items appear only in Collection Displays or mapped fields]
 
 ## 2. Fields
 | Field Name | Label | Type | Required | Translated | Title |
