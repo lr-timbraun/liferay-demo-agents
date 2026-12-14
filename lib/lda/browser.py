@@ -83,6 +83,33 @@ class BrowserError(Exception):
     """A problem that stops a browser script: Playwright missing, Liferay unreachable, a login that fails."""
 
 
+def setup_problems():
+    """What the browser scripts miss on this machine, each as (what, the command that installs it)."""
+    problems = []
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return [
+            ("the Playwright package", "python -m pip install playwright"),
+            ("Chromium for Playwright", "python -m playwright install chromium"),
+        ] + _pypdf_problem()
+    try:
+        with sync_playwright() as playwright:
+            if not Path(playwright.chromium.executable_path).exists():
+                problems.append(("Chromium for Playwright", "python -m playwright install chromium"))
+    except Exception:
+        problems.append(("Chromium for Playwright", "python -m playwright install chromium"))
+    return problems + _pypdf_problem()
+
+
+def _pypdf_problem():
+    try:
+        import pypdf  # noqa: F401
+    except ImportError:
+        return [("the pypdf package (reads PDFs)", "python -m pip install pypdf")]
+    return []
+
+
 def url(path, host=None):
     """An absolute URL for a path on the Liferay host (from .env), with forward slashes on every OS. Absolute URLs
     are returned as they are."""

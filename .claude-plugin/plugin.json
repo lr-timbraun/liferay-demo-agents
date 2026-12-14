@@ -37,6 +37,7 @@
     "./build/claude/agents/page-assembly-agent.md",
     "./build/claude/agents/site-copy-agent.md",
     "./build/claude/agents/site-design-agent.md",
+    "./build/claude/agents/test-agent.md",
     "./build/claude/agents/workflow-agent.md"
   ]
 }

@@ -3,7 +3,7 @@
 ## Overview
 The Presenter Storyboard (`DEMO_PLAN.md`) is the definitive, click-by-click script and execution blueprint for a Liferay demo. It serves two equally vital purposes:
 1.  **For Human Presenters:** It provides an unambiguous, easy-to-follow click-path with talking points and literal copy-paste values so the presenter can deliver a flawless live presentation.
-2.  **For Automated Validation (`browser-use`):** It defines the exact interactive steps and expected visual outcomes that the headless test runner executes and verifies to capture visual receipts.
+2.  **For Automated Validation (`browser-use`):** Each scene becomes a scene test file that the headless test runner executes in Phase 3. The drafter takes each step's persona, its inputs, the **bold** UI labels of the click path and the **bold**, *italic* or "quoted" texts of the expected outcome, so write the labels and texts exactly as the UI shows them.
 
 This guide outlines the rules and conventions for authoring `DEMO_PLAN.md` based on `templates/DEMO_PLAN.template.md`.
 

@@ -13,6 +13,7 @@ as scene test files, so a step that works here can go into a scene file unchange
   browse.py /web/acme --as anna.berger@acme-industries.com
   browse.py /web/acme/claims --as anna.berger@acme-industries.com --do '[{"click": "New Claim"}]' --expect '{"text": "New Claim"}'
   browse.py / --as admin --do '{"menu": ["Control Panel", "Roles"]}'
+  browse.py --setup        only check that Playwright, Chromium and pypdf are installed
 
 --checks also runs the visual and UX checks (check_page.py). The screenshot goes to --shot, by default
 tests/receipts/browse/<time>.png. Exit code 0 when every action ran and every expectation and check held, 1
@@ -27,7 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import ux_checks
-from lda.browser import Browser, BrowserError, errors_on_page
+from lda.browser import Browser, BrowserError, errors_on_page, setup_problems
 
 
 def as_list(text, what):
@@ -53,7 +54,20 @@ def main():
     parser.add_argument("--in", dest="within", help="outline only this part of the page (CSS selector)")
     parser.add_argument("--urls", action="store_true", help="show link URLs in the outline")
     parser.add_argument("--no-outline", action="store_true", help="print no outline")
+    parser.add_argument(
+        "--setup", action="store_true", help="only check that Playwright, Chromium and pypdf are installed"
+    )
     args = parser.parse_args()
+    if args.setup:
+        problems = setup_problems()
+        for what, command in problems:
+            print(f"MISSING: {what}: {command}")
+        print(
+            "OK: Playwright, Chromium and pypdf are installed."
+            if not problems
+            else "Install what is missing, then check again."
+        )
+        sys.exit(1 if problems else 0)
     actions, expectations = as_list(args.do, "do"), as_list(args.expect, "expect")
     shot = args.shot or f"tests/receipts/browse/{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
     failed = False

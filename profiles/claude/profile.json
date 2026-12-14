@@ -74,7 +74,8 @@
           ]
         }
       },
-      "site-design-agent": {"model": "inherit"}
+      "site-design-agent": {"model": "inherit"},
+      "test-agent": {"model": "sonnet"}
     }
   }
 }
