@@ -9,6 +9,7 @@
 	<description>One review step: a reviewer approves or rejects each submission.</description>
 	<state>
 		<name>created</name>
+		<metadata><![CDATA[{"xy": [100, 250]}]]></metadata>
 		<initial>true</initial>
 		<transitions>
 			<transition>
@@ -19,6 +20,7 @@
 	</state>
 	<task>
 		<name>review</name>
+		<metadata><![CDATA[{"xy": [450, 250]}]]></metadata>
 		<assignments>
 			<roles>
 				<role>
@@ -50,6 +52,7 @@
 	</task>
 	<state>
 		<name>approved</name>
+		<metadata><![CDATA[{"terminal": true, "xy": [800, 150]}]]></metadata>
 		<actions>
 			<action>
 				<name>approve</name>
@@ -60,6 +63,7 @@
 	</state>
 	<state>
 		<name>rejected</name>
+		<metadata><![CDATA[{"terminal": true, "xy": [800, 350]}]]></metadata>
 		<actions>
 			<action>
 				<name>reject</name>

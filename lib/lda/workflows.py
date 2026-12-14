@@ -309,6 +309,7 @@ def validate_definition(root, problems, languages=(), folder_name=None):
         problems.add("<version>", "must be a whole number; leave it out, Liferay counts versions itself")
     _validate_graph(nodes, problems)
     _validate_labels(nodes, languages, problems)
+    _validate_positions(nodes, problems)
     return problems
 
 
@@ -654,6 +655,32 @@ def _reachable(nodes, start):
 
 def _reaches(nodes, start, targets):
     return bool(_reachable(nodes, start) & set(targets))
+
+
+def _validate_positions(nodes, problems):
+    """Process Builder draws nodes without a position on top of each other, and an end state without
+    "terminal": true as a plain state; presenters show this diagram."""
+    for name, element in nodes.items():
+        at = f"{local(element.tag)} '{name}'"
+        raw = text(element, "metadata")
+        try:
+            metadata = json.loads(raw) if raw else {}
+        except ValueError:
+            problems.add(at, '<metadata> must be JSON such as <![CDATA[{"xy": [100, 250]}]]>')
+            continue
+        xy = metadata.get("xy") if isinstance(metadata, dict) else None
+        if not (isinstance(xy, list) and len(xy) == 2 and all(isinstance(v, (int, float)) for v in xy)):
+            problems.add(
+                at,
+                'needs a position for Process Builder: <metadata><![CDATA[{"xy": [x, y]}]]></metadata> right after '
+                "<name> (without one, the diagram draws the nodes on top of each other)",
+            )
+        is_end = local(element.tag) == "state" and not transitions_of(element)
+        if is_end and isinstance(metadata, dict) and metadata.get("terminal") is not True:
+            problems.add(
+                at,
+                'is an end state: add "terminal": true to its <metadata> so Process Builder draws it as an End node',
+            )
 
 
 def _validate_labels(nodes, languages, problems):

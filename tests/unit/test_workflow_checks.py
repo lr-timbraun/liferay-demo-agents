@@ -432,3 +432,19 @@ def test_new_folder(tmp_path):
     settings = json.loads((folder / "workflow.json").read_text(encoding="utf-8"))
     assert settings["title"] == {"en_US": "Claim Approval"}
     assert workflows.validate_folder(xml, settings, "claim-approval") == []
+
+
+# ---- positions for Process Builder ---------------------------------------------------------------------------------
+
+
+def test_node_needs_position():
+    only(check(edited('<metadata><![CDATA[{"xy": [450, 250]}]]></metadata>', "")), "needs a position")
+
+
+def test_end_state_needs_terminal():
+    xml = edited('{"terminal": true, "xy": [800, 150]}', '{"xy": [800, 150]}')
+    only(check(xml), '"terminal": true')
+
+
+def test_metadata_must_be_json():
+    only(check(edited('{"xy": [450, 250]}', "xy 450 250")), "must be JSON")
