@@ -82,10 +82,6 @@ def validate(project):
     descriptor = (project / "client-extension.yaml").read_text(encoding="utf-8")
     if "type: oAuthApplicationUserAgent" not in descriptor:
         problems.append("client-extension.yaml needs an oAuthApplicationUserAgent (the actions authenticate with it)")
-    if not re.search(r"type: (objectAction|workflowAction|objectValidationRule|notificationType)", descriptor):
-        problems.append(
-            "client-extension.yaml declares no objectAction, workflowAction, objectValidationRule or notificationType"
-        )
     if ".serviceAddress:" not in descriptor:
         problems.append("the oAuthApplicationUserAgent needs a .serviceAddress line")
     if "curl" not in (project / "Dockerfile").read_text(encoding="utf-8"):
@@ -485,9 +481,13 @@ def new_project(workspace, name, stack, title):
         sys.exit(1)
     relative = target.relative_to(workspace).as_posix()
     print(f"Created {relative} ({stack}): OAuth application '{name}-oaua', LCP id '{lcp['id']}'.")
-    print("It holds the template's example functions; object-actions.json and object-validation-rules.json are empty.")
     print(
-        "Next: replace the examples with the spec's functions (code route + client-extension.yaml entry), list the "
+        "It holds the template's example functions and custom route (/claims/estimate); object-actions.json and "
+        "object-validation-rules.json are empty."
+    )
+    print(
+        "Next: replace the examples with the spec's functions (code route + client-extension.yaml entry) and custom "
+        "routes (code route only), list the "
         f"object events and validation rules, then run this script on {relative} with --check, then without it."
     )
 

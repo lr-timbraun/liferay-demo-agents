@@ -145,3 +145,33 @@ def test_java_routes_combine_class_and_method_mappings(tmp_path):
         encoding="utf-8",
     )
     assert ms.code_routes(tmp_path) == {"/orders/approve", "/orders"}
+
+
+@pytest.mark.parametrize("stack", sorted(ms.STACKS))
+def test_new_project_serves_the_example_custom_route(tmp_path, stack):
+    project = new(tmp_path, stack)
+    assert "/claims/estimate" in ms.code_routes(project)
+    _, warnings = check(project)
+    assert any("example custom route /claims/estimate" in w for w in warnings)
+
+
+def only_custom_routes(project, app):
+    """The project with its functions removed from client-extension.yaml and app.py replaced (#16)."""
+    descriptor = (project / "client-extension.yaml").read_text(encoding="utf-8")
+    (project / "client-extension.yaml").write_text(descriptor.split("acme-orders-actions-triage:")[0], encoding="utf-8")
+    (project / "app.py").write_text(app, encoding="utf-8")
+
+
+def test_a_project_with_only_a_custom_route_is_valid(tmp_path):
+    project = new(tmp_path, "python")
+    only_custom_routes(project, '@app.get("/ready")\ndef r(): ...\n@app.get("/quotes")\ndef q(): ...\n')
+    problems, warnings = check(project)
+    assert problems == []
+    assert not any("example" in w for w in warnings)
+
+
+def test_a_project_serving_only_its_readiness_path_is_refused(tmp_path):
+    project = new(tmp_path, "python")
+    only_custom_routes(project, '@app.get("/ready")\ndef r(): ...\n')
+    problems, _ = check(project)
+    assert any("serves nothing but its readiness path" in p for p in problems)

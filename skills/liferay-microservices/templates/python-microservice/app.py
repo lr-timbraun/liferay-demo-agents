@@ -67,6 +67,19 @@ def auto_approve(request: Request, payload: Annotated[dict, Body()]):
     return {"transition": "approve"}
 
 
+@app.get("/claims/estimate")
+def estimate_claim(request: Request, amount: float, deductible: float = 500):
+    """Custom route: a custom element calls it from the browser with the signed-in user's token
+    (FromUserAgentApplication; MICROSERVICE_GUIDE.md, "Custom routes"). The answer is shown, not stored: anything that
+    changes a record belongs in an object or workflow action instead."""
+    token, claims, portal = liferay.verify(request)
+    if amount < 0 or deductible < 0:
+        raise HTTPException(400, "amount and deductible must not be negative")
+    payout = round(max(0.0, amount - deductible) * 0.8, 2)
+    log.info("ROUTE estimate for user %s: amount %s -> payout %s", claims.get("sub"), amount, payout)
+    return {"amount": amount, "deductible": deductible, "estimatedPayout": payout}
+
+
 @app.post("/claims/validate")
 def validate_claim(request: Request, entry: Annotated[dict, Body()]):
     """Validation rule on ACME_CLAIM: blocks a claim above the policy limit. Liferay shows the rule's error message."""
