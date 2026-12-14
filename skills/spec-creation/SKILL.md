@@ -84,6 +84,11 @@ Never wrap built-in plumbing in a custom fragment only to add a heading, a text 
 
 ---
 
+### 7. Identifiers That Cannot Collide
+Every identifier a spec defines must work on every redeploy and every time the demo runs:
+*   **In spec and data files** (ERCs, keys, friendly URLs, URL titles, file names): derived from what the item is (`ACME_NEWS_PLANT_OPENING`, `acme-hero-banner`), never from a date, a counter or a random value, so a redeploy finds and updates the same item instead of creating a copy. Unique within their scope: ERCs per type across the whole demo (prefix them with the demo's short name), friendly URLs per site, URL titles and keys per structure or set. Only the characters the target format allows; the deploy scripts list the rules and refuse anything else at `--check`.
+*   **Created at run time** by code a spec describes (a custom element, fragment JavaScript or a microservice that creates entries or uploads files): the spec says how each identifier is made unique per record, following the api-usage skill's "Identifiers Created at Run Time": a generated id in every uploaded file name, a unique or no document title, ERCs of new entries left to Liferay or generated, never derived from user input. A demo step that repeats an action (two users uploading `receipt.pdf`, the presenter submitting twice) must work every time.
+
 ## Type-Specific Skill Directories
 
 | Spec Type | Target Directory | Active Reference Guide (Read on Demand ONLY) |

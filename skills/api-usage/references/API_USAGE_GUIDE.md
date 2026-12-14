@@ -68,7 +68,15 @@ Never page through all entries to compare friendly URLs. When only the title is 
 
 `POST /o/headless-delivery/v1.0/sites/{siteId}/documents` takes multipart form data: a `document` part with the JSON (`title`, `viewableBy`, ...) and a `file` part. From a custom element, send a `FormData` body with `Liferay.Util.fetch` and no `Content-Type` header (the browser sets it). Verified on 2026.Q4.2:
 
-- **File names are unique per folder.** A second upload with the same file name answers 409 ("A document already exists with file name ..."), even with another title. Give every upload a unique file name, e.g. the entry's ERC or a timestamp before the original name.
+- **File names and titles are unique per folder.** A second upload with the same file name answers 409 ("A document already exists with file name ..."), even with another title, and a second upload with the same title answers 409 too ("A document already exists with title ..."), even with another file name. Without `title`, Liferay uses the file name as the title. Verified on 2026.Q4.3 by uploading twice from the browser. Give every upload a unique file name and leave out `title` or make it unique as well, as in [Identifiers Created at Run Time](#7-identifiers-created-at-run-time):
+
+```js
+const id = crypto.randomUUID();
+const form = new FormData();
+form.append('document', JSON.stringify({viewableBy: 'Members'}));  // no title: Liferay uses the unique file name
+form.append('file', file, `${id}-${file.name}`);                    // never form.append('file', file)
+await Liferay.Util.fetch(`/o/headless-delivery/v1.0/sites/${siteId}/documents`, {method: 'POST', body: form});
+```
 - **`viewableBy` decides who else can open the file:**
 
 | `viewableBy` | Owner | Other site members | Guests |
@@ -80,3 +88,15 @@ Never page through all entries to compare friendly URLs. When only the title is 
 
 Set `Members` when colleagues (for example a reviewer) must open the file, `Anyone` when visitors who are not signed in must download it.
 
+## 7. Identifiers Created at Run Time
+
+Code that creates records while the demo runs (custom elements, fragment JavaScript, microservices) must give each record identifiers that cannot collide, so the same action works the second and the hundredth time, for every user. Liferay refuses a duplicate with 409 or 400, usually only on the second try, which a single test run never sees.
+
+| Identifier | Rule |
+|---|---|
+| Uploaded file name | A generated id before the original name: `` `${crypto.randomUUID()}-${file.name}` `` (Python `f"{uuid.uuid4()}-{name}"`, Java `UUID.randomUUID() + "-" + name`). Never the user's file name alone: Documents and Media refuses a second file with the same name in a folder. |
+| Document title | Leave it out (Liferay uses the unique file name) or make it unique the same way, e.g. `` `${file.name} (${entryErc})` `` for one file per entry. Never a fixed text such as `"Receipt"`. |
+| ERC of a new entry | Leave `externalReferenceCode` out (Liferay generates a UUID) or set `crypto.randomUUID()` / `uuid.uuid4()`. Never derive it from user input (a name, a title, an email): two users typing the same value collide, and the same user cannot submit twice. |
+| Folder per record | Name it after the record's ERC or id, never after a title users type. |
+
+Read a record back by the id or ERC the create call returns, not by the name you sent. `deploy_custom_element.py` and `deploy_fragments.py` warn when code uploads a file under its original name (`form.append('file', file)` or `file.name` as the name).
