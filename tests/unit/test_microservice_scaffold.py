@@ -145,3 +145,17 @@ def test_java_routes_combine_class_and_method_mappings(tmp_path):
         encoding="utf-8",
     )
     assert ms.code_routes(tmp_path) == {"/orders/approve", "/orders"}
+
+
+@pytest.mark.parametrize("stack", sorted(ms.STACKS))
+@pytest.mark.parametrize("name", ["acme-claims-actions", "acme-claims-portal"])
+def test_new_project_named_like_the_template(tmp_path, stack, name):
+    """#261: names that start with the template's name or prefix are replaced once, not twice."""
+    project = new(tmp_path, stack, name)
+    descriptor = (project / "client-extension.yaml").read_text(encoding="utf-8")
+    assert re.search(rf"^{name}-oaua:$", descriptor, flags=re.M)
+    assert re.search(rf"^{name}-triage:$", descriptor, flags=re.M)
+    assert f"{name}-actions-" not in descriptor and "-actions-actions" not in descriptor
+    lcp = json.loads((project / "LCP.json").read_text(encoding="utf-8"))
+    assert lcp["env"]["LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES"] == f"{name}-oaua"
+    assert check(project)[0] == []
