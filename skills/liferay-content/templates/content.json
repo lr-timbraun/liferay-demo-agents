@@ -76,6 +76,10 @@
   "items": [
     {
       "erc": "ACME_NEWS_PLANT_OPENING",
+      "urlTitle": {
+        "en-US": "solar-plant-augsburg",
+        "de-DE": "solarkraftwerk-augsburg"
+      },
       "values": {
         "headline": {
           "en-US": "Acme opens its new solar plant in Augsburg",
