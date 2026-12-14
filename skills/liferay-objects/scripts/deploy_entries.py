@@ -187,7 +187,7 @@ class Entries:
 
     def link(self, entry):
         # By ids: the ERC routes answer 404 (link) and 500 (list) for relationships to system objects such as
-        # L_USER on 2026.Q4.3 (upstream issue in the LDA repository); they work only between custom objects
+        # L_USER on 2026.Q4.3 (upstream issue #253 in the LDA repository); they work only between custom objects
         for relationship, related in entry.get("links", {}).items():
             have = self.linked(entry["erc"], relationship)
             for erc in related:
