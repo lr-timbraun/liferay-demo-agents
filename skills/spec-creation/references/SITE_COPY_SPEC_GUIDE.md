@@ -45,3 +45,19 @@ The names the Site Copy Agent gives everything it specifies, so its specificatio
 *   **Master Page ERC** and **Style Book Key** for the copied site.
 *   **ERC Prefix:** the prefix for new content structures, content items and files (e.g. `ACME_`).
 *   **Spec ID Prefix:** the prefix for the ids of the specifications it drafts (e.g. `SPEC-ACME-`), which the Orchestrator adds to `IMPLEMENTATION_PLAN.md`.
+
+---
+
+## What the Site Copy Agent Drafts, and the Check
+
+The Site Copy Agent writes these specifications into `liferay/specs/site-copy/<scenario-name>/`, each following its own guide and template:
+*   `fragments/<fragment-key>-spec.md`: one fragment spec per copied section, with its fixed fragment key.
+*   `content/<structure-erc>-spec.md`: one CMS content spec per repeating block.
+*   `site-design-spec.md`: the site design spec with the Style Book key of the Naming section.
+*   `pages/<page-erc>-spec.md`: one master page spec and one content page spec per page of the Copy Scope. In the Page Structure table, every fragment key and content structure ERC is written in backticks (`` `acme-hero` ``, `` `ACME_SERVICE` ``).
+
+Before handing back, the agent runs the spec-creation skill's check and fixes every problem it lists, until it prints `OK`:
+```
+python <skill_dir>/scripts/check_site_copy_specs.py liferay/specs/site-copy/<scenario-name>/
+```
+It reports, with file and line: missing, misplaced or empty sections, template placeholders that were not replaced, references to other documents, fragment keys and content structures a page names without a spec, a Style Book key other than the site design spec's, a master page without a spec, and, when this site copy specification is in the scenario folder or next to it, Copy Scope pages without a page spec and names that differ from the Naming section.
