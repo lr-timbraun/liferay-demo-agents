@@ -29,6 +29,12 @@ FIELD_NAME = re.compile(r"^[a-z][A-Za-z0-9]*$")
 LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
 SEPARATOR = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 URL_TITLE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+# The two kinds of CMS structure, by object folder. A file type is a structure whose items are files (Files section
+# of the CMS); Liferay recognizes it by its folder and a required system Attachment field named exactly 'file'
+# (CMSFileTypeUtil.hasFileObjectField).
+FOLDERS = {"content": "L_CMS_CONTENT_STRUCTURES", "file": "L_CMS_FILE_TYPES"}
+FILE_FIELD = "file"
+EXTENSION = re.compile(r"^[a-z0-9]+$")
 # A CMS structure lives in Spaces; without acceptAllGroups, Spaces refuse its items.
 SPACE_SETTINGS = {"domain": "space", "acceptAllGroups": "true"}
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"}
@@ -125,8 +131,24 @@ def validate(data, base_dir):
         problems.add("structure", "is required")
         return problems
     for key in structure:
-        if key not in {"erc", "name", "pluralName", "urlSeparator", "titleField", "fields"}:
+        if key not in {"erc", "kind", "name", "pluralName", "urlSeparator", "titleField", "fields", "fileExtensions"}:
             problems.add("structure", f"unknown property '{key}'")
+    structure_kind = structure.get("kind", "content")
+    if structure_kind not in FOLDERS:
+        problems.add("structure.kind", "must be 'content' (items are texts) or 'file' (each item is a file)")
+    extensions = structure.get("fileExtensions")
+    if extensions is not None:
+        if structure_kind != "file":
+            problems.add("structure.fileExtensions", "only a structure of kind 'file' takes fileExtensions")
+        elif (
+            not isinstance(extensions, list)
+            or not extensions
+            or not all(isinstance(e, str) and EXTENSION.match(e) for e in extensions)
+        ):
+            problems.add(
+                "structure.fileExtensions", "must list lowercase file extensions without a dot: ['pdf', 'docx']"
+            )
+            extensions = None
     erc = structure.get("erc")
     if not isinstance(erc, str) or not ERC.match(erc) or erc.startswith("L_"):
         problems.add(
@@ -149,6 +171,12 @@ def validate(data, base_dir):
         if not isinstance(name, str) or not FIELD_NAME.match(name) or name in RESERVED_FIELDS:
             problems.add(
                 f"{where}.name", f"must be camelCase and not one of Liferay's own fields {sorted(RESERVED_FIELDS)}"
+            )
+        elif name == FILE_FIELD:
+            problems.add(
+                f"{where}.name",
+                "'file' is reserved: a structure of kind 'file' gets its file field from the script; "
+                "name a file field of a content structure differently (e.g. 'attachment')",
             )
         elif name in fields:
             problems.add(f"{where}.name", f"'{name}' is defined twice")
@@ -173,8 +201,18 @@ def validate(data, base_dir):
             problems.add(where, "must be an object")
             continue
         for key in item:
-            if key not in {"erc", "values", "urlTitle", "categories", "tags"}:
+            if key not in {"erc", "file", "values", "urlTitle", "categories", "tags"}:
                 problems.add(where, f"unknown property '{key}'")
+        if structure_kind == "file":
+            path = item.get("file")
+            if not isinstance(path, str) or not path:
+                problems.add(f"{where}.file", "each item of a file type needs its file, next to the content file")
+            elif not (base_dir / path).is_file():
+                problems.add(f"{where}.file", f"file {path} not found next to the content file")
+            elif extensions and Path(path).suffix.lower().lstrip(".") not in extensions:
+                problems.add(f"{where}.file", f"{path} is not one of the structure's fileExtensions {extensions}")
+        elif "file" in item:
+            problems.add(f"{where}.file", "only items of a structure of kind 'file' take a file")
         if not isinstance(item.get("erc"), str) or not ERC.match(item["erc"]):
             problems.add(f"{where}.erc", "must be uppercase letters, digits and '_'")
         if "urlTitle" in item:
@@ -282,15 +320,22 @@ def stored_settings(definition):
 
 
 def definition_changes(definition):
-    """The PATCH that lets a stored structure take URL titles and keeps it a Space structure, or {} when it already
+    """The PATCH that lets a stored structure take URL titles, puts it in the CMS "New" menu and keeps it a Space
+    structure, or {} when it already
     does. The PATCH always carries every setting: Liferay replaces objectDefinitionSettings with the list it is
     sent, and a PATCH without it deletes them all (domain and acceptAllGroups included)."""
     settings = stored_settings(definition)
     wanted = {**settings, **SPACE_SETTINGS}
-    if definition.get("enableFriendlyURLCustomization") and settings == wanted:
+    if (
+        definition.get("enableFriendlyURLCustomization")
+        and definition.get("enableObjectEntryDraft")
+        and settings == wanted
+    ):
         return {}
     return {
         "enableFriendlyURLCustomization": True,
+        # The CMS offers a structure in its "New" menu only with drafts enabled (getCMSObjectDefinitions).
+        "enableObjectEntryDraft": True,
         "objectDefinitionSettings": [{"name": k, "value": v} for k, v in wanted.items()],
     }
 
@@ -304,6 +349,7 @@ class Deployer:
         self.languages = data.get("languages", [self.default])
         self.structure = data["structure"]
         self.fields = {f["name"]: f for f in self.structure["fields"]}
+        self.kind = self.structure.get("kind", "content")
         self.category_ids = {}
 
     def i18n(self, value):
@@ -327,6 +373,23 @@ class Deployer:
             body["objectFieldSettings"] = [{"name": k, "value": v} for k, v in IMAGE_SETTINGS.items()]
         return body
 
+    def file_field_body(self):
+        """The file field of a file type, as the CMS structure builder makes it: locked (system), required."""
+        extensions = self.structure.get("fileExtensions")
+        settings = {**IMAGE_SETTINGS, "acceptedFileExtensions": ", ".join(extensions) if extensions else "*"}
+        settings["maximumFileSize"] = 100
+        return {
+            "name": FILE_FIELD,
+            "label": {underscore(self.default): "File"},
+            "businessType": "Attachment",
+            "DBType": "Long",
+            "required": True,
+            "system": True,
+            "indexed": True,
+            "indexedAsKeyword": False,
+            "objectFieldSettings": [{"name": k, "value": v} for k, v in settings.items()],
+        }
+
     def call(self, method, path, body=None, what=""):
         status, data = self.liferay.request(method, path, body)
         if status not in (200, 201, 204):
@@ -346,16 +409,19 @@ class Deployer:
                 "label": self.i18n(s["name"]),
                 "pluralLabel": self.i18n(s.get("pluralName", s["name"])),
                 "scope": "depot",
-                "objectFolderExternalReferenceCode": "L_CMS_CONTENT_STRUCTURES",
+                "objectFolderExternalReferenceCode": FOLDERS[self.kind],
                 "friendlyURLSeparator": s["urlSeparator"],
                 # As the CMS structure builder does: without it, Liferay ignores an item's URL title and editors
                 # cannot change it.
                 "enableFriendlyURLCustomization": True,
+                # The CMS offers a structure in its "New" menu only with drafts enabled; saved items stay approved.
+                "enableObjectEntryDraft": True,
                 "titleObjectFieldName": s["titleField"],
                 "enableLocalization": any(f.get("translated") for f in s["fields"]),
                 "enableCategorization": True,
                 "objectDefinitionSettings": [{"name": k, "value": v} for k, v in SPACE_SETTINGS.items()],
-                "objectFields": [self.field_body(f) for f in s["fields"]],
+                "objectFields": [self.field_body(f) for f in s["fields"]]
+                + ([self.file_field_body()] if self.kind == "file" else []),
             }
             definition = self.call("POST", OBJECTS, body, f"creating structure '{erc}'")
             print(f"Structure '{erc}' (id {definition.get('id')}) created.")
@@ -367,7 +433,18 @@ class Deployer:
                     f"Error: structure '{erc}' already uses the URL separator '{definition.get('friendlyURLSeparator')}'. "
                     "Changing it breaks every existing item URL; keep the existing one in the file or change it in Liferay deliberately."
                 )
+            stored_kind = next(
+                (k for k, folder in FOLDERS.items() if folder == definition.get("objectFolderExternalReferenceCode")),
+                None,
+            )
+            if stored_kind != self.kind:
+                sys.exit(
+                    f"Error: structure '{erc}' is of kind '{stored_kind}' in Liferay and the file says '{self.kind}'; "
+                    "the kind of a structure cannot change. Keep it, or create a structure with a new ERC."
+                )
             existing = {f["name"]: f for f in definition.get("objectFields") or []}
+            if self.kind == "file":
+                self.update_file_field(definition, existing.get(FILE_FIELD))
             approved = (definition.get("status") or {}).get("label") == "approved"
             problems, updates = plan_field_updates(erc, s["fields"], existing, approved)
             if problems:
@@ -389,7 +466,7 @@ class Deployer:
             changes = definition_changes(definition)
             if changes:
                 self.call("PATCH", f"{OBJECTS}/{definition['id']}", changes, f"updating structure '{erc}'")
-                print(f"Structure '{erc}' updated: it takes the URL title of each item and stores its items in Spaces.")
+                print(f"Structure '{erc}' updated: URL titles, drafts (for the CMS 'New' menu) and Space settings.")
             print(f"Structure '{erc}' up to date.")
         if (definition.get("status") or {}).get("label") != "approved":
             self.call("POST", f"{OBJECTS}/{definition['id']}/publish", what=f"publishing structure '{erc}'")
@@ -397,6 +474,27 @@ class Deployer:
         status, definition = self.liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(erc)}")
         self.definition = definition
         self.rest = definition["restContextPath"]
+
+    def update_file_field(self, definition, stored):
+        """Keeps the accepted extensions of a file type's file field in line with the file."""
+        if stored is None or stored.get("businessType") != "Attachment" or not stored.get("system"):
+            sys.exit(
+                f"Error: file type '{definition['externalReferenceCode']}' has no system 'file' field in Liferay, so the "
+                "CMS does not treat it as a file type; create it again under a new ERC."
+            )
+        wanted = self.file_field_body()["objectFieldSettings"]
+        held = {s["name"]: s.get("value") for s in stored.get("objectFieldSettings") or []}
+        accepted = next(s["value"] for s in wanted if s["name"] == "acceptedFileExtensions")
+        if held.get("acceptedFileExtensions") != accepted:
+            # The PATCH carries every setting: Liferay replaces the list with the one it is sent.
+            settings = [{"name": k, "value": v} for k, v in {**held, "acceptedFileExtensions": accepted}.items()]
+            self.call(
+                "PATCH",
+                f"/o/object-admin/v1.0/object-fields/{stored['id']}",
+                {"objectFieldSettings": settings},
+                "updating the accepted file extensions",
+            )
+            print(f"File type '{definition['externalReferenceCode']}' now accepts: {accepted}.")
 
     # ---- items -----------------------------------------------------------------------------------
 
@@ -445,6 +543,8 @@ class Deployer:
                 url_titles = self.i18n(item["urlTitle"])
                 body["friendlyUrlPath"] = url_titles[underscore(self.default)]
                 body["friendlyUrlPath_i18n"] = url_titles
+            if self.kind == "file":
+                body[FILE_FIELD] = self.image_value(existing.get(FILE_FIELD), item["file"])
             for name, value in item["values"].items():
                 field = self.fields[name]
                 if field["type"] in TRANSLATABLE and field.get("translated"):
@@ -460,33 +560,44 @@ class Deployer:
                 self.grant_guest_view(saved["id"])
             print(f"Item '{item['erc']}' (id {saved['id']}) saved.")
 
+    def stored_content(self, stored):
+        """The bytes of a stored image or file (empty when Liferay sends none), or None when it cannot be read."""
+        if not (isinstance(stored, dict) and stored.get("id")):
+            return None
+        status, document = self.liferay.get(
+            f"/o/headless-delivery/v1.0/documents/{stored['id']}?nestedFields=contentValue"
+        )
+        if status != 200:
+            return None
+        return base64.b64decode(document.get("contentValue") or "")
+
     def image_value(self, stored, path):
-        """Re-uses the stored file when its content is the same as the local file's (every upload creates a new
-        document, and Liferay renames it when the name is taken, so names are not compared); a changed file is
-        uploaded again, also under the same name."""
+        """An image field's or a file type's file: re-uses the stored file when its content is the same as the local
+        file's (every upload creates a new document, and Liferay renames it when the name is taken, so names are not
+        compared); a changed file is uploaded again, also under the same name."""
         file = self.base_dir / path
         content = file.read_bytes()
         if isinstance(stored, dict) and stored.get("id"):
-            status, document = self.liferay.get(
-                f"/o/headless-delivery/v1.0/documents/{stored['id']}?nestedFields=contentValue"
-            )
-            if status != 200:
-                return stored["id"]  # cannot compare: keep the stored file rather than create a duplicate
-            current = document.get("contentValue")
-            if document.get("sizeInBytes") == len(content) and current and base64.b64decode(current) == content:
-                return stored["id"]
-            print(f"Image {file.name} differs from the stored one; uploading it again.")
+            current = self.stored_content(stored)
+            if current is None or current == content:
+                return stored["id"]  # the same, or cannot compare: keep the stored file rather than create a duplicate
+            print(f"File {file.name} differs from the stored one; uploading it again.")
         return {"name": file.name, "fileBase64": base64.b64encode(content).decode()}
 
+    def guest_actions(self):
+        """What guestView grants: VIEW, and for a file type also DOWNLOAD_FILE, without which Liferay gives guests
+        an empty download link (REST file.link.href and pages alike; verified on 2026.Q4.3)."""
+        return {"VIEW", "DOWNLOAD_FILE"} if self.kind == "file" else {"VIEW"}
+
     def grant_guest_view(self, item_id):
-        # PUT replaces the whole permission list, so Guest VIEW is merged into the current one.
+        # PUT replaces the whole permission list, so the Guest actions are merged into the current one.
         status, data = self.liferay.get(f"{self.rest}/{item_id}/permissions")
         if status != 200:
             sys.exit(f"Error: cannot read the permissions of item {item_id} (HTTP {status}).")
         permissions = {p["roleName"]: set(p.get("actionIds") or []) for p in data.get("items", [])}
-        if "VIEW" in permissions.get("Guest", set()):
+        if self.guest_actions() <= permissions.get("Guest", set()):
             return
-        permissions.setdefault("Guest", set()).add("VIEW")
+        permissions.setdefault("Guest", set()).update(self.guest_actions())
         self.call(
             "PUT",
             f"{self.rest}/{item_id}/permissions",
@@ -507,6 +618,10 @@ class Deployer:
                     f"structure field '{name}' has required {stored_fields[name].get('required')}, "
                     f"expected {bool(field.get('required'))}"
                 )
+        if self.definition.get("objectFolderExternalReferenceCode") != FOLDERS[self.kind]:
+            problems.append(f"the structure is not in the CMS folder of kind '{self.kind}' ({FOLDERS[self.kind]})")
+        if not self.definition.get("enableObjectEntryDraft"):
+            problems.append("the structure is not offered in the CMS 'New' menu (enableObjectEntryDraft is off)")
         if not self.definition.get("enableFriendlyURLCustomization"):
             problems.append("the structure does not take URL titles (enableFriendlyURLCustomization is off)")
         settings = stored_settings(self.definition)
@@ -523,6 +638,11 @@ class Deployer:
                 problems.append(f"item '{item['erc']}' cannot be read back")
                 continue
             item_ids.append((item["erc"], stored["id"]))
+            if (
+                self.kind == "file"
+                and self.stored_content(stored.get(FILE_FIELD)) != (self.base_dir / item["file"]).read_bytes()
+            ):
+                problems.append(f"item '{item['erc']}' does not hold the file {item['file']}")
             for name, value in item["values"].items():
                 field = self.fields[name]
                 if field["type"] == "image":
@@ -554,8 +674,9 @@ class Deployer:
             if self.data.get("guestView"):
                 status, permissions = self.liferay.get(f"{self.rest}/{stored['id']}/permissions")
                 guest = next((p for p in (permissions or {}).get("items", []) if p.get("roleName") == "Guest"), None)
-                if not guest or "VIEW" not in guest.get("actionIds", []):
-                    problems.append(f"item '{item['erc']}' is not visible to Guest")
+                missing = self.guest_actions() - set((guest or {}).get("actionIds") or [])
+                if missing:
+                    problems.append(f"item '{item['erc']}' lacks Guest {sorted(missing)}")
         # As the people the demo shows the items to: each item is readable, as pages read it. (The Space's item
         # list answers 403 to guests whatever they may view, so it cannot be the test.)
         rest = self.rest

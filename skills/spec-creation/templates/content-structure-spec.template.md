@@ -14,6 +14,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## 1. Structure Identity
 *   **Structure Name:** [Display name]
+*   **Kind:** [content | file: accepted extensions, e.g. pdf, or any]
 *   **Structure ERC:** [STRUCTURE_ERC]
 *   **Space ERC:** [Space ERC], connected to [site ERCs]
 *   **URL Separator:** [news] (items open at `/web/[site]/[news]/[space friendly URL]/[item URL title]`)
@@ -30,6 +31,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | [item-erc] | [new-plant-opens, or `None`] | [value] | [value] | [CATEGORY_ERC; tag] |
 
 *   **Image Files:** [per item: file name, and source in `liferay/input/` or a description to generate it; or `None`]
+*   **Item Files (file types):** [per item: file name, and source in `liferay/input/` or a description to write it; or `None`]
 
 ## 4. Visibility
 *   **Guest View:** [yes: visitors who are not signed in see the items | no: signed-in users only]

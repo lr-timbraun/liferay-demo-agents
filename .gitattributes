@@ -1,2 +1,5 @@
 # Shell scripts must keep LF line endings to run, also in Windows checkouts
 .githooks/* text eol=lf
+
+# Sample files the skills upload: never convert line endings
+*.pdf binary

@@ -7,7 +7,7 @@ description: Creates or updates CMS content in Spaces - one content structure wi
 
 ## Description
 Content editors publish lives in **Spaces** as items of **CMS content structures** (Liferay's object-based CMS). Two file types, each deployed and verified by a script:
-- A **content file** (`liferay/content/<structure-erc>/content.json`) describes one structure and its items; `scripts/deploy_content.py` creates or extends the structure, publishes it and saves the items.
+- A **content file** (`liferay/content/<structure-erc>/content.json`) describes one structure and its items. A structure is of kind `content` (items are texts, which may carry images and files) or `file` (each item *is* a file with its metadata: it appears in the CMS Files section); `scripts/deploy_content.py` creates or extends the structure, publishes it and saves the items.
 - A **taxonomy file** (`liferay/taxonomy/<slug>/taxonomy.json`) describes the taxonomy of one Space (a vocabulary with its categories, and/or the Space's tags; taxonomy lives only in Spaces); `scripts/deploy_taxonomy.py` saves them.
 
 Both match everything by external reference code, so running a file again updates in place. Presentation is not part of this skill: items appear on pages through display page templates and Collection Displays (page-creation skill).
@@ -15,7 +15,7 @@ Both match everything by external reference code, so running a file again update
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 
 Read the reference and example for the file you write:
-- CMS Content spec: **[references/CONTENT_FILE_REFERENCE.md](references/CONTENT_FILE_REFERENCE.md)**, example **[templates/content.json](templates/content.json)**.
+- CMS Content spec: **[references/CONTENT_FILE_REFERENCE.md](references/CONTENT_FILE_REFERENCE.md)**, examples **[templates/content.json](templates/content.json)** and, for a file type, **[templates/file-type.json](templates/file-type.json)**.
 - Taxonomy spec: **[references/TAXONOMY_FILE_REFERENCE.md](references/TAXONOMY_FILE_REFERENCE.md)**, examples **[templates/taxonomy.json](templates/taxonomy.json)** and **[templates/tags.json](templates/tags.json)**.
 
 Never create structures, items, vocabularies or categories with hand-written API calls: the scripts handle Liferay's pitfalls (Space settings of a structure, translations, image uploads, merged permissions, category trees, content types by label).
@@ -23,7 +23,7 @@ Never create structures, items, vocabularies or categories with hand-written API
 ## Workflow
 
 1. **Write the file** from the specification: every ERC, field, text, category and tag exactly as the spec states. In a content file, the spec's Check As rows go into `checkAs`: the script then checks, as each demo user and as a guest, who sees the items.
-2. **Images (content file):** generate each image the spec describes with the `generate-images` skill (compressed, web-ready) and save it next to the content file under the name the content file uses.
+2. **Images and files (content file):** generate each image the spec describes with the `generate-images` skill (compressed, web-ready) and save it next to the content file under the name the content file uses. The files of a file type come from `liferay/input/` or are written as the spec describes, and are saved next to the content file the same way.
 3. **Validate offline:**
    ```
    python <skill_dir>/scripts/deploy_content.py liferay/content/<structure-erc>/content.json --check
@@ -39,4 +39,4 @@ The Space must exist before a content file is deployed, and the categories its i
 ## Available Resources
 - Scripts: `scripts/deploy_content.py`, `scripts/deploy_taxonomy.py`
 - File formats: `references/CONTENT_FILE_REFERENCE.md`, `references/TAXONOMY_FILE_REFERENCE.md`
-- Examples: `templates/content.json` (with `templates/plant-opening.png`), `templates/taxonomy.json`, `templates/tags.json`
+- Examples: `templates/content.json` (with `templates/plant-opening.png`), `templates/file-type.json` (a file type, with `templates/pump-x200.pdf`), `templates/taxonomy.json`, `templates/tags.json`
