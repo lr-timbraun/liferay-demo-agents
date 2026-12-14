@@ -107,16 +107,26 @@ class Deployer:
                 )
             if self.get(f"{SPACES}/{quote(link['space'])}", "the Space") is None:
                 problems.append(f"Space '{link['space']}' does not exist: deploy its site file first")
-            elif structure is not None:
-                other = [
-                    k for k in self.links_of(structure, link) if k.get("workflowDefinitionName") != self.workflow.name
-                ]
-                if other:
+        problems += self.claimed_elsewhere()
+        return problems
+
+    def claimed_elsewhere(self):
+        """Structures in a Space that another workflow folder of the workspace links too: each run would switch them."""
+        mine = {(link["structure"], link["space"]) for link in self.workflow.links}
+        problems = []
+        for settings in sorted((self.workspace / "liferay" / "workflows").glob("*/workflow.json")):
+            if settings.parent.name == self.workflow.folder.name:
+                continue
+            try:
+                links = json.loads(settings.read_text(encoding="utf-8")).get("links") or []
+            except (OSError, ValueError, AttributeError):
+                continue
+            for link in links:
+                if isinstance(link, dict) and (link.get("structure"), link.get("space")) in mine:
                     problems.append(
-                        f"structure '{link['structure']}' in Space '{link['space']}' is linked to workflow "
-                        f"'{other[0].get('workflowDefinitionName')}' (link {other[0].get('externalReferenceCode')}). "
-                        "Liferay's API cannot switch a link to another workflow reliably (#255): choose this workflow "
-                        "for the structure in the Space's workflow settings, then run this folder again"
+                        f"structure '{link['structure']}' in Space '{link['space']}' is also linked by "
+                        f"{settings.parent.as_posix()}: a structure has one workflow per Space; remove the link "
+                        "from one of the two workflow.json files"
                     )
         return problems
 
@@ -176,8 +186,10 @@ class Deployer:
             )
             verb = "updated" if stored else "created"
             print(f"Workflow '{wf.name}' {verb} and published (id {saved['id']}, version {saved['version']}).")
+        definition = self.stored()
+        self._links = None  # a new version moved this workflow's links: read them again
         for link in wf.links:
-            self.link(link)
+            self.link(link, definition)
 
     def unchanged(self, stored):
         wf = self.workflow
@@ -189,27 +201,46 @@ class Deployer:
             and workflows.same_definition(wf.root, stored.get("content") or "{}")
         )
 
-    def link(self, link):
+    def link(self, link, definition):
+        """Link the structure in the Space to this version, detaching any other link it has (#255)."""
         wf = self.workflow
         structure = self.structure(link["structure"])
-        if self.links_of(structure, link):
-            print(f"Structure '{link['structure']}' in Space '{link['space']}' is linked already.")
-            return
-        stored = self.stored()
-        erc = workflows.link_erc(wf.name, link["space"], link["structure"])
-        self.call(
-            "POST",
-            f"{DEFINITIONS}/by-external-reference-code/{quote(wf.erc)}/workflow-definition-links",
-            {
-                "className": structure["className"],
-                "groupExternalReferenceCode": link["space"],
-                "externalReferenceCode": erc,
-                "workflowDefinitionName": wf.name,
-                "workflowDefinitionVersion": int(stored["version"]),
-            },
-            f"linking structure '{link['structure']}' in Space '{link['space']}'",
+        version = int(definition["version"])
+        where = f"structure '{link['structure']}' in Space '{link['space']}'"
+        rows = self.links_of(structure, link)
+        fit = next(
+            (k for k in rows if workflows.fits(k, structure["className"], link["space"], wf.name, version)), None
         )
-        print(f"Workflow '{wf.name}' linked to structure '{link['structure']}' in Space '{link['space']}' ({erc}).")
+        for row in rows:
+            if row is not fit:
+                self.detach(row, where)
+        if fit is not None:
+            print(f"Workflow '{wf.name}' is linked to {where} already.")
+            return
+        body = {"className": structure["className"], "groupExternalReferenceCode": link["space"]}
+        try:
+            erc = workflows.post_link(
+                self.liferay, definition, body, workflows.link_erc(wf.name, link["space"], link["structure"])
+            )
+        except workflows.LinkError as error:
+            raise Stop(str(error)) from None
+        print(f"Workflow '{wf.name}' (version {version}) linked to {where} ({erc}).")
+
+    def detach(self, row, where):
+        what = f"workflow '{row.get('workflowDefinitionName')}' version {row.get('workflowDefinitionVersion')}"
+        body = workflows.detached(row)
+        if body is None:
+            raise Stop(
+                f"{where} has a link without an external reference code ({what}); choose this workflow in the "
+                "Space's workflow settings, then run this folder again"
+            )
+        self.call(
+            "PUT",
+            f"{WORKFLOW}/workflow-definition-links/by-external-reference-code/{quote(body['externalReferenceCode'])}",
+            body,
+            f"detaching link {body['externalReferenceCode']}",
+        )
+        print(f"Link {body['externalReferenceCode']} ({what}) detached from {where}.")
 
     def links_of(self, structure, link):
         """The links of a structure in a Space, whatever workflow they belong to."""
@@ -248,6 +279,7 @@ class Deployer:
         if not workflows.same_definition(wf.root, stored.get("content") or "{}"):
             problems.append(f"the stored definition (version {stored.get('version')}) differs from workflow.xml")
         version = int(stored.get("version") or 0)
+        self._links = None
         links = self.get(
             f"{DEFINITIONS}/by-external-reference-code/{quote(wf.erc)}/workflow-definition-links?pageSize=500",
             "the workflow's links",
@@ -263,6 +295,13 @@ class Deployer:
                 for k in own
                 if k.get("className") == structure["className"] and k.get("groupExternalReferenceCode") == link["space"]
             ]
+            for other in self.links_of(structure, link):
+                if other.get("workflowDefinitionName") != wf.name:
+                    problems.append(
+                        f"structure '{link['structure']}' in Space '{link['space']}' is also linked to workflow "
+                        f"'{other.get('workflowDefinitionName')}' (link {other.get('externalReferenceCode')}): run this "
+                        "folder without --verify to detach it"
+                    )
             if not match:
                 problems.append(
                     f"workflow '{wf.name}' is not linked to structure '{link['structure']}' in Space '{link['space']}'"

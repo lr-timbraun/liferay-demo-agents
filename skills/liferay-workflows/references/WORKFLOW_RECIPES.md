@@ -318,7 +318,7 @@ Items of a CMS content structure go through review in a Space. The link goes int
 - `structure` is the content structure's ERC (built in, like `L_CMS_BLOG` and `L_CMS_BASIC_WEB_CONTENT`, or one from a content file); `space` is the Space's ERC from the site file. Both must exist.
 - Reviewers have a Space role (`depot`), named by its internal name: `Asset Library Content Reviewer` for "Space Content Reviewer", or a Space role from a role file. Users need the role in that Space (users file).
 - Deploy the workflow after the structure's content: items saved later go through review and stay pending until someone approves them. Demo items that should wait for review are saved after the workflow.
-- A structure has one workflow per Space. The script refuses a link that another workflow already has: Liferay would keep the old version number and send items nowhere.
+- A structure has one workflow per Space. The script switches a structure that another workflow links (for example after the spec changed) and refuses one that another workflow folder of the workspace also lists.
 
 ## Entries in the workflow
 Object entries files (liferay-objects skill) seed entries at different steps by taking transitions by name:

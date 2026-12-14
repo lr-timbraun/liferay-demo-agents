@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import objects, roles
+from lda import objects, roles, workflows
 from lda.objects import DEFINITIONS, PICKLISTS, WORKFLOW
 from lda.rest import Liferay, error_text, quote
 
@@ -29,16 +29,6 @@ TEMPLATE = Path(__file__).resolve().parents[1] / "templates"
 
 class Stop(Exception):
     """A deploy step failed: the message says what to do."""
-
-
-# A workflow link that no longer applies gets this prefix on its class name and an empty workflow name. Liferay has
-# no API to delete a link, and a PUT that names another workflow keeps the link's old version number (#255).
-UNLINKED = "lda.unlinked."
-
-
-def link_site(link):
-    """The site ERC a stored workflow link applies in, or '' for the whole instance."""
-    return (link.get("groupExternalReferenceCode") or "") if int(link.get("groupId") or 0) else ""
 
 
 def plan_workflow_links(places, links, name, version, class_names):
@@ -54,16 +44,7 @@ def plan_workflow_links(places, links, name, version, class_names):
     for erc, body in places:
         site = body.get("groupExternalReferenceCode", "")
         found = next(
-            (
-                link
-                for link in own
-                if link.get("className") == body["className"]
-                and link_site(link) == site
-                and link.get("workflowDefinitionName") == name
-                and int(link.get("workflowDefinitionVersion") or 0) == version
-                and link not in fitting
-            ),
-            None,
+            (x for x in own if workflows.fits(x, body["className"], site, name, version) and x not in fitting), None
         )
         if found is None:
             missing.append((erc, body))
@@ -359,25 +340,19 @@ class Deployer:
         for link in detach:
             self.detach_link(link)
         for erc, body in missing:
-            self.create_link(workflow, erc, body, version)
+            self.create_link(dict(workflow, version=version), erc, body)
         if not detach and not missing:
             print(f"Workflow '{name}' is already linked to '{self.erc}'.")
 
     def detach_link(self, link):
-        erc = link.get("externalReferenceCode")
         what = f"{link.get('workflowDefinitionName')} version {link.get('workflowDefinitionVersion')}"
-        if not erc:
+        body = workflows.detached(link)
+        if body is None:
             raise Stop(
                 f"object '{self.erc}' has a workflow link without an external reference code ({what}); "
                 "remove it in Process Builder > Configuration, then run this file again"
             )
-        body = {
-            "externalReferenceCode": erc,
-            "className": UNLINKED + link["className"],
-            "groupId": int(link.get("groupId") or 0),
-            "workflowDefinitionName": "",
-            "workflowDefinitionVersion": int(link.get("workflowDefinitionVersion") or 0),
-        }
+        erc = body["externalReferenceCode"]
         self.call(
             "PUT",
             f"{WORKFLOW}/workflow-definition-links/by-external-reference-code/{quote(erc)}",
@@ -386,29 +361,13 @@ class Deployer:
         )
         print(f"Workflow link {erc} ({what}) detached from '{self.erc}'.")
 
-    def create_link(self, workflow, erc, body, version):
-        """POST a new link: Liferay keeps the version of an existing link, and a POST never changes one."""
-        name = workflow["name"]
-        for attempt in range(1, 21):
-            candidate = erc if attempt == 1 else f"{erc}_{attempt}"
-            status, data = self.liferay.request(
-                "POST",
-                f"{WORKFLOW}/workflow-definitions/{workflow['id']}/workflow-definition-links",
-                dict(body, externalReferenceCode=candidate, workflowDefinitionVersion=version),
-            )
-            if status == 400 and "already in use" in error_text(data):
-                continue  # a detached link holds this ERC
-            if status not in (200, 201):
-                raise Stop(f"linking workflow '{name}' failed (HTTP {status}): {error_text(data)}")
-            if data.get("workflowDefinitionName") != name or int(data.get("workflowDefinitionVersion") or 0) != version:
-                raise Stop(
-                    f"linking workflow '{name}': Liferay stored link {candidate} as "
-                    f"{data.get('workflowDefinitionName')} version {data.get('workflowDefinitionVersion')}"
-                )
-            where = body.get("groupExternalReferenceCode") or "the whole instance"
-            print(f"Workflow '{name}' (version {version}) linked to '{self.erc}' ({where}).")
-            return
-        raise Stop(f"linking workflow '{name}': every link ERC from {erc} to {erc}_20 is in use")
+    def create_link(self, workflow, erc, body):
+        try:
+            workflows.post_link(self.liferay, workflow, body, erc)
+        except workflows.LinkError as error:
+            raise Stop(str(error)) from None
+        where = body.get("groupExternalReferenceCode") or "the whole instance"
+        print(f"Workflow '{workflow['name']}' (version {workflow['version']}) linked to '{self.erc}' ({where}).")
 
     def grant_guest(self, resource, action, what):
         added = roles.grant(self.liferay, "Guest", resource, [action])
@@ -503,7 +462,7 @@ class Deployer:
             problems.append(
                 f"object '{self.erc}' has another workflow link ({link.get('externalReferenceCode')}: "
                 f"{link.get('workflowDefinitionName')} version {link.get('workflowDefinitionVersion')}, "
-                f"{link.get('className')}, {link_site(link) or 'the whole instance'}); entries may skip the workflow "
+                f"{link.get('className')}, {workflows.link_site(link) or 'the whole instance'}); entries may skip the workflow "
                 "or wait without a task: run this file without --verify to detach it"
             )
         return problems
