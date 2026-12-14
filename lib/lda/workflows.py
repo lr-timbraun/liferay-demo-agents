@@ -38,7 +38,10 @@ STATUSES = {
     6: "incomplete",
     7: "scheduled",
 }
-ROLE_TYPES = {"regular", "site", "organization", "account", "depot"}
+ROLE_TYPES = {"regular", "site", "depot"}
+# Accepted by Liferay, but a task of an object entry assigned to such a role gets no assignee (checked on 2026.Q4.3):
+# entries carry no organization or account context for the role.
+REFUSED_ROLE_TYPES = {"organization", "account"}
 NOTIFICATION_TYPES = {"email", "user-notification"}
 TEMPLATE_LANGUAGES = {"text", "freemarker"}
 SCALES = {"second", "minute", "hour", "day", "week", "month", "year"}
@@ -465,7 +468,13 @@ def _validate_values(element, tag, at, problems, context):
             problems.add(at, "names nobody: add <assignees/>, <user/>, <user> with <email-address>, or <roles>")
     if tag == "role":
         role_type = text(element, "role-type")
-        if role_type is not None and role_type not in ROLE_TYPES:
+        if role_type in REFUSED_ROLE_TYPES:
+            problems.add(
+                at,
+                f"{role_type} roles get no task: Liferay assigns an object entry's task to nobody for them. Use a "
+                "regular role (or a site role for site-scoped objects, a depot role for Spaces)",
+            )
+        elif role_type is not None and role_type not in ROLE_TYPES:
             problems.add(at, f"<role-type> '{role_type}' must be one of {', '.join(sorted(ROLE_TYPES))}")
         auto = text(element, "auto-create")
         if auto is not None and auto not in ("true", "false"):

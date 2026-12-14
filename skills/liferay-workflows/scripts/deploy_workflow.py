@@ -89,7 +89,8 @@ class Deployer:
         problems = []
         wanted = workflows.named_roles(root)
         if wanted:
-            data = self.get(f"{ROLES}?pageSize=500", "Liferay's roles") or {}
+            # Without types the roles API leaves out account roles (type 6); a list needs repeated parameters.
+            data = self.get(f"{ROLES}?pageSize=500&types=1&types=2&types=3&types=5&types=6", "Liferay's roles") or {}
             problems += workflows.role_problems(wanted, data.get("items") or [])
         for email in workflows.named_users(root):
             if self.get(f"{USERS}/by-email-address/{quote(email)}", f"user {email}") is None:

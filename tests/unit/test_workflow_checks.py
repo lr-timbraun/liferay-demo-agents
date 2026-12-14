@@ -306,6 +306,12 @@ def test_role_type_value():
     only(check(edited("<role-type>regular</role-type>", "<role-type>space</role-type>")), "<role-type> 'space'")
 
 
+@pytest.mark.parametrize("role_type", ["organization", "account"])
+def test_role_types_without_assignee(role_type):
+    xml = edited("<role-type>regular</role-type>", f"<role-type>{role_type}</role-type>")
+    only(check(xml), "assigns an object entry's task to nobody")
+
+
 def test_user_by_email_only():
     xml = edited("<roles>", "<user><screen-name>anna</screen-name></user><roles>")
     only(check(xml), "<email-address>")
