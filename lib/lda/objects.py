@@ -634,22 +634,27 @@ def take_transition(liferay, erc, entry_id, transition, attempts=15):
     """Takes a workflow transition on an entry's open task as the calling user (the admin); returns a report line.
 
     The task is found through the task search by the entry's id (the task's objectReviewed.id); the search reads
-    the search index, which lags a few seconds behind a new or updated entry."""
-    task = None
+    the search index, which lags a few seconds behind a new or updated entry. In a parallel review (a fork) the
+    entry has several open tasks at once: the one that offers the transition is taken."""
+    items = None
     for attempt in range(attempts):
         status, data = liferay.request(
-            "POST", f"{WORKFLOW}/workflow-tasks?pageSize=5", {"assetPrimaryKeys": [entry_id], "completed": False}
+            "POST", f"{WORKFLOW}/workflow-tasks?pageSize=20", {"assetPrimaryKeys": [entry_id], "completed": False}
         )
         items = data.get("items") if status == 200 and isinstance(data, dict) else None
         if items:
-            task = items[0]
             break
         if attempt < attempts - 1:
             time.sleep(2)
-    if task is None:
+    if not items:
         raise WorkflowError(
             f"entry '{erc}' has no open workflow task, so '{transition}' cannot be taken; "
             "is the object's workflow linked (run its definition file)?"
+        )
+    task = choose_task(liferay, items, transition) if len(items) > 1 else items[0]
+    if task is None:
+        raise WorkflowError(
+            f"entry '{erc}': none of its open tasks ({', '.join(t['name'] for t in items)}) offers '{transition}'"
         )
     status, data = liferay.request("POST", f"{WORKFLOW}/workflow-tasks/{task['id']}/assign-to-me", {})
     if status != 200:
@@ -665,3 +670,15 @@ def take_transition(liferay, erc, entry_id, transition, attempts=15):
             f"entry '{erc}': transition '{transition}' from task '{task['name']}' was refused (HTTP {status}): {detail}"
         )
     return f"Entry '{erc}': {task['name']} -> {transition}."
+
+
+def choose_task(liferay, tasks, transition):
+    """The open task that offers a transition, by the task names Liferay's next-transitions lists (None if none)."""
+    status, data = liferay.request(
+        "POST", f"{WORKFLOW}/workflow-tasks/next-transitions", {"workflowTaskIds": [t["id"] for t in tasks]}
+    )
+    offering = set()
+    for group in (data or {}).get("workflowTaskTransitions") or [] if status == 200 else []:
+        if any(t.get("name") == transition for t in group.get("transitions") or []):
+            offering.add(group.get("workflowTaskName"))
+    return next((t for t in tasks if t["name"] in offering), None)

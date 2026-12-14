@@ -18,6 +18,7 @@ import argparse
 import base64
 import json
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
@@ -277,6 +278,12 @@ class Entries:
             if expected is None and not entry.get("transitions"):
                 expected = "pending" if has_workflow else "approved"
             found = (stored.get("status") or {}).get("label")
+            # Liferay sets the status a moment after the last transition (after a join, for example).
+            for _ in range(5 if expected and found == "pending" and expected != "pending" else 0):
+                time.sleep(2)
+                found = ((self.get(erc) or {}).get("status") or {}).get("label")
+                if found == expected:
+                    break
             if expected and found != expected:
                 problems.append(f"entry '{erc}' is {found}, expected {expected}")
         return problems
