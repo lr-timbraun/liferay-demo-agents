@@ -32,6 +32,8 @@ Never create structures, items, vocabularies or categories with hand-written API
    Fix every reported problem; the scripts list them all at once.
 4. **Deploy** (from the workspace root), the same commands without `--check`. Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message, do not work around it with manual API calls.
 
+**Item pages:** an item opens at its own URL only on a site that is connected to the Space and has a display page template for the structure, marked as the default for it (`"default": true`, page-creation skill). When the spec says items need their own page (a "read more" link, a detail page, a link in a menu or email), make sure that display page template is planned as its own page task; the content file alone gives items no page. Items shown only in Collection Displays or mapped fields need no display page template.
+
 The Space must exist before a content file is deployed, and the categories its items use must exist before the items are saved: if they do not, the script deploys the structure and stops, so the taxonomy can be deployed and the content file run again.
 
 ## Available Resources
