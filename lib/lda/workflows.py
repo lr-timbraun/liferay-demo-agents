@@ -339,6 +339,7 @@ def _validate_element(element, at, problems, context):
     if tag in TEXT:
         if len(element):
             problems.add(at, f"<{tag}> holds text only, not elements")
+        _validate_values(element, tag, at, problems, context)
         return
     order, required, repeats = GRAMMAR[tag]
     found = []
