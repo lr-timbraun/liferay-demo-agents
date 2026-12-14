@@ -231,6 +231,8 @@ _TEMPLATE_APPLICATION_CLASS = "ClaimsActionsApplication"
 _TEMPLATE_TITLE = "ACME Claims Actions"
 #: Display names of the templates' example functions; a project that still has them hasn't replaced the examples.
 TEMPLATE_EXAMPLE_NAMES = {"ACME Claim Triage", "ACME Claim Auto Approval", "ACME Claim Amount Limit"}
+# The template's example custom route (no client-extension.yaml entry: a custom element calls it directly).
+TEMPLATE_EXAMPLE_ROUTES = {"/claims/estimate"}
 _SKIPPED_PARTS = {".gradle", "bin", "build", "dist", "node_modules", "__pycache__"}
 _JAVA_KEYWORDS = set(
     "abstract assert boolean break byte case catch char class const continue default do double else enum extends "
@@ -472,6 +474,17 @@ def consistency_problems(project, descriptor_text, lcp):
                 f"objectValidationRule '{erc}' is not wired to an object in object-validation-rules.json: it does "
                 "nothing until it is"
             )
+    for path in sorted(routes & TEMPLATE_EXAMPLE_ROUTES):
+        warnings.append(
+            f"the code still serves the template's example custom route {path}: replace it with the spec's route or "
+            "delete it"
+        )
+    custom = routes - {entry.get("resourcePath") for entry in functions.values()} - {readiness}
+    if not functions and not custom:
+        problems.append(
+            "the project serves nothing but its readiness path: declare an objectAction, workflowAction or "
+            "objectValidationRule in client-extension.yaml, or serve a custom route a custom element calls"
+        )
     for erc, entry in functions.items():
         if entry.get("name") in TEMPLATE_EXAMPLE_NAMES:
             warnings.append(

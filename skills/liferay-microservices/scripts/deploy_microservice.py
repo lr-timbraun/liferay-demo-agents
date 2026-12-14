@@ -82,10 +82,6 @@ def validate(project):
     descriptor = (project / "client-extension.yaml").read_text(encoding="utf-8")
     if "type: oAuthApplicationUserAgent" not in descriptor:
         problems.append("client-extension.yaml needs an oAuthApplicationUserAgent (the actions authenticate with it)")
-    if not re.search(r"type: (objectAction|workflowAction|objectValidationRule|notificationType)", descriptor):
-        problems.append(
-            "client-extension.yaml declares no objectAction, workflowAction, objectValidationRule or notificationType"
-        )
     if ".serviceAddress:" not in descriptor:
         problems.append("the oAuthApplicationUserAgent needs a .serviceAddress line")
     if "curl" not in (project / "Dockerfile").read_text(encoding="utf-8"):
@@ -267,8 +263,23 @@ def reachable_from_liferay(meta, address, readiness):
     return result.returncode == 0, (result.stderr or result.stdout).strip()[:200]
 
 
+def wait_for_routes(workspace, name, since, timeout=120):
+    """Waits until Liferay has written the application's routes (routes/default/<project>) at or after `since`."""
+    folder = workspace / "routes" / "default" / name
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if folder.is_dir() and any(f.is_file() and f.stat().st_mtime >= since - 2 for f in folder.iterdir()):
+            return True
+        time.sleep(5)
+    return False
+
+
 def verify(project, lcp):
-    """--verify: reachability and scope grants after a Liferay start; redeploys the zip when grants are missing."""
+    """
+    --verify: scope grants, routes and reachability after a Liferay start. Order matters (#217): redeploying the zip
+    for missing grants makes Liferay write the extension's routes again, so the routes are repaired and the container
+    restarted only after that, and reachability is checked last, on the container that holds the final routes.
+    """
     workspace = Path.cwd()
     meta = ldm.read_meta()
     name = project.name
@@ -276,16 +287,7 @@ def verify(project, lcp):
     address = f"{service}:{lcp['loadBalancer']['targetPort']}"
     readiness = lcp["readinessProbe"]["httpGet"]["path"]
     drop_old_image_override(workspace)
-    repair_routes(workspace)
-    restart_if_stale(workspace, service, name)
     problems = []
-    ok, detail = reachable_from_liferay(meta, address, readiness)
-    print(f"{'ok   ' if ok else 'FAIL '} Liferay reaches {address}{readiness}" + ("" if ok else f": {detail}"))
-    if not ok:
-        problems.append(
-            f"Liferay cannot reach {address}{readiness} (container {service}: `docker ps`, `docker logs {service}`); "
-            "workflow runs started meanwhile stay pending at their action node"
-        )
     missing = grant_problems(meta, project)
     if missing:
         print("Missing OAuth scope grants (Liferay registered the application before the object APIs were up):")
@@ -302,6 +304,7 @@ def verify(project, lcp):
         )
         if source is None:
             fail(f"no {name}.zip to redeploy; run this script without --verify")
+        redeployed_at = time.time()
         if source != deployed:
             shutil.copyfile(source, deployed)
         else:
@@ -317,8 +320,20 @@ def verify(project, lcp):
             problems += missing
         else:
             print("ok    scope grants repaired")
+            if not wait_for_routes(workspace, name, redeployed_at):
+                print(f"Warning: Liferay has not rewritten routes/default/{name} since the redeploy; checking anyway.")
     else:
         print("ok    every OAuth scope is granted")
+    # After the last write of the routes (Liferay's start, or the redeploy above).
+    repair_routes(workspace)
+    restart_if_stale(workspace, service, name)
+    ok, detail = reachable_from_liferay(meta, address, readiness)
+    print(f"{'ok   ' if ok else 'FAIL '} Liferay reaches {address}{readiness}" + ("" if ok else f": {detail}"))
+    if not ok:
+        problems.append(
+            f"Liferay cannot reach {address}{readiness} (container {service}: `docker ps`, `docker logs {service}`); "
+            "workflow runs started meanwhile stay pending at their action node"
+        )
     if problems:
         print(f"Error: microservice '{name}' is not ready:")
         for problem in problems:
@@ -466,9 +481,13 @@ def new_project(workspace, name, stack, title):
         sys.exit(1)
     relative = target.relative_to(workspace).as_posix()
     print(f"Created {relative} ({stack}): OAuth application '{name}-oaua', LCP id '{lcp['id']}'.")
-    print("It holds the template's example functions; object-actions.json and object-validation-rules.json are empty.")
     print(
-        "Next: replace the examples with the spec's functions (code route + client-extension.yaml entry), list the "
+        "It holds the template's example functions and custom route (/claims/estimate); object-actions.json and "
+        "object-validation-rules.json are empty."
+    )
+    print(
+        "Next: replace the examples with the spec's functions (code route + client-extension.yaml entry) and custom "
+        "routes (code route only), list the "
         f"object events and validation rules, then run this script on {relative} with --check, then without it."
     )
 
