@@ -1,0 +1,25 @@
+{
+  "externalReferenceCode": "ACME_TICKET",
+  "name": "AcmeTicket",
+  "label": {
+    "en_US": "Acme Ticket"
+  },
+  "pluralLabel": {
+    "en_US": "Acme Tickets"
+  },
+  "scope": "company",
+  "panelCategoryKey": "control_panel.object",
+  "titleObjectFieldName": "title",
+  "objectFields": [
+    {
+      "name": "title",
+      "label": {
+        "en_US": "Title"
+      },
+      "businessType": "Text",
+      "required": true,
+      "indexed": true,
+      "indexedAsKeyword": false
+    }
+  ]
+}

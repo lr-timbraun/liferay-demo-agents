@@ -6,6 +6,7 @@ demo day.
   python <skill_dir>/scripts/demo_day.py                                  Every liferay/objects/*/demo-day.json.
   python <skill_dir>/scripts/demo_day.py liferay/objects/<erc>/demo-day.json
   python <skill_dir>/scripts/demo_day.py --check                          Validate the files offline.
+  python <skill_dir>/scripts/demo_day.py --verify                         Compare with today, write nothing.
 
 Run it from the workspace root before the demo (it is listed in the storyboard's "Before the Demo"). Each object
 that has time-relative entries has a demo-day file:
@@ -27,6 +28,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import objects
 from lda.rest import Liferay, error_text, quote
 
 DEFINITIONS = "/o/object-admin/v1.0/object-definitions/by-external-reference-code"
@@ -71,6 +73,19 @@ def load(path):
     return data, problems
 
 
+def transitions(path):
+    """entry ERC -> the workflow steps the entries file next to the demo-day file lists for it."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {
+        e["erc"]: e["transitions"]
+        for e in data.get("entries") or []
+        if isinstance(e, dict) and isinstance(e.get("erc"), str) and isinstance(e.get("transitions"), list)
+    }
+
+
 def resolve(value, business_type, time_storage, today):
     """The API value for a relative date: Date fields get a date, DateTime fields a UTC timestamp."""
     sign, days, hour, minute = VALUE.match(value).groups()
@@ -86,8 +101,8 @@ def resolve(value, business_type, time_storage, today):
     return text, text[:16]
 
 
-def apply(liferay, data, today):
-    """Updates one object's entries. Returns (changed count, problems)."""
+def apply(liferay, data, today, write=True):
+    """Updates one object's entries (with write=False only compares them). Returns (changed count, problems)."""
     problems = []
     status, definition = liferay.get(f"{DEFINITIONS}/{quote(data['object'])}")
     if status != 200:
@@ -123,6 +138,11 @@ def apply(liferay, data, today):
         if status != 200:
             problems.append(f"entry '{erc}' of '{data['object']}' does not exist (HTTP {status})")
             continue
+        if not write:
+            for name, value in expected.items():
+                if not str(before.get(name) or "").startswith(value):
+                    problems.append(f"entry '{erc}': {name} is {before.get(name)}, expected {value}")
+            continue
         status, saved = liferay.request("PATCH", path, body)
         if status != 200:
             problems.append(f"entry '{erc}': Liferay rejected the dates (HTTP {status}): {error_text(saved)}")
@@ -136,9 +156,21 @@ def apply(liferay, data, today):
                 problems.append(f"entry '{erc}': {name} is {after.get(name)}, expected {value}")
         was, now = (before.get("status") or {}).get("label"), (after.get("status") or {}).get("label")
         if was != now:
+            # Every update of an entry restarts its workflow: take the steps its entries file lists again
+            transitions = data.get("transitions", {}).get(erc, [])
+            try:
+                for transition in transitions:
+                    print(objects.take_transition(liferay, erc, after["id"], transition))
+            except objects.WorkflowError as error:
+                problems.append(str(error))
+                continue
+            if transitions:
+                status, after = liferay.get(path)
+                now = (after.get("status") or {}).get("label")
+        if was != now:
             problems.append(
-                f"entry '{erc}': its workflow status changed from {was} to {now}; Liferay started the workflow "
-                f"again, so take this entry out of the demo-day file and restore the LDM snapshot"
+                f"entry '{erc}': the update restarted its workflow ({was} -> {now}); list the workflow steps of the "
+                "entry as 'transitions' in the entries file next to the demo-day file, or restore the LDM snapshot"
             )
         changed += 1
     return changed, problems
@@ -147,7 +179,9 @@ def apply(liferay, data, today):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", nargs="*", help="demo-day files (default: liferay/objects/*/demo-day.json)")
-    parser.add_argument("--check", action="store_true", help="validate the files offline, without Liferay")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate the files offline, without Liferay")
+    mode.add_argument("--verify", action="store_true", help="compare the dates with today and write nothing")
     args = parser.parse_args()
     paths = [Path(f) for f in args.files] or sorted(Path("liferay/objects").glob("*/demo-day.json"))
     if not paths:
@@ -158,6 +192,7 @@ def main():
         data, found = load(path)
         problems += found
         if data:
+            data["transitions"] = transitions(Path(path).parent / "entries.json")
             loaded.append(data)
     if problems:
         print(f"Error: {len(problems)} problem(s):")
@@ -170,15 +205,21 @@ def main():
         return
     liferay, today, total = Liferay(), datetime.date.today(), 0
     for data in loaded:
-        changed, found = apply(liferay, data, today)
+        changed, found = apply(liferay, data, today, write=not args.verify)
         total += changed
         problems += found
-        print(f"Object '{data['object']}': {changed} of {len(data['entries'])} entries moved to {today.isoformat()}.")
+        if not args.verify:
+            print(
+                f"Object '{data['object']}': {changed} of {len(data['entries'])} entries moved to {today.isoformat()}."
+            )
     if problems:
         print(f"Error: {len(problems)} problem(s):")
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
+    if args.verify:
+        print(f"All {count} entries have their dates relative to {today.isoformat()}. Nothing was changed.")
+        return
     print(f"Demo day ready: {total} entries now have dates relative to {today.isoformat()}.")
 
 
