@@ -125,10 +125,7 @@ Checked against Liferay's source and on Liferay 2026.Q4.
 - `objectEntryDTO<ObjectName>` is the entry as its REST API returns it, with the fields under `properties`. For a system object the key is `model<Name>` (e.g. `modelUser`).
 - For `onAfterUpdate`, the previous values come as `originalObjectEntry.values` (and `originalObjectEntryDTO<ObjectName>`).
 
-Write back with the object's REST API, e.g. `portal.patch(f"/o/c/claims/{payload['classPK']}", {...})`. Avoid loops:
-
-- An `onAfterUpdate` action that updates its own entry triggers itself again. Check a field before writing.
-- On an object with a workflow, every write-back starts a new workflow run on the entry, which calls its workflow actions again.
+Write back with the object's REST API, e.g. `portal.patch(f"/o/c/claims/{payload['classPK']}", {...})`, following the [callback rules](#callback-rules).
 
 **Workflow action:**
 
@@ -150,6 +147,39 @@ Write back with the object's REST API, e.g. `portal.patch(f"/o/c/claims/{payload
 - To complete the task, POST `{"transitionName": "<transition>"}` to `transitionURL`, a relative path that `portal.post` handles.
 - The templates call only the configured Liferay. An absolute URL to another host is refused with HTTP 400 before the caller's token is sent; keep that check when you adapt them.
 - The transition shows in Liferay a moment after the service takes it.
+
+## Callback rules
+
+A write back to Liferay can make Liferay call this service again before it answers: the entry's validation rules, its `onAfterUpdate` actions, and on an object with a workflow a new workflow run with its workflow actions. In a demo project this deadlocked a service, restarted workflows in a loop, and lost two child entries' updates because the parent's PATCH waited longer than the 30 s timeout the template had then. Both templates follow four rules; keep them when you adapt the code:
+
+1. **Do the work on a worker pool and answer at once.** Liferay doesn't use the answer of an object or workflow action, so the route checks the token, hands the work over and returns. Liferay's request then never waits for this service's calls back, and a nested call from Liferay finds a free request thread. Validation rules stay synchronous: Liferay needs their answer, and they never call back.
+   - Python: `liferay.run_later("<what>", function, *args)` (pool size `LIFERAY_WORKERS`, default 8).
+   - Spring Boot: `ActionWorkers.run("<what>", () -> ...)` (pool size `liferay.action.workers`, default 8).
+
+   Failures are logged as `<what> failed`, with the error: the log is the only signal anyway (see [What Liferay does with your answer](#what-liferay-does-with-your-answer)).
+2. **Guard against loops.** Skip the update your own write caused, and write only values that change:
+   - `own_update(payload, {"priority"})` (Java: `LoopGuard.ownUpdate`) is true for an `onAfterUpdate` that changed nothing but the fields the handler writes, by comparing `objectEntry.values` with `originalObjectEntry.values` (picklists by key). A user's edit of any other field runs the handler again.
+   - `changes(values, {"priority": priority})` (Java: `LoopGuard.changes`) keeps only the fields whose value differs; write nothing when it is empty. This also stops workflow loops: every write to an entry under a workflow starts a new workflow run, which calls the workflow action again, which then finds nothing to change.
+3. **Write the parent entry last.** When a handler updates child entries and their parent, write the children first. The parent's write can start its workflow and actions, which read the children; written first, they read the old values, and the parent's request waits for all of it.
+4. **Wait long enough for Liferay.** A write's answer can include Liferay's nested calls. The Python template waits up to 120 s for an answer (`LIFERAY_READ_TIMEOUT`). Liferay's Spring Boot library waits without a limit; rule 1 keeps that off Liferay's request.
+
+```python
+@app.post("/orders/approve")
+def approve_order(request: Request, payload: Annotated[dict, Body()]):
+    token, claims, portal = liferay.verify(request)
+    if liferay.own_update(payload, {"approvalStatus"}):
+        return {"status": "skipped"}
+    liferay.run_later(f"ACTION approve order {payload['classPK']}", approve, portal, payload)
+    return {"status": "accepted"}
+
+
+def approve(portal, payload):
+    for line in portal.get(f"/o/c/orders/{payload['classPK']}/orderToLines")["items"]:
+        portal.patch(f"/o/c/orderlines/{line['id']}", {"approved": True})  # children first
+    update = liferay.changes(payload["objectEntry"]["values"], {"approvalStatus": "approved"})
+    if update:
+        portal.patch(f"/o/c/orders/{payload['classPK']}", update)  # the parent last
+```
 
 ## Validation rules
 

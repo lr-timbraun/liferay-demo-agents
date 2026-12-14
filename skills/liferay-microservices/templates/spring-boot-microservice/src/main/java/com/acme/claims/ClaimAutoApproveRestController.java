@@ -24,10 +24,16 @@ import org.springframework.web.bind.annotation.RestController;
  * The token belongs to the task's first assignee when that is a user (an empty user assignment
  * in the workflow definition assigns the creator), otherwise to default-service-account.
  * Only this Liferay's own origin is ever called: a transitionURL pointing anywhere else is refused.
+ * The transition runs on ActionWorkers, off Liferay's request (MICROSERVICE_GUIDE.md, "Callback
+ * rules").
  */
 @RequestMapping("/claims/auto-approve")
 @RestController
 public class ClaimAutoApproveRestController extends BaseRestController {
+
+	public ClaimAutoApproveRestController(ActionWorkers actionWorkers) {
+		_actionWorkers = actionWorkers;
+	}
 
 	@PostMapping
 	public ResponseEntity<String> post(
@@ -63,13 +69,19 @@ public class ClaimAutoApproveRestController extends BaseRestController {
 			);
 		}
 
-		post(
-			"Bearer " + jwt.getTokenValue(), "{\"transitionName\": \"approve\"}",
-			transitionURI);
+		Object entryClassPK = payload.get("entryClassPK");
+		String token = jwt.getTokenValue();
 
-		_log.info(
-			"WORKFLOW claim " + payload.get("entryClassPK") +
-				" approved automatically");
+		_actionWorkers.run(
+			"WORKFLOW claim " + entryClassPK,
+			() -> {
+				post(
+					"Bearer " + token, "{\"transitionName\": \"approve\"}",
+					transitionURI);
+
+				_log.info(
+					"WORKFLOW claim " + entryClassPK + " approved automatically");
+			});
 
 		return ResponseEntity.ok("{}");
 	}
@@ -119,5 +131,7 @@ public class ClaimAutoApproveRestController extends BaseRestController {
 
 	private static final Log _log = LogFactory.getLog(
 		ClaimAutoApproveRestController.class);
+
+	private final ActionWorkers _actionWorkers;
 
 }

@@ -117,3 +117,66 @@ def test_cors_allows_the_instance_domains(origin):
 )
 def test_cors_refuses_other_origins(origin):
     assert liferay.allowed_origin(origin, DOMAINS) is None
+
+
+# ---- Callback rules (#17) ----------------------------------------------------------------------------------------
+
+
+def update(values, original):
+    return {
+        "objectActionTriggerKey": "onAfterUpdate",
+        "objectEntry": {"values": values},
+        "originalObjectEntry": {"values": original},
+    }
+
+
+def test_own_update_skips_a_change_of_only_the_written_fields():
+    payload = update({"claimedAmount": 5000, "priority": "high"}, {"claimedAmount": 5000, "priority": ""})
+    assert liferay.own_update(payload, {"priority"})
+
+
+def test_own_update_runs_for_a_change_of_another_field():
+    payload = update({"claimedAmount": 20000, "priority": "high"}, {"claimedAmount": 5000, "priority": "high"})
+    assert not liferay.own_update(payload, {"priority"})
+
+
+def test_own_update_compares_picklist_keys():
+    payload = update({"priority": {"key": "high", "name": "High"}}, {"priority": {"key": "high", "name": "Hoch"}})
+    assert liferay.changed_fields(payload) == set()
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"objectActionTriggerKey": "onAfterAdd", "objectEntry": {"values": {"priority": "high"}}},
+        {"objectActionTriggerKey": "onAfterUpdate", "objectEntry": {"values": {"priority": "high"}}},
+    ],
+)
+def test_own_update_never_skips_without_an_update_and_its_original(payload):
+    assert not liferay.own_update(payload, {"priority"})
+
+
+def test_changes_keeps_only_differing_fields():
+    values = {"priority": {"key": "high"}, "status": "open"}
+    assert liferay.changes(values, {"priority": "high", "status": "closed"}) == {"status": "closed"}
+    assert liferay.changes(values, {"priority": "high"}) == {}
+
+
+def test_run_later_logs_failures_and_keeps_running(caplog, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr(liferay, "WORKERS", ThreadPoolExecutor(max_workers=1))
+    done = []
+
+    def broken():
+        raise RuntimeError("boom")
+
+    liferay.run_later("broken action", broken)
+    liferay.run_later("working action", done.append, 1)
+    liferay.WORKERS.shutdown(wait=True)
+    assert done == [1]
+    assert "broken action failed" in caplog.text
+
+
+def test_calls_back_wait_longer_than_thirty_seconds():
+    assert liferay.READ_TIMEOUT >= 120
