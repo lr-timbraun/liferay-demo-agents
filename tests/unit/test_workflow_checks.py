@@ -454,3 +454,76 @@ def test_end_state_needs_terminal():
 
 def test_metadata_must_be_json():
     only(check(edited('{"xy": [450, 250]}', "xy 450 250")), "must be JSON")
+
+
+# ---- structure links (#255) ----------------------------------------------------------------------------------------
+
+BLOG = "com.liferay.object.model.ObjectDefinition#B1O9"
+
+
+class FakeFolder:
+    def __init__(self, name, links):
+        self.name, self.links, self.folder = name, links, pathlib.Path("liferay/workflows") / name
+
+
+class FakeLinkApi:
+    """Answers the calls of Deployer.link(); holds ERCs of detached links."""
+
+    def __init__(self, links, taken=()):
+        self.links, self.taken, self.calls = links, set(taken), []
+
+    def get(self, path):
+        if "/object-definitions/" in path:
+            return 200, {"className": BLOG}
+        if path.endswith("workflow-definitions?pageSize=200"):
+            return 200, {"items": [{"id": 1}]}
+        return 200, {"items": self.links}
+
+    def request(self, method, path, body=None):
+        self.calls.append((method, body["externalReferenceCode"], body["workflowDefinitionName"]))
+        if method == "POST" and body["externalReferenceCode"] in self.taken:
+            return 400, {"title": "This external reference code is already in use."}
+        return 200, body
+
+
+def space_link(erc, name, version):
+    return {"externalReferenceCode": erc, "className": BLOG, "groupId": 7, "groupExternalReferenceCode": "ACME_SPACE",
+            "workflowDefinitionName": name, "workflowDefinitionVersion": version}  # fmt: skip
+
+
+def link_calls(links, taken=()):
+    liferay = FakeLinkApi(links, taken)
+    folder = FakeFolder("blog-review", [{"structure": "L_CMS_BLOG", "space": "ACME_SPACE"}])
+    deployer = deploy_workflow.Deployer(liferay, folder)
+    deployer.link(folder.links[0], {"id": 2, "name": "blog-review", "version": 4})
+    return liferay.calls
+
+
+def test_structure_link_switches_from_another_workflow():
+    calls = link_calls([space_link("OLD_LINK", "old-review", 3)], taken={"BLOG_REVIEW_ACME_SPACE_L_CMS_BLOG"})
+    assert calls == [
+        ("PUT", "OLD_LINK", ""),
+        ("POST", "BLOG_REVIEW_ACME_SPACE_L_CMS_BLOG", "blog-review"),
+        ("POST", "BLOG_REVIEW_ACME_SPACE_L_CMS_BLOG_2", "blog-review"),
+    ]
+
+
+def test_structure_link_unchanged_writes_nothing():
+    assert link_calls([space_link("BLOG_REVIEW_ACME_SPACE_L_CMS_BLOG", "blog-review", 4)]) == []
+
+
+def test_structure_link_with_a_stale_version_is_replaced():
+    calls = link_calls([space_link("BLOG_REVIEW_ACME_SPACE_L_CMS_BLOG", "blog-review", 3)])
+    assert [c[0] for c in calls] == ["PUT", "POST"]
+
+
+def test_two_folders_linking_one_structure_are_refused(tmp_path):
+    for name in ("blog-review", "blog-fast-track"):
+        folder = tmp_path / "liferay/workflows" / name
+        folder.mkdir(parents=True)
+        links = [{"structure": "L_CMS_BLOG", "space": "ACME_SPACE"}]
+        (folder / "workflow.json").write_text(json.dumps({"title": {"en_US": name}, "links": links}), encoding="utf-8")
+    folder = FakeFolder("blog-review", [{"structure": "L_CMS_BLOG", "space": "ACME_SPACE"}])
+    only(deploy_workflow.Deployer(None, folder, tmp_path).claimed_elsewhere(), "blog-fast-track")
+    other = FakeFolder("blog-review", [{"structure": "L_CMS_BASIC_WEB_CONTENT", "space": "ACME_SPACE"}])
+    assert deploy_workflow.Deployer(None, other, tmp_path).claimed_elsewhere() == []

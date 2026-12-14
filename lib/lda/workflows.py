@@ -14,6 +14,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from lda.objects import ERC, LANGUAGE, Problems
+from lda.rest import error_text
 
 WORKFLOW = "/o/headless-admin-workflow/v1.0"
 NAMESPACE = "urn:liferay.com:liferay-workflow_7.4.0"
@@ -197,6 +198,76 @@ def erc_of(name):
 
 def link_erc(name, space, structure):
     return f"{erc_of(name)}_{space}_{structure}"
+
+
+# ---- workflow links (#255) -----------------------------------------------------------------------------------------
+# Liferay has no API to delete a workflow definition link, and a PUT never changes a link's version: a link switched to
+# another workflow keeps the old version number, and new items then wait without a task (checked on 2026.Q4.3).
+# A link that no longer applies is detached instead (an empty workflow name on a class name that is no model; it is
+# then listed under no workflow), and a new link is POSTed, which takes the version it is given.
+
+UNLINKED = "lda.unlinked."
+
+
+class LinkError(Exception):
+    """Liferay refused or changed a new workflow link."""
+
+
+def link_site(link):
+    """The site or Space ERC a stored workflow link applies in, or '' for the whole instance."""
+    return (link.get("groupExternalReferenceCode") or "") if int(link.get("groupId") or 0) else ""
+
+
+def fits(link, class_name, site, name, version):
+    """Whether a stored link names the workflow at its current version, for that class name and place."""
+    return (
+        link.get("className") == class_name
+        and link_site(link) == site
+        and link.get("workflowDefinitionName") == name
+        and int(link.get("workflowDefinitionVersion") or 0) == version
+    )
+
+
+def detached(link):
+    """The PUT body that detaches a stored link; None when it has no ERC to address it by."""
+    erc = link.get("externalReferenceCode")
+    if not erc:
+        return None
+    return {
+        "externalReferenceCode": erc,
+        "className": UNLINKED + link["className"],
+        "groupId": int(link.get("groupId") or 0),
+        "workflowDefinitionName": "",
+        "workflowDefinitionVersion": int(link.get("workflowDefinitionVersion") or 0),
+    }
+
+
+def post_link(liferay, definition, body, erc, tries=20):
+    """POST a new link of a definition ({id, name, version}) and return its ERC.
+
+    A detached link keeps its ERC, so when Liferay says the ERC is in use, the next one is tried: <erc>_2, <erc>_3 ..."""
+    version = int(definition["version"])
+    for attempt in range(1, tries + 1):
+        candidate = erc if attempt == 1 else f"{erc}_{attempt}"
+        status, data = liferay.request(
+            "POST",
+            f"{WORKFLOW}/workflow-definitions/{definition['id']}/workflow-definition-links",
+            dict(body, externalReferenceCode=candidate, workflowDefinitionName=definition["name"],
+                 workflowDefinitionVersion=version),
+        )  # fmt: skip
+        if status == 400 and "already in use" in error_text(data):
+            continue
+        if status not in (200, 201):
+            raise LinkError(f"linking workflow '{definition['name']}' failed (HTTP {status}): {error_text(data)}")
+        if data.get("workflowDefinitionName") != definition["name"] or (
+            int(data.get("workflowDefinitionVersion") or 0) != version
+        ):
+            raise LinkError(
+                f"linking workflow '{definition['name']}': Liferay stored link {candidate} as "
+                f"{data.get('workflowDefinitionName')} version {data.get('workflowDefinitionVersion')}"
+            )
+        return candidate
+    raise LinkError(f"linking workflow '{definition['name']}': every link ERC from {erc} to {erc}_{tries} is in use")
 
 
 def validate_settings(data, problems, where="workflow.json"):

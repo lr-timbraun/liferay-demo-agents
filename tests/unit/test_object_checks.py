@@ -379,3 +379,103 @@ def test_take_transition_picks_the_task_that_offers_it():
 def test_take_transition_names_the_open_tasks():
     with pytest.raises(objects.WorkflowError, match="finance-review, legal-review"):
         objects.take_transition(FakeWorkflow(), "ACME_1", 42, "approve")
+
+
+# ---- workflow links (#255) ----------------------------------------------------------------------------------------
+
+OBJECT_CLASS = "com.liferay.object.model.ObjectDefinition#W6A6"
+CLASS_NAMES = {OBJECT_CLASS, "com.liferay.object.model.ObjectDefinition#47423"}
+INSTANCE = [("ACME_TICKET_WORKFLOW", {"className": OBJECT_CLASS, "workflowDefinitionName": "b", "groupId": 0})]
+
+
+def stored_link(erc, name, version, class_name=OBJECT_CLASS, site=""):
+    return {"externalReferenceCode": erc, "className": class_name, "workflowDefinitionName": name,
+            "workflowDefinitionVersion": version, "groupId": 43695 if site else 0,
+            "groupExternalReferenceCode": site}  # fmt: skip
+
+
+def plan(links, places=INSTANCE, version=1):
+    fitting, detach, missing = definition_script.plan_workflow_links(places, links, "b", version, CLASS_NAMES)
+    return ([x["externalReferenceCode"] for x in fitting], [x["externalReferenceCode"] for x in detach],
+            [erc for erc, _ in missing])  # fmt: skip
+
+
+def test_link_plan_keeps_a_fitting_link():
+    assert plan([stored_link("ACME_TICKET_WORKFLOW", "b", 1), stored_link("OTHER", "b", 1, "x.Other#1")]) == (
+        ["ACME_TICKET_WORKFLOW"], [], [])  # fmt: skip
+
+
+def test_link_plan_replaces_a_link_to_another_workflow():
+    assert plan([stored_link("ACME_TICKET_WORKFLOW", "a", 3)]) == (
+        [],
+        ["ACME_TICKET_WORKFLOW"],
+        ["ACME_TICKET_WORKFLOW"],
+    )
+
+
+def test_link_plan_replaces_a_stale_version():
+    """The state Liferay leaves after a PUT switched the link: the new name with the old version (#255)."""
+    assert plan([stored_link("ACME_TICKET_WORKFLOW", "b", 3)], version=1)[1:] == (
+        ["ACME_TICKET_WORKFLOW"], ["ACME_TICKET_WORKFLOW"])  # fmt: skip
+
+
+def test_link_plan_detaches_wrong_links_of_the_object():
+    links = [
+        stored_link("ACME_TICKET_WORKFLOW", "b", 1),
+        stored_link("BY_ID", "b", 1, "com.liferay.object.model.ObjectDefinition#47423"),
+        stored_link("IN_A_SITE", "b", 1, site="ACME"),
+    ]
+    assert plan(links) == (["ACME_TICKET_WORKFLOW"], ["BY_ID", "IN_A_SITE"], [])
+
+
+def test_link_plan_per_site():
+    places = [
+        (
+            f"ACME_TICKET_WORKFLOW_{site}",
+            {"className": OBJECT_CLASS, "workflowDefinitionName": "b", "groupExternalReferenceCode": site},
+        )  # fmt: skip
+        for site in ("ACME", "BETA")
+    ]
+    links = [stored_link("ACME_TICKET_WORKFLOW_ACME", "b", 1, site="ACME"), stored_link("OLD", "b", 1, site="GONE")]
+    assert plan(links, places) == (["ACME_TICKET_WORKFLOW_ACME"], ["OLD"], ["ACME_TICKET_WORKFLOW_BETA"])
+
+
+class FakeLinks:
+    """Answers the workflow and link calls of create-object-definition.py; holds ERCs of detached links."""
+
+    def __init__(self, links, taken_ercs=()):
+        self.links = links
+        self.taken_ercs = set(taken_ercs) | {x["externalReferenceCode"] for x in links}
+        self.calls = []
+
+    def get(self, path):
+        if "/by-name/" in path:
+            return 200, {"id": 2, "name": "b", "version": 1}
+        if path.endswith("workflow-definitions?pageSize=200"):
+            return 200, {"items": [{"id": 2, "name": "b"}]}
+        return 200, {"items": self.links}
+
+    def request(self, method, path, body=None):
+        self.calls.append((method, body["externalReferenceCode"], body["workflowDefinitionName"]))
+        if method == "POST" and body["externalReferenceCode"] in self.taken_ercs:
+            return 400, {"title": "This external reference code is already in use."}
+        return 200, body
+
+
+def deploy_links(liferay):
+    deployer = definition_script.Deployer(liferay, dict(TEMPLATE, workflow="b"))
+    deployer.deploy_workflow({"className": OBJECT_CLASS, "id": 47423, "scope": "company"})
+    return liferay.calls
+
+
+def test_switching_detaches_the_old_link_and_posts_a_new_one():
+    calls = deploy_links(FakeLinks([stored_link("ACME_TICKET_WORKFLOW", "b", 3)]))
+    assert calls == [
+        ("PUT", "ACME_TICKET_WORKFLOW", ""),
+        ("POST", "ACME_TICKET_WORKFLOW", "b"),
+        ("POST", "ACME_TICKET_WORKFLOW_2", "b"),
+    ]
+
+
+def test_an_unchanged_link_writes_nothing():
+    assert deploy_links(FakeLinks([stored_link("ACME_TICKET_WORKFLOW", "b", 1)])) == []
