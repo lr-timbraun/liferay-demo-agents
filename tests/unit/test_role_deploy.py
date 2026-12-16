@@ -43,3 +43,60 @@ def test_widget_row_needs_a_client_extension_erc():
 def test_plain_resource_names_pass_through():
     resolver = roles.Resolver(liferay=None, company_id=42)
     assert resolver.resources("90", ["VIEW_CONTROL_PANEL"]) == [("90", ["VIEW_CONTROL_PANEL"])]
+
+
+# Picklists (#285): an object row with VIEW or ADD_OBJECT_ENTRY includes reading the object's picklists.
+PICKLIST = "com.liferay.list.type.model.ListTypeDefinition"
+
+
+class FakeLiferay:
+    def __init__(self, answers):
+        self.answers = answers
+
+    def get(self, path):
+        return self.answers.get(path, (404, {}))
+
+
+def resolver_with_ticket(fields):
+    path = "/o/object-admin/v1.0/object-definitions/by-external-reference-code/TICKET"
+    definition = {"id": 9, "className": "com.liferay.object.model.ObjectDefinition#X9", "objectFields": fields}
+    return roles.Resolver(FakeLiferay({path: (200, definition)}), company_id=42)
+
+
+PICKLIST_FIELDS = [{"name": "subject", "businessType": "Text"}, {"name": "priority", "businessType": "Picklist"}]
+
+
+def test_object_access_records_picklist_fields():
+    for actions in (["VIEW"], ["ADD_OBJECT_ENTRY"], ["UPDATE", "VIEW"]):
+        resolver = resolver_with_ticket(PICKLIST_FIELDS)
+        resolver.resources("object:TICKET", actions)
+        assert resolver.picklist_objects == {"TICKET": ["priority"]}, actions
+
+
+def test_no_picklist_read_without_view_or_add_or_without_picklist_fields():
+    resolver = resolver_with_ticket(PICKLIST_FIELDS)
+    resolver.resources("object:TICKET", ["UPDATE", "DELETE"])
+    assert resolver.picklist_objects == {}
+    resolver = resolver_with_ticket([{"name": "subject", "businessType": "Text"}])
+    resolver.resources("object:TICKET", ["VIEW"])
+    assert resolver.picklist_objects == {}
+
+
+def test_regular_role_gets_company_view_on_picklists():
+    row, message = roles.picklist_permission("regular", {"TICKET": ["priority"]}, 42, set())
+    assert row == {"resourceName": PICKLIST, "actionIds": ["VIEW"], "scope": 1, "primaryKey": "42"}
+    assert "TICKET (priority)" in message
+
+
+def test_picklist_row_already_in_the_file_is_not_added_twice():
+    wanted = {(PICKLIST, 1, "42", "VIEW")}
+    assert roles.picklist_permission("regular", {"TICKET": ["priority"]}, 42, wanted) == (None, None)
+
+
+def test_scoped_role_cannot_hold_the_picklist_read_and_is_warned():
+    row, message = roles.picklist_permission("site", {"TICKET": ["priority"]}, 42, set())
+    assert row is None and "regular role" in message
+
+
+def test_no_picklist_objects_need_nothing():
+    assert roles.picklist_permission("regular", {}, 42, set()) == (None, None)
