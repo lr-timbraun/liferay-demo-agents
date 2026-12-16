@@ -2042,7 +2042,7 @@ def theme_problems(where, layout, stored):
     return [] if kept == wanted else [f"{where} has theme settings {kept}, expected {wanted}"]
 
 
-def verify(liferay, path, layout, expected, widget_configs, global_bindings=None):
+def verify(liferay, path, layout, expected, widget_configs, global_bindings=None, site_id=None):
     status, data = liferay.request("GET", f"{path}?nestedFields=pageSpecifications")
     if status != 200:
         return [f"could not read the page back (HTTP {status})"]
@@ -2099,36 +2099,117 @@ def verify(liferay, path, layout, expected, widget_configs, global_bindings=None
         problems.append(f"markedAsDefault is {data.get('markedAsDefault')}, expected {layout['default']}")
     if layout.get("permissions"):
         status, stored = liferay.request("GET", f"{path}/permissions")
-        actions = (
-            {p["roleName"]: set(p.get("actionIds") or []) for p in (stored or {}).get("items", [])}
-            if status == 200
-            else {}
-        )
-        for role, wanted in layout["permissions"].items():
-            if actions.get(role, set()) != set(wanted):
-                problems.append(
-                    f"role '{role}' has actions {sorted(actions.get(role, set()))}, expected {sorted(wanted)}"
-                )
+        if status != 200:
+            problems.append(f"could not read the page's permissions back (HTTP {status})")
+        else:
+            current = listed_actions(stored)
+            mismatched = [r for r, a in layout["permissions"].items() if current.get(r, set()) != set(a)]
+            held = roles_page_actions(liferay, mismatched, site_id) if mismatched else {}
+            problems += permission_problems(current, layout["permissions"], held)
     return problems
 
 
-def set_permissions(liferay, path, wanted):
-    """Gives each listed role exactly its actions and keeps the other roles' (PUT replaces the whole list)."""
+# Page permissions (#305). GET .../permissions lists, per role, what the role may do on the page: its grants on
+# this page (individual scope) merged with what it may do on every page through its own permissions (company
+# scope, site scope for this site, and "own" scope of a site role: the role file or Liferay's defaults). A PUT
+# only changes grants on this page. Verified on 2026.Q4.3: a site role with own-scope VIEW on Layout is listed
+# on every page and sees every page of the sites where a user holds it; Liferay's Design Library roles are
+# listed with UPDATE from their company scope; and a role left out of the PUT keeps a row with no actions, which
+# grants nothing and which the list omits.
+LAYOUT_RESOURCE = "com.liferay.portal.kernel.model.Layout"
+ROLE_SCOPES = {1: "company", 2: "site", 3: "own"}
+
+
+def listed_actions(stored):
+    """{role name: actions} from a permissions list; roles without actions grant nothing and are left out."""
+    actions = {p["roleName"]: set(p.get("actionIds") or []) for p in (stored or {}).get("items", [])}
+    return {role: found for role, found in actions.items() if found}
+
+
+def inherited_actions(role, site_id):
+    """{action: scope name} that a role (as roles.find() returns it) holds on every page of the site through its
+    own permissions, not through a grant on one page."""
+    held = {}
+    for permission in role.get("rolePermissions") or []:
+        scope = int(permission.get("scope", 0))
+        if permission.get("resourceName") != LAYOUT_RESOURCE or scope not in ROLE_SCOPES:
+            continue
+        if scope == 2 and str(permission.get("primaryKey")) != str(site_id):
+            continue  # site scope of another site
+        for action in permission.get("actionIds") or []:
+            held.setdefault(action, ROLE_SCOPES[scope])
+    return held
+
+
+def roles_page_actions(liferay, names, site_id):
+    """{role name: inherited_actions()} for the named roles, read in one pass over all roles (with their
+    permissions); a role that cannot be read counts as holding nothing."""
+    names, held, page = set(names), {}, 1
+    while names - set(held):
+        status, data = liferay.request("GET", f"{roles.ROLES}?pageSize=500&page={page}")
+        if status != 200:
+            break
+        for role in data.get("items") or []:
+            if role.get("name") in names:
+                held[role["name"]] = inherited_actions(role, site_id)
+        if page >= (data.get("lastPage") or 1):
+            break
+        page += 1
+    return {name: held.get(name, {}) for name in names}
+
+
+def permissions_to_send(current, wanted, held):
+    """The PUT body: each listed role gets exactly its actions; a role not listed keeps the actions it has on this
+    page only, not those it holds through its own permissions (sending them would turn them into grants on this
+    page, which a change of the role file would then no longer remove). Roles without actions are left out."""
+    merged = {role: set(actions) - set(held.get(role, {})) for role, actions in current.items() if role not in wanted}
+    merged.update({role: set(actions) for role, actions in wanted.items()})
+    return [{"roleName": role, "actionIds": sorted(actions)} for role, actions in merged.items() if actions]
+
+
+def permission_problems(current, wanted, held):
+    """Read-back problems, saying where an action that the page's permissions could not remove comes from."""
+    problems = []
+    for role, actions in wanted.items():
+        got, expected = current.get(role, set()), set(actions)
+        if got == expected:
+            continue
+        extra = got - expected
+        sources = {held.get(role, {}).get(action) for action in extra}
+        if not expected - got and extra and None not in sources:
+            scopes = " and ".join(sorted(sources))
+            problems.append(
+                f"role '{role}' keeps {sorted(extra)} on this page through the role's own permissions on pages "
+                f"({LAYOUT_RESOURCE}, {scopes} scope), which apply to every page of the site; the page's "
+                "permissions cannot remove them. Change them in the role's file (user-permission-management; "
+                f"Liferay's own roles keep theirs), or list the role with {sorted(got)}"
+            )
+        else:
+            problems.append(f"role '{role}' has actions {sorted(got)}, expected {sorted(expected)}")
+    return problems
+
+
+def set_permissions(liferay, path, wanted, site_id):
+    """Gives each listed role exactly its actions and keeps the other roles' grants on this page (PUT replaces the
+    whole list). Prints the roles that see the page through their own permissions when guests do not."""
     status, data = liferay.request("GET", path)
     if status != 200:
         sys.exit(f"Error: cannot read the page's permissions (HTTP {status}).")
-    current = {p["roleName"]: sorted(p.get("actionIds") or []) for p in data.get("items", [])}
-    merged = {**current, **{role: sorted(set(actions)) for role, actions in wanted.items()}}
-    if merged == current:
-        return
-    status, data = liferay.request(
-        "PUT", path, [{"roleName": role, "actionIds": actions} for role, actions in merged.items() if actions]
-    )
+    current = listed_actions(data)
+    held = roles_page_actions(liferay, current, site_id)
+    status, data = liferay.request("PUT", path, permissions_to_send(current, wanted, held))
     if status != 200:
         detail = data.get("title") if isinstance(data, dict) else str(data)[:300]
         sys.exit(
             f"Error: Liferay rejected the page's permissions (HTTP {status}): {detail}. Role names must match existing roles exactly."
         )
+    if "VIEW" not in wanted.get("Guest", ["VIEW"]):
+        viewers = sorted(role for role, actions in held.items() if "VIEW" in actions and role not in wanted)
+        if viewers:
+            print(
+                "Note: these roles see every page of the site through their own permissions (role files), "
+                f"so they see this page too: {', '.join(viewers)}."
+            )
 
 
 def save_image(liferay, space, erc, file_path, where):
@@ -2274,15 +2355,27 @@ def main():
         detail = data.get("title") if isinstance(data, dict) else str(data)[:500]
         sys.exit(f"Error: Liferay rejected the page (HTTP {status}): {detail}")
     if layout.get("permissions"):
-        set_permissions(liferay, f"{path}/permissions", layout["permissions"])
+        set_permissions(liferay, f"{path}/permissions", layout["permissions"], assembler.site["id"])
     problems = verify(
-        liferay, path, layout, assembler.element_count, assembler.widget_configs, assembler.global_bindings
+        liferay,
+        path,
+        layout,
+        assembler.element_count,
+        assembler.widget_configs,
+        assembler.global_bindings,
+        assembler.site["id"],
     )
     if problems:
         # A first deploy sometimes reads back a specification still in Draft for a moment (P8): look again once
         time.sleep(5)
         problems = verify(
-            liferay, path, layout, assembler.element_count, assembler.widget_configs, assembler.global_bindings
+            liferay,
+            path,
+            layout,
+            assembler.element_count,
+            assembler.widget_configs,
+            assembler.global_bindings,
+            assembler.site["id"],
         )
     if problems:
         print(f"Error: {kind} '{layout['page']}' was sent but does not match the layout:")

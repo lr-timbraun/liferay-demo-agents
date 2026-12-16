@@ -30,8 +30,9 @@ One row per resource: resource label, resource name, actions (Liferay action IDs
 
 | Resource | Resource Name | Typical Actions |
 | :--- | :--- | :--- |
-| Entries of a custom object or content structure | `object:<ERC>` | `VIEW`, `UPDATE`, `DELETE`, `PERMISSIONS`, `ADD_DISCUSSION`, `ADD_OBJECT_ENTRY` (add new entries), `DOWNLOAD_FILE` (download the entries' attachments) |
+| Entries of a custom object or content structure | `object:<ERC>` | `VIEW`, `UPDATE`, `DELETE`, `PERMISSIONS`, `ADD_DISCUSSION`, `ADD_OBJECT_ENTRY` (add new entries), `DOWNLOAD_FILE` (download the entries' attachments). With `VIEW` or `ADD_OBJECT_ENTRY`, holders of a regular role can also read the object's picklists; no row needed. |
 | Tokens for custom elements that call a microservice | `com.liferay.oauth2.provider.model.OAuth2Application` | `VIEW`, `CREATE_TOKEN` (regular roles, scope `company`) |
+| A custom element's widget (rarely needed, see below) | `widget:<client extension ERC>` | `VIEW`, `ADD_TO_PAGE`, `CONFIGURATION` |
 | Control Panel / Applications menu access | `90` | `VIEW_CONTROL_PANEL` |
 | An admin application | its portlet ID, e.g. `com_liferay_account_admin_web_internal_portlet_AccountEntriesAdminPortlet` | `ACCESS_IN_CONTROL_PANEL` |
 | Account | `com.liferay.account.model.AccountEntry` | `VIEW`, `UPDATE`, `VIEW_USERS`, `ASSIGN_USERS`, `VIEW_ADDRESSES`, `MANAGE_ADDRESSES`, `VIEW_ACCOUNT_ROLES` |
@@ -42,7 +43,7 @@ One row per resource: resource label, resource name, actions (Liferay action IDs
 
 *   **Scope:** only for `regular` roles: `company` (everywhere in the instance), or `site:<site ERC>` / `space:<space ERC>` to limit the permission to one site or space (one row per site or space). For site, organization, account and space roles write `own`: the permission applies inside the container where the user holds the role.
 
-List only what the role adds. Permissions every signed-in user already has (the built-in User and Site Member roles) need no row. Two are easy to miss because the admin never notices them: a persona who uses a custom element that calls a microservice needs the token row, and a persona who opens an object's attachments needs `DOWNLOAD_FILE` on that object.
+List only what the role adds. Permissions every signed-in user already has (the built-in User and Site Member roles) need no row. Two are easy to miss because the admin never notices them: a persona who uses a custom element that calls a microservice needs the token row, and a persona who opens an object's attachments needs `DOWNLOAD_FILE` on that object. Picklists need no row in a regular role: `VIEW` or `ADD_OBJECT_ENTRY` on an object includes reading its picklists. A site, organization, account or Space role cannot grant that (Liferay checks picklists outside any site): when such a role's holders use an object with picklist fields, give them a regular role that may view or add its entries as well. Custom element widgets need no row: guests and members see them on every page that places them, and every signed-in user may add them to a page they can edit; what a widget shows depends on the permissions on its data.
 
 ### 3. Workflow Tasks
 The workflow task nodes this role is assigned to, by workflow definition name and task name, or `None`. The role type must match the content: a site role for site content, a space role for content in a space, a regular role for company-scoped objects. The workflow itself is built from its Workflow specification; this list only ensures the role grants what the reviewers need to open the item (usually `VIEW` and `UPDATE` on its object).

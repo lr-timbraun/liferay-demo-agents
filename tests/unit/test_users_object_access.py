@@ -90,3 +90,58 @@ def test_no_regular_memberships_reads_nothing():
     liferay = FakeLiferay({})
     data = {"password": "x", "memberships": [{"type": "site", "user": "a@example.com", "site": "S"}]}
     assert users.object_access_problems(liferay, data) == []
+
+
+# Picklists (#285): a user who may view or add an object's entries must also read the object's picklists.
+PRIORITY_ENTRIES = f"{users.LIST_TYPES}/by-external-reference-code/PRIORITY/list-type-entries"
+REQUEST = "com.liferay.object.model.ObjectDefinition#CD34"
+PICKLIST_DEFINITIONS = {
+    "items": [
+        {
+            "id": 34,
+            "className": REQUEST,
+            "name": "Request",
+            "scope": "company",
+            "restContextPath": "/o/c/requests",
+            "objectFields": [
+                {"name": "subject", "businessType": "Text"},
+                {
+                    "name": "priority",
+                    "businessType": "Picklist",
+                    "listTypeDefinitionExternalReferenceCode": "PRIORITY",
+                },
+            ],
+        }
+    ]
+}
+
+
+def picklist_check(permissions, user_answers):
+    admin_answers = {
+        f"{users.OBJECT_ADMIN}?pageSize=500": (200, PICKLIST_DEFINITIONS),
+        f"{users.USER_API}/roles/by-external-reference-code/AGENT": (200, {"rolePermissions": permissions}),
+        "/o/c/requests?pageSize=20": (200, {"totalCount": 1, "items": [{"id": 1}]}),
+    }
+    user_answers = {"/o/c/requests?pageSize=20": (200, {"totalCount": 1, "items": [{"id": 1}]}), **user_answers}
+    liferay = FakeLiferay(admin_answers, {"a@example.com": user_answers})
+    return users.object_access_problems(liferay, DATA)
+
+
+VIEW_ROW = {"resourceName": REQUEST, "scope": 1, "actionIds": ["VIEW"]}
+ADD_ROW = {"resourceName": "com.liferay.object#34", "scope": 1, "actionIds": ["ADD_OBJECT_ENTRY"]}
+PICKLIST_PROBLEM = (
+    "user 'a@example.com' may use Request entries but cannot read its picklist 'PRIORITY' (HTTP 404): a regular "
+    "role of the user needs VIEW on com.liferay.list.type.model.ListTypeDefinition at company scope"
+)
+
+
+def test_user_who_reads_entries_but_not_the_picklists_fails():
+    assert picklist_check([VIEW_ROW], {}) == [PICKLIST_PROBLEM]
+
+
+def test_user_who_may_only_add_entries_must_read_the_picklists():
+    assert picklist_check([ADD_ROW], {}) == [PICKLIST_PROBLEM]
+
+
+def test_user_who_reads_the_picklists_passes():
+    assert picklist_check([VIEW_ROW, ADD_ROW], {PRIORITY_ENTRIES: (200, {"items": []})}) == []

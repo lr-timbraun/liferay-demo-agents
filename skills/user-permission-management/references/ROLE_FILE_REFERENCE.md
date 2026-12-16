@@ -17,7 +17,7 @@ A role file describes one role and every permission it grants. `scripts/deploy_r
 
 | Property | Description |
 | --- | --- |
-| `resource` | The resource name, e.g. `90` (Control Panel / Applications menu access), or `object:<object ERC>` for a custom object or CMS content structure. The script turns `object:` into Liferay's two resources: entry actions (`VIEW`, `UPDATE`, `DELETE`, `PERMISSIONS`, `ADD_DISCUSSION`) go to the definition's class name, `ADD_OBJECT_ENTRY` goes to the add-entry resource. |
+| `resource` | The resource name, e.g. `90` (Control Panel / Applications menu access), or `object:<object ERC>` for a custom object or CMS content structure. The script turns `object:` into Liferay's two resources: entry actions (`VIEW`, `UPDATE`, `DELETE`, `PERMISSIONS`, `ADD_DISCUSSION`) go to the definition's class name, `ADD_OBJECT_ENTRY` goes to the add-entry resource. A row with `VIEW` or `ADD_OBJECT_ENTRY` on an object with picklist fields also lets holders read picklists (below). `widget:<client extension ERC>` names a custom element's widget (see below). |
 | `actions` | Action ids, e.g. `["VIEW", "UPDATE", "ADD_OBJECT_ENTRY"]`, or `["VIEW_CONTROL_PANEL"]` for resource `90`. |
 | `scope` | Regular roles: `company` (default; everywhere), `site:<site ERC>` or `space:<space ERC>` (one row per site or Space). Site, organization, account and Space roles: `own` (default; the permission applies where the user holds the role). |
 
@@ -30,10 +30,18 @@ Admins have these; every other user needs them from a role, or the demo works fo
 | The user | Row | Without it |
 | --- | --- | --- |
 | Uses a custom element that calls a microservice | `{"resource": "com.liferay.oauth2.provider.model.OAuth2Application", "actions": ["VIEW", "CREATE_TOKEN"], "scope": "company"}` in a **regular** role | The browser gets no token for the microservice's user agent application: HTTP 400 (`invalid_grant`). |
+| Views or adds entries of an object with picklist fields | none: the script adds `VIEW` on `com.liferay.list.type.model.ListTypeDefinition` (company scope) to a regular role with such an `object:` row | Custom elements and fragments that read the options (`/o/headless-admin-list-type/...`) get HTTP 404, and forms built on them offer nothing to pick. |
 | Downloads an object's attachments | `{"resource": "object:<object ERC>", "actions": ["VIEW", "DOWNLOAD_FILE"]}` | The entry's file link (`file.link.href`) is empty, and the file URL answers 401. |
 
 - **Token:** Liferay checks it without a site, so a site, organization, account or Space role does not work. Company scope covers every OAuth2 application of the instance; a grant for one application would need its id, which changes when the client extension is deployed again. Object actions and workflow actions need no such row: Liferay creates their token on the server for the user who triggered them.
+- **Picklists:** reading a picklist needs `VIEW` on `com.liferay.list.type.model.ListTypeDefinition`. Liferay honors it at company scope (every picklist of the instance, also later ones) or on one definition, never as a site, organization, account or Space role's `own` scope, because picklists belong to no site (verified on 2026.Q4.3). Reading the options is part of using an object, so the script derives the row from the `object:` row, as it derives the add-entry resource, and the role still holds exactly what the file means; a picklist reveals only its options. A site, organization, account or Space role with such a row deploys with a warning: give its holders a regular role with `{"resource": "com.liferay.list.type.model.ListTypeDefinition", "actions": ["VIEW"]}`. A page's form needs none of this (Liferay renders its options on the server). Signed-in users also hold the Guest role's permissions: once an object with `guestView` or `guestAdd` and a picklist field is deployed, Guest holds this permission and every user reads every picklist, so a check that a persona *cannot* read one only means something without that Guest grant.
 - **Attachments:** `DOWNLOAD_FILE` is one action for every attachment field of the object. The files themselves need no row: Liferay's built-in roles already let users view and download them.
+
+## Client extension widgets need no row
+
+A custom element's widget is open to everyone by default: guests and site members see it on every page that places it (VIEW, granted on the placed widget), and the built-in User role may add it to any page the user can edit (`ADD_TO_PAGE`, company scope). Verified on 2026.Q4.3 with a widget deployed through the hot deploy folder, as a guest and as a site member without any role. Write no row for a persona who only sees or places a widget; what the widget shows is decided by the permissions on the data it reads (objects, content, the token row above).
+
+A row is needed only to give a widget action to a user that the defaults don't cover, which demos rarely do. Write it as `{"resource": "widget:<client extension ERC>", "actions": [...]}` with the actions `VIEW`, `ADD_TO_PAGE`, `CONFIGURATION`, `PREFERENCES`, `PERMISSIONS`, `ACCESS_IN_CONTROL_PANEL`. The script turns it into the widget's portlet ID (`com_liferay_client_extension_web_internal_portlet_ClientExtensionEntryPortlet_<companyId>_LXC_<ERC>`, every `-` as `_`), so the file holds no instance-specific id. Deploy the client extension first: Liferay answers HTTP 404 for a widget it doesn't know.
 
 ## Behavior
 

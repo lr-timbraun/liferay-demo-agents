@@ -37,6 +37,16 @@ SCOPE_COMPANY, SCOPE_GROUP, SCOPE_GROUP_TEMPLATE = 1, 2, 3
 # permission set by the page script; the role file never manages those, so they are not compared or removed.
 MANAGED_SCOPES = {SCOPE_COMPANY, SCOPE_GROUP, SCOPE_GROUP_TEMPLATE}
 OBJECT_ADD_ACTION = "ADD_OBJECT_ENTRY"
+# A custom element's widget is a portlet whose name holds the company id and the client extension's ERC as Liferay
+# registers an extension deployed from the workspace (LXC:<ERC>, every character other than a letter or digit as '_').
+CLIENT_EXTENSION_WIDGET = "com_liferay_client_extension_web_internal_portlet_ClientExtensionEntryPortlet"
+WIDGET_ERC = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+# Reading a picklist (/o/headless-admin-list-type/...) needs VIEW on this portal resource. Liferay honors it only at
+# company scope (every picklist, also later ones) or on a single definition; a site, organization, account or Space
+# role's own scope does not count, because picklists belong to no site (verified on 2026.Q4.3, #285).
+PICKLIST_RESOURCE = "com.liferay.list.type.model.ListTypeDefinition"
+PICKLIST_TYPES = {"Picklist", "MultiselectPicklist"}
+ENTRY_ACCESS = {"VIEW", OBJECT_ADD_ACTION}
 
 
 def validate(data):
@@ -69,7 +79,13 @@ def validate(data):
             if key not in {"resource", "actions", "scope"}:
                 problems.append(f"{where}: unknown property '{key}'")
         if not isinstance(permission.get("resource"), str) or not permission["resource"]:
-            problems.append(f"{where}.resource: required (a resource name, or 'object:<object ERC>')")
+            problems.append(
+                f"{where}.resource: required (a resource name, 'object:<object ERC>' or 'widget:<client extension ERC>')"
+            )
+        elif permission["resource"].startswith("widget:") and not WIDGET_ERC.match(permission["resource"][7:]):
+            problems.append(
+                f"{where}.resource: 'widget:' takes a client extension ERC such as 'widget:acme-claim-form'"
+            )
         actions = permission.get("actions")
         if (
             not isinstance(actions, list)
@@ -92,9 +108,12 @@ def validate(data):
 class Resolver:
     """Turns the file's resources and scopes into Liferay resource names, scopes and primary keys."""
 
-    def __init__(self, liferay):
+    def __init__(self, liferay, company_id=None):
         self.liferay = liferay
+        self.company_id = company_id
         self.cache = {}
+        # Objects the file lets holders view or add entries of, with their picklist fields: {object ERC: [fields]}.
+        self.picklist_objects = {}
 
     def lookup(self, key, path, what):
         if key not in self.cache:
@@ -105,7 +124,10 @@ class Resolver:
         return self.cache[key]
 
     def resources(self, resource, actions):
-        """Yields (resourceName, actions). An object splits into its entry and its add-entry resources."""
+        """Yields (resourceName, actions). An object splits into its entry and its add-entry resources; a client
+        extension widget becomes its portlet ID."""
+        if resource.startswith("widget:"):
+            return [(widget_resource(resource.split(":", 1)[1], self.company_id), actions)]
         if not resource.startswith("object:"):
             return [(resource, actions)]
         erc = resource.split(":", 1)[1]
@@ -114,6 +136,9 @@ class Resolver:
             f"/o/object-admin/v1.0/object-definitions/by-external-reference-code/{quote(erc)}",
             f"object '{erc}'",
         )
+        picklists = [f["name"] for f in definition.get("objectFields") or [] if f.get("businessType") in PICKLIST_TYPES]
+        if picklists and ENTRY_ACCESS & set(actions):
+            self.picklist_objects[erc] = picklists
         result = []
         entry_actions = [a for a in actions if a != OBJECT_ADD_ACTION]
         if entry_actions:
@@ -135,6 +160,35 @@ class Resolver:
             ("space", erc), f"/o/headless-asset-library/v1.0/asset-libraries/{quote(erc)}", f"space '{erc}'"
         )
         return SCOPE_GROUP, str(space["siteId"])
+
+
+def widget_resource(erc, company_id):
+    """The portlet ID of a custom element client extension's widget (verified on 2026.Q4.3)."""
+    return f"{CLIENT_EXTENSION_WIDGET}_{company_id}_LXC_{re.sub(r'[^A-Za-z0-9]', '_', erc)}"
+
+
+def picklist_permission(role_type, picklist_objects, company_id, wanted):
+    """The picklist read a role needs because the file lets its holders view or add entries of objects with picklist
+    fields: (row to add or None, message or None). Part of what an object row means, like its add-entry resource:
+    without it, holders see the entries' fields but cannot read the options a form or custom element offers."""
+    if not picklist_objects:
+        return None, None
+    objects = ", ".join(f"{erc} ({', '.join(fields)})" for erc, fields in sorted(picklist_objects.items()))
+    if role_type != "regular":
+        return None, (
+            f"holders may view or add entries of objects with picklist fields: {objects}. Liferay lets users read "
+            f"picklists only with VIEW on {PICKLIST_RESOURCE} at company scope, which a {role_type} role cannot "
+            f'hold: give them a regular role with {{"resource": "{PICKLIST_RESOURCE}", "actions": ["VIEW"]}}.'
+        )
+    if (PICKLIST_RESOURCE, SCOPE_COMPANY, str(company_id), "VIEW") in wanted:
+        return None, None
+    row = {
+        "resourceName": PICKLIST_RESOURCE,
+        "actionIds": ["VIEW"],
+        "scope": SCOPE_COMPANY,
+        "primaryKey": str(company_id),
+    }
+    return row, f"Includes VIEW on {PICKLIST_RESOURCE} (company): holders read the picklists of {objects}."
 
 
 def stored_permissions(role):
@@ -168,7 +222,7 @@ def deploy(liferay, data):
             sys.exit("Error: cannot determine the instance's company id.")
         company_id = company[0]["companyId"]
 
-    resolver = Resolver(liferay)
+    resolver = Resolver(liferay, company_id)
     wanted = set()
     request_permissions = []
     for permission in data.get("permissions", []) or []:
@@ -179,6 +233,14 @@ def deploy(liferay, data):
                 {"resourceName": resource_name, "actionIds": actions, "scope": scope_id, "primaryKey": primary_key}
             )
             wanted |= {(resource_name, scope_id, primary_key, a) for a in actions}
+
+    row, message = picklist_permission(data["type"], resolver.picklist_objects, company_id, wanted)
+    if row:
+        request_permissions.append(row)
+        wanted.add((row["resourceName"], row["scope"], row["primaryKey"], "VIEW"))
+        print(message)
+    elif message:
+        print(f"Warning: {message}")
 
     body = {
         "externalReferenceCode": erc,
@@ -195,7 +257,13 @@ def deploy(liferay, data):
         status, role = liferay.request("POST", ROLES, body)
         action = "created"
     if status not in (200, 201):
-        sys.exit(f"Error: Liferay rejected role '{erc}' (HTTP {status}): {error_text(role)}")
+        widgets = sorted({p["resource"] for p in data.get("permissions") or [] if p["resource"].startswith("widget:")})
+        hint = (
+            f". Liferay answers 404 for a widget it doesn't know: deploy the client extension(s) first ({', '.join(widgets)})."
+            if status == 404 and widgets
+            else ""
+        )
+        sys.exit(f"Error: Liferay rejected role '{erc}' (HTTP {status}): {error_text(role)}{hint}")
     print(f"Role '{erc}' (id {role.get('id')}) {action}.")
 
     # Liferay only adds permissions on update; remove the ones the file no longer lists (never individual-scope ones).
