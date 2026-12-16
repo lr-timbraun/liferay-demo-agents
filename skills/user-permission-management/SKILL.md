@@ -34,6 +34,8 @@ Never create roles, users, accounts or memberships with hand-written API calls: 
 
 Roles, sites and Spaces a users file refers to must be deployed before it; the script stops and names what is missing. After deploying, the users script signs in as each user and checks the objects their roles may view (the download links where a role may download attachments, and the picklists of objects a role may view or add entries of): a failure there means a role file lacks a permission.
 
+A role's access to content comes from Space-, site- or company-scoped rows in its role file, never from grants on single items. When the role script lists per-item grants on content (documents, object or CMS entries), report them; `--remove-item-grants` removes them once the file's rows cover the access, and never touches page permissions ([ROLE_FILE_REFERENCE.md](references/ROLE_FILE_REFERENCE.md#access-to-content-comes-from-rules-never-from-grants-on-single-items)).
+
 ## Available Resources
 - Scripts: `scripts/deploy_role.py`, `scripts/deploy_users.py`
 - File formats: `references/ROLE_FILE_REFERENCE.md`, `references/USERS_FILE_REFERENCE.md`
