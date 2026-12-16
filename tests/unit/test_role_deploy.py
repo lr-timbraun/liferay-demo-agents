@@ -100,3 +100,61 @@ def test_scoped_role_cannot_hold_the_picklist_read_and_is_warned():
 
 def test_no_picklist_objects_need_nothing():
     assert roles.picklist_permission("regular", {}, 42, set()) == (None, None)
+
+
+# Per-item grants (#319): listed after deploying; --remove-item-grants removes them on documents and object or CMS
+# entries, never on pages.
+DOC = "com.liferay.document.library.kernel.model.DLFileEntry"
+NEWS = "com.liferay.object.model.ObjectDefinition#N1"
+LAYOUT = "com.liferay.portal.kernel.model.Layout"
+ROLE = {
+    "id": 5,
+    "rolePermissions": [
+        {"resourceName": NEWS, "scope": 4, "primaryKey": "101", "actionIds": ["VIEW", "UPDATE"]},
+        {"resourceName": NEWS, "scope": 4, "primaryKey": "102", "actionIds": ["VIEW"]},
+        {"resourceName": DOC, "scope": 4, "primaryKey": "201", "actionIds": ["VIEW"]},
+        {"resourceName": LAYOUT, "scope": 4, "primaryKey": "301", "actionIds": ["VIEW"]},
+        {"resourceName": NEWS, "scope": 2, "primaryKey": "77", "actionIds": ["VIEW"]},
+        {"resourceName": LAYOUT, "scope": 4, "primaryKey": "302", "actionIds": []},
+    ],
+}
+
+
+def test_item_grants_lists_individual_scope_per_resource():
+    assert roles.item_grants(ROLE) == {
+        DOC: [("201", ["VIEW"])],
+        NEWS: [("101", ["UPDATE", "VIEW"]), ("102", ["VIEW"])],
+        LAYOUT: [("301", ["VIEW"])],
+    }
+
+
+def test_report_names_each_resource_and_marks_pages_as_kept():
+    lines = roles.item_grant_report(roles.item_grants(ROLE))
+    assert f"  - {NEWS}: 2 item(s), UPDATE, VIEW" in lines
+    assert f"  - {LAYOUT}: 1 item(s), VIEW (kept by --remove-item-grants)" in lines
+    assert "does not control them" in lines[0]
+    assert roles.item_grant_report({}) == []
+
+
+def test_only_documents_and_entries_are_removable():
+    assert roles.removable_item_resource(DOC)
+    assert roles.removable_item_resource(NEWS)
+    assert not roles.removable_item_resource(LAYOUT)
+    assert not roles.removable_item_resource("com.liferay.journal.model.JournalArticle")
+
+
+class RecordingLiferay:
+    def __init__(self):
+        self.removed = []
+
+    def jsonws(self, method, **params):
+        self.removed.append((method, params["name"], params["scope"], params["primKey"], params["actionId"]))
+        return 200, {}
+
+
+def test_removal_leaves_page_permissions_alone():
+    liferay = RecordingLiferay()
+    assert roles.remove_item_grants(liferay, ROLE, 42) == []
+    removed = {(name, key, action) for _, name, scope, key, action in liferay.removed if scope == 4}
+    assert removed == {(NEWS, "101", "UPDATE"), (NEWS, "101", "VIEW"), (NEWS, "102", "VIEW"), (DOC, "201", "VIEW")}
+    assert all(m == "resourcepermission/remove-resource-permission" for m, *_ in liferay.removed)
