@@ -1,6 +1,6 @@
 # Role File Reference
 
-A role file describes one role and every permission it grants. `scripts/deploy_role.py` creates or updates the role by external reference code, makes its company-, site- and own-scoped permissions match the file exactly (it removes those Liferay still holds beyond the file; permissions on single items are left alone), and verifies them. Write the file to `liferay/roles/<slug>/role.json`; examples are `templates/role.json` (regular) and `templates/site-role.json`.
+A role file describes one role and every permission it grants. `scripts/deploy_role.py` creates or updates the role by external reference code, makes its company-, site- and own-scoped permissions match the file exactly (it removes those Liferay still holds beyond the file; permissions on single items are listed, see [Behavior](#behavior)), and verifies them. Write the file to `liferay/roles/<slug>/role.json`; examples are `templates/role.json` (regular) and `templates/site-role.json`.
 
 ## Properties
 
@@ -21,7 +21,29 @@ A role file describes one role and every permission it grants. `scripts/deploy_r
 | `actions` | Action ids, e.g. `["VIEW", "UPDATE", "ADD_OBJECT_ENTRY"]`, or `["VIEW_CONTROL_PANEL"]` for resource `90`. |
 | `scope` | Regular roles: `company` (default; everywhere), `site:<site ERC>` or `space:<space ERC>` (one row per site or Space). Site, organization, account and Space roles: `own` (default; the permission applies where the user holds the role). |
 
+- **Pages:** a row that grants `VIEW` on `com.liferay.portal.kernel.model.Layout` (in any scope) makes every page visible to the role's users, restricted pages included; a page's layout `permissions` cannot take that away. Leave page access to the page's layout file.
+
 Sites, Spaces and objects named in the file must be deployed first; the script stops with a message otherwise.
+
+## Access to content comes from rules, never from grants on single items
+
+A role's access to CMS content, object entries and documents comes from rows in its role file: `object:<structure or object ERC>` (documents: `com.liferay.document.library.kernel.model.DLFileEntry`) with `space:<Space ERC>`, `site:<site ERC>` or `company` scope. Liferay checks these when an item is read, so they also cover items created after the deploy, and the role file withdraws them in one place. Never give a custom role access by granting it permissions on single items (through the API, the item's Permissions dialog or a Space's default permissions): no file owns those grants, they miss new items, and they stay when the role file shrinks.
+
+Example: a role that edits the news of one Space, and nothing in other Spaces.
+
+```json
+{
+  "erc": "ROLE_NEWS_EDITOR",
+  "type": "regular",
+  "name": "News Editor",
+  "title": {"en-US": "News Editor"},
+  "permissions": [
+    {"resource": "object:NEWS_ARTICLE", "actions": ["VIEW", "UPDATE"], "scope": "space:NEWSROOM"}
+  ]
+}
+```
+
+Verified on 2026.Q4.3: its holder (no Space membership) viewed and updated the Space's existing items and an item created after the deploy, and got 403 (update) and, without the User role's default `VIEW` on that item, 404 (view) on an item of the same structure in another Space. The role held no grant on any item. Items still carry the Space's default grants for built-in roles; a new Space gives the role User `VIEW` on each item, so every signed-in user views them unless the Space's defaults change.
 
 ## Permissions demo users often need
 
@@ -46,6 +68,7 @@ A row is needed only to give a widget action to a user that the defaults don't c
 ## Behavior
 
 - Running the same file again updates the role; permissions removed from the file are removed from the role.
-- Permissions on single items (individual scope), such as VIEW on one page that the page script grants, are not part of the role file: the script never removes them and does not report them as unexpected.
+- Permissions on single items (individual scope) are not part of the role file and never reported as unexpected. After deploying, the script lists the role's per-item grants by resource name and says that the file doesn't control them.
+- `--remove-item-grants` also removes the role's grants on single documents (`DLFileEntry`) and on single object or CMS entries, so that its access comes from the file alone. It never touches page permissions (`Layout`) or other resources: a page's layout file sets those on purpose. Use it when the listing shows grants on content, after adding the Space- or company-scoped rows the role needs.
 - Who holds the role is set in the users file, not here.
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

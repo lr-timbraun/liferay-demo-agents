@@ -4,11 +4,14 @@ Creates or updates one role and makes its permissions match a role file exactly,
 
   python <skill_dir>/scripts/deploy_role.py liferay/roles/<slug>/role.json           Deploy and verify.
   python <skill_dir>/scripts/deploy_role.py liferay/roles/<slug>/role.json --check   Validate the file offline.
+  python <skill_dir>/scripts/deploy_role.py liferay/roles/<slug>/role.json --remove-item-grants
+      Deploy, and remove the role's grants on single documents and object or CMS entries.
 
 Run it from the workspace root. The file format is documented in references/ROLE_FILE_REFERENCE.md.
 The role is matched by external reference code; company-, site- and own-scoped permissions Liferay holds beyond the
-file are removed. Permissions on single items (individual scope, e.g. VIEW on one page) are never touched: other
-scripts and agents set those.
+file are removed. Permissions on single items (individual scope, e.g. VIEW on one page) are not part of the file:
+the script lists them after deploying, and removes those on documents and object or CMS entries only with
+--remove-item-grants. Page permissions always stay: a page's layout file sets them on purpose.
 """
 
 import argparse
@@ -32,11 +35,16 @@ ROLE_TYPES = {
     "account": "account",
     "space": "depot",
 }
-SCOPE_COMPANY, SCOPE_GROUP, SCOPE_GROUP_TEMPLATE = 1, 2, 3
+SCOPE_COMPANY, SCOPE_GROUP, SCOPE_GROUP_TEMPLATE, SCOPE_INDIVIDUAL = 1, 2, 3, 4
 # The scopes a role file describes. Individual scope (4) holds permissions on single items, such as a page's VIEW
 # permission set by the page script; the role file never manages those, so they are not compared or removed.
 MANAGED_SCOPES = {SCOPE_COMPANY, SCOPE_GROUP, SCOPE_GROUP_TEMPLATE}
 OBJECT_ADD_ACTION = "ADD_OBJECT_ENTRY"
+# Grants on single items that --remove-item-grants removes: documents, and entries of custom objects and CMS
+# structures. A role's access to these comes from Space-, site- or company-scoped rows (#319). Everything else, such
+# as page (Layout) permissions that page layouts set on purpose, is only listed.
+REMOVABLE_ITEM_RESOURCES = ("com.liferay.document.library.kernel.model.DLFileEntry",)
+REMOVABLE_ITEM_PREFIXES = ("com.liferay.object.model.ObjectDefinition#",)
 # A custom element's widget is a portlet whose name holds the company id and the client extension's ERC as Liferay
 # registers an extension deployed from the workspace (LXC:<ERC>, every character other than a letter or digit as '_').
 CLIENT_EXTENSION_WIDGET = "com_liferay_client_extension_web_internal_portlet_ClientExtensionEntryPortlet"
@@ -201,7 +209,62 @@ def stored_permissions(role):
     }
 
 
-def deploy(liferay, data):
+def item_grants(role):
+    """The role's individual-scope grants: {resourceName: [(primaryKey, [actions])]}, sorted."""
+    grants = {}
+    for p in role.get("rolePermissions") or []:
+        if int(p["scope"]) == SCOPE_INDIVIDUAL and p.get("actionIds"):
+            grants.setdefault(p["resourceName"], []).append((str(p["primaryKey"]), sorted(p["actionIds"])))
+    return {name: sorted(items) for name, items in sorted(grants.items())}
+
+
+def removable_item_resource(resource_name):
+    """True for documents and object or CMS entries; never for pages or anything else."""
+    return resource_name in REMOVABLE_ITEM_RESOURCES or resource_name.startswith(REMOVABLE_ITEM_PREFIXES)
+
+
+def item_grant_report(grants):
+    """Lines that list the role's per-item grants by resource name."""
+    if not grants:
+        return []
+    lines = ["The role holds grants on single items (individual scope); the role file does not control them:"]
+    for name, items in grants.items():
+        actions = sorted({a for _, item_actions in items for a in item_actions})
+        note = "" if removable_item_resource(name) else " (kept by --remove-item-grants)"
+        lines.append(f"  - {name}: {len(items)} item(s), {', '.join(actions)}{note}")
+    if any(removable_item_resource(name) for name in grants):
+        lines.append(
+            "  Access to content belongs in Space- or company-scoped rows of the role file; run with "
+            "--remove-item-grants to remove the grants on documents and object or CMS entries."
+        )
+    return lines
+
+
+def remove_item_grants(liferay, role, company_id):
+    """Removes the role's grants on single documents and object or CMS entries. Returns the problems."""
+    problems = []
+    for name, items in item_grants(role).items():
+        if not removable_item_resource(name):
+            continue
+        for primary_key, actions in items:
+            for action_id in actions:
+                status, result = liferay.jsonws(
+                    "resourcepermission/remove-resource-permission",
+                    groupId=0,
+                    companyId=company_id,
+                    name=name,
+                    scope=SCOPE_INDIVIDUAL,
+                    primKey=primary_key,
+                    roleId=role["id"],
+                    actionId=action_id,
+                )
+                if status != 200:
+                    problems.append(f"could not remove {action_id} on {name} item {primary_key} (HTTP {status})")
+        print(f"Removed the grants on {len(items)} single item(s) of {name}.")
+    return problems
+
+
+def deploy(liferay, data, remove_items=False):
     erc = data["erc"]
     role_type = ROLE_TYPES[data["type"]]
     status, existing = liferay.get(f"{ROLES}/by-external-reference-code/{quote(erc)}")
@@ -290,6 +353,16 @@ def deploy(liferay, data):
     stored = stored_permissions(role)
     problems = [f"missing {a} on {r} (scope {s}, key {k})" for r, s, k, a in sorted(wanted - stored)]
     problems += [f"unexpected {a} on {r} (scope {s}, key {k})" for r, s, k, a in sorted(stored - wanted)]
+
+    if remove_items and any(removable_item_resource(name) for name in item_grants(role)):
+        problems += remove_item_grants(liferay, role, company_id)
+        status, role = liferay.get(f"{ROLES}/by-external-reference-code/{quote(erc)}")
+        if status != 200:
+            return problems + ["the role cannot be read back after removing per-item grants"]
+        left = [name for name in item_grants(role) if removable_item_resource(name)]
+        problems += [f"per-item grants on {name} are still there after removing them" for name in left]
+    for line in item_grant_report(item_grants(role)):
+        print(line)
     return problems
 
 
@@ -297,6 +370,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", help="the role file (liferay/roles/<slug>/role.json)")
     parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    parser.add_argument(
+        "--remove-item-grants",
+        action="store_true",
+        help="also remove the role's grants on single documents and object or CMS entries (never page permissions)",
+    )
     args = parser.parse_args()
     try:
         data = json.loads(Path(args.file).read_text(encoding="utf-8"))
@@ -313,7 +391,7 @@ def main():
             f"OK: {args.file} is valid (role '{data['erc']}', {len(data.get('permissions') or [])} permission row(s)). Liferay was not contacted."
         )
         return
-    problems = deploy(Liferay(), data)
+    problems = deploy(Liferay(), data, remove_items=args.remove_item_grants)
     if problems:
         print(f"Error: role '{data['erc']}' was sent but its permissions do not match the file:")
         for problem in problems:
