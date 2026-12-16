@@ -507,9 +507,25 @@ def check_root_context_files(r):
     r.ok(check)
 
 
+ENV_RULE = re.compile(r"(FORBIDDEN|MUST NOT|never)\b[^\n]{0,80}`\.env`", re.I)
+
+
+def has_env_rule(text):
+    """True when an agent's instructions forbid reading the workspace .env file (#290)."""
+    return bool(ENV_RULE.search(text))
+
+
 def check_credentials(r):
-    """Agents and skills must never be told to read .env directly; lda.env or the proxy tools do that."""
+    """Agents and skills must never be told to read .env directly; lda.env or the proxy tools do that.
+    Every agent must also carry the rule that forbids reading it."""
     check = "Credentials"
+    for path in sorted(AGENTS_DIR.glob("*.md")):
+        if not has_env_rule(read(path)):
+            r.error(
+                check,
+                rel(path),
+                "has no rule that forbids reading `.env` (see the other agents' Credential Protection)",
+            )
     allowed = re.compile(r"NOT|never|Never|forbidden|FORBIDDEN|exclu|gitignore|lda\.env|proxy|\.env\.example", re.I)
     reading = re.compile(
         r"(read|load|pars|open|recover|defined in|from (the|your) )[^.]{0,60}`?\.env\b"

@@ -58,5 +58,6 @@ Your workflow operates in a single, high-speed discovery and spec-generation pas
 
 ## Implementation Standard
 - You have direct access to your defined skills portfolio. You MUST autonomously determine which of these skills are required to fulfill the Conductor's directive, and read their corresponding `SKILL.md` reference files before executing.
+- **Credential Protection (The .env Ban):** You are STRICTLY FORBIDDEN from reading, sourcing, parsing, or opening the local `.env` file. You make no Liferay API calls: you read external pages with the browser-use skill's scripts and write specifications.
 - **Strict Grounded Execution (Universal Rules):**
   {{rules agent examples=fragment}}

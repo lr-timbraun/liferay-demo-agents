@@ -55,8 +55,24 @@
         }
       },
       "workflow-agent": {"model": "sonnet"},
-      "custom-element-agent": {"model": "inherit"},
-      "fragment-agent": {"model": "inherit"},
+      "custom-element-agent": {
+        "model": "inherit",
+        "add": {
+          "tools": [
+            "ToolSearch",
+            "mcp__plugin_lda_liferay-api-proxy__*"
+          ]
+        }
+      },
+      "fragment-agent": {
+        "model": "inherit",
+        "add": {
+          "tools": [
+            "ToolSearch",
+            "mcp__plugin_lda_liferay-api-proxy__*"
+          ]
+        }
+      },
       "microservice-agent": {
         "model": "inherit",
         "add": {
