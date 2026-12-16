@@ -17,7 +17,7 @@ A role file describes one role and every permission it grants. `scripts/deploy_r
 
 | Property | Description |
 | --- | --- |
-| `resource` | The resource name, e.g. `90` (Control Panel / Applications menu access), or `object:<object ERC>` for a custom object or CMS content structure. The script turns `object:` into Liferay's two resources: entry actions (`VIEW`, `UPDATE`, `DELETE`, `PERMISSIONS`, `ADD_DISCUSSION`) go to the definition's class name, `ADD_OBJECT_ENTRY` goes to the add-entry resource. |
+| `resource` | The resource name, e.g. `90` (Control Panel / Applications menu access), or `object:<object ERC>` for a custom object or CMS content structure. The script turns `object:` into Liferay's two resources: entry actions (`VIEW`, `UPDATE`, `DELETE`, `PERMISSIONS`, `ADD_DISCUSSION`) go to the definition's class name, `ADD_OBJECT_ENTRY` goes to the add-entry resource. `widget:<client extension ERC>` names a custom element's widget (see below). |
 | `actions` | Action ids, e.g. `["VIEW", "UPDATE", "ADD_OBJECT_ENTRY"]`, or `["VIEW_CONTROL_PANEL"]` for resource `90`. |
 | `scope` | Regular roles: `company` (default; everywhere), `site:<site ERC>` or `space:<space ERC>` (one row per site or Space). Site, organization, account and Space roles: `own` (default; the permission applies where the user holds the role). |
 
@@ -34,6 +34,12 @@ Admins have these; every other user needs them from a role, or the demo works fo
 
 - **Token:** Liferay checks it without a site, so a site, organization, account or Space role does not work. Company scope covers every OAuth2 application of the instance; a grant for one application would need its id, which changes when the client extension is deployed again. Object actions and workflow actions need no such row: Liferay creates their token on the server for the user who triggered them.
 - **Attachments:** `DOWNLOAD_FILE` is one action for every attachment field of the object. The files themselves need no row: Liferay's built-in roles already let users view and download them.
+
+## Client extension widgets need no row
+
+A custom element's widget is open to everyone by default: guests and site members see it on every page that places it (VIEW, granted on the placed widget), and the built-in User role may add it to any page the user can edit (`ADD_TO_PAGE`, company scope). Verified on 2026.Q4.3 with a widget deployed through the hot deploy folder, as a guest and as a site member without any role. Write no row for a persona who only sees or places a widget; what the widget shows is decided by the permissions on the data it reads (objects, content, the token row above).
+
+A row is needed only to give a widget action to a user that the defaults don't cover, which demos rarely do. Write it as `{"resource": "widget:<client extension ERC>", "actions": [...]}` with the actions `VIEW`, `ADD_TO_PAGE`, `CONFIGURATION`, `PREFERENCES`, `PERMISSIONS`, `ACCESS_IN_CONTROL_PANEL`. The script turns it into the widget's portlet ID (`com_liferay_client_extension_web_internal_portlet_ClientExtensionEntryPortlet_<companyId>_LXC_<ERC>`, every `-` as `_`), so the file holds no instance-specific id. Deploy the client extension first: Liferay answers HTTP 404 for a widget it doesn't know.
 
 ## Behavior
 
