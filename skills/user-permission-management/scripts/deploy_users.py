@@ -814,12 +814,16 @@ def main():
 
 OBJECT_ADMIN = "/o/object-admin/v1.0/object-definitions"
 OBJECT_ENTRY_PREFIX = "com.liferay.object.model.ObjectDefinition#"
+OBJECT_ADD_PREFIX = "com.liferay.object#"
+LIST_TYPES = "/o/headless-admin-list-type/v1.0/list-type-definitions"
+PICKLIST_TYPES = {"Picklist", "MultiselectPicklist"}
 
 
 def object_access_problems(liferay, data):
     """As each user: the objects their regular roles may view (company scope) list the entries the admin sees, and
-    where a role may download files, the entries carry their attachments' download links (#4). Roles deploy
-    before their users exist, so this is where a role's permissions are first checked as a holder."""
+    where a role may download files, the entries carry their attachments' download links (#4); and where a role may
+    view or add entries, the user reads the object's picklists (#285). Roles deploy before their users exist, so this
+    is where a role's permissions are first checked as a holder."""
     roles_by_user = {}
     for membership in data.get("memberships", []) or []:
         if membership.get("type") == "regular" and membership.get("user"):
@@ -830,6 +834,8 @@ def object_access_problems(liferay, data):
     if status != 200:
         return [f"cannot list the object definitions (HTTP {status})"]
     definitions = {d["className"]: d for d in listing.get("items", []) if d.get("scope") != "site"}
+    # The add-entry resource of each object, mapped to its entry resource.
+    add_resources = {f"{OBJECT_ADD_PREFIX}{d['id']}": name for name, d in definitions.items() if d.get("id")}
     granted = {}
     for erc in sorted(set().union(*roles_by_user.values())):
         status, role = liferay.get(f"{USER_API}/roles/by-external-reference-code/{quote(erc)}")
@@ -838,6 +844,7 @@ def object_access_problems(liferay, data):
         actions = {}
         for permission in role.get("rolePermissions") or []:
             name = permission.get("resourceName", "")
+            name = add_resources.get(name, name)
             if name.startswith(OBJECT_ENTRY_PREFIX) and name in definitions and int(permission.get("scope", 0)) == 1:
                 actions.setdefault(name, set()).update(permission.get("actionIds") or [])
         granted[erc] = actions
@@ -849,9 +856,11 @@ def object_access_problems(liferay, data):
                 merged.setdefault(name, set()).update(actions)
         as_user = liferay.as_user(email, data["password"])
         for name, actions in sorted(merged.items()):
+            definition = definitions[name]
+            if actions & {"VIEW", "ADD_OBJECT_ENTRY"}:
+                problems += picklist_problems(as_user, email, definition)
             if "VIEW" not in actions:
                 continue
-            definition = definitions[name]
             path = f"{definition['restContextPath']}?pageSize=20"
             _, admin_rows = liferay.get(path)
             status, rows = as_user.get(path)
@@ -874,6 +883,28 @@ def object_access_problems(liferay, data):
                                 f"download link (entry {entry.get('id')})"
                             )
                         break
+    return problems
+
+
+def picklist_problems(as_user, email, definition):
+    """A user who may view or add an object's entries must read the picklists of its fields, or forms and custom
+    elements offer no options (#285)."""
+    problems = []
+    picklists = sorted(
+        {
+            f["listTypeDefinitionExternalReferenceCode"]
+            for f in definition.get("objectFields") or []
+            if f.get("businessType") in PICKLIST_TYPES and f.get("listTypeDefinitionExternalReferenceCode")
+        }
+    )
+    for picklist in picklists:
+        status, _ = as_user.get(f"{LIST_TYPES}/by-external-reference-code/{quote(picklist)}/list-type-entries")
+        if status != 200:
+            problems.append(
+                f"user '{email}' may use {definition['name']} entries but cannot read its picklist '{picklist}' "
+                f"(HTTP {status}): a regular role of the user needs VIEW on "
+                "com.liferay.list.type.model.ListTypeDefinition at company scope"
+            )
     return problems
 
 
