@@ -24,8 +24,8 @@ Labels are maps per language id with an underscore: `{"en_US": "Support Ticket",
 | `accountEntryRestricted` | no | `true`: each entry belongs to an account and only its members see it (OBJECT_RECIPES.md, "Account Restriction"). Needs a relationship from `L_ACCOUNT`. Fixed after publishing. |
 | `workflow` | no | LDA: the name of the workflow definition entries go through, e.g. `Single Approver` (OBJECT_RECIPES.md, "Workflow"). |
 | `workflowSites` | for a site-scoped object with a workflow | LDA: the site ERCs to link the workflow in. |
-| `guestView` | no | LDA: `true` lets visitors who are not signed in view the entries (public pages, data sets). Liferay does not grant it by default. |
-| `guestAdd` | no | LDA: `true` lets visitors submit a page's form that creates entries. Signed-in users hold the Guest role's permissions too, so everyone then sees the form. |
+| `guestView` | no | LDA: `true` lets visitors who are not signed in view the entries (public pages, data sets). Liferay does not grant it by default. Guests can then also read the object's picklists (below). |
+| `guestAdd` | no | LDA: `true` lets visitors submit a page's form that creates entries. Signed-in users hold the Guest role's permissions too, so everyone then sees the form. Guests can then also read the object's picklists (below). |
 
 ## `objectFields`
 
@@ -80,6 +80,8 @@ One entry per picklist the fields use. The script saves it by ERC before the obj
 
 Keys are ASCII letters and digits, at most 75 characters. They are what entries store and what filters and fragments compare against. A picklist another object's file already deploys is referred to by its ERC without repeating it.
 
+**Guests and picklists.** With `guestView` or `guestAdd` and at least one picklist field, the script lets visitors who are not signed in read picklists through `/o/headless-admin-list-type/v1.0/list-type-definitions/...`, as custom elements and fragments with `restClient` do. Guests need two things, both rules that also cover picklists created later: Guest `VIEW` on `com.liferay.list.type.model.ListTypeDefinition` with company scope (every picklist of the instance), and the default Service Access Policy entry `LDA_GUEST_PICKLISTS` for the picklist read methods: without it Liferay answers 403 to every visitor, whatever the permissions. A page's form lists picklist options without either, because Liferay renders them on the server. Signed-in users need `VIEW` on the same resource through a role (role file); they need no policy entry. `--verify` compares the permission and the policy entry and reads each picklist as a guest.
+
 ## `objectRelationships`
 
 | Property | Required | Description |
@@ -98,4 +100,4 @@ On the child, Liferay adds the relationship field `r_<name>_c_<parentName>Id` (c
 ## Running the file again
 The script adds fields, relationships and validation rules that are new in the file, changes labels, the title field and the menu placement, and saves the picklists. It refuses to change a name, scope, field type, required setting or URL separator, and names the change. Fields removed from the file stay in Liferay.
 
-`--verify` compares the object, fields (type, required, picklist, labels, settings), picklists, relationships, validation rules (by name), account restriction, workflow link and guest permissions with the file and writes nothing. It also reports other workflow links of the object: Liferay accepts links that entries then ignore (OBJECT_RECIPES.md, "Workflow").
+`--verify` compares the object, fields (type, required, picklist, labels, settings), picklists, relationships, validation rules (by name), account restriction, workflow link and guest permissions (picklist read included) with the file and writes nothing. It also reports other workflow links of the object: Liferay accepts links that entries then ignore (OBJECT_RECIPES.md, "Workflow").
