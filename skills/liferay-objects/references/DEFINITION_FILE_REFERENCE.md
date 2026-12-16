@@ -24,8 +24,8 @@ Labels are maps per language id with an underscore: `{"en_US": "Support Ticket",
 | `accountEntryRestricted` | no | `true`: each entry belongs to an account and only its members see it (OBJECT_RECIPES.md, "Account Restriction"). Needs a relationship from `L_ACCOUNT`. Fixed after publishing. |
 | `workflow` | no | LDA: the name of the workflow definition entries go through, e.g. `Single Approver` (OBJECT_RECIPES.md, "Workflow"). |
 | `workflowSites` | for a site-scoped object with a workflow | LDA: the site ERCs to link the workflow in. |
-| `guestView` | no | LDA: `true` lets visitors who are not signed in view the entries (public pages, data sets). Liferay does not grant it by default. Guests can then also read the object's picklists (below). |
-| `guestAdd` | no | LDA: `true` lets visitors submit a page's form that creates entries. Signed-in users hold the Guest role's permissions too, so everyone then sees the form. Guests can then also read the object's picklists (below). |
+| `guestView` | no | LDA: `true` lets visitors who are not signed in view the entries (public pages, data sets). Liferay does not grant it by default. It is a rule on the object, Guest `VIEW` on its class name with company scope: Liferay checks it whenever an entry is read, so it covers entries that forms, users or microservices create later, and LDA grants Guest nothing on single entries. Guests can then also read the object's picklists (below). |
+| `guestAdd` | no | LDA: `true` lets visitors submit a page's form that creates entries. Signed-in users hold the Guest role's permissions too, so everyone then sees the form. A company-scope rule too (`ADD_OBJECT_ENTRY` on `com.liferay.object#<id>`). Guests can then also read the object's picklists (below). |
 
 ## `objectFields`
 
