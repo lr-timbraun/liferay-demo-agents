@@ -11,7 +11,7 @@ Text values are a plain string in the default language or a map per language: `{
 | `space` | yes | ERC of the Space that stores the items. It must exist (site file). |
 | `defaultLanguage` | no | e.g. `en-US` (default). |
 | `languages` | no | Languages the texts are written in, including the default. |
-| `guestView` | no | `true` lets visitors who are not signed in see the items (needed on public pages; Liferay does not grant it by default). Default `false`. |
+| `guestView` | no | `true` lets visitors who are not signed in see every item of the structure in the Space: the ones in the file and every item created later, by editors in the CMS or by other code (needed on public pages; Liferay does not grant it by default). `false` takes that away again, unless the Space is public (see Guest visibility). Leave it out to keep whatever the structure has. |
 | `checkAs` | no | Who must and must not see the items, checked after the deploy: `[{"user": "<email>", "sees": true}, {"user": "guest", "sees": false}]`. A user is a demo user from `liferay/users/*/users.json` (the script reads the password there); `guest` is a visitor who is not signed in. The deploy fails when someone sees items they must not see, or misses one they must (each item is read by its id). |
 | `structure` | yes | The structure (below). |
 | `items` | no | The content items (below). |
@@ -49,8 +49,19 @@ Images are uploaded as CMS documents of the Space. On a re-run, the script compa
 
 - Running the same file again updates the structure and items in place; nothing is duplicated.
 - Categories are checked before any item is saved. If one is missing, the script stops after deploying the structure: deploy the Space's taxonomy (a vocabulary limited to this structure can only be created once the structure exists), then run the file again.
-- Guest view is added to each item's existing permissions; nothing else is changed. For a file type it also grants Guest the download (`DOWNLOAD_FILE`): without it, guests see the item but its download link is empty.
 - Every structure is offered in the CMS "New" menu of its section (Contents or Files), so editors can add items in the CMS. Items the script saves are published at once.
-- Guests can read an item by its id, but not the Space's item list (Liferay answers it with 403 to visitors who are not signed in). On public pages, show CMS content with a Collection Display or a display page, not a data set.
+- Guests can read an item by its id and list the Space's approved items, `/o/c/<plural>/scopes/<Space ERC>/approved` (custom elements use this path for public lists); each guest sees only the items they may view. The plain list, `/o/c/<plural>/scopes/<Space ERC>`, stays closed to guests (403), because it would also show them drafts. Data sets list the plain path, so on public pages show CMS content with a Collection Display, a display page or a custom element, not a data set.
+
+## Guest visibility
+
+`guestView` is a rule on the structure, not a grant on each item: the script gives Liferay's Guest role `VIEW` on the structure's items with the Space's scope (for a file type also `DOWNLOAD_FILE`: without it, guests see the item but its download link is empty). Liferay checks the rule whenever an item is read, so it covers items created later, and removing it hides old and new items again.
+
+- `true` adds the rule, `false` removes it, a missing `guestView` leaves it as it is. Other structures and other roles are not touched.
+- A public Space (`guestView` of the Space in the site file) makes all its content visible to guests. With `guestView: false` in a content file of such a Space, the script keeps the rule and says so: the Space's setting decides.
+- The script writes no permission on single items. Guest grants that earlier LDA versions put on the file's items are removed, so they no longer keep items visible after `guestView` is switched off; other roles' item permissions stay as they are.
+- With `guestView: true` the script also makes sure guests may call the list of approved items: a default Service Access Policy entry `LDA_GUEST_CMS_LISTS` for that one method (Liferay answers 403 to guests before it checks any permission without one). The entry opens the method for the whole instance and grants nothing: item permissions still decide what each guest sees. It is never removed.
+- After the deploy, a guest reads every item by its id (and gets each file's download link) and finds every item in the Space's list of approved items; `checkAs` adds checks as demo users.
+- A guest with view permission can read an item that is still a draft through the API, by its id. Pages show only approved content.
+- Images in `image` fields are Documents and Media files of the Space, not items of the structure, so the rule does not cover them. Images the script uploads are open to guests by Liferay's default. Images that editors add later in the CMS open for guests only when the Space is public (site file). For guests, an image's `link.href` stays empty; use its `fileURL`.
 - Items are visible on a site only through a display page template (page-creation skill) or a Collection Display, and only on sites connected to the Space. An item's own URL works only when the site has a display page template for the structure marked as its default (`"default": true` in the layout file); without one the URL returns 404, so every structure whose items need their own page needs that template.
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

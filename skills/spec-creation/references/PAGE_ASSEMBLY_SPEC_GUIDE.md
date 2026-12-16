@@ -23,7 +23,7 @@ Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a sit
 *   **Style Book Key:** The Style Book the page uses (its folder name in `liferay/stylebooks/`).
 *   **Global CSS / JS:** master pages only: the global CSS and JS client extensions (by id) the whole site loads, or `None`. Every page using the master loads them; content pages and display page templates say `None` and use that master. For a global JS extension, say `bottom` when the script must load at the end of the page.
 *   **Navigation (content pages):** the parent page ERC if the page sits below another one, and whether it is hidden from navigation menus.
-*   **View Permissions:** who may see the page (e.g. everyone, signed-in users only, a role), when it is not public.
+*   **View Permissions:** who may see the page (e.g. everyone, signed-in users only, a role), when it is not public. A restricted page names the role whose users see it (a site role from a role spec, held on the site) and takes view away from Guest and Site Member. The page cannot hide itself from roles that may view or edit every page of the site (a role spec with page permissions, such as a page editor): their users see restricted pages too. To keep them out, the role spec must not grant page permissions; otherwise list them as seeing the page.
 *   **Check As:** who must and must not see the page (content pages), by email address of a demo user or `guest` for visitors who are not signed in (e.g. `anna.berger@acme.com: sees`, `guest: does not see`). The deploy script checks each one.
 
 ### 2. Page Structure

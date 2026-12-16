@@ -45,5 +45,5 @@ One filter per field. Visitors can switch a selection to exclude.
 
 - Running the same file again updates in place. Children removed from the file are deleted, so the data set always matches the file.
 - Visitors only see rows the source returns for them: for public pages, Guest needs view permission on the entries (nothing on the data set itself; for objects, `guestView` in the object file).
-- A data set over CMS content is empty for guests: Liferay answers the Space listing with 403 to visitors who are not signed in, whatever the item permissions. Show CMS content on public pages with a Collection Display (page-creation skill); keep data sets over CMS content for signed-in members of the site.
+- A data set over CMS content is empty for guests: it reads the Space's full item list, which Liferay refuses visitors who are not signed in (403), because it includes drafts. Guests may list only the approved items (`/scopes/<Space ERC>/approved`, opened by the content deploy for guest-visible content). Show CMS content on public pages with a Collection Display (page-creation skill); keep data sets over CMS content for signed-in members of the site.
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

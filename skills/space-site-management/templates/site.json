@@ -16,6 +16,7 @@
       "friendlyUrl": "/acme-newsroom",
       "defaultLanguage": "en-US",
       "languages": ["en-US", "de-DE"],
+      "guestView": true,
       "connectedSites": [{"site": "ACME_SITE", "searchable": true}]
     },
     {

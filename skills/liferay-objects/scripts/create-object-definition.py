@@ -20,11 +20,28 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import objects, roles, workflows
+from lda import access_policies, objects, roles, workflows
 from lda.objects import DEFINITIONS, PICKLISTS, WORKFLOW
 from lda.rest import Liferay, error_text, quote
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates"
+
+# Guests of an object with guestView or guestAdd read its picklists (custom elements, fragments with restClient).
+# They need both: VIEW on every picklist, a company-scope rule that also covers picklists created later, and a
+# default Service Access Policy entry for the read methods, without which Liferay answers 403 to every visitor who
+# is not signed in. Page forms list picklist options without either (rendered on the server). Verified on 2026.Q4.3.
+PICKLIST_RESOURCE = "com.liferay.list.type.model.ListTypeDefinition"
+PICKLIST_POLICY = "LDA_GUEST_PICKLISTS"
+PICKLIST_POLICY_TITLE = "LDA: guests read picklists"
+_LIST_TYPE = "com.liferay.headless.admin.list.type.internal.resource.v1_0."
+PICKLIST_SIGNATURES = (
+    _LIST_TYPE + "ListTypeDefinitionResourceImpl#getListTypeDefinition",
+    _LIST_TYPE + "ListTypeDefinitionResourceImpl#getListTypeDefinitionByExternalReferenceCode",
+    _LIST_TYPE + "ListTypeDefinitionResourceImpl#getListTypeDefinitionsPage",
+    _LIST_TYPE + "ListTypeEntryResourceImpl#getListTypeDefinitionByExternalReferenceCodeListTypeEntriesPage",
+    _LIST_TYPE + "ListTypeEntryResourceImpl#getListTypeDefinitionListTypeEntriesPage",
+    _LIST_TYPE + "ListTypeEntryResourceImpl#getListTypeEntry",
+)
 
 
 class Stop(Exception):
@@ -112,11 +129,58 @@ class Deployer:
         self.deploy_validation_rules(stored)
         if self.data.get("workflow"):
             self.deploy_workflow(stored)
-        if self.data.get("guestView"):
-            self.grant_guest(stored["className"], "VIEW", "view the entries")
-        if self.data.get("guestAdd"):
-            self.grant_guest(f"com.liferay.object#{stored['id']}", "ADD_OBJECT_ENTRY", "add entries")
+        for resource, action, what in self.guest_rules(stored):
+            self.grant_guest(resource, action, what)
+        if self.guest_picklists():
+            self.open_picklists_to_guests()
         return stored
+
+    def guest_rules(self, stored):
+        """The Guest permissions the file asks for, as (resource, action, what): each one a company-scope rule.
+
+        Liferay checks a role's company-scope permission on the object's class name when an entry is read, so
+        guestView covers entries created later by forms, users or microservices, and LDA never grants Guest anything
+        on single entries (verified on 2026.Q4.3, #326). ADD_OBJECT_ENTRY belongs to the object's portlet resource."""
+        rules = []
+        if self.data.get("guestView"):
+            rules.append((stored["className"], "VIEW", "view the entries"))
+        if self.data.get("guestAdd"):
+            rules.append((f"com.liferay.object#{stored['id']}", "ADD_OBJECT_ENTRY", "add entries"))
+        if self.guest_picklists():
+            rules.append((PICKLIST_RESOURCE, "VIEW", "read picklists"))
+        return rules
+
+    def guest_picklists(self):
+        """The ERCs of the picklists guests must read: those of the picklist fields, when guests view or add."""
+        if not (self.data.get("guestView") or self.data.get("guestAdd")):
+            return []
+        return sorted(
+            {
+                f["listTypeDefinitionExternalReferenceCode"]
+                for f in self.data["objectFields"]
+                if f.get("listTypeDefinitionExternalReferenceCode")
+            }
+        )
+
+    def company_id(self):
+        company = roles.company_id(roles.find(self.liferay, "Guest")) or roles.company_id(
+            roles.find(self.liferay, "User")
+        )
+        if company is None:
+            raise Stop("cannot determine the instance's company id")
+        return company
+
+    def open_picklists_to_guests(self):
+        try:
+            done = access_policies.ensure(
+                self.liferay, self.company_id(), PICKLIST_POLICY, PICKLIST_POLICY_TITLE, PICKLIST_SIGNATURES
+            )
+        except access_policies.PolicyError as error:
+            raise Stop(str(error)) from None
+        print(
+            f"Service Access Policy '{PICKLIST_POLICY}' lets guests call the picklist API"
+            + (f" ({done})." if done else " (already in place).")
+        )
 
     def account_field(self):
         """The relationship field that ties each entry to an account (from the relationship with L_ACCOUNT)."""
@@ -468,11 +532,7 @@ class Deployer:
         return problems
 
     def guest_differences(self, stored):
-        wanted = []
-        if self.data.get("guestView"):
-            wanted.append((stored["className"], "VIEW", "view the entries"))
-        if self.data.get("guestAdd"):
-            wanted.append((f"com.liferay.object#{stored['id']}", "ADD_OBJECT_ENTRY", "add entries"))
+        wanted = self.guest_rules(stored)
         if not wanted:
             return []
         problems = []
@@ -484,6 +544,24 @@ class Deployer:
             status, _ = self.liferay.as_guest().get(f"{stored['restContextPath']}?pageSize=1")
             if status != 200:
                 problems.append(f"a visitor who is not signed in cannot read the entries (HTTP {status})")
+        return problems + self.guest_picklist_differences()
+
+    def guest_picklist_differences(self):
+        """The policy entry and a guest's read of each picklist (the VIEW rule is one of guest_rules)."""
+        picklists = self.guest_picklists()
+        if not picklists:
+            return []
+        problems = []
+        try:
+            entry = access_policies.find(self.liferay, self.company_id(), PICKLIST_POLICY)
+        except access_policies.PolicyError as error:
+            return problems + [str(error)]
+        problems += access_policies.differences(entry, PICKLIST_POLICY, PICKLIST_SIGNATURES)
+        visitor = self.liferay.as_guest()
+        for erc in picklists:
+            status, _ = visitor.get(f"{PICKLISTS}/by-external-reference-code/{quote(erc)}/list-type-entries")
+            if status != 200:
+                problems.append(f"a visitor who is not signed in cannot read picklist '{erc}' (HTTP {status})")
         return problems
 
 
