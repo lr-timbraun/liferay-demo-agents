@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import guest, personas
+from lda import access_policies, guest, personas
 from lda.rest import Liferay, error_text, quote
 
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
@@ -38,6 +38,16 @@ EXTENSION = re.compile(r"^[a-z0-9]+$")
 # A CMS structure lives in Spaces; without acceptAllGroups, Spaces refuse its items.
 SPACE_SETTINGS = {"domain": "space", "acceptAllGroups": "true"}
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"}
+# Guests reach a Space's list of approved items (/scopes/<Space ERC>/approved) only through a default Service Access
+# Policy entry; without it Liferay answers 403 before it checks any permission. The entry opens the method, the
+# item permissions still decide what each guest sees (verified on 2026.Q4.3: only items of guest-visible
+# structures, no drafts). The plain list (/scopes/<Space ERC>) stays closed: it would also show guests the drafts of
+# a guest-visible structure.
+CMS_LIST_POLICY = "LDA_GUEST_CMS_LISTS"
+CMS_LIST_POLICY_TITLE = "LDA: guests list approved CMS content of Spaces"
+CMS_LIST_SIGNATURES = (
+    "com.liferay.object.rest.internal.resource.v1_0.ObjectEntryResourceImpl#getScopeScopeKeyApprovedPage",
+)
 # Spec field type -> (businessType, DBType)
 FIELD_TYPES = {
     "text": ("Text", "String"),
@@ -621,8 +631,39 @@ class Deployer:
             )
         if not (added or removed or kept):
             print(f"Guest visibility of '{erc}' in space '{space}' unchanged.")
+        if self.guest_view:
+            self.open_list_to_guests()
+
+    def open_list_to_guests(self):
+        """Lets guests list the Space's approved items (CMS_LIST_POLICY). Never removed: the entry is company-wide,
+        other structures rely on it, and it grants nothing by itself."""
+        try:
+            done = access_policies.ensure(
+                self.liferay, self.rule.company_id(), CMS_LIST_POLICY, CMS_LIST_POLICY_TITLE, CMS_LIST_SIGNATURES
+            )
+        except access_policies.PolicyError as error:
+            sys.exit(f"Error: {error}")
+        print(
+            f"Service Access Policy '{CMS_LIST_POLICY}' lets guests list approved items"
+            + (f" ({done})." if done else " (already in place).")
+        )
 
     # ---- verification ----------------------------------------------------------------------------
+
+    def guest_list(self, visitor, problems):
+        """Every item a guest finds in the Space's list of approved items (all pages)."""
+        found, page = [], 1
+        while True:
+            status, data = visitor.get(
+                f"{self.rest}/scopes/{quote(self.data['space'])}/approved?pageSize=100&page={page}"
+            )
+            if status != 200:
+                problems.append(f"a guest cannot list the Space's approved items (HTTP {status})")
+                return found
+            found += data.get("items") or []
+            if page >= (data.get("lastPage") or 1):
+                return found
+            page += 1
 
     def verify(self):
         problems = []
@@ -706,10 +747,18 @@ class Deployer:
                 f"the items of '{self.structure['erc']}'",
             )
         if self.guest_view:
-            # The rule at work: a guest reads every item by its id, as pages read it, and gets a file type's
-            # download link. (The Space's item list answers 403 to guests whatever they may view, so it cannot be
-            # the test.)
+            # The rule at work: a guest reads every item by its id, as pages read it, gets a file type's download
+            # link, and lists the Space's approved items.
             visitor = self.liferay.as_guest()
+            try:
+                entry = access_policies.find(self.liferay, self.rule.company_id(), CMS_LIST_POLICY)
+            except access_policies.PolicyError as error:
+                entry, problems = None, problems + [str(error)]
+            problems += access_policies.differences(entry, CMS_LIST_POLICY, CMS_LIST_SIGNATURES)
+            listed = {i.get("id") for i in self.guest_list(visitor, problems)}
+            missing = [erc for erc, item_id in item_ids if item_id not in listed]
+            if missing:
+                problems.append(f"a guest does not find items {missing} in the Space's list of approved items")
             for erc, item_id in item_ids:
                 status, read = visitor.get(f"{rest}/{item_id}")
                 if status != 200:

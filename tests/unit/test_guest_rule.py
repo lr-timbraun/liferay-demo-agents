@@ -43,6 +43,8 @@ class FakeLiferay:
         self.role_puts = []
         self.removed = []
         self.item_puts = []
+        self.policies = []  # Service Access Policy entries
+        self.policy_writes = []
 
     def rule(self, resource, group):
         return self.rules.get((resource, str(group)), set())
@@ -98,6 +100,18 @@ class FakeLiferay:
         return 404, {}
 
     def jsonws(self, method, **params):
+        if method == "sap.sapentry/get-company-sap-entries":
+            return 200, self.policies
+        if method in ("sap.sapentry/add-sap-entry", "sap.sapentry/update-sap-entry"):
+            self.policy_writes.append((method, params))
+            entry = {
+                **params,
+                "sapEntryId": 9,
+                "enabled": params["enabled"] == "true",
+                "defaultSAPEntry": params["defaultSAPEntry"] == "true",
+            }
+            self.policies = [p for p in self.policies if p["name"] != params["name"]] + [entry]
+            return 200, entry
         assert method == "resourcepermission/remove-resource-permission"
         assert params["scope"] == 2 and params["roleId"] == 5 and params["companyId"] == "10"
         self.rules[(params["name"], params["primKey"])].discard(params["actionId"])
@@ -221,3 +235,25 @@ def test_item_grants_of_earlier_runs_are_removed_and_other_roles_kept():
     assert liferay.items[path] == [{"roleName": p["roleName"], "actionIds": p["actionIds"]} for p in ADMINS]
     assert guest.remove_item_grants(liferay, path, "item") == []  # a second run writes nothing
     assert len(liferay.item_puts) == 1
+
+
+def test_guest_view_true_lets_guests_list_only_approved_items():
+    liferay = FakeLiferay()
+    deployer(liferay, content(guestView=True)).deploy_guest_rule()
+    ((method, params),) = liferay.policy_writes
+    assert method == "sap.sapentry/add-sap-entry" and params["name"] == "LDA_GUEST_CMS_LISTS"
+    assert params["defaultSAPEntry"] == "true" and params["enabled"] == "true"
+    # Only the approved list: the plain list would show guests the drafts of a guest-visible structure.
+    assert params["allowedServiceSignatures"].splitlines() == [
+        "com.liferay.object.rest.internal.resource.v1_0.ObjectEntryResourceImpl#getScopeScopeKeyApprovedPage"
+    ]
+    deployer(liferay, content(guestView=True)).deploy_guest_rule()
+    assert len(liferay.policy_writes) == 1  # in place: a second run writes nothing
+
+
+def test_guest_view_false_or_absent_leaves_the_list_policy():
+    for value in (False, None):
+        liferay = FakeLiferay()
+        data = content(guestView=value) if value is not None else content()
+        deployer(liferay, data).deploy_guest_rule()
+        assert liferay.policy_writes == []
