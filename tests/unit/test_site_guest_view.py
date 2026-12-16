@@ -32,6 +32,7 @@ DATASHEET = {
     "objectFields": [{"name": "title"}, {"name": "file"}],
 }
 VIDEO = {
+    "externalReferenceCode": "L_CMS_EXTERNAL_VIDEO",
     "className": "com.liferay.object.model.ObjectDefinition#S1T1",
     "objectFolderExternalReferenceCode": "L_CMS_FILE_TYPES",
     "objectFields": [{"name": "title"}, {"name": "url"}],
@@ -105,11 +106,13 @@ def test_grant_set_on():
     }
 
 
-def test_grant_set_off_touches_only_documents():
-    # Structure grants belong to content files; switching the Space off removes only the document grant.
-    assert site.guest_grants(123, [NOTE, DATASHEET], False) == {
+def test_grant_set_off_touches_documents_and_liferay_structures_only():
+    # Custom structure grants belong to content files; switching the Space off removes the document grant and the
+    # grants on Liferay's own structures, which only the site file sets.
+    assert site.guest_grants(123, [NOTE, DATASHEET, VIDEO], False) == {
         (site.DL_FILE_ENTRY, 2, "123", "VIEW"),
         (site.DL_FILE_ENTRY, 2, "123", "DOWNLOAD"),
+        (VIDEO["className"], 2, "123", "VIEW"),
     }
 
 

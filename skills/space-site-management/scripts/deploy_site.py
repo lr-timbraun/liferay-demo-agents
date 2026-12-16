@@ -328,12 +328,13 @@ def structure_actions(definition):
 
 def guest_grants(group_id, definitions, guest_view):
     """The Guest grants (resource name, scope, primary key, action) with the Space's group scope that guest_view
-    asks for. True: documents and every CMS structure. False: only the document grant, which is then removed; the
-    structure grants belong to the content files, which keep or remove them."""
+    asks for. True: documents and every CMS structure. False: the document grant and the grants on Liferay's own
+    structures (L_CMS_...), which only this script sets, all to be removed; the grants on custom structures belong
+    to the content files, which keep or remove them."""
     key = str(group_id)
     grants = {(DL_FILE_ENTRY, GROUP_SCOPE, key, action) for action in DOCUMENT_ACTIONS}
-    if guest_view:
-        for definition in definitions:
+    for definition in definitions:
+        if guest_view or str(definition.get("externalReferenceCode", "")).startswith("L_"):
             grants |= {(definition["className"], GROUP_SCOPE, key, a) for a in structure_actions(definition)}
     return grants
 
