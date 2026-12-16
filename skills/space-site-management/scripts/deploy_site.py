@@ -26,6 +26,21 @@ FRIENDLY_URL = re.compile(r"^/[a-z0-9][a-z0-9-]*$")
 MEMBERSHIP_TYPES = ["open", "private", "restricted"]
 HOSTNAME = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$")
 
+# guestView: a Space that is public as a whole, including content that editors create later.
+ROLES = "/o/headless-admin-user/v1.0/roles"
+OBJECT_DEFINITIONS = "/o/object-admin/v1.0/object-definitions"
+DEFAULT_PERMISSIONS = "/o/cms/default-permissions"
+GUEST = "L_GUEST"  # ERC of Liferay's Guest role
+GROUP_SCOPE = 2
+DL_FILE_ENTRY = "com.liferay.document.library.kernel.model.DLFileEntry"
+# Images of CMS items and the files of file types are Documents and Media files of the Space: a Guest grant on
+# DLFileEntry with the Space's group scope opens all of them, whatever permissions each file got when it was made.
+DOCUMENT_ACTIONS = ("VIEW", "DOWNLOAD")
+FILE_TYPES = "L_CMS_FILE_TYPES"
+# What the CMS's own "Edit Default Permissions" screen of a Space writes when Guest gets View in its three tabs
+# (and Download File for files), checked on 2026.Q4.3. Liferay copies these onto every item created in the Space.
+GUEST_DEFAULTS = {"OBJECT_ENTRY_FOLDERS": ["VIEW"], "L_CONTENTS": ["VIEW"], "L_FILES": ["VIEW", "DOWNLOAD_FILE"]}
+
 
 class Problems(list):
     def add(self, where, message):
@@ -145,12 +160,20 @@ def validate(data):
             continue
         allowed = {"erc", "create", "name", "description", "connectedSites"}
         if not library:
-            allowed |= {"friendlyUrl", "defaultLanguage", "languages"}
+            allowed |= {"friendlyUrl", "defaultLanguage", "languages", "guestView"}
         unknown_keys(space, allowed, where, problems)
         check_erc(space.get("erc"), f"{where}.erc", problems)
         create = space.get("create", True)
         if not isinstance(create, bool):
             problems.add(f"{where}.create", "must be true or false")
+        guest_view = space.get("guestView") if not library else None
+        if guest_view is not None:
+            if not isinstance(guest_view, bool):
+                problems.add(f"{where}.guestView", "must be true or false")
+            elif create is False:
+                problems.add(
+                    f"{where}.guestView", "belongs in the site file that creates the Space ('create' is false here)"
+                )
         body = None
         if create and library:
             l_names = text_map(space.get("name"), languages, default, f"{where}.name", problems)
@@ -206,6 +229,7 @@ def validate(data):
                 "create": create,
                 "body": body,
                 "connected": connected,
+                "guestView": guest_view,
                 "type": kind,
                 "label": "design library" if library else "space",
             }
@@ -260,6 +284,189 @@ def set_virtual_host(liferay, site, host):
     )
 
 
+def merge_guest_defaults(defaults, role_name, guest_view):
+    """The Space's default permissions (the parsed JSON of a CMSDefaultPermission) with the Guest role added
+    (guest_view true) or taken out (false). Every other role's entries stay exactly as they are; Guest actions that
+    someone added in the CMS stay too. Returns a new dict; the input is not changed."""
+    merged = {section: dict(roles or {}) for section, roles in (defaults or {}).items()}
+    if guest_view:
+        for section, actions in GUEST_DEFAULTS.items():
+            roles = merged.setdefault(section, {})
+            current = list(roles.get(role_name) or [])
+            roles[role_name] = current + [a for a in actions if a not in current]
+    else:
+        for roles in merged.values():
+            roles.pop(role_name, None)
+    return merged
+
+
+def space_is_public(defaults, role_name):
+    """A Space counts as public exactly when its default permissions give Guest VIEW on contents. Content files read
+    the same rule (liferay-content) before they take away their own structure grant, so only this script sets it."""
+    return "VIEW" in ((defaults or {}).get("L_CONTENTS") or {}).get(role_name, [])
+
+
+def guest_defaults_match(defaults, role_name, guest_view):
+    """Whether the Space's defaults hold what guest_view asks for."""
+    if guest_view:
+        return all(
+            set(actions) <= set(((defaults or {}).get(section) or {}).get(role_name) or [])
+            for section, actions in GUEST_DEFAULTS.items()
+        )
+    return not any(role_name in (roles or {}) for roles in (defaults or {}).values())
+
+
+def structure_actions(definition):
+    """Guest actions on a CMS structure: VIEW, and for a file type with its file field also DOWNLOAD_FILE (without
+    it Liferay leaves the file's link empty for guests). Liferay's External Video is a file type without a file and
+    has no DOWNLOAD_FILE action."""
+    has_file = any(f.get("name") == "file" for f in definition.get("objectFields") or [])
+    if definition.get("objectFolderExternalReferenceCode") == FILE_TYPES and has_file:
+        return ("VIEW", "DOWNLOAD_FILE")
+    return ("VIEW",)
+
+
+def guest_grants(group_id, definitions, guest_view):
+    """The Guest grants (resource name, scope, primary key, action) with the Space's group scope that guest_view
+    asks for. True: documents and every CMS structure. False: the document grant and the grants on Liferay's own
+    structures (L_CMS_...), which only this script sets, all to be removed; the grants on custom structures belong
+    to the content files, which keep or remove them."""
+    key = str(group_id)
+    grants = {(DL_FILE_ENTRY, GROUP_SCOPE, key, action) for action in DOCUMENT_ACTIONS}
+    for definition in definitions:
+        if guest_view or str(definition.get("externalReferenceCode", "")).startswith("L_"):
+            grants |= {(definition["className"], GROUP_SCOPE, key, a) for a in structure_actions(definition)}
+    return grants
+
+
+def stored_grants(role, group_id):
+    """The role's permissions with the Space's group scope."""
+    return {
+        (p["resourceName"], int(p["scope"]), str(p["primaryKey"]), action)
+        for p in role.get("rolePermissions") or []
+        if int(p["scope"]) == GROUP_SCOPE and str(p["primaryKey"]) == str(group_id)
+        for action in p.get("actionIds") or []
+    }
+
+
+def company_id_of(liferay):
+    """The instance's company id, which JSON-WS resource permission calls need."""
+    status, company = liferay.jsonws(
+        "company/get-company-by-virtual-host", virtualHost=liferay.host.split("://", 1)[1].split("/")[0].split(":")[0]
+    )
+    if status == 200 and isinstance(company, dict) and company.get("companyId"):
+        return company["companyId"]
+    status, companies = liferay.jsonws("company/get-companies")
+    if status != 200 or not companies:
+        sys.exit("Error: cannot determine the instance's company id.")
+    return companies[0]["companyId"]
+
+
+def cms_structures(liferay):
+    """Every CMS structure (object definition with scope depot), Liferay's own L_CMS_* ones included."""
+    definitions, page = [], 1
+    while True:
+        status, data = liferay.get(
+            f"{OBJECT_DEFINITIONS}?pageSize=200&page={page}"
+            "&fields=externalReferenceCode,className,scope,objectFolderExternalReferenceCode,objectFields.name"
+        )
+        if status != 200:
+            sys.exit(f"Error: cannot list the object definitions (HTTP {status}): {error_text(data)}")
+        definitions += [d for d in data.get("items") or [] if d.get("scope") == "depot" and d.get("className")]
+        if page >= (data.get("lastPage") or 1):
+            return definitions
+        page += 1
+
+
+def space_defaults(liferay, erc):
+    """The Space's CMS default permissions entry (the one of the Space itself, not of a folder in it)."""
+    query = quote(f"className eq 'com.liferay.depot.model.DepotEntry' and classExternalReferenceCode eq '{erc}'")
+    status, data = liferay.get(f"{DEFAULT_PERMISSIONS}?pageSize=20&filter={query}")
+    entries = [
+        e
+        for e in (data or {}).get("items") or []
+        if status == 200 and e.get("classExternalReferenceCode") == erc and not e.get("objectEntryFolderId")
+    ]
+    if not entries:
+        sys.exit(f"Error: space '{erc}' has no CMS default permissions in Liferay (HTTP {status}).")
+    entry = entries[0]
+    try:
+        return entry, json.loads(entry.get("defaultPermissions") or "{}")
+    except ValueError:
+        sys.exit(f"Error: the default permissions of space '{erc}' are not valid JSON.")
+
+
+def resource_label(resource, definitions):
+    """A resource name as people know it: a structure's ERC, or Documents."""
+    if resource == DL_FILE_ENTRY:
+        return "documents"
+    return next(
+        (f"structure {d['externalReferenceCode']}" for d in definitions if d["className"] == resource), resource
+    )
+
+
+def set_guest_view(liferay, erc, guest_view, company_id, guest, definitions):
+    """Makes a Space public as a whole (guest_view true) or takes that away (false). Prints what it changed."""
+    status, space = liferay.get(f"{SPACES}/{quote(erc)}")
+    group_id = space.get("siteId") if status == 200 else None
+    if not group_id:
+        sys.exit(f"Error: space '{erc}' cannot be read back for guestView (HTTP {status}).")
+    wanted = guest_grants(group_id, definitions, guest_view)
+    stored = stored_grants(guest, group_id)
+    # JSON-WS: the role API can only send a role's whole permission list, and Guest is a system role with hundreds
+    # of permissions that other files own; resourcepermission adds or removes exactly one grant (as deploy_role.py).
+    method = "add" if guest_view else "remove"
+    for resource, scope, key, action in sorted(wanted - stored if guest_view else wanted & stored):
+        status, result = liferay.jsonws(
+            f"resourcepermission/{method}-resource-permission",
+            groupId=0,
+            companyId=company_id,
+            name=resource,
+            scope=scope,
+            primKey=key,
+            roleId=guest["id"],
+            actionId=action,
+        )
+        if status != 200:
+            sys.exit(
+                f"Error: could not {method} Guest {action} on {resource_label(resource, definitions)} in space '{erc}' (HTTP {status}): "
+                f"{error_text(result)}"
+            )
+        print(
+            f"Space '{erc}': Guest {action} on {resource_label(resource, definitions)} "
+            f"{'granted' if guest_view else 'removed'}."
+        )
+    entry, defaults = space_defaults(liferay, erc)
+    merged = merge_guest_defaults(defaults, guest["name"], guest_view)
+    if merged != defaults:
+        status, result = liferay.request(
+            "PATCH", f"{DEFAULT_PERMISSIONS}/{entry['id']}", {"defaultPermissions": json.dumps(merged)}
+        )
+        if status != 200:
+            sys.exit(
+                f"Error: Liferay rejected the default permissions of space '{erc}' (HTTP {status}): {error_text(result)}"
+            )
+        print(f"Space '{erc}': Guest {'added to' if guest_view else 'removed from'} the default permissions.")
+    return group_id
+
+
+def check_guest_view(liferay, erc, guest_view, group_id, guest, definitions):
+    """Reads the Space's Guest grants and default permissions back; returns the problems."""
+    problems = []
+    wanted = guest_grants(group_id, definitions, guest_view)
+    stored = stored_grants(guest, group_id)
+    for resource, _, _, action in sorted(wanted - stored if guest_view else wanted & stored):
+        problems.append(
+            f"space '{erc}': Guest {action} on {resource_label(resource, definitions)} is {'missing' if guest_view else 'still granted'}"
+        )
+    _, defaults = space_defaults(liferay, erc)
+    if not guest_defaults_match(defaults, guest["name"], guest_view):
+        problems.append(f"space '{erc}': the default permissions {'lack' if guest_view else 'still list'} Guest")
+    if space_is_public(defaults, guest["name"]) != guest_view:
+        problems.append(f"space '{erc}' is {'not ' if guest_view else ''}public by its default permissions")
+    return problems
+
+
 def deploy(liferay, site_body, spaces):
     problems = []
     site_body = dict(site_body)
@@ -285,6 +492,17 @@ def deploy(liferay, site_body, spaces):
                     f"Error: connecting {label} '{erc}' to site '{site_erc}' failed (HTTP {status}): {error_text(data)}"
                 )
             print(f"{label.capitalize()} '{erc}' connected to site '{site_erc}'.")
+    guest_spaces = [space for space in spaces if space.get("guestView") is not None]
+    if guest_spaces:
+        company_id = company_id_of(liferay)
+        definitions = cms_structures(liferay)
+        status, guest = liferay.get(f"{ROLES}/by-external-reference-code/{GUEST}")
+        if status != 200:
+            sys.exit(f"Error: the Guest role cannot be read (HTTP {status}).")
+        groups = {
+            s["erc"]: set_guest_view(liferay, s["erc"], s["guestView"], company_id, guest, definitions)
+            for s in guest_spaces
+        }
 
     # Verify: read everything back.
     status, site = liferay.get(f"{SITES}/{quote(site_body['externalReferenceCode'])}")
@@ -333,6 +551,14 @@ def deploy(liferay, site_body, spaces):
         for site_erc, _ in space["connected"]:
             if site_erc not in connected:
                 problems.append(f"{label} '{erc}' is not connected to site '{site_erc}'")
+    if guest_spaces:
+        status, guest = liferay.get(f"{ROLES}/by-external-reference-code/{GUEST}")
+        if status != 200:
+            problems.append("the Guest role cannot be read back")
+        else:
+            for space in guest_spaces:
+                erc = space["erc"]
+                problems += check_guest_view(liferay, erc, space["guestView"], groups[erc], guest, definitions)
     return problems
 
 

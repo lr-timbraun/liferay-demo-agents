@@ -38,8 +38,9 @@ One block per Space the site uses.
 *   **Languages:** the default and available languages of the Space's content. Normally the same as the site's.
 *   **Created Here:** `yes` when this spec creates the Space, `connect only` when another site spec creates it.
 *   **Connected Sites:** every site ERC the Space connects to (at least this site), and per site whether the Space's content is searchable there (`yes` when the site's search results must show the Space's items). A site shows a Space's content in Collection Displays, display pages and search only when connected.
+*   **Public:** `yes` when visitors who are not signed in see the Space's content on public pages, `no` otherwise. A public Space is public as a whole: every item, image and file in it, including content that editors, custom elements or imports create during the demo, without anyone setting permissions on it. Keep content that only signed-in users may see in a Space of its own that is not public. A guest can read a draft of a public Space's item through the API when it knows the item's id, so drafts in a public Space hold nothing confidential.
 
-Who works in a Space (Space members and roles) belongs to the Users & Accounts specification, because the users are built after the site.
+Who works in a Space (Space members and roles) belongs to the Users & Accounts specification, because the users are built after the site. What a role may do with a Space's content belongs to the Roles & Permissions specification, as permissions with the Space's scope, never to the Space's default permissions: those become grants on single items that no file controls.
 
 ### 4. Design Libraries
 The design library holds the custom fragments and Style Books the site's pages use (and, later, master pages and display page templates). Normally one per demo, created by the main site spec and connected to every site that uses its fragments.
