@@ -37,6 +37,10 @@ SCOPE_COMPANY, SCOPE_GROUP, SCOPE_GROUP_TEMPLATE = 1, 2, 3
 # permission set by the page script; the role file never manages those, so they are not compared or removed.
 MANAGED_SCOPES = {SCOPE_COMPANY, SCOPE_GROUP, SCOPE_GROUP_TEMPLATE}
 OBJECT_ADD_ACTION = "ADD_OBJECT_ENTRY"
+# A custom element's widget is a portlet whose name holds the company id and the client extension's ERC as Liferay
+# registers an extension deployed from the workspace (LXC:<ERC>, every character other than a letter or digit as '_').
+CLIENT_EXTENSION_WIDGET = "com_liferay_client_extension_web_internal_portlet_ClientExtensionEntryPortlet"
+WIDGET_ERC = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 
 def validate(data):
@@ -69,7 +73,13 @@ def validate(data):
             if key not in {"resource", "actions", "scope"}:
                 problems.append(f"{where}: unknown property '{key}'")
         if not isinstance(permission.get("resource"), str) or not permission["resource"]:
-            problems.append(f"{where}.resource: required (a resource name, or 'object:<object ERC>')")
+            problems.append(
+                f"{where}.resource: required (a resource name, 'object:<object ERC>' or 'widget:<client extension ERC>')"
+            )
+        elif permission["resource"].startswith("widget:") and not WIDGET_ERC.match(permission["resource"][7:]):
+            problems.append(
+                f"{where}.resource: 'widget:' takes a client extension ERC such as 'widget:acme-claim-form'"
+            )
         actions = permission.get("actions")
         if (
             not isinstance(actions, list)
@@ -92,8 +102,9 @@ def validate(data):
 class Resolver:
     """Turns the file's resources and scopes into Liferay resource names, scopes and primary keys."""
 
-    def __init__(self, liferay):
+    def __init__(self, liferay, company_id=None):
         self.liferay = liferay
+        self.company_id = company_id
         self.cache = {}
 
     def lookup(self, key, path, what):
@@ -105,7 +116,10 @@ class Resolver:
         return self.cache[key]
 
     def resources(self, resource, actions):
-        """Yields (resourceName, actions). An object splits into its entry and its add-entry resources."""
+        """Yields (resourceName, actions). An object splits into its entry and its add-entry resources; a client
+        extension widget becomes its portlet ID."""
+        if resource.startswith("widget:"):
+            return [(widget_resource(resource.split(":", 1)[1], self.company_id), actions)]
         if not resource.startswith("object:"):
             return [(resource, actions)]
         erc = resource.split(":", 1)[1]
@@ -135,6 +149,11 @@ class Resolver:
             ("space", erc), f"/o/headless-asset-library/v1.0/asset-libraries/{quote(erc)}", f"space '{erc}'"
         )
         return SCOPE_GROUP, str(space["siteId"])
+
+
+def widget_resource(erc, company_id):
+    """The portlet ID of a custom element client extension's widget (verified on 2026.Q4.3)."""
+    return f"{CLIENT_EXTENSION_WIDGET}_{company_id}_LXC_{re.sub(r'[^A-Za-z0-9]', '_', erc)}"
 
 
 def stored_permissions(role):
@@ -168,7 +187,7 @@ def deploy(liferay, data):
             sys.exit("Error: cannot determine the instance's company id.")
         company_id = company[0]["companyId"]
 
-    resolver = Resolver(liferay)
+    resolver = Resolver(liferay, company_id)
     wanted = set()
     request_permissions = []
     for permission in data.get("permissions", []) or []:
@@ -195,7 +214,13 @@ def deploy(liferay, data):
         status, role = liferay.request("POST", ROLES, body)
         action = "created"
     if status not in (200, 201):
-        sys.exit(f"Error: Liferay rejected role '{erc}' (HTTP {status}): {error_text(role)}")
+        widgets = sorted({p["resource"] for p in data.get("permissions") or [] if p["resource"].startswith("widget:")})
+        hint = (
+            f". Liferay answers 404 for a widget it doesn't know: deploy the client extension(s) first ({', '.join(widgets)})."
+            if status == 404 and widgets
+            else ""
+        )
+        sys.exit(f"Error: Liferay rejected role '{erc}' (HTTP {status}): {error_text(role)}{hint}")
     print(f"Role '{erc}' (id {role.get('id')}) {action}.")
 
     # Liferay only adds permissions on update; remove the ones the file no longer lists (never individual-scope ones).
