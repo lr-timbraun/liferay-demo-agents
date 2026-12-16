@@ -18,7 +18,7 @@ Read the reference and example for the file you write:
 - CMS Content spec: **[references/CONTENT_FILE_REFERENCE.md](references/CONTENT_FILE_REFERENCE.md)**, examples **[templates/content.json](templates/content.json)** and, for a file type, **[templates/file-type.json](templates/file-type.json)**.
 - Taxonomy spec: **[references/TAXONOMY_FILE_REFERENCE.md](references/TAXONOMY_FILE_REFERENCE.md)**, examples **[templates/taxonomy.json](templates/taxonomy.json)** and **[templates/tags.json](templates/tags.json)**.
 
-Never create structures, items, vocabularies or categories with hand-written API calls: the scripts handle Liferay's pitfalls (Space settings of a structure, translations, image uploads, merged permissions, category trees, content types by label).
+Never create structures, items, vocabularies or categories with hand-written API calls: the scripts handle Liferay's pitfalls (Space settings of a structure, translations, image uploads, guest visibility as a Space rule, category trees, content types by label).
 
 ## Workflow
 
