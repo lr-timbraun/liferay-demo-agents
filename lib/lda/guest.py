@@ -86,7 +86,7 @@ def remove_item_grants(liferay, path, what):
     if remaining is None:
         return []
     status, data = liferay.request("PUT", f"{path}/permissions", remaining)
-    if status != 200:
+    if status not in (200, 204):
         raise SystemExit(f"Error: removing Guest from {what} failed (HTTP {status}): {error_text(data)}")
     return sorted(guest_actions(permissions))
 
