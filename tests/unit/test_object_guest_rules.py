@@ -1,5 +1,6 @@
-"""Unit tests for #323: an object with guestView or guestAdd lets guests read its picklists, through a company-scope
-VIEW rule on ListTypeDefinition and a default Service Access Policy entry for the picklist read methods."""
+"""Unit tests for the Guest permissions of create-object-definition.py: guestView and guestAdd are company-scope
+rules on the object, never grants on single entries (#326), and they let guests read the object's picklists through a
+company-scope VIEW rule on ListTypeDefinition and a default Service Access Policy entry (#323)."""
 
 import copy
 import importlib.util
@@ -13,7 +14,7 @@ sys.path.insert(0, str(ROOT / "lib"))
 from lda import access_policies, objects, roles  # noqa: E402
 
 spec = importlib.util.spec_from_file_location(
-    "create_object_definition_323", ROOT / "skills/liferay-objects/scripts/create-object-definition.py"
+    "create_object_definition_guest", ROOT / "skills/liferay-objects/scripts/create-object-definition.py"
 )
 script = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(script)
@@ -146,15 +147,14 @@ def test_incomplete_policy_entry_is_extended_and_keeps_other_signatures():
 def test_verify_accepts_rule_policy_and_guest_read():
     liferay = FakeLiferay(guest=guest_with_picklist_view(), policies=[policy()])
     deployer = script.Deployer(liferay, data(guestAdd=True))
-    assert deployer.guest_picklist_differences(liferay.guest) == []
+    assert deployer.guest_picklist_differences() == []
     assert liferay.writes == []
 
 
-def test_verify_names_missing_rule_policy_and_failed_read():
+def test_verify_names_missing_policy_and_failed_read():
     liferay = FakeLiferay(guest_status=403)
-    problems = script.Deployer(liferay, data(guestAdd=True)).guest_picklist_differences(liferay.guest)
+    problems = script.Deployer(liferay, data(guestAdd=True)).guest_picklist_differences()
     assert problems == [
-        "Guest may not read picklists",
         f"Service Access Policy '{script.PICKLIST_POLICY}' does not exist",
         "a visitor who is not signed in cannot read picklist 'ACME_STAGE' (HTTP 403)",
     ]
@@ -166,3 +166,42 @@ def test_verify_names_a_policy_that_guests_do_not_get():
         policy(default=False, enabled=False), script.PICKLIST_POLICY, script.PICKLIST_SIGNATURES
     )
     assert len(problems) == 2 and "disabled" in problems[0] and "not a default policy" in problems[1]
+
+
+# ---- guestView and guestAdd are rules on the object (#326) ---------------------------------------------------------
+
+STORED = {"id": 7, "className": "com.liferay.object.model.ObjectDefinition#AB12", "scope": "company"}
+
+
+def test_guest_view_and_add_are_rules_on_the_object():
+    deployer = script.Deployer(
+        FakeLiferay(), {"externalReferenceCode": "ACME_NOTE", "objectFields": [], "guestView": True, "guestAdd": True}
+    )
+    assert deployer.guest_rules(STORED) == [
+        ("com.liferay.object.model.ObjectDefinition#AB12", "VIEW", "view the entries"),
+        ("com.liferay.object#7", "ADD_OBJECT_ENTRY", "add entries"),
+    ]
+
+
+def test_guest_view_rule_is_company_scope_and_touches_no_entry():
+    liferay = FakeLiferay()
+    deployer = script.Deployer(liferay, {"externalReferenceCode": "ACME_NOTE", "objectFields": [], "guestView": True})
+    for rule in deployer.guest_rules(STORED):
+        deployer.grant_guest(*rule)
+    [(method, path, body)] = liferay.writes
+    assert method == "PUT" and path.startswith(roles.ROLES)
+    assert body["rolePermissions"] == [
+        {"resourceName": STORED["className"], "actionIds": ["VIEW"], "scope": 1, "primaryKey": COMPANY}
+    ]
+
+
+def test_picklist_rule_joins_the_guest_rules():
+    rules = script.Deployer(FakeLiferay(), data(guestView=True)).guest_rules(STORED)
+    assert rules[-1] == (script.PICKLIST_RESOURCE, "VIEW", "read picklists")
+
+
+def test_verify_names_a_missing_guest_rule():
+    liferay = FakeLiferay(policies=[policy()])
+    problems = script.Deployer(liferay, data(guestAdd=True)).guest_differences(STORED)
+    assert problems == ["Guest may not add entries", "Guest may not read picklists"]
+    assert liferay.writes == []
