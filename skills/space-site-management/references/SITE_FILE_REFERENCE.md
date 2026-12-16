@@ -29,8 +29,28 @@ One entry per Space the site uses.
 | `friendlyUrl` | created Spaces | Path such as `/acme-newsroom`. It is part of every CMS item URL: `/web/<site>/<structure URL separator>/<space friendly URL>/<item URL title>`. Set it once. |
 | `defaultLanguage`, `languages` | created Spaces | The Space's content languages. |
 | `connectedSites` | no | `[{"site": "<site ERC>", "searchable": true}]`: the sites whose pages show the Space's content. Default: only this file's site, searchable. A site's pages can only show items from Spaces connected to it. |
+| `guestView` | no | `true`: the whole Space is public, including content created later (see below). `false`: takes that away again. Leave it out to change nothing. Only in the file that creates the Space. |
 
 Space members and roles are not part of the site file: they are set in the users file, after the users exist.
+
+### `guestView`: a public Space
+
+Use `guestView: true` for a Space whose content a visitor who is not signed in must see: every item, image and file in it, including those an editor, a custom element or an import creates during the demo. The script then:
+
+1. grants Guest `VIEW` and `DOWNLOAD` on documents (`DLFileEntry`) with the Space's scope. Images of CMS items and the files of file types are documents of the Space, so they open for guests whatever permissions each file got when it was made;
+2. grants Guest `VIEW` on every CMS structure (Liferay's own ones included) with the Space's scope, plus `DOWNLOAD_FILE` on file types: all existing and future items of these structures in the Space are readable by guests. Liferay checks these grants when an item is read; no grant is put on single items;
+3. adds Guest to the Space's default permissions (in the CMS: the Space's *Permissions* > *Default Permissions*), as that screen writes it: `VIEW` on folders and contents, `VIEW` and `DOWNLOAD_FILE` on files. Liferay copies them onto every item created in the Space afterwards, so items of structures created after the site deploy are public too. Every other role's default permissions stay as they are.
+
+It reads all of it back and fails on a mismatch. `guestView: false` removes Guest from the default permissions and the document grant; it leaves the structure grants alone, because content files own them (a content file's own `guestView`). Items and images created while the Space was public keep the Guest permission Liferay copied onto them, and the structures keep their Space grants until the content files are deployed again (they remove their structure's Guest grant unless their own `guestView` is true); Liferay's own structures (`L_CMS_...`) keep theirs. A Space counts as public exactly when its default permissions give Guest `VIEW` on contents; content files read that to decide whether they may remove their structure's Guest grant, and only the site file sets it.
+
+Good to know:
+- A guest with `VIEW` can also read an item's draft through the API when it knows the item's id; pages and lists show only published items. Don't put anything in a draft of a public Space that a visitor must not see.
+- For a guest, an image field's `link.href` stays empty; use the image's `fileURL`, which opens.
+- Guests still can't list a Space's items through `/o/c/<plural>/scopes/<Space ERC>` (Liferay answers 403); public pages show lists with a Collection Display.
+
+### Space default permissions and roles
+
+The site file never adds demo roles to a Space's default permissions. Liferay turns default permissions into grants on each single item when it is created: no file owns these grants, they don't change when the role changes, and they can't be taken away in one place. A role's access to a Space's content comes from its role file, as permissions with the Space's scope (or company scope), which Liferay checks when an item is read and which cover items created later.
 
 ## `designLibraries`
 
@@ -45,6 +65,6 @@ One entry per design library the site uses. A design library holds the custom fr
 
 ## Behavior
 
-- Running the same file again updates the site and its Spaces in place; nothing is duplicated.
+- Running the same file again updates the site and its Spaces in place; nothing is duplicated. With `guestView`, a second run grants nothing and leaves the default permissions as they are.
 - A Space's type is always `Space`; a design library's is `DesignLibrary`.
 - Success ends with `deployed and verified` and the site URL. Any other outcome is a failure: report the script's message.
