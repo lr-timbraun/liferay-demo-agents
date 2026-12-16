@@ -541,6 +541,32 @@ def check_credentials(r):
         r.ok(check)
 
 
+# The permission rule (#327): permissions are set as rules (Guest visibility on the Space, structure or object,
+# a role's access in the role file with a scope), never as grants on single items, and a permission problem
+# goes back to the spec that owns the rule.
+NO_ITEM_GRANTS = re.compile(r"\b(never|FORBIDDEN|MUST NOT)\b[^\n]{0,40}\bgrant\w*\b[^\n]{0,40}\bsingle items?\b", re.I)
+BACK_TO_SPEC = re.compile(r"\bpermission problem\b[^\n]{0,40}\bgoes back to the\b[^\n]{0,60}\bspec\b", re.I)
+
+
+def has_permission_rule(text):
+    """True when instructions forbid grants on single items and send permission problems back to the owning spec."""
+    return bool(NO_ITEM_GRANTS.search(text) and BACK_TO_SPEC.search(text))
+
+
+def check_permissions(r):
+    """Every agent and the orchestrator must carry the permission rule (#327)."""
+    check = "Permissions"
+    for path in [*sorted(AGENTS_DIR.glob("*.md")), ORCHESTRATOR]:
+        if not has_permission_rule(read(path)):
+            r.error(
+                check,
+                rel(path),
+                "has no permission rule: permissions as rules, never grants on single items, "
+                "a permission problem goes back to the spec that owns the rule (see the agents' Permissions as Rules)",
+            )
+    r.ok(check)
+
+
 def python_files():
     for path in sorted(ROOT.rglob("*.py")):
         if not EXCLUDED_DIRS & set(path.relative_to(ROOT).parts):
@@ -781,6 +807,7 @@ CHECKS = [
     ("Markdown hygiene", check_markdown_hygiene),
     ("CLI neutrality", check_cli_neutrality),
     ("Credentials", check_credentials),
+    ("Permissions", check_permissions),
     ("Root context files", check_root_context_files),
     ("Python scripts", check_python),
     ("Linters vs templates", check_linters),

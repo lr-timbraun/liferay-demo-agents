@@ -23,10 +23,22 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 | `parentPage` | no | Code of an existing parent content page. |
 | `hiddenFromNavigation` | no | `true` keeps the page out of navigation menus. Default `false`. |
 | `priority` | no | Content pages: position among the pages with the same parent, from `0` (first). A top-level page with `0` is the site's home page. Without it, a redeploy keeps the page's current position, and a new page is added at the end. |
-| `permissions` | no | `{"<role name>": ["VIEW", ...]}`: each listed role gets exactly these actions on the page, `[]` removes all; roles not listed keep theirs. E.g. a members-only page: `{"Guest": [], "Site Member": ["VIEW"]}`. Role names must match existing roles exactly. The script reads the permissions back, and a redeploy keeps them. |
+| `permissions` | no | `{"<role name>": ["VIEW", ...]}`: each listed role gets exactly these actions on the page, `[]` removes all; roles not listed keep their grants on this page. E.g. a members-only page: `{"Guest": [], "Site Member": ["VIEW"]}`. Role names must match existing roles exactly. The script reads the permissions back, and a redeploy keeps them. See [Restricting a page](#restricting-a-page). |
 | `checkAs` | no | Who must and must not see the page (content pages), checked after the deploy: `[{"user": "<email>", "sees": true}, {"user": "guest", "sees": false}]`. A user is a demo user from `liferay/users/*/users.json` (the script reads the password there); `guest` is a visitor who is not signed in. The deploy fails when someone sees a page they must not see, or cannot open one they must. A user is checked through the site pages API; a guest opens the page URL, and a sign-in redirect or 404 counts as not seeing it. |
 | `documentSpace` | no | ERC of the Space that stores this page's images and files (see [Images](#images)). Needed when an image or download uses `file` or `document` without its own `space`. |
 | `elements` | yes | The page's elements, top to bottom. |
+
+## Restricting a page
+
+A page is restricted on purpose, so its grants belong on the page. List every role whose access changes: `Guest` and `Site Member` with `[]`, and each role that may see the page with `["VIEW"]`, e.g. `{"Guest": [], "Site Member": [], "Acme Insider": ["VIEW"]}`. The insider role is a site role from a role file that needs no page permissions of its own; users who hold it on the site see the page. Add `checkAs` with one user who must see the page and one who must not, and `guest`.
+
+The page's `permissions` change only grants on this page. A role can also see or edit **every** page of the site through its own permissions, and these the page cannot change:
+
+- **Site roles with page permissions in their role file** (`com.liferay.portal.kernel.model.Layout` with `own` scope, e.g. `VIEW` and `UPDATE` for a page editor): users who hold such a role on the site see every page, restricted ones too. Change them in the role file (user-permission-management skill), or keep the role and expect its users to see the page (`"sees": true` in `checkAs`).
+- **Regular roles with `company` or `site:<ERC>` scope on pages**, from a role file, likewise.
+- **Liferay's own roles**, such as the Design Library roles, which hold `UPDATE` on pages at company scope.
+
+Liferay lists these roles in the page's permissions with their actions, although no grant on the page exists. The script leaves them out when it writes the page's grants, so a later change of the role file still takes effect, and prints the roles that see every page when guests cannot see this one. When the layout file lists such a role with fewer actions than it holds, the read-back fails and names the role and its scope: change the role file or list the role with the actions it holds. Liferay keeps a role that loses all its actions on the page with an empty list; such a row grants nothing and the script ignores it.
 
 ## Global CSS and JS
 
