@@ -105,6 +105,7 @@ Liferay allows the restriction only before the object is published; the script c
 ## Permissions and Owners
 - **Guest view:** `"guestView": true` when visitors who are not signed in see entries (public pages, data sets, display pages). The script grants it and reads the entries as a guest.
 - **Guest add:** `"guestAdd": true` when visitors submit a page's form for this object. Signed-in users then see the form too.
+- **Guest picklists:** with either, guests can also read the picklists of the object's fields through the API (custom elements, fragments with `restClient`); DEFINITION_FILE_REFERENCE.md, "Guests and picklists".
 - **Every other role** (view, add, update, delete, download files) goes into its role file (user-permission-management skill); the users script checks the permissions as each demo user.
 - **Owners:** an entry with `"owner": "rita.request@acme.example"` is created signed in as that user, because Liferay ignores `creator` in an entry. "My requests" lists and permissions that apply to the owner then work. The user must be deployed (users file) and their role must allow adding entries of the object; otherwise the script stops at that entry. Admin updates later keep the owner.
 
