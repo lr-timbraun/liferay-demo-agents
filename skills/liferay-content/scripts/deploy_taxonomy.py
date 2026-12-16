@@ -9,8 +9,9 @@ and/or the Space's tags. Then verifies the result.
 Run it from the workspace root. The file format is documented in references/TAXONOMY_FILE_REFERENCE.md.
 Everything is matched by external reference code, so running the file again updates in place.
 Taxonomy lives only in Spaces: vocabularies and tags are created in the Space the file names.
-A public vocabulary and its categories are made visible to guests: Liferay gives Space taxonomy no Guest
-view, and the Category Facet hides categories the visitor cannot view.
+Guest visibility is a rule on the Space (guestView, by default true for a public vocabulary): Guest VIEW on the
+Space's vocabularies and categories with the Space's group scope, which covers categories created later too.
+Liferay gives Space taxonomy no Guest view, and the Category Facet hides categories the visitor cannot view.
 """
 
 import argparse
@@ -20,6 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import guest
 from lda.rest import Liferay, error_text, quote
 
 TAXONOMY = "/o/headless-admin-taxonomy/v1.0"
@@ -27,6 +29,9 @@ OBJECTS = "/o/object-admin/v1.0/object-definitions"
 SPACES = "/o/headless-asset-library/v1.0/asset-libraries"
 ERC = re.compile(r"^[A-Z][A-Z0-9_]*$")
 LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
+# The resources a Space-scoped Guest VIEW makes visible: every vocabulary and category of the Space, also those
+# created later (verified on 2026.Q4.3: a category added after the grant was readable at once, none before it).
+GUEST_RESOURCES = ("com.liferay.asset.kernel.model.AssetVocabulary", "com.liferay.asset.kernel.model.AssetCategory")
 
 
 def text_map(value, where, problems, default, required=True):
@@ -47,12 +52,16 @@ def validate(data):
     if not isinstance(data, dict):
         return ["file: must be a JSON object"]
     for key in data:
-        if key not in {"space", "defaultLanguage", "vocabulary", "categories", "tags"}:
+        if key not in {"space", "defaultLanguage", "vocabulary", "categories", "tags", "guestView"}:
             problems.append(f"file: unknown property '{key}'")
     if not isinstance(data.get("space"), str) or not ERC.match(data["space"]):
         problems.append("space: the ERC of the Space that holds the vocabulary and tags is required")
     if "vocabulary" not in data and "tags" not in data:
         problems.append("file: needs a 'vocabulary', 'tags', or both")
+    if "guestView" in data and not isinstance(data["guestView"], bool):
+        problems.append("guestView: must be true or false")
+    elif data.get("guestView") is True and (data.get("vocabulary") or {}).get("visibility") == "internal":
+        problems.append("guestView: an internal vocabulary is for editors only; make it public or leave guestView out")
     default = data.get("defaultLanguage", "en-US")
     if not isinstance(default, str) or not LANGUAGE.match(default):
         problems.append("defaultLanguage: must be a language code such as 'en-US'")
@@ -125,20 +134,15 @@ def tag_erc(name):
     return "TAG_" + re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_")
 
 
-def with_guest_view(permissions):
-    """The permission list with Guest VIEW merged in, or None when Guest can already view."""
-    roles = {p["roleName"]: set(p.get("actionIds") or []) for p in (permissions or {}).get("items", [])}
-    if "VIEW" in roles.get("Guest", set()):
-        return None
-    roles.setdefault("Guest", set()).add("VIEW")
-    return [{"roleName": role, "actionIds": sorted(actions)} for role, actions in roles.items()]
-
-
-def guest_can_view(permissions):
-    return any(
-        p.get("roleName") == "Guest" and "VIEW" in (p.get("actionIds") or [])
-        for p in (permissions or {}).get("items", [])
-    )
+def guest_view(data):
+    """What the file says about guest visibility of the Space's taxonomy: guestView when given, else true for a
+    public vocabulary (visitors see its categories, e.g. in facets) and None (leave the rule as it is) otherwise."""
+    if "guestView" in data:
+        return data["guestView"]
+    vocabulary = data.get("vocabulary")
+    if vocabulary is not None and vocabulary.get("visibility", "public") == "public":
+        return True
+    return None
 
 
 class Deployer:
@@ -160,6 +164,7 @@ class Deployer:
             sys.exit(f"Error: space '{space}' does not exist; deploy its site file before this taxonomy.")
         # The taxonomy endpoints for Spaces take the Space's numeric id, not its ERC.
         self.base = f"{TAXONOMY}/asset-libraries/{data['id']}"
+        self.space_group = data["siteId"]
         if "vocabulary" in self.data:
             self.deploy_vocabulary()
         if "tags" in self.data:
@@ -172,6 +177,37 @@ class Deployer:
                     f"saving tag '{name}'",
                 )
             print(f"{len(self.data['tags'])} tags saved in space '{space}'.")
+        self.deploy_guest_rule()
+
+    def deploy_guest_rule(self):
+        """guestView as a rule on the Space (lda.guest): true ensures Guest VIEW on its vocabularies and
+        categories, false removes it unless the Space is public, absent leaves it as it is."""
+        self.guest_view = guest_view(self.data)
+        self.space_public = False
+        if self.guest_view is None:
+            return
+        space = self.data["space"]
+        self.rule = guest.GuestRule(self.liferay)
+        if self.guest_view is False:
+            self.space_public = guest.space_is_public(self.liferay, space)
+        changed = False
+        for resource in GUEST_RESOURCES:
+            added, removed, kept = self.rule.apply(
+                resource, self.space_group, self.guest_view, {"VIEW"}, self.space_public
+            )
+            label = resource.rsplit(".", 1)[1]
+            if added:
+                print(f"Guest VIEW granted on every {label} of space '{space}' (existing and future).")
+            if removed:
+                print(f"Guest VIEW removed from every {label} of space '{space}'.")
+            changed = changed or bool(added or removed)
+        if self.guest_view is False and self.space_public:
+            print(
+                f"Space '{space}' is public (guestView in its site file): its setting keeps the taxonomy visible "
+                "to guests, so guestView false in this file changes nothing."
+            )
+        elif not changed:
+            print(f"Guest visibility of the taxonomy of space '{space}' unchanged.")
 
     def content_type(self, entry):
         """Liferay identifies a content type in a vocabulary by its label in the default language."""
@@ -238,30 +274,18 @@ class Deployer:
         if ids:
             print(f"{len(ids)} categories saved: " + ", ".join(f"{erc} ({cid})" for erc, cid in ids.items()))
         self.category_ids = ids
-        if self.public():
-            granted = [
-                path
-                for path in [f"{TAXONOMY}/taxonomy-vocabularies/{self.vocabulary_id}"]
-                + [f"{TAXONOMY}/taxonomy-categories/{cid}" for cid in ids.values()]
-                if self.grant_guest_view(path)
-            ]
-            if granted:
-                print(f"Guest view granted ({len(granted)} of the vocabulary and its {len(ids)} categories).")
+        # Guest visibility is a rule on the Space (deploy_guest_rule); Guest grants that earlier LDA versions put
+        # on the vocabulary and its categories would keep them visible after guestView is switched off.
+        removed = [path for path in self.own_paths() if guest.remove_item_grants(self.liferay, path, path)]
+        if removed:
+            print(
+                f"Guest grants removed from {len(removed)} of the vocabulary and its categories (the Space rule covers them)."
+            )
 
-    def public(self):
-        return self.data["vocabulary"].get("visibility", "public") == "public"
-
-    def grant_guest_view(self, path):
-        # Space taxonomy has no Guest view by default, and the Category Facet shows guests nothing without it.
-        # PUT replaces the whole permission list, so Guest VIEW is merged into the current one.
-        status, permissions = self.liferay.get(f"{path}/permissions")
-        if status != 200:
-            sys.exit(f"Error: cannot read the permissions of {path} (HTTP {status}).")
-        merged = with_guest_view(permissions)
-        if merged is None:
-            return False
-        self.call("PUT", f"{path}/permissions", merged, f"granting Guest view on {path}")
-        return True
+    def own_paths(self):
+        return [f"{TAXONOMY}/taxonomy-vocabularies/{self.vocabulary_id}"] + [
+            f"{TAXONOMY}/taxonomy-categories/{cid}" for cid in self.category_ids.values()
+        ]
 
     def verify(self):
         problems = []
@@ -274,10 +298,9 @@ class Deployer:
                 problems.append(
                     f"vocabulary content types are {sorted(stored_types)}, expected {sorted(self.expected_types)}"
                 )
-            if self.public() and not guest_can_view(
-                self.liferay.get(f"{TAXONOMY}/taxonomy-vocabularies/{self.vocabulary_id}/permissions")[1]
-            ):
-                problems.append("the vocabulary is public but not visible to Guest")
+            for path in self.own_paths():
+                if guest.guest_actions(self.liferay.get(f"{path}/permissions")[1]):
+                    problems.append(f"{path} carries its own Guest grant")
             for category in self.data.get("categories") or []:
                 status, stored = self.liferay.get(
                     f"{TAXONOMY}/taxonomy-vocabularies/{self.vocabulary_id}/taxonomy-categories/by-external-reference-code/{quote(category['erc'])}"
@@ -285,15 +308,21 @@ class Deployer:
                 if status != 200:
                     problems.append(f"category '{category['erc']}' cannot be read back")
                     continue
-                if self.public() and not guest_can_view(
-                    self.liferay.get(f"{TAXONOMY}/taxonomy-categories/{stored['id']}/permissions")[1]
-                ):
-                    problems.append(f"category '{category['erc']}' is not visible to Guest")
                 parent = (stored.get("parentTaxonomyCategory") or {}).get("externalReferenceCode")
                 if parent != category.get("parent"):
                     problems.append(
                         f"category '{category['erc']}' is below {parent or 'the vocabulary'}, expected {category.get('parent') or 'the vocabulary'}"
                     )
+        if self.guest_view is not None:
+            for resource in GUEST_RESOURCES:
+                problems += self.rule.problems(
+                    resource,
+                    self.space_group,
+                    self.guest_view,
+                    {"VIEW"},
+                    self.space_public,
+                    f"the {resource.rsplit('.', 1)[1]} entries",
+                )
         for name in self.data.get("tags") or []:
             if self.liferay.get(f"{self.base}/keywords/by-external-reference-code/{quote(tag_erc(name))}")[0] != 200:
                 problems.append(f"tag '{name}' cannot be read back")

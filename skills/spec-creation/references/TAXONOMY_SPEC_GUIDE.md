@@ -19,7 +19,7 @@ Name the file after the vocabulary: `liferay/specs/taxonomy/<vocabulary-slug>-sp
 *   **Name:** per language the demo uses, e.g. `en-US: Industry; de-DE: Branche`. Editors see it when they categorize an item; visitors see it as the facet title.
 *   **ERC:** stable External Reference Code (uppercase letters, digits, `_`), e.g. `ACME_INDUSTRY`. Never use the `L_` prefix.
 *   **Description:** one sentence, per language.
-*   **Visibility:** `public` (visitors see the categories, e.g. in a Category Facet or on a display page) or `internal` (only editors see them; for back-office sorting, never for facets).
+*   **Visibility:** `public` (visitors see the categories, e.g. in a Category Facet or on a display page) or `internal` (only editors see them; for back-office sorting, never for facets). A public vocabulary makes the Space's vocabularies and categories visible to guests, including categories editors add later.
 *   **Facet Reference:** the value pages use to filter by this vocabulary: `<Space ERC>&&<vocabulary ERC>`, e.g. `ACME_NEWSROOM&&ACME_INDUSTRY`.
 
 ### 2. Usage

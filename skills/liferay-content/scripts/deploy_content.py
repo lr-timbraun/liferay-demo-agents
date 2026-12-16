@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import personas
+from lda import guest, personas
 from lda.rest import Liferay, error_text, quote
 
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
@@ -513,9 +513,10 @@ class Deployer:
 
     def deploy_items(self):
         space = self.data["space"]
-        status, _ = self.liferay.get(f"{SPACES}/{quote(space)}")
+        status, stored_space = self.liferay.get(f"{SPACES}/{quote(space)}")
         if status != 200:
             sys.exit(f"Error: space '{space}' does not exist; deploy its site file first.")
+        self.space_group = stored_space["siteId"]
         # Resolve every category before saving anything, so a missing vocabulary stops cleanly after the
         # structure exists (a vocabulary limited to this structure can only be created once it does).
         missing = [
@@ -556,9 +557,14 @@ class Deployer:
                 else:
                     body[name] = value
             saved = self.call("PUT", path, body, f"saving item '{item['erc']}'")
-            if self.data.get("guestView"):
-                self.grant_guest_view(saved["id"])
             print(f"Item '{item['erc']}' (id {saved['id']}) saved.")
+            # Guest visibility is a rule on the structure (deploy_guest_rule); a Guest grant on the item, as earlier
+            # LDA versions wrote, would keep it visible after guestView is switched off.
+            removed = guest.remove_item_grants(self.liferay, f"{self.rest}/{saved['id']}", f"item '{item['erc']}'")
+            if removed:
+                print(
+                    f"Item '{item['erc']}': Guest grant {removed} removed (guest access comes from the structure rule)."
+                )
 
     def stored_content(self, stored):
         """The bytes of a stored image or file (empty when Liferay sends none), or None when it cannot be read."""
@@ -589,21 +595,32 @@ class Deployer:
         an empty download link (REST file.link.href and pages alike; verified on 2026.Q4.3)."""
         return {"VIEW", "DOWNLOAD_FILE"} if self.kind == "file" else {"VIEW"}
 
-    def grant_guest_view(self, item_id):
-        # PUT replaces the whole permission list, so the Guest actions are merged into the current one.
-        status, data = self.liferay.get(f"{self.rest}/{item_id}/permissions")
-        if status != 200:
-            sys.exit(f"Error: cannot read the permissions of item {item_id} (HTTP {status}).")
-        permissions = {p["roleName"]: set(p.get("actionIds") or []) for p in data.get("items", [])}
-        if self.guest_actions() <= permissions.get("Guest", set()):
+    def deploy_guest_rule(self):
+        """guestView as a rule: Guest's permission on the structure's items with the Space's group scope, which
+        Liferay checks when an item is read, so it covers every item of the structure in the Space, also those
+        created later by editors (lda.guest). true ensures it, false removes it, absent leaves it as it is."""
+        self.guest_view = self.data.get("guestView")
+        self.space_public = False
+        if self.guest_view is None:
             return
-        permissions.setdefault("Guest", set()).update(self.guest_actions())
-        self.call(
-            "PUT",
-            f"{self.rest}/{item_id}/permissions",
-            [{"roleName": role, "actionIds": sorted(actions)} for role, actions in permissions.items()],
-            f"granting Guest view on item {item_id}",
+        self.rule = guest.GuestRule(self.liferay)
+        if self.guest_view is False:
+            self.space_public = guest.space_is_public(self.liferay, self.data["space"])
+        erc, space = self.structure["erc"], self.data["space"]
+        added, removed, kept = self.rule.apply(
+            self.definition["className"], self.space_group, self.guest_view, self.guest_actions(), self.space_public
         )
+        if added:
+            print(f"Guest {added} granted on the items of '{erc}' in space '{space}' (existing and future items).")
+        if removed:
+            print(f"Guest {removed} removed from the items of '{erc}' in space '{space}'.")
+        if kept or (self.guest_view is False and self.space_public):
+            print(
+                f"Space '{space}' is public (guestView in its site file): its setting keeps the items of '{erc}' "
+                "visible to guests, so guestView false in this file changes nothing."
+            )
+        if not (added or removed or kept):
+            print(f"Guest visibility of '{erc}' in space '{space}' unchanged.")
 
     # ---- verification ----------------------------------------------------------------------------
 
@@ -671,15 +688,35 @@ class Deployer:
                 problems.append(
                     f"item '{item['erc']}' lacks tags {sorted(set(item.get('tags') or []) - set(stored.get('keywords') or []))}"
                 )
-            if self.data.get("guestView"):
-                status, permissions = self.liferay.get(f"{self.rest}/{stored['id']}/permissions")
-                guest = next((p for p in (permissions or {}).get("items", []) if p.get("roleName") == "Guest"), None)
-                missing = self.guest_actions() - set((guest or {}).get("actionIds") or [])
-                if missing:
-                    problems.append(f"item '{item['erc']}' lacks Guest {sorted(missing)}")
-        # As the people the demo shows the items to: each item is readable, as pages read it. (The Space's item
-        # list answers 403 to guests whatever they may view, so it cannot be the test.)
+            status, permissions = self.liferay.get(f"{self.rest}/{stored['id']}/permissions")
+            if status != 200:
+                problems.append(f"the permissions of item '{item['erc']}' cannot be read back")
+            elif guest.guest_actions(permissions):
+                problems.append(
+                    f"item '{item['erc']}' carries its own Guest grant {sorted(guest.guest_actions(permissions))}"
+                )
         rest = self.rest
+        if self.guest_view is not None:
+            problems += self.rule.problems(
+                self.definition["className"],
+                self.space_group,
+                self.guest_view,
+                self.guest_actions(),
+                self.space_public,
+                f"the items of '{self.structure['erc']}'",
+            )
+        if self.guest_view:
+            # The rule at work: a guest reads every item by its id, as pages read it, and gets a file type's
+            # download link. (The Space's item list answers 403 to guests whatever they may view, so it cannot be
+            # the test.)
+            visitor = self.liferay.as_guest()
+            for erc, item_id in item_ids:
+                status, read = visitor.get(f"{rest}/{item_id}")
+                if status != 200:
+                    problems.append(f"a guest cannot read item '{erc}' (HTTP {status})")
+                elif self.kind == "file" and not ((read.get(FILE_FIELD) or {}).get("link") or {}).get("href"):
+                    problems.append(f"a guest gets no download link for item '{erc}'")
+        # As the people the demo shows the items to (checkAs): each item is readable, as pages read it.
 
         def probe(client, user):
             for erc, item_id in item_ids:
@@ -717,6 +754,7 @@ def main():
     deployer = Deployer(Liferay(), data, path.parent)
     deployer.deploy_structure()
     deployer.deploy_items()
+    deployer.deploy_guest_rule()
     problems = deployer.verify()
     if problems:
         print("Error: the content was sent but does not match the file:")
