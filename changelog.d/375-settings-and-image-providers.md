@@ -4,3 +4,6 @@
 
 ### Changed
 - **Image generation** (`generate-images`): agents use one script for every image instead of calling the Gemini API themselves; a missing or expired key is reported by init and `/lda:settings`, not first by a building agent. Images are cropped to the requested aspect ratio and written as compressed JPEGs.
+
+### Removed
+- **Manual feature flag setup** (README): the setup no longer asks you to add feature flags to LDM's `common/portal-ext.properties`. The scaffolding writes them into each project's own `files/portal-ext.properties`, which takes precedence over LDM's `common` folder.
