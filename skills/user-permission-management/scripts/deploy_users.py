@@ -39,7 +39,7 @@ MEMBERSHIP_TYPES = ["regular", "site", "space", "organization", "account", "user
 RESERVED_TLDS = (".example", ".test", ".invalid", ".localhost", ".local")
 DEFAULT_ROLES = {"site": ["L_SITE_MEMBER"], "space": ["L_ASSET_LIBRARY_MEMBER"]}
 # Liferay names a person account in order lists after the account's creator (CommerceOrderImpl), and an account's
-# creator is always the caller: the API ignores a given owner (2026.Q4.3, #391). So a new person account is created
+# creator is always the caller: the API ignores a given owner (2026.Q4.3, #391; upstream #400). So a new person account is created
 # by its person, who holds this role (Add Account on the portal) only for that call.
 PERSON_ACCOUNT_ROLE = "LDA_PERSON_ACCOUNT_SETUP"
 
