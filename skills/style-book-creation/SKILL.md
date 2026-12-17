@@ -19,13 +19,13 @@ Read **[references/TOKEN_MAPPING_GUIDE.md](references/TOKEN_MAPPING_GUIDE.md)** 
 
 ## 2. Files
 
-Write them to `liferay/stylebooks/{stylebook-key}/`. The folder name is the Style Book's key; pages pick it with `"styleBook": "{stylebook-key}"`.
+Write them to `liferay/stylebooks/{stylebook-key}/`. The folder name is the Style Book's key; pages pick it with `"styleBook": "{stylebook-key}"`. <!-- skill-rule style-book-creation.key -->
 
 1. `style-book.json` (template: `templates/style-book.json`):
    ```json
    {"name": "Acme Brand", "themeId": "classic_WAR_classictheme", "frontendTokensValuesPath": "frontend-tokens-values.json", "designLibrary": "ACME_DESIGN"}
    ```
-   `designLibrary` is the ERC of the design library from the site spec.
+   `designLibrary` is the ERC of the design library from the site spec. <!-- skill-rule style-book-creation.design-library -->
 2. `frontend-tokens-values.json` (template: `templates/frontend-tokens-values.json`): `{"<token name>": {"cssVariableMapping": "<css variable>", "value": "<value>"}}`.
 
 ## 3. Deploy and Verify

@@ -6,7 +6,7 @@ Sources: Liferay's JavaScript client extension docs and YAML reference on learn.
 
 ## When to use it
 
-Global JS adds **site-wide behavior that pages opt into with CSS classes**: reveal-on-scroll effects, a sticky header, analytics events for the demo, or small enhancements across fragments. Interactive UI with its own state belongs in a custom element (create-custom-element), and behavior of one fragment in that fragment's own JavaScript.
+Global JS adds **site-wide behavior that pages opt into with CSS classes**: reveal-on-scroll effects, a sticky header, analytics events for the demo, or small enhancements across fragments. Interactive UI with its own state belongs in a custom element (create-custom-element), and behavior of one fragment in that fragment's own JavaScript. <!-- skill-rule global-js-creation.opt-in-behavior -->
 
 ## Workflow
 
@@ -63,13 +63,13 @@ acme-global-js:
    - No JSON web services (`/api/jsonws`).
 6. **No `alert` or `document.write`:** they block or break the page.
 7. **Motion:** honor `prefers-reduced-motion: reduce`. The template shows elements at once in that case.
-8. **Style through CSS.** Toggle classes and data attributes, and put the styles in a global CSS extension, scoped as its guide requires. For example, the CSS shows `[data-agj-ready='shown']` and hides `[data-agj-ready='waiting']`.
+8. **Style through CSS.** Toggle classes and data attributes, and put the styles in a global CSS extension, scoped as its guide requires. For example, the CSS shows `[data-agj-ready='shown']` and hides `[data-agj-ready='waiting']`. <!-- skill-rule global-js-creation.style-through-css -->
 
 Liferay adds the page's CSP nonce to the script element automatically.
 
 ## Using the behavior
 
-The spec names the classes and where they go. Page-creation sets them as CSS classes on containers and fragments (`cssClasses`). Document every class and data attribute in the spec, so the page, fragment and global CSS agents use the same names.
+The spec names the classes and where they go. Page-creation sets them as CSS classes on containers and fragments (`cssClasses`). Document every class and data attribute in the spec, so the page, fragment and global CSS agents use the same names. <!-- skill-rule global-js-creation.document-classes -->
 
 ## Packaging and deployment
 

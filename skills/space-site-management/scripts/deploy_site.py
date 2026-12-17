@@ -70,17 +70,22 @@ def languages_of(item, where, problems):
     default = item.get("defaultLanguage")
     languages = item.get("languages")
     if not isinstance(default, str) or not LANGUAGE.match(default):
-        problems.add(where, "'defaultLanguage' must be a language code such as 'en-US'")
+        problems.add(
+            where, "[space-site-management.bcp47-languages] 'defaultLanguage' must be a language code such as 'en-US'"
+        )
         default = "en-US"
     if (
         not isinstance(languages, list)
         or not languages
         or not all(isinstance(lang, str) and LANGUAGE.match(lang) for lang in languages)
     ):
-        problems.add(where, "'languages' must be a list of language codes such as ['en-US', 'de-DE']")
+        problems.add(
+            where,
+            "[space-site-management.bcp47-languages] 'languages' must be a list of language codes such as ['en-US', 'de-DE']",
+        )
         languages = [default]
     if default not in languages:
-        problems.add(where, "'languages' must include the default language")
+        problems.add(where, "[space-site-management.explicit-languages] 'languages' must include the default language")
     return default, languages
 
 
@@ -91,7 +96,8 @@ def underscore(language):
 def check_erc(value, where, problems):
     if not isinstance(value, str) or not ERC.match(value) or value.startswith("L_"):
         problems.add(
-            where, "must be an ERC of uppercase letters, digits and '_' (the 'L_' prefix is reserved for Liferay)"
+            where,
+            "[space-site-management.erc-format] must be an ERC of uppercase letters, digits and '_' (the 'L_' prefix is reserved for Liferay)",
         )
 
 
@@ -125,10 +131,15 @@ def validate(data):
     names = text_map(site.get("name"), languages, default, "site.name", problems)
     descriptions = text_map(site.get("description"), languages, default, "site.description", problems, required=False)
     if not isinstance(site.get("friendlyUrl"), str) or not FRIENDLY_URL.match(site["friendlyUrl"]):
-        problems.add("site.friendlyUrl", "must be a path like '/acme' (lowercase letters, digits, '-')")
+        problems.add(
+            "site.friendlyUrl",
+            "[space-site-management.friendly-url-format] must be a path like '/acme' (lowercase letters, digits, '-')",
+        )
     membership = site.get("membershipType", "private")
     if membership not in MEMBERSHIP_TYPES:
-        problems.add("site.membershipType", f"must be one of {MEMBERSHIP_TYPES}")
+        problems.add(
+            "site.membershipType", f"[space-site-management.membership-type] must be one of {MEMBERSHIP_TYPES}"
+        )
     site_body = {
         "externalReferenceCode": site.get("erc"),
         "name": names.get(default),
@@ -144,7 +155,10 @@ def validate(data):
     if "virtualHost" in site:
         host = site["virtualHost"]
         if host != "" and (not isinstance(host, str) or not HOSTNAME.match(host)):
-            problems.add("site.virtualHost", "must be a lowercase hostname such as 'acme.demo', or \"\" to remove it")
+            problems.add(
+                "site.virtualHost",
+                "[space-site-management.virtual-host] must be a lowercase hostname such as 'acme.demo', or \"\" to remove it",
+            )
         site_body["virtualHost"] = host
 
     spaces = []
@@ -172,7 +186,8 @@ def validate(data):
                 problems.add(f"{where}.guestView", "must be true or false")
             elif create is False:
                 problems.add(
-                    f"{where}.guestView", "belongs in the site file that creates the Space ('create' is false here)"
+                    f"{where}.guestView",
+                    "[space-site-management.guest-view-creator-only] belongs in the site file that creates the Space ('create' is false here)",
                 )
         body = None
         if create and library:
@@ -197,10 +212,13 @@ def validate(data):
             url = space.get("friendlyUrl")
             if not isinstance(url, str) or not FRIENDLY_URL.match(url):
                 problems.add(
-                    f"{where}.friendlyUrl", "must be a path like '/acme-newsroom' (lowercase letters, digits, '-')"
+                    f"{where}.friendlyUrl",
+                    "[space-site-management.friendly-url-format] must be a path like '/acme-newsroom' (lowercase letters, digits, '-')",
                 )
             elif url in seen_urls:
-                problems.add(f"{where}.friendlyUrl", f"'{url}' is used twice")
+                problems.add(
+                    f"{where}.friendlyUrl", f"[space-site-management.unique-friendly-urls] '{url}' is used twice"
+                )
             seen_urls.add(url)
             body = {
                 "externalReferenceCode": space.get("erc"),
@@ -275,7 +293,7 @@ def set_virtual_host(liferay, site, host):
     )
     if status != 200:
         sys.exit(
-            f"Error: Liferay rejected virtual host '{host}' (HTTP {status}): {error_text(data)}; "
+            f"Error: [space-site-management.virtual-host] Liferay rejected virtual host '{host}' (HTTP {status}): {error_text(data)}; "
             f"a hostname can belong to only one site or instance"
         )
     print(
@@ -480,7 +498,9 @@ def deploy(liferay, site_body, spaces):
         if space["create"]:
             upsert(liferay, SPACES, erc, space["body"], label)
         elif liferay.get(f"{SPACES}/{quote(erc)}")[0] != 200:
-            sys.exit(f"Error: {label} '{erc}' does not exist; it must be deployed before this site connects to it.")
+            sys.exit(
+                f"Error: [space-site-management.space-created-once] {label} '{erc}' does not exist; it must be deployed before this site connects to it."
+            )
         for site_erc, searchable in space["connected"]:
             if liferay.get(f"{SITES}/{quote(site_erc)}")[0] != 200:
                 sys.exit(f"Error: site '{site_erc}' does not exist; deploy it before connecting {label} '{erc}' to it.")

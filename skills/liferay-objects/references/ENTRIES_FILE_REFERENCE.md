@@ -51,7 +51,7 @@ An entries file lists the entries of one object. `scripts/deploy_entries.py` che
 | Attachment | A file name next to the entries file: `"receipt-0042.pdf"`, with an extension the field accepts. |
 | EmailAddress | An email address. |
 | PhoneNumber | E.164, as Liferay stores it: `"+49401234567"`. |
-| AutoIncrement | Leave it out: Liferay numbers the entries. |
+| AutoIncrement | Leave it out: Liferay numbers the entries. <!-- skill-rule liferay-objects.no-autoincrement-values --> |
 
 Fields a value is not given for stay empty; Liferay shows `0` for empty number fields.
 

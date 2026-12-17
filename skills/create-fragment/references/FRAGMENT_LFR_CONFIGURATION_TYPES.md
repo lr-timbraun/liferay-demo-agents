@@ -2,7 +2,7 @@
 
 `configuration.json` holds a fragment's settings: a layout variant, a toggle, a color, a spacing, a target URL, a navigation menu. Content (texts, images, links the editor writes) belongs in editables (FRAGMENT_LFR_EDITABLE_TYPES.md). The page sets each field in its layout file's `config` (page-creation skill).
 
-These are the field types a layout file can set. `deploy_fragments.py` refuses the other types Liferay offers (`itemSelector`, `collectionSelector`, `videoSelector`, `categoryTreeNodeSelector`, `targetCollectionDisplay`) and says what to use instead. Everything here was verified on 2026.Q4.2.
+These are the field types a layout file can set. `deploy_fragments.py` refuses the other types Liferay offers (`itemSelector`, `collectionSelector`, `videoSelector`, `categoryTreeNodeSelector`, `targetCollectionDisplay`) and says what to use instead. Everything here was verified on 2026.Q4.2. <!-- skill-rule create-fragment.config-types -->
 
 ## Structure
 

@@ -510,7 +510,7 @@ class Assembler:
                 if str(values[key]) not in SPACER_STEPS:
                     self.error(
                         where,
-                        f"'{key}' must be a Style Book spacer step '0' ... '10', got {values[key]!r}; "
+                        f"[page-creation.spacer-steps] '{key}' must be a Style Book spacer step '0' ... '10', got {values[key]!r}; "
                         "change the sizes in the Style Book's spacer tokens (spacer0 ... spacer10), not on the page",
                     )
             viewports.append(
@@ -685,7 +685,7 @@ class Assembler:
         if internal:
             self.error(
                 where,
-                f"{what} '{url}' points into this Liferay; reference the target instead of a URL "
+                f"[page-creation.link-by-reference] {what} '{url}' points into this Liferay; reference the target instead of a URL "
                 "(links: 'page', 'content' or 'document'/'file'; images: 'file' or 'document')",
             )
             return False
@@ -850,7 +850,7 @@ class Assembler:
                 "date": mapped["fragmentMappedValue"],
                 "dateFormat": {"value_i18n": self.i18n(where, date_format)},
             }
-        self.error(where, f"editables of type '{editable_type}' are not supported")
+        self.error(where, f"[page-creation.no-action-editables] editables of type '{editable_type}' are not supported")
         return None
 
     # ---- configuration ---------------------------------------------------------------------------
@@ -1088,7 +1088,10 @@ class Assembler:
     def drop_zone(self, item, erc, context, where):
         self.check_keys(where, item, {"id", "type"})
         if self.layout.get("type") != "MasterPage":
-            self.error(where, "a DropZone is only allowed on a MasterPage (it marks where pages place their content)")
+            self.error(
+                where,
+                "[page-creation.one-drop-zone] a DropZone is only allowed on a MasterPage (it marks where pages place their content)",
+            )
         self.drop_zones += 1
         return {"type": "DropZone", "addNewFragmentEntries": True, "allowedFragmentReferences": []}, []
 
@@ -1183,7 +1186,7 @@ class Assembler:
             if field is not None and field.get("businessType") not in ("Boolean", "Picklist"):
                 self.error(
                     where,
-                    f"field '{name}' is a {field.get('businessType')} field; only boolean and picklist fields can filter a collection",
+                    f"[page-creation.collection-display-limits] field '{name}' is a {field.get('businessType')} field; only boolean and picklist fields can filter a collection",
                 )
                 continue
             config[name] = str(wanted).lower() if isinstance(wanted, bool) else str(wanted)
@@ -1425,7 +1428,10 @@ class Assembler:
         if definition is None:
             return None, []
         if not definition["className"].startswith(OBJECT_CLASS_PREFIX):
-            self.error(where, f"'{item['object']}' is not a custom object; forms create entries of custom objects")
+            self.error(
+                where,
+                f"[page-creation.form-custom-object-only] '{item['object']}' is not a custom object; forms create entries of custom objects",
+            )
             return None, []
         config = {
             "formContainerType": "Simple",
@@ -1454,7 +1460,7 @@ class Assembler:
             if missing:
                 self.error(
                     where,
-                    f"object '{definition['name']}' requires {missing}; without an input for each, every submit fails",
+                    f"[page-creation.form-required-inputs] object '{definition['name']}' requires {missing}; without an input for each, every submit fails",
                 )
         self.forms.append((where, definition, form["fields"]))
         element = {"type": "FormContainer", "indexed": True, "formContainerConfig": config}
@@ -1793,14 +1799,14 @@ class Assembler:
                 if key in layout:
                     self.error(
                         key,
-                        "belongs on the site's master page: set it once in the MasterPage layout file, and every "
+                        "[page-creation.global-css-js-master-only] belongs on the site's master page: set it once in the MasterPage layout file, and every "
                         "page that uses that master gets it",
                     )
         if page_type in ("ContentPage", "DisplayPageTemplate") and not layout.get("masterPage"):
             # Liferay's blank master has no header, footer or the site's global CSS and JS
             self.error(
                 "masterPage",
-                "is required: name the site's master page (deploy it first); Liferay's blank master has none of the "
+                "[page-creation.master-page-required] is required: name the site's master page (deploy it first); Liferay's blank master has none of the "
                 "site's header, footer, global CSS and JS",
             )
         if page_type == "ContentPage":
@@ -1836,7 +1842,9 @@ class Assembler:
                 self.error("layout", f"'{key}' is required")
         page = layout.get("page", "")
         if page and not ID_PATTERN.match(page):
-            self.error("layout", "'page' must contain only letters, digits, '-' and '_'")
+            self.error(
+                "layout", "[page-creation.page-erc-format] 'page' must contain only letters, digits, '-' and '_'"
+            )
         if page_type == "ContentPage" and "friendlyUrl" not in layout:
             self.error("layout", "a ContentPage needs a 'friendlyUrl'")
 
@@ -1891,7 +1899,10 @@ class Assembler:
         self.drop_zones = 0
         elements = self.elements(layout.get("elements", []), None, None, "elements")
         if page_type == "MasterPage" and self.drop_zones != 1:
-            self.error("layout", f"a MasterPage needs exactly one DropZone element, found {self.drop_zones}")
+            self.error(
+                "layout",
+                f"[page-creation.one-drop-zone] a MasterPage needs exactly one DropZone element, found {self.drop_zones}",
+            )
 
         name = self.i18n("name", layout.get("name", ""))
         specifications = specifications_for(page, elements, settings, self.languages)
@@ -1929,7 +1940,7 @@ class Assembler:
         }
         for url in body["friendlyUrlPath_i18n"].values():
             if not url.startswith("/"):
-                self.error("friendlyUrl", f"'{url}' must start with '/'")
+                self.error("friendlyUrl", f"[page-creation.friendly-url-slash] '{url}' must start with '/'")
         if layout.get("parentPage"):
             body["parentSitePageExternalReferenceCode"] = layout["parentPage"]
         if "priority" in layout:
@@ -2179,7 +2190,7 @@ def permission_problems(current, wanted, held):
         if not expected - got and extra and None not in sources:
             scopes = " and ".join(sorted(sources))
             problems.append(
-                f"role '{role}' keeps {sorted(extra)} on this page through the role's own permissions on pages "
+                f"[page-creation.roles-see-every-page] role '{role}' keeps {sorted(extra)} on this page through the role's own permissions on pages "
                 f"({LAYOUT_RESOURCE}, {scopes} scope), which apply to every page of the site; the page's "
                 "permissions cannot remove them. Change them in the role's file (user-permission-management; "
                 f"Liferay's own roles keep theirs), or list the role with {sorted(got)}"

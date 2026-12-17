@@ -95,7 +95,7 @@ class Deployer:
         for email in workflows.named_users(root):
             if self.get(f"{USERS}/by-email-address/{quote(email)}", f"user {email}") is None:
                 problems.append(
-                    f"user '{email}' does not exist: deploy the users first (user-permission-management skill) "
+                    f"[liferay-workflows.users-must-exist] user '{email}' does not exist: deploy the users first (user-permission-management skill) "
                     "or fix the address"
                 )
         problems += self.function_problems(workflows.named_functions(root))
@@ -124,7 +124,7 @@ class Deployer:
             for link in links:
                 if isinstance(link, dict) and (link.get("structure"), link.get("space")) in mine:
                     problems.append(
-                        f"structure '{link['structure']}' in Space '{link['space']}' is also linked by "
+                        f"[liferay-workflows.one-workflow-per-structure] structure '{link['structure']}' in Space '{link['space']}' is also linked by "
                         f"{settings.parent.as_posix()}: a structure has one workflow per Space; remove the link "
                         "from one of the two workflow.json files"
                     )
@@ -146,13 +146,13 @@ class Deployer:
             project = defined.get(function)
             if project is None:
                 problems.append(
-                    f"function#{function}: no microservice project in liferay/client-extensions/ defines a "
+                    f"[liferay-workflows.backend-action-deployed] function#{function}: no microservice project in liferay/client-extensions/ defines a "
                     f"workflowAction '{function}'; build the backend action first (liferay-microservices skill) or "
                     "fix the name"
                 )
             elif not (self.workspace / "osgi" / "client-extensions" / f"{project.name}.zip").is_file():
                 problems.append(
-                    f"function#{function}: its project '{project.name}' is not deployed; run deploy_microservice.py "
+                    f"[liferay-workflows.backend-action-deployed] function#{function}: its project '{project.name}' is not deployed; run deploy_microservice.py "
                     f"liferay/client-extensions/{project.name} first"
                 )
         return problems
@@ -340,7 +340,9 @@ def _covers(stored, wanted):
 
 def new_folder(name, root=Path("liferay/workflows")):
     if not workflows.NAME.match(name):
-        sys.exit("Error: the name must be lowercase letters, digits and '-' (e.g. claim-approval).")
+        sys.exit(
+            "Error: [liferay-workflows.name-format] the name must be lowercase letters, digits and '-' (e.g. claim-approval)."
+        )
     folder = Path(root) / name
     if (folder / "workflow.xml").exists():
         sys.exit(f"Error: {(folder / 'workflow.xml').as_posix()} exists already; edit it instead.")

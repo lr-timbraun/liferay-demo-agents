@@ -184,7 +184,9 @@ def validation_rule_problems(rules, descriptor_text):
             problems.append(f"{where}.object: the object ERC is required")
         erc = rule.get("externalReferenceCode")
         if not OBJECT_ERC.match(str(erc or "")):
-            problems.append(f"{where}.externalReferenceCode: an uppercase ERC for the rule is required")
+            problems.append(
+                f"{where}.externalReferenceCode: [liferay-microservices.validation-rule-erc] an uppercase ERC for the rule is required"
+            )
         elif erc in seen:
             problems.append(f"{where}.externalReferenceCode: '{erc}' is used twice")
         seen.add(erc)
@@ -384,7 +386,9 @@ def consistency_problems(project, descriptor_text, lcp):
     env = lcp.get("env") or {}
 
     if len(applications) != 1:
-        problems.append(f"client-extension.yaml needs exactly one oAuthApplicationUserAgent, found {applications}")
+        problems.append(
+            f"[liferay-microservices.user-agent-app] client-extension.yaml needs exactly one oAuthApplicationUserAgent, found {applications}"
+        )
     application = applications[0] if applications else None
     if application:
         if env.get("LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES") != application:

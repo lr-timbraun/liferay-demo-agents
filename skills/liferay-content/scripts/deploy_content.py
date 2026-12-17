@@ -162,12 +162,16 @@ def validate(data, base_dir):
     erc = structure.get("erc")
     if not isinstance(erc, str) or not ERC.match(erc) or erc.startswith("L_"):
         problems.add(
-            "structure.erc", "must be uppercase letters, digits and '_', starting with a letter ('L_' is reserved)"
+            "structure.erc",
+            "[liferay-content.structure-erc-format] must be uppercase letters, digits and '_', starting with a letter ('L_' is reserved)",
         )
     text_map(structure.get("name"), languages, default, "structure.name", problems)
     text_map(structure.get("pluralName", structure.get("name")), languages, default, "structure.pluralName", problems)
     if not isinstance(structure.get("urlSeparator"), str) or not SEPARATOR.match(structure["urlSeparator"]):
-        problems.add("structure.urlSeparator", "must be a lowercase word such as 'news' (letters, digits, '-')")
+        problems.add(
+            "structure.urlSeparator",
+            "[liferay-content.url-separator-format] must be a lowercase word such as 'news' (letters, digits, '-')",
+        )
     fields = {}
     for index, field in enumerate(structure.get("fields") or []):
         where = f"structure.fields[{index}]"
@@ -185,15 +189,18 @@ def validate(data, base_dir):
         elif name == FILE_FIELD:
             problems.add(
                 f"{where}.name",
-                "'file' is reserved: a structure of kind 'file' gets its file field from the script; "
+                "[liferay-content.no-file-field] 'file' is reserved: a structure of kind 'file' gets its file field from the script; "
                 "name a file field of a content structure differently (e.g. 'attachment')",
             )
         elif name in fields:
             problems.add(f"{where}.name", f"'{name}' is defined twice")
         if field.get("type") not in FIELD_TYPES:
-            problems.add(f"{where}.type", f"must be one of {list(FIELD_TYPES)}")
+            problems.add(f"{where}.type", f"[liferay-content.field-types] must be one of {list(FIELD_TYPES)}")
         elif field.get("translated") and field["type"] not in TRANSLATABLE:
-            problems.add(f"{where}.translated", "only text, longText and richText fields can be translated")
+            problems.add(
+                f"{where}.translated",
+                "[liferay-content.translated-text-fields] only text, longText and richText fields can be translated",
+            )
         text_map(field.get("label"), languages, default, f"{where}.label", problems)
         fields[name] = field
     if not fields:
@@ -201,7 +208,8 @@ def validate(data, base_dir):
     title = structure.get("titleField")
     if title not in fields or (fields.get(title) or {}).get("type") != "text":
         problems.add(
-            "structure.titleField", "must name a text field of the structure (it becomes the item title and URL)"
+            "structure.titleField",
+            "[liferay-content.title-field-text] must name a text field of the structure (it becomes the item title and URL)",
         )
 
     url_titles = {}
@@ -222,7 +230,10 @@ def validate(data, base_dir):
             elif extensions and Path(path).suffix.lower().lstrip(".") not in extensions:
                 problems.add(f"{where}.file", f"{path} is not one of the structure's fileExtensions {extensions}")
         elif "file" in item:
-            problems.add(f"{where}.file", "only items of a structure of kind 'file' take a file")
+            problems.add(
+                f"{where}.file",
+                "[liferay-content.content-kind-images-only] only items of a structure of kind 'file' take a file",
+            )
         if not isinstance(item.get("erc"), str) or not ERC.match(item["erc"]):
             problems.add(f"{where}.erc", "must be uppercase letters, digits and '_'")
         if "urlTitle" in item:
@@ -231,12 +242,12 @@ def validate(data, base_dir):
                 if not isinstance(url_title, str) or not URL_TITLE.match(url_title):
                     problems.add(
                         f"{where}.urlTitle",
-                        f"'{url_title}' must be lowercase letters and digits joined by '-', such as 'new-plant-opens'",
+                        f"[liferay-content.url-title-format] '{url_title}' must be lowercase letters and digits joined by '-', such as 'new-plant-opens'",
                     )
                 elif url_title in url_titles.setdefault(language, {}):
                     problems.add(
                         f"{where}.urlTitle",
-                        f"'{url_title}' [{language}] is already the URL title of item '{url_titles[language][url_title]}'",
+                        f"[liferay-content.url-title-format] '{url_title}' [{language}] is already the URL title of item '{url_titles[language][url_title]}'",
                     )
                 else:
                     url_titles[language][url_title] = item.get("erc")
@@ -301,7 +312,7 @@ def plan_field_updates(erc, fields, stored_fields, approved):
             continue
         if stored["businessType"] != FIELD_TYPES[field["type"]][0]:
             problems.append(
-                f"field '{field['name']}' of '{erc}' is a {stored['businessType']} field in Liferay; "
+                f"[liferay-content.field-type-fixed] field '{field['name']}' of '{erc}' is a {stored['businessType']} field in Liferay; "
                 "a field's type cannot change"
             )
             continue
@@ -310,7 +321,7 @@ def plan_field_updates(erc, fields, stored_fields, approved):
         if required != bool(stored.get("required")):
             if required and approved:
                 problems.append(
-                    f"field '{field['name']}' of '{erc}' is optional in Liferay and the file makes it required; "
+                    f"[liferay-content.no-later-required] field '{field['name']}' of '{erc}' is optional in Liferay and the file makes it required; "
                     "Liferay cannot make a field of a published structure required. Keep it optional in the file, "
                     "or add a new required field under another name"
                 )
@@ -440,7 +451,7 @@ class Deployer:
                 sys.exit(f"Error: '{erc}' exists but is not a CMS structure (scope {definition.get('scope')}).")
             if definition.get("friendlyURLSeparator") != s["urlSeparator"]:
                 sys.exit(
-                    f"Error: structure '{erc}' already uses the URL separator '{definition.get('friendlyURLSeparator')}'. "
+                    f"Error: [liferay-content.url-separator-fixed] structure '{erc}' already uses the URL separator '{definition.get('friendlyURLSeparator')}'. "
                     "Changing it breaks every existing item URL; keep the existing one in the file or change it in Liferay deliberately."
                 )
             stored_kind = next(
@@ -449,7 +460,7 @@ class Deployer:
             )
             if stored_kind != self.kind:
                 sys.exit(
-                    f"Error: structure '{erc}' is of kind '{stored_kind}' in Liferay and the file says '{self.kind}'; "
+                    f"Error: [liferay-content.kind-fixed] structure '{erc}' is of kind '{stored_kind}' in Liferay and the file says '{self.kind}'; "
                     "the kind of a structure cannot change. Keep it, or create a structure with a new ERC."
                 )
             existing = {f["name"]: f for f in definition.get("objectFields") or []}
@@ -537,7 +548,7 @@ class Deployer:
         ]
         if missing:
             sys.exit(
-                f"Error: structure '{self.structure['erc']}' is deployed, but categories {sorted(set(missing))} do not exist in space '{space}'. "
+                f"Error: [liferay-content.categories-same-space] structure '{self.structure['erc']}' is deployed, but categories {sorted(set(missing))} do not exist in space '{space}'. "
                 "Deploy the Space's taxonomy, then run this file again to save the items."
             )
         for item in self.data.get("items") or []:

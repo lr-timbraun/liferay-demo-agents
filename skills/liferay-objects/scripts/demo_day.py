@@ -68,7 +68,7 @@ def load(path):
         for field, value in dates.items():
             if not isinstance(value, str) or not VALUE.match(value):
                 problems.append(
-                    f"{e_where}: '{field}' must be 'today', 'today+N' or 'today-N', optionally with ' HH:MM', not {value!r}"
+                    f"{e_where}: [liferay-objects.demo-day-values] '{field}' must be 'today', 'today+N' or 'today-N', optionally with ' HH:MM', not {value!r}"
                 )
     return data, problems
 
@@ -128,7 +128,9 @@ def apply(liferay, data, today, write=True):
                 )
                 continue
             if business_type == "Date" and " " in value:
-                problems.append(f"{erc}: '{name}' is a Date field; leave out the time")
+                problems.append(
+                    f"{erc}: [liferay-objects.demo-day-values] '{name}' is a Date field; leave out the time"
+                )
                 continue
             body[name], expected[name] = resolve(value, business_type, storage, today)
         if not body:

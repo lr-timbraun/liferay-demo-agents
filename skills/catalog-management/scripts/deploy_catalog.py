@@ -76,7 +76,9 @@ class Validator:
 
     def erc(self, value, where):
         if not isinstance(value, str) or not ERC.match(value):
-            self.problems.add(where, "must be an ERC of uppercase letters, digits and '_'")
+            self.problems.add(
+                where, "[catalog-management.erc-format] must be an ERC of uppercase letters, digits and '_'"
+            )
 
     def text(self, value, where, required=True):
         if value is None:
@@ -130,13 +132,16 @@ class Validator:
             if not isinstance(catalog.get("name"), str) or not catalog["name"].strip():
                 p.add("catalog.name", "is required")
             if not re.match(r"^[A-Z]{3}$", str(catalog.get("currency", ""))):
-                p.add("catalog.currency", "must be an ISO 4217 code such as 'EUR'")
+                p.add("catalog.currency", "[catalog-management.currency-iso] must be an ISO 4217 code such as 'EUR'")
             if (
                 not LANGUAGE.match(str(self.default))
                 or not isinstance(self.languages, list)
                 or self.default not in self.languages
             ):
-                p.add("catalog", "defaultLanguage must be a code like 'en-US' and part of 'languages'")
+                p.add(
+                    "catalog",
+                    "[catalog-management.catalog-languages] defaultLanguage must be a code like 'en-US' and part of 'languages'",
+                )
         channel = d.get("channel")
         if channel is not None and self.keys(channel, {"erc", "name", "site", "currency"}, "channel"):
             self.erc(channel.get("erc"), "channel.erc")
@@ -152,7 +157,7 @@ class Validator:
             if self.keys(group, {"erc", "key", "title", "priority"}, w):
                 self.erc(group.get("erc"), f"{w}.erc")
                 if not KEY.match(str(group.get("key", ""))):
-                    p.add(f"{w}.key", "must be lowercase letters, digits and '-'")
+                    p.add(f"{w}.key", "[catalog-management.key-format] must be lowercase letters, digits and '-'")
                 self.text(group.get("title"), f"{w}.title")
                 group_keys.add(group.get("key"))
         spec_keys = set()
@@ -161,7 +166,7 @@ class Validator:
             if self.keys(spec, {"erc", "key", "title", "group", "facetable", "visible", "priority"}, w):
                 self.erc(spec.get("erc"), f"{w}.erc")
                 if not KEY.match(str(spec.get("key", ""))):
-                    p.add(f"{w}.key", "must be lowercase letters, digits and '-'")
+                    p.add(f"{w}.key", "[catalog-management.key-format] must be lowercase letters, digits and '-'")
                 self.text(spec.get("title"), f"{w}.title")
                 if spec.get("group") is not None and spec["group"] not in group_keys:
                     p.add(f"{w}.group", f"'{spec['group']}' is not a specification group key in this file")
@@ -176,17 +181,19 @@ class Validator:
             ):
                 self.erc(option.get("erc"), f"{w}.erc")
                 if not KEY.match(str(option.get("key", ""))):
-                    p.add(f"{w}.key", "must be lowercase letters, digits and '-'")
+                    p.add(f"{w}.key", "[catalog-management.key-format] must be lowercase letters, digits and '-'")
                 self.text(option.get("name"), f"{w}.name")
                 if option.get("fieldType") not in FIELD_TYPES:
-                    p.add(f"{w}.fieldType", f"must be one of {FIELD_TYPES}")
+                    p.add(f"{w}.fieldType", f"[catalog-management.option-field-types] must be one of {FIELD_TYPES}")
                 values = set()
                 for j, value in enumerate(option.get("values") or []):
                     vw = f"{w}.values[{j}]"
                     if self.keys(value, {"erc", "key", "name", "priority"}, vw):
                         self.erc(value.get("erc"), f"{vw}.erc")
                         if not KEY.match(str(value.get("key", ""))):
-                            p.add(f"{vw}.key", "must be lowercase letters, digits and '-'")
+                            p.add(
+                                f"{vw}.key", "[catalog-management.key-format] must be lowercase letters, digits and '-'"
+                            )
                         self.text(value.get("name"), f"{vw}.name")
                         values.add(value.get("key"))
                 options[option.get("key")] = {"values": values, "skuContributor": bool(option.get("skuContributor"))}
@@ -230,11 +237,14 @@ class Validator:
                 if not isinstance(urls, dict) or not all(isinstance(u, str) and KEY.match(u) for u in urls.values()):
                     p.add(f"{w}.url", "must be a lowercase slug (or a map of slugs per language)")
             if product.get("type", "simple") not in PRODUCT_TYPES:
-                p.add(f"{w}.type", f"must be one of {PRODUCT_TYPES}")
+                p.add(f"{w}.type", f"[catalog-management.product-types] must be one of {PRODUCT_TYPES}")
             if product.get("status", "published") not in ("published", "draft"):
-                p.add(f"{w}.status", "must be 'published' or 'draft'")
+                p.add(f"{w}.status", "[catalog-management.product-status] must be 'published' or 'draft'")
             if product.get("categories") and d.get("categorySpace") is None:
-                p.add(f"{w}.categories", "need 'categorySpace': the Space whose taxonomy holds the categories")
+                p.add(
+                    f"{w}.categories",
+                    "[catalog-management.category-space] need 'categorySpace': the Space whose taxonomy holds the categories",
+                )
             for key, value in (product.get("specifications") or {}).items():
                 if key not in spec_keys:
                     p.add(f"{w}.specifications", f"'{key}' is not a specification key in this file")
@@ -251,7 +261,7 @@ class Validator:
                     )
             product_skus = product.get("skus") or []
             if not product_skus:
-                p.add(f"{w}.skus", "every product needs at least one SKU")
+                p.add(f"{w}.skus", "[catalog-management.sku-required] every product needs at least one SKU")
             for j, sku in enumerate(product_skus):
                 sw = f"{w}.skus[{j}]"
                 if not self.keys(
@@ -277,7 +287,7 @@ class Validator:
                 if not isinstance(code, str) or not code.strip():
                     p.add(f"{sw}.sku", "the SKU code is required")
                 elif code in skus:
-                    p.add(f"{sw}.sku", f"'{code}' is used twice")
+                    p.add(f"{sw}.sku", f"[catalog-management.sku-unique] '{code}' is used twice")
                 skus[code] = sku.get("erc")
                 skus[sku.get("erc")] = sku.get("erc")
                 self.number(sku.get("price"), f"{sw}.price", required=True)
@@ -307,7 +317,7 @@ class Validator:
                 ):
                     p.add(
                         f"{w}.related[{j}]",
-                        f'must be {{"product": "<product ERC of this file>", "type": one of {RELATION_TYPES}}}',
+                        f'[catalog-management.related-in-file] must be {{"product": "<product ERC of this file>", "type": one of {RELATION_TYPES}}}',
                     )
             if product.get("grouped") and product.get("type") != "grouped":
                 p.add(f"{w}.grouped", "only products of type 'grouped' list grouped products")
@@ -317,7 +327,10 @@ class Validator:
                     or entry.get("product") not in products
                     or not isinstance(entry.get("quantity", 1), int)
                 ):
-                    p.add(f"{w}.grouped[{j}]", 'must be {"product": "<product ERC of this file>", "quantity": 1}')
+                    p.add(
+                        f"{w}.grouped[{j}]",
+                        '[catalog-management.related-in-file] must be {"product": "<product ERC of this file>", "quantity": 1}',
+                    )
             for j, image in enumerate(product.get("images") or []):
                 iw = f"{w}.images[{j}]"
                 if not self.keys(image, {"file", "title"}, iw):
@@ -355,7 +368,7 @@ class Validator:
             if not isinstance(price_list.get("name"), str):
                 p.add(f"{w}.name", "is required")
             if price_list.get("type", "price-list") not in PRICE_LIST_TYPES:
-                p.add(f"{w}.type", f"must be one of {PRICE_LIST_TYPES}")
+                p.add(f"{w}.type", f"[catalog-management.price-list-types] must be one of {PRICE_LIST_TYPES}")
             self.validity(price_list, w)
             for j, entry in enumerate(price_list.get("entries") or []):
                 ew = f"{w}.entries[{j}]"
@@ -372,7 +385,7 @@ class Validator:
                     ):
                         p.add(
                             f"{ew}.tiers[{k}]",
-                            'must be {"minQuantity": 25, "price": 158.0} (minimum quantity at least 2)',
+                            '[catalog-management.tier-min-quantity] must be {"minQuantity": 25, "price": 158.0} (minimum quantity at least 2)',
                         )
                     else:
                         self.number(tier.get("price"), f"{ew}.tiers[{k}].price", required=True)
@@ -402,11 +415,14 @@ class Validator:
             if not isinstance(discount.get("title"), str):
                 p.add(f"{w}.title", "is required")
             if discount.get("target") not in DISCOUNT_TARGETS:
-                p.add(f"{w}.target", f"must be one of {list(DISCOUNT_TARGETS)}")
+                p.add(f"{w}.target", f"[catalog-management.discount-target] must be one of {list(DISCOUNT_TARGETS)}")
             elif DISCOUNT_TARGETS[discount["target"]] and not discount.get("appliesTo"):
-                p.add(f"{w}.appliesTo", f"a '{discount['target']}' discount needs the ERCs it applies to")
+                p.add(
+                    f"{w}.appliesTo",
+                    f"[catalog-management.discount-target] a '{discount['target']}' discount needs the ERCs it applies to",
+                )
             if ("percentage" in discount) == ("amount" in discount):
-                p.add(w, "needs exactly one of 'percentage' or 'amount'")
+                p.add(w, "[catalog-management.discount-value] needs exactly one of 'percentage' or 'amount'")
             limit = discount.get("usageLimit", "unlimited")
             if limit != "unlimited" and not (
                 isinstance(limit, dict) and set(limit) <= {"total", "perAccount"} and limit
@@ -436,7 +452,10 @@ class Validator:
                 self.erc(warehouse.get("erc"), f"{w}.erc")
                 self.text(warehouse.get("name"), f"{w}.name")
                 if not re.match(r"^[A-Z]{2}$", str(warehouse.get("country", ""))):
-                    p.add(f"{w}.country", "must be an ISO 3166 alpha-2 code such as 'DE'")
+                    p.add(
+                        f"{w}.country",
+                        "[catalog-management.country-alpha2] must be an ISO 3166 alpha-2 code such as 'DE'",
+                    )
                 warehouses.add(warehouse.get("erc"))
         for i, stock in enumerate(d.get("stock") or []):
             w = f"stock[{i}]"
@@ -525,7 +544,9 @@ class Deployer:
             ch = d["channel"]
             status, site = self.liferay.get(f"{SITES}/{quote(ch['site'])}")
             if status != 200:
-                sys.exit(f"Error: site '{ch['site']}' does not exist; deploy it before the channel.")
+                sys.exit(
+                    f"Error: [catalog-management.channel-site-first] site '{ch['site']}' does not exist; deploy it before the channel."
+                )
             channel = self.call(
                 "PUT",
                 f"{CHANNEL}/channels/by-externalReferenceCode/{quote(ch['erc'])}",
@@ -644,7 +665,7 @@ class Deployer:
             )
             if status != 200:
                 sys.exit(
-                    f"Error: category '{erc}' does not exist in space '{space}'; deploy the Space's taxonomy first."
+                    f"Error: [catalog-management.category-space] category '{erc}' does not exist in space '{space}'; deploy the Space's taxonomy first."
                 )
             self.category_ids[erc] = int(data["id"])
         return self.category_ids[erc]
@@ -972,7 +993,9 @@ class Deployer:
 
     def require_account_group(self, erc):
         if self.liferay.get(f"{ACCOUNT_GROUPS}/by-external-reference-code/{quote(erc)}")[0] != 200:
-            sys.exit(f"Error: account group '{erc}' does not exist; deploy the users file that defines it first.")
+            sys.exit(
+                f"Error: [catalog-management.account-groups-first] account group '{erc}' does not exist; deploy the users file that defines it first."
+            )
 
     def deploy_inventory(self):
         for warehouse in self.data.get("warehouses") or []:

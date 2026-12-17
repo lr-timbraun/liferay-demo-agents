@@ -68,7 +68,9 @@ def entry_problems(erc, entry):
     problems = []
     where = f"client-extension.yaml > {erc}"
     if not re.match(r"^[a-z0-9]+(-[a-z0-9]+)*$", erc):
-        problems.append(f"{where}: the ERC (the key) must be lowercase words joined by '-'")
+        problems.append(
+            f"{where}: [create-custom-element.one-erc] the ERC (the key) must be lowercase words joined by '-'"
+        )
     for key in sorted(set(entry) - KNOWN_KEYS):
         problems.append(f"{where}: unknown key '{key}'{_suggest(key)}; Liferay ignores it silently")
     for key in REQUIRED_KEYS:
@@ -77,7 +79,7 @@ def entry_problems(erc, entry):
     element = entry.get("htmlElementName")
     if element and not ELEMENT_NAME.match(str(element)):
         problems.append(
-            f"{where}: htmlElementName '{element}' must be lowercase words joined by '-' (at least one '-')"
+            f"{where}: [create-custom-element.one-erc] htmlElementName '{element}' must be lowercase words joined by '-' (at least one '-')"
         )
     for key in ("urls", "cssURLs"):
         value = entry.get(key)
@@ -142,7 +144,7 @@ def source_problems(project, entries):
     for path, text in sources.items():
         if BARE_FETCH.search(text):
             problems.append(
-                f"{path.relative_to(project)}: plain fetch('/o/...') sends no session; use Liferay.Util.fetch"
+                f"{path.relative_to(project)}: [api-usage.liferay-util-fetch] plain fetch('/o/...') sends no session; use Liferay.Util.fetch"
             )
     return problems
 

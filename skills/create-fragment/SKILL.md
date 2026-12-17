@@ -24,7 +24,8 @@ Read these before writing any code; never build fragments from memory:
 - **Create the Fragment From the Template:** Run, from the workspace root, `python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/{collection-name}/{fragment-key} --new --name "<Display Name>"`, adding `--library <DESIGN_LIBRARY_ERC>` (and `--set-name "<Set Name>"`) when the set does not exist yet. It creates the fragment folder from `templates/fragment/` (`fragment.json` with the name and file paths, `index.html` with a root element named after the key and one text editable, `index.css` with one scoped rule, `configuration.json` with no fields yet) and the set's `collection.json` when the set is new. Then write the files from the spec.
 - **Root Location:** `liferay/fragments/{collection-name}/`
 - **Collection Metadata:** Every collection folder contains a `collection.json` with the set's `name`, `description` and `designLibrary`: the ERC of the design library (from the site file) the set is deployed into, e.g. `{"name": "Acme Components", "description": "...", "designLibrary": "ACME_DESIGN"}`. The spec names all three. If `collection.json` is missing, create it from the spec; if it exists (another fragment of the set), leave it unchanged.
-- **Fragment Folders:** Each fragment is a folder directly inside the collection folder, next to `collection.json`. A fragment set has NO `fragments/` subfolder; never create one. The fragment's folder name is its fragment key.
+- **Fragment Folders:** Each fragment is a folder directly inside the collection folder, next to `collection.json`. A fragment set has NO `fragments/` subfolder; never create one. The fragment's folder name is its fragment key. <!-- skill-rule create-fragment.no-fragments-subfolder -->
+- **Keys:** The fragment key and the set key (the two folder names) use only lowercase letters, digits and `-`. <!-- skill-rule create-fragment.key-format -->
 - **Files:**
   ```
   {collection-name}/
@@ -40,16 +41,16 @@ Read these before writing any code; never build fragments from memory:
 - **UTF-8 Without BOM:** Write every fragment file as UTF-8 without a byte order mark, with your file-writing tool. Shell redirection (`echo ... >`) can write UTF-16, whose null bytes Liferay's database rejects.
 
 ## 3. Styling
-- **Tokens:** Use `var(--token-name)` for every declaration where a Classic theme token exists: colors, fonts, radii, shadows. No hardcoded colors.
-- **Spacing:** Margins, paddings and gaps use only the Style Book spacers `var(--spacer-0)` ... `var(--spacer-10)`. The Style Book sets their sizes, so the whole site's spacing changes in one place.
+- **Tokens:** Use `var(--token-name)` for every declaration where a Classic theme token exists: colors, fonts, radii, shadows. No hardcoded colors. <!-- skill-rule create-fragment.style-tokens -->
+- **Spacing:** Margins, paddings and gaps use only the Style Book spacers `var(--spacer-0)` ... `var(--spacer-10)`. The Style Book sets their sizes, so the whole site's spacing changes in one place. <!-- skill-rule create-fragment.spacers -->
 - **Clay:** Use Clay CSS classes (Bootstrap 4 based) for layout and common UI: `container`, `row`, `col-md-6`, `d-flex`, `btn btn-primary`, `card`, `badge`, `stretched-link`.
 - **Scope Every Rule:** Every rule in `index.css` is nested under the fragment's own root class (e.g. `.acme-hero .acme-hero__title`); never a bare element or Clay selector (`div`, `a`, `.btn`), which would restyle the rest of the page and the page editor.
-- **Images Are Set by the Page:** Fragments carry no image files (no `resources/` folder, no `[resources:...]`). Every image is an image editable with a neutral placeholder; the page sets the real image from a Space document.
-- **Links Are Set by the Page:** Never hardcode a link into this Liferay (`href="/web/..."`, `/documents/...`, a page or item URL). Make every link a link editable or a `url` configuration field, so the page sets it as a reference to a page, content item or document. Only links outside Liferay may be fixed.
+- **Images Are Set by the Page:** Fragments carry no image files (no `resources/` folder, no `[resources:...]`). Every image is an image editable with a neutral placeholder; the page sets the real image from a Space document. <!-- skill-rule create-fragment.images-set-by-page -->
+- **Links Are Set by the Page:** Never hardcode a link into this Liferay (`href="/web/..."`, `/documents/...`, a page or item URL). Make every link a link editable or a `url` configuration field, so the page sets it as a reference to a page, content item or document. Only links outside Liferay may be fixed. <!-- skill-rule create-fragment.links-set-by-page -->
 
 ## 4. Dynamic Data
-- **Mapped, Not Fetched:** Content items and object entries reach a fragment through its editables: in a Collection Display or a display page template, the page maps their fields into the editables (page-creation skill). Build such a fragment with editables only, no API call.
-- **restClient for the Rest:** Data the page cannot map (counts, the signed-in user's records, lookups) comes from `restClient` in the template, as in FRAGMENT_API_CALLS_FREEMARKER.md. Its paths start after `/o` (`/c/tickets`), and it returns parsed JSON.
+- **Mapped, Not Fetched:** Content items and object entries reach a fragment through its editables: in a Collection Display or a display page template, the page maps their fields into the editables (page-creation skill). Build such a fragment with editables only, no API call. <!-- skill-rule create-fragment.mapped-not-fetched -->
+- **restClient for the Rest:** Data the page cannot map (counts, the signed-in user's records, lookups) comes from `restClient` in the template, as in FRAGMENT_API_CALLS_FREEMARKER.md. Its paths start after `/o` (`/c/tickets`), and it returns parsed JSON. <!-- skill-rule create-fragment.restclient-path -->
 - **FreeMarker Defaults:** Give every value the template reads a default: `${configuration.title!'Our services'}` for text, `[#if (configuration.showBadge)!false]` for conditions, `${(ticket.subject)!''}` for API fields. A name that is missing or null (a typo, a field not in `configuration.json`, an absent API value) replaces the whole fragment on the page with "FreeMarker syntax is invalid ... has evaluated to null or missing" (verified on 2026.Q4.2). `deploy_fragments.py` refuses a `configuration.<name>` that `configuration.json` does not define and that has no default (`!`, `??`, `?has_content`); values from APIs it cannot check.
 - **JavaScript:** `index.js` runs once per fragment instance with `fragmentElement` (the root element) and `configuration`. Query inside `fragmentElement`, never the whole document. Browser calls to Liferay use `Liferay.Util.fetch` (api-usage skill). JavaScript that creates entries or uploads files gives each one identifiers that cannot collide ([Identifiers Created at Run Time](../api-usage/references/API_USAGE_GUIDE.md#7-identifiers-created-at-run-time)).
 - **Commerce Account:** On a site with a commerce channel, fragment JavaScript reads the buyer's current account from `Liferay.CommerceContext` (api-usage skill, [API_USAGE_GUIDE.md](../api-usage/references/API_USAGE_GUIDE.md#4-the-current-commerce-account)).
@@ -64,10 +65,10 @@ Read these before writing any code; never build fragments from memory:
 - **Formatted dates:** the fragment shows a date.
 
 These rules apply to every fragment:
-- **No Hardcoded Interface Text:** text that is neither an editable nor a configuration value (a "Read more" label, an empty-state message) uses Liferay's translation key where one exists, `${languageUtil.get(locale, "read-more")}`; otherwise it is an editable.
-- **Widgets:** `<lfr-widget-*>` tags exist only for 14 aliases (FRAGMENT_RECIPES.md, "Embedding Widgets"); any other widget is embedded with `[@liferay_portlet["runtime"] portletName="<portlet id>" /]`. `deploy_fragments.py` refuses other aliases.
-- **Sign-In Is a Link:** never embed the Sign-In widget; link to `${themeDisplay.getURLSignIn()}`.
-- **No Editables Inside a Link Editable:** a clickable area with editables inside uses a `stretched-link` link editable (FRAGMENT_RECIPES.md, "Clickable Cards").
+- **No Hardcoded Interface Text:** text that is neither an editable nor a configuration value (a "Read more" label, an empty-state message) uses Liferay's translation key where one exists, `${languageUtil.get(locale, "read-more")}`; otherwise it is an editable. <!-- skill-rule create-fragment.no-hardcoded-text -->
+- **Widgets:** `<lfr-widget-*>` tags exist only for 14 aliases (FRAGMENT_RECIPES.md, "Embedding Widgets"); any other widget is embedded with `[@liferay_portlet["runtime"] portletName="<portlet id>" /]`. `deploy_fragments.py` refuses other aliases. <!-- skill-rule create-fragment.widget-aliases -->
+- **Sign-In Is a Link:** never embed the Sign-In widget; link to `${themeDisplay.getURLSignIn()}`. <!-- skill-rule create-fragment.sign-in-link -->
+- **No Editables Inside a Link Editable:** a clickable area with editables inside uses a `stretched-link` link editable (FRAGMENT_RECIPES.md, "Clickable Cards"). <!-- skill-rule create-fragment.no-editables-in-link -->
 
 ## 6. Validation and Deployment
 - **Check Yourself:** the fragment sits at `liferay/fragments/{collection-name}/{fragment-name}/` (no `fragments/` subfolder); `index.css` has no hardcoded colors or spacing and every rule is scoped; no link or image in `index.html` points into this Liferay by URL.

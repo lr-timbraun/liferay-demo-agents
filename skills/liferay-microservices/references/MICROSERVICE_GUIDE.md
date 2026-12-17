@@ -4,7 +4,7 @@ A backend action is a **microservice client extension**: a small service that Li
 
 ## Runtimes
 
-The spec names one of two runtimes; both templates are tested end to end:
+The spec names one of two runtimes; both templates are tested end to end: <!-- skill-rule liferay-microservices.runtime -->
 
 | Runtime | Template | Choose it when |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ The spec names one of two runtimes; both templates are tested end to end:
 
 ## Project layout
 
-Create the project with the deploy script (project name: lowercase words with `-`, e.g. `acme-claims-actions`):
+Create the project with the deploy script (project name: lowercase words with `-`, e.g. `acme-claims-actions`): <!-- skill-rule liferay-microservices.project-name -->
 
 ```
 python <skill_dir>/scripts/deploy_microservice.py --new <project> --stack python|spring-boot [--title "<Display Name>"]
@@ -24,7 +24,7 @@ It copies the template to `liferay/client-extensions/<project>/` and derives eve
 | Name | Value | Where |
 | --- | --- | --- |
 | OAuth application ERC | `<project>-oaua` | `client-extension.yaml` (the application and every function's `oAuth2ApplicationExternalReferenceCode`), `LCP.json` env, `application-default.properties` |
-| Function ERCs | `<project>-triage`, `<project>-auto-approve`, `<project>-amount-limit` | the template's examples: replace them with the spec's functions, named `<project>-<what it does>` |
+| Function ERCs | `<project>-triage`, `<project>-auto-approve`, `<project>-amount-limit` | the template's examples: replace them with the spec's functions, named `<project>-<what it does>` | <!-- skill-rule liferay-microservices.function-erc-prefix -->
 | `LCP.json` id | `<project>` without `-` | the container is `<ldm project>-<id>` |
 | Java package, application class | `com.<words>`, `<Project>Application` | Spring Boot only |
 
@@ -45,7 +45,7 @@ Spring Boot: `client-extension.yaml` (assembles `fromTask: bootJar`), `build.gra
 
 ## `client-extension.yaml`
 
-- **`oAuthApplicationUserAgent`** (one per project):
+- **`oAuthApplicationUserAgent`** (one per project): <!-- skill-rule liferay-microservices.user-agent-app -->
   - `.serviceAddress: localhost:<port>` and `.serviceScheme: http`. Keep them: the deploy script sets the LDM addresses in the built zip.
   - `name` and `scopes`. Scopes name the APIs the service calls back:
     - a custom object: `c_<objectname>.everything` in lowercase, e.g. `c_claim.everything` for `C_Claim` (the object's REST scope; `C_Claim.everything` grants nothing);
@@ -76,7 +76,7 @@ Call back with the caller's token; never store credentials.
 
 ## Whose token it is
 
-The token decides whose permissions the call back has.
+The token decides whose permissions the call back has. <!-- skill-rule liferay-microservices.whose-token -->
 
 | Call | Token of |
 | --- | --- |
@@ -86,13 +86,13 @@ The token decides whose permissions the call back has.
 
 Liferay's `FunctionActionExecutorImpl` (in `portal-workflow-kaleo-runtime-impl`) takes the first entry of the task's assignee list as it stands when the action runs.
 
-For a workflow action that takes a transition, assign the task to `<assignments><user/></assignments>`. Liferay then assigns the creator of the entry, and the transition runs as that user. With a role assignment the token belongs to `default-service-account`, and taking the transition fails with 403.
+For a workflow action that takes a transition, assign the task to `<assignments><user/></assignments>`. Liferay then assigns the creator of the entry, and the transition runs as that user. With a role assignment the token belongs to `default-service-account`, and taking the transition fails with 403. <!-- skill-rule liferay-microservices.workflow-user-assignment -->
 
 ## What Liferay does with your answer
 
 | Call | Liferay waits? | What counts |
 | --- | --- | --- |
-| Object action | no | Nothing. Liferay queues the call and shows the action as successful at once, also when the service is down or answers 500. A `standalone` action's error message shows only when Liferay can't start the call at all (for example a missing OAuth application), never because of the service's answer. |
+| Object action | no | Nothing. Liferay queues the call and shows the action as successful at once, also when the service is down or answers 500. A `standalone` action's error message shows only when Liferay can't start the call at all (for example a missing OAuth application), never because of the service's answer. | <!-- skill-rule liferay-microservices.actions-dont-wait -->
 | Workflow action | no | Nothing. The workflow stays at the node until the service takes a transition. |
 | Validation rule | yes | `{"validationCriteriaMet": true}` lets the save through. `false` blocks it with the rule's error message. An error, an unreachable service or a missing value also blocks it. |
 
@@ -120,7 +120,7 @@ Checked against Liferay's source and on Liferay 2026.Q4.
 }
 ```
 
-- `objectActionTriggerKey`: `onAfterAdd`, `onAfterUpdate`, `onAfterDelete` or `standalone`.
+- `objectActionTriggerKey`: `onAfterAdd`, `onAfterUpdate`, `onAfterDelete` or `standalone`. <!-- skill-rule liferay-microservices.object-action-triggers -->
 - Read fields from `objectEntry.values`.
 - `objectEntryDTO<ObjectName>` is the entry as its REST API returns it, with the fields under `properties`. For a system object the key is `model<Name>` (e.g. `modelUser`).
 - For `onAfterUpdate`, the previous values come as `originalObjectEntry.values` (and `originalObjectEntryDTO<ObjectName>`).
@@ -157,10 +157,10 @@ A write back to Liferay can make Liferay call this service again before it answe
    - Spring Boot: `ActionWorkers.run("<what>", () -> ...)` (pool size `liferay.action.workers`, default 8).
 
    Failures are logged as `<what> failed`, with the error: the log is the only signal anyway (see [What Liferay does with your answer](#what-liferay-does-with-your-answer)).
-2. **Guard against loops.** Skip the update your own write caused, and write only values that change:
+2. **Guard against loops.** Skip the update your own write caused, and write only values that change: <!-- skill-rule liferay-microservices.loop-guard -->
    - `own_update(payload, {"priority"})` (Java: `LoopGuard.ownUpdate`) is true for an `onAfterUpdate` that changed nothing but the fields the handler writes, by comparing `objectEntry.values` with `originalObjectEntry.values` (picklists by key). A user's edit of any other field runs the handler again.
    - `changes(values, {"priority": priority})` (Java: `LoopGuard.changes`) keeps only the fields whose value differs; write nothing when it is empty. This also stops workflow loops: every write to an entry under a workflow starts a new workflow run, which calls the workflow action again, which then finds nothing to change.
-3. **Write the parent entry last.** When a handler updates child entries and their parent, write the children first. The parent's write can start its workflow and actions, which read the children; written first, they read the old values, and the parent's request waits for all of it.
+3. **Write the parent entry last.** When a handler updates child entries and their parent, write the children first. The parent's write can start its workflow and actions, which read the children; written first, they read the old values, and the parent's request waits for all of it. <!-- skill-rule liferay-microservices.parent-last -->
 4. **Wait long enough for Liferay.** A write's answer can include Liferay's nested calls. The Python template waits up to 120 s for an answer (`LIFERAY_READ_TIMEOUT`). Liferay's Spring Boot library waits without a limit; rule 1 keeps that off Liferay's request.
 
 ```python
@@ -183,7 +183,7 @@ def approve(portal, payload):
 
 ## Validation rules
 
-A validation rule asks the service whether an entry may be saved. Use it for checks that the object's own validations can't express, such as a limit from another system. Liferay waits for the answer on every save of the object, so keep the route fast and free of calls back to Liferay.
+A validation rule asks the service whether an entry may be saved. Use it for checks that the object's own validations can't express, such as a limit from another system. Liferay waits for the answer on every save of the object, so keep the route fast and free of calls back to Liferay. <!-- skill-rule liferay-microservices.validation-fast -->
 
 - **Declare** an `objectValidationRule` in `client-extension.yaml`, with `allowedObjectDefinitionNames`.
 - **Wire it** to the object in `object-validation-rules.json`; the deploy script creates or updates the rule:
@@ -192,7 +192,8 @@ A validation rule asks the service whether an entry may be saved. Use it for che
   [{"object": "ACME_CLAIM", "externalReferenceCode": "ACME_CLAIM_AMOUNT_LIMIT", "label": {"en-US": "Claim amount limit"}, "rule": "acme-claims-amount-limit", "errorMessage": {"en-US": "Claims above 50,000 need a manual filing."}}]
   ```
 
-  `rule` is the `objectValidationRule` ERC. `errorMessage` is what the user sees when the save is blocked: the service can't send its own message.
+  `rule` is the `objectValidationRule` ERC. `errorMessage` is what the user sees when the save is blocked: the service can't send its own message. <!-- skill-rule liferay-microservices.validation-one-message -->
+  `externalReferenceCode` is the rule's own ERC: uppercase letters, digits and `_`, starting with a letter. <!-- skill-rule liferay-microservices.validation-rule-erc -->
 - **Payload:** the entry, with its fields at the top level, plus `creator`, `dateCreated`, `dateModified`, `externalReferenceCode` and `status`:
 
   ```json
@@ -204,7 +205,7 @@ A validation rule asks the service whether an entry may be saved. Use it for che
 
 ## Custom routes
 
-A custom route is a plain GET or POST route that a custom element calls from the browser, with the signed-in user's token. Use one only for a request whose answer the user waits for and that is not stored (an estimate, a quote, an eligibility check, a live lookup) and that needs a server (a secret, an outside system, protected logic). When the result changes or belongs to a record, use an object action or workflow action instead: it stores the result, and Liferay's permissions, workflow and audit trail apply.
+A custom route is a plain GET or POST route that a custom element calls from the browser, with the signed-in user's token. Use one only for a request whose answer the user waits for and that is not stored (an estimate, a quote, an eligibility check, a live lookup) and that needs a server (a secret, an outside system, protected logic). When the result changes or belongs to a record, use an object action or workflow action instead: it stores the result, and Liferay's permissions, workflow and audit trail apply. <!-- skill-rule liferay-microservices.custom-route-unstored -->
 
 The templates serve one example, `GET /claims/estimate?amount=<amount>&deductible=<deductible>`:
 
@@ -230,7 +231,7 @@ Details (the client's errors, the bundle setting): the api-usage skill's [OAUTH2
 
 ## External services
 
-Demos must not depend on third-party systems: mock external calls inside the service (a fixed, realistic response) unless the spec names a public endpoint that needs no credentials. Secrets never go into the project; when one is unavoidable, read it from an environment variable named in the spec.
+Demos must not depend on third-party systems: mock external calls inside the service (a fixed, realistic response) unless the spec names a public endpoint that needs no credentials. Secrets never go into the project; when one is unavoidable, read it from an environment variable named in the spec. <!-- skill-rule liferay-microservices.mock-external --> <!-- skill-rule liferay-microservices.no-secrets -->
 
 ## Packaging
 

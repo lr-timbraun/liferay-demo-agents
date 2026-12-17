@@ -24,7 +24,16 @@ from pathlib import Path
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import agent_build, changelog, ldm_version, liferay_version, markdown_links, page_catalog, registry
+from lda import (
+    agent_build,
+    changelog,
+    ldm_version,
+    liferay_version,
+    markdown_links,
+    page_catalog,
+    registry,
+    skill_rules,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = ROOT / "skills"
@@ -611,6 +620,24 @@ def check_changelog_files(r):
     r.ok(check)
 
 
+def check_skill_rules(r):
+    """Every skill rule a spec could break is covered by its spec guide, and every script refusal has a rule id or a
+    builder-only mark, unless it is in tests/skill_rule_baseline.json (#366). In pull requests, also warns about
+    added lines that read like a rule but have no marker, when the skill's spec guides did not change."""
+    check = "Skill rules"
+    for level, where, msg in skill_rules.findings(ROOT):
+        (r.error if level == "ERROR" else r.warn)(check, where, msg)
+    base = os.environ.get("GITHUB_BASE_REF")
+    if base:
+        added = skill_rules.added_lines(ROOT, base)
+        if added is None:
+            r.warn(check, "skills/", f"cannot compare with origin/{base} (fetch the base branch)")
+        else:
+            for where, msg in skill_rules.prose_warnings(added):
+                r.warn(check, where, msg)
+    r.ok(check)
+
+
 def python_files():
     for path in sorted(ROOT.rglob("*.py")):
         if not EXCLUDED_DIRS & set(path.relative_to(ROOT).parts):
@@ -853,6 +880,7 @@ CHECKS = [
     ("Credentials", check_credentials),
     ("Permissions", check_permissions),
     ("Spec conflicts", check_spec_conflicts),
+    ("Skill rules", check_skill_rules),
     ("Changelog files", check_changelog_files),
     ("Root context files", check_root_context_files),
     ("Python scripts", check_python),

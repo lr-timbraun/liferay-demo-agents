@@ -16,7 +16,7 @@ A workflow folder, `liferay/workflows/<workflow-name>/`, holds two files: `workf
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `title` | yes | The workflow's title per language (`en_US`, underscore), as Process Builder and the workflow settings show it. Its languages are the languages every task and task transition needs a label in. |
-| `links` | no | CMS content structures whose items go through this workflow, each in one Space: `{"structure": <structure ERC>, "space": <Space ERC>}` (WORKFLOW_RECIPES.md, "CMS content in Spaces"). Objects are not listed here: an object links its workflow in its own definition file (`"workflow": "<workflow-name>"`, liferay-objects skill). |
+| `links` | no | CMS content structures whose items go through this workflow, each in one Space: `{"structure": <structure ERC>, "space": <Space ERC>}` (WORKFLOW_RECIPES.md, "CMS content in Spaces"). Objects are not listed here: an object links its workflow in its own definition file (`"workflow": "<workflow-name>"`, liferay-objects skill). <!-- skill-rule liferay-workflows.objects-link-themselves --> |
 
 The definition's ERC is derived from its name (`claim-approval` becomes `CLAIM_APPROVAL`); each structure link's ERC is `<workflow ERC>_<Space ERC>_<structure ERC>`.
 
@@ -63,13 +63,13 @@ Liferay requires the children of each element in this order and answers any othe
 
 | Node | What it does |
 | --- | --- |
-| `state` | Runs its actions and moves on by its default transition. The one with `<initial>true</initial>` is where every item starts (no transition may lead to it); a state without transitions ends the workflow. |
+| `state` | Runs its actions and moves on by its default transition. The one with `<initial>true</initial>` is where every item starts (no transition may lead to it); a state without transitions ends the workflow. <!-- skill-rule liferay-workflows.no-return-to-initial --> |
 | `task` | Waits for a person: the assignees see it in My Workflow Tasks and take one of its transitions. |
-| `fork` | Starts all its transitions at once (parallel review). Needs two or more transitions and its own `join` or `join-xor`. |
+| `fork` | Starts all its transitions at once (parallel review). Needs two or more transitions and its own `join` or `join-xor`. <!-- skill-rule liferay-workflows.fork-needs-join --> |
 | `join` | Waits until every branch of its fork has arrived, then moves on. |
 | `join-xor` | Moves on when the first branch arrives; the other branch's open task is closed. |
 
-Not built, and refused by the check: `condition` (needs a Groovy, Java or DRL script, which Liferay refuses while Script Management is off; a condition with `function#` has no evaluator and leaves the item stuck), the AI nodes `ai-decision`, `ai-hub-agent` and `llm` (AI Hub, from v1.1), `http-request`, `service`, `timers` on states, forks and joins, and `task-forms`.
+Not built, and refused by the check: `condition` (needs a Groovy, Java or DRL script, which Liferay refuses while Script Management is off; a condition with `function#` has no evaluator and leaves the item stuck), the AI nodes `ai-decision`, `ai-hub-agent` and `llm` (AI Hub, from v1.1), `http-request`, `service`, `timers` on states, forks and joins, and `task-forms`. <!-- skill-rule liferay-workflows.unbuilt-elements -->
 
 ### Metadata
 
@@ -134,7 +134,7 @@ A task's labels are its name in My Workflow Tasks and on the item; a transition'
 </notification>
 ```
 
-- `template`: the message; not empty. Wrap it in CDATA when it holds `<` or `&`. A notification has one template for every recipient, in one language: write it in the demo's main language (the first language of the title).
+- `template`: the message; not empty. Wrap it in CDATA when it holds `<` or `&`. A notification has one template for every recipient, in one language: write it in the demo's main language (the first language of the title). <!-- skill-rule liferay-workflows.notification-one-text -->
 - `template-language`: `freemarker` (for `${...}` variables) or `text`. Liferay refuses `velocity`.
 - `notification-type`: one or more of `user-notification` (the bell menu, shown at once; checked live) and `email` (Liferay sends it through the instance's mail server; a demo instance usually has none, so demos rely on user notifications). Liferay refuses `im`; LDA does not build `private-message` and `push-notification`.
 - `recipients`: `<assignees />` (the task's assignees; in tasks only), `<user />` (the item's creator), `<user><email-address>...</email-address></user>` (that user; must exist), `<roles><role>...</role></roles>` (every member of the role; must exist), `<address>someone@example.com</address>` (an email address). `receptionType="cc"` or `"bcc"` on `<recipients>` for email; the default is `to`.

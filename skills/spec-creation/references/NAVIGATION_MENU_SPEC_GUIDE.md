@@ -10,13 +10,13 @@ Name the file after the menu: `liferay/specs/navigation/<slug>-spec.md`. The adm
 
 ### Build Target
 *   **Output:** `liferay/navigation/<slug>/`, where the administration-agent writes the navigation menu file (`navigation-menu.json`) it deploys.
-*   **Depends on:** the site (by ERC), every page the menu links to (by page ERC), every CMS content item or object entry it links to (structure or object ERC, item ERC, Space or site ERC), and the display page templates those items open in (by page ERC).
+*   **Depends on:** the site (by ERC), every page the menu links to (by page ERC), every CMS content item or object entry it links to (structure or object ERC, item ERC, Space or site ERC), and the display page templates those items open in (by page ERC). <!-- covers space-site-management.menu-targets-exist -->
 
 ### 1. Menu Identity
-*   **Name:** the menu's name as editors see it, e.g. `Main Navigation`. Names are unique within the site.
+*   **Name:** the menu's name as editors see it, e.g. `Main Navigation`. Names are unique within the site. <!-- covers space-site-management.menu-name-unique -->
 *   **ERC:** stable External Reference Code (uppercase letters, digits, `_`), e.g. `ACME_MAIN_NAVIGATION`. Pages and menu display fragments refer to the menu by this code.
 *   **Site ERC:** the site the menu belongs to.
-*   **Menu Role:** `Primary`, `Secondary`, `Social` or `None` (a plain menu). Give each role to at most one menu per site.
+*   **Menu Role:** `Primary`, `Secondary`, `Social` or `None` (a plain menu). Give each role to at most one menu per site. <!-- covers space-site-management.menu-role-unique -->
 *   **Add New Pages:** `yes` when new top-level pages are added to this menu automatically, otherwise `no`.
 
 ### 2. Item Tree
@@ -24,10 +24,10 @@ One row per item, top to bottom, with its level shown by numbering (`1`, `1.1`, 
 *   **Item ERC:** optional stable code (uppercase letters, digits, `_`), e.g. `ACME_NAV_SERVICES`; without one the builder derives it from the target or label.
 *   **Type** and its target:
     *   **Page:** a site page, by page ERC.
-    *   **URL:** a link outside Liferay (`https://...`, `mailto:`, `tel:`), and whether it opens in a new tab. Pages and content inside Liferay are always Page or Content items, never URLs.
+    *   **URL:** a link outside Liferay (`https://...`, `mailto:`, `tel:`), and whether it opens in a new tab. Pages and content inside Liferay are always Page or Content items, never URLs. <!-- covers space-site-management.menu-url-external -->
     *   **Submenu:** a heading without a link that groups its child items (e.g. a dropdown `Services`).
-    *   **Content item:** one CMS content item or object entry, opened in its display page: the content structure ERC, the item ERC and the Space ERC, or the object ERC, the entry ERC and (for a site-scoped object) the site ERC. A display page template for that structure or object must exist on the site.
-    *   Categories and vocabularies cannot be menu items: with taxonomy in Spaces they render nothing. To list a category, link a page that shows the category's content.
+    *   **Content item:** one CMS content item or object entry, opened in its display page: the content structure ERC, the item ERC and the Space ERC, or the object ERC, the entry ERC and (for a site-scoped object) the site ERC. A display page template for that structure or object must exist on the site. <!-- covers space-site-management.menu-content-item -->
+    *   Categories and vocabularies cannot be menu items: with taxonomy in Spaces they render nothing. To list a category, link a page that shows the category's content. <!-- covers space-site-management.menu-no-vocabulary-items -->
 *   **Label:** per language the demo uses. For a Page item, write `page name` to show the page's own name in each language instead of a custom label.
 *   **Children:** items numbered below this one. Any item type can have children; the menu display decides how many levels are shown.
 

@@ -68,7 +68,7 @@ def test_only_master_pages_take_theme_keys(page_type):
     }
     assembler, body = build(layout)
     for key in ("themeHeader", "themeFooter"):
-        assert any(e.startswith(f"{key}: belongs on the site's master page") for e in assembler.errors), (
+        assert any(e.startswith(f"{key}: ") and "belongs on the site's master page" in e for e in assembler.errors), (
             assembler.errors
         )
     if body:

@@ -15,7 +15,7 @@ A Style Book sets values for the tokens of Liferay's Classic theme. Every page w
 }
 ```
 
-- Only token names from the table below exist; `deploy_style_book.py` refuses any other name and a wrong `cssVariableMapping`. The data behind the check is `data/classic-tokens.json`.
+- Only token names from the table below exist; `deploy_style_book.py` refuses any other name and a wrong `cssVariableMapping`. The data behind the check is `data/classic-tokens.json`. <!-- skill-rule style-book-creation.classic-tokens -->
 - Set only tokens whose value differs from the theme default; every other token keeps the default.
 - Colors (*ColorPicker* tokens) are hex values (`#0B5FFF`) or another token's CSS variable (`var(--brand-color-1)`). *Length* tokens take CSS lengths (`1rem`, `24px`).
 

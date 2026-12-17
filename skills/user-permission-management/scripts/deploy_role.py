@@ -66,9 +66,11 @@ def validate(data):
             problems.append(f"file: unknown property '{key}'")
     erc = data.get("erc")
     if not isinstance(erc, str) or not ERC.match(erc) or erc.startswith("L_"):
-        problems.append("erc: must be uppercase letters, digits and '_' (the 'L_' prefix is reserved for Liferay)")
+        problems.append(
+            "erc: [user-permission-management.role-erc] must be uppercase letters, digits and '_' (the 'L_' prefix is reserved for Liferay)"
+        )
     if data.get("type") not in ROLE_TYPES:
-        problems.append(f"type: must be one of {list(ROLE_TYPES)}")
+        problems.append(f"type: [user-permission-management.role-types] must be one of {list(ROLE_TYPES)}")
     if not isinstance(data.get("name"), str) or not data["name"].strip():
         problems.append("name: the role's unique system name is required")
     for field in ("title", "description"):
@@ -92,7 +94,7 @@ def validate(data):
             )
         elif permission["resource"].startswith("widget:") and not WIDGET_ERC.match(permission["resource"][7:]):
             problems.append(
-                f"{where}.resource: 'widget:' takes a client extension ERC such as 'widget:acme-claim-form'"
+                f"{where}.resource: [user-permission-management.widget-resource] 'widget:' takes a client extension ERC such as 'widget:acme-claim-form'"
             )
         actions = permission.get("actions")
         if (
@@ -104,12 +106,14 @@ def validate(data):
         scope = permission.get("scope", "own" if scoped else "company")
         if scoped and scope != "own":
             problems.append(
-                f"{where}.scope: {data.get('type')} roles only take 'own' (the permission applies where the user holds the role)"
+                f"{where}.scope: [user-permission-management.role-scope] {data.get('type')} roles only take 'own' (the permission applies where the user holds the role)"
             )
         if not scoped and not (
             scope == "company" or (isinstance(scope, str) and re.match(r"^(site|space):[A-Z0-9_]+$", scope))
         ):
-            problems.append(f"{where}.scope: must be 'company', 'site:<site ERC>' or 'space:<space ERC>'")
+            problems.append(
+                f"{where}.scope: [user-permission-management.role-scope] must be 'company', 'site:<site ERC>' or 'space:<space ERC>'"
+            )
     return problems
 
 
@@ -127,7 +131,9 @@ class Resolver:
         if key not in self.cache:
             status, data = self.liferay.get(path)
             if status != 200:
-                sys.exit(f"Error: {what} does not exist; deploy it before this role.")
+                sys.exit(
+                    f"Error: [user-permission-management.role-dependencies-first] {what} does not exist; deploy it before this role."
+                )
             self.cache[key] = data
         return self.cache[key]
 
@@ -271,7 +277,7 @@ def deploy(liferay, data, remove_items=False):
     exists = status == 200
     if exists and existing.get("roleType") != role_type:
         sys.exit(
-            f"Error: role '{erc}' already exists with type {existing.get('roleType')}; a role's type cannot change."
+            f"Error: [user-permission-management.role-type-fixed] role '{erc}' already exists with type {existing.get('roleType')}; a role's type cannot change."
         )
 
     # The company id is the primary key of company-scoped permissions.

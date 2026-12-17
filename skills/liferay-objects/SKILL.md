@@ -44,16 +44,16 @@ Never call the object, picklist, workflow or entry APIs yourself, and never writ
 
 ## 3. Rules Every Object Follows
 These are checked by `--check`, which names the problem. Verified on 2026.Q4.3:
-- **Names:** object `name` is CamelCase (`AcmeTicket`); the ERC is uppercase letters, digits and `_`. Field names start with a lowercase letter and contain only letters and digits.
-- **Reserved field names:** `id`, `status`, `creator`, `createDate`, `modifiedDate`, `dateCreated`, `dateModified`, `displayDate`, `keywords`, `externalReferenceCode`, `userId`, `userName`, `groupId`, `companyId`, `uuid` and the others in DEFINITION_FILE_REFERENCE.md. Name a workflow-like field `stage` or `ticketStatus`, never `status`.
+- **Names:** object `name` is CamelCase (`AcmeTicket`); the ERC is uppercase letters, digits and `_`. Field names start with a lowercase letter and contain only letters and digits. <!-- skill-rule liferay-objects.object-name --> <!-- skill-rule liferay-objects.erc-format --> <!-- skill-rule liferay-objects.field-name-format -->
+- **Reserved field names:** `id`, `status`, `creator`, `createDate`, `modifiedDate`, `dateCreated`, `dateModified`, `displayDate`, `keywords`, `externalReferenceCode`, `userId`, `userName`, `groupId`, `companyId`, `uuid` and the others in DEFINITION_FILE_REFERENCE.md. Name a workflow-like field `stage` or `ticketStatus`, never `status`. <!-- skill-rule liferay-objects.reserved-field-names -->
 - **No `DBType`:** Liferay derives the database type from `businessType` and ignores a `DBType` that is sent.
-- **DateTime** fields need the setting `timeStorage` (`convertToUTC` or `useInputAsEntered`); without it Liferay answers HTTP 400.
-- **AutoIncrement** fields are never required (Liferay answers HTTP 500) and need `initialValue`. Liferay numbers the entries; the counter never goes back, so do not create test entries.
-- **Boolean** fields are never required: a required Boolean refuses every entry with `false`.
-- **Picklist keys** are ASCII letters and digits only, at most 75 characters (`inReview`, not `in_review`): `_`, `-` and `.` make Liferay answer HTTP 500. A picklist field's picklist must be in the file's `picklists` or exist already; Liferay accepts a field with a missing picklist and leaves it without values.
-- **Attachment** fields need `fileSource` (`documentsAndMedia`, `userComputerToDocumentsAndMedia` or `userComputerToCMSBasicDocument`; `userComputer` is refused), `acceptedFileExtensions` and `maximumFileSize`; `showFilesInDocumentsAndMedia` is now `showFilesInLibrary`. Only `userComputerToDocumentsAndMedia` lets visitors upload through a page form.
-- **Text** values hold at most 280 characters; longer text goes into LongText.
-- **Fixed after publishing:** name, scope, account restriction, a field's type and its required setting. The script refuses to change them; use a new field name instead.
+- **DateTime** fields need the setting `timeStorage` (`convertToUTC` or `useInputAsEntered`); without it Liferay answers HTTP 400. <!-- skill-rule liferay-objects.datetime-time-storage -->
+- **AutoIncrement** fields are never required (Liferay answers HTTP 500) and need `initialValue`. Liferay numbers the entries; the counter never goes back, so do not create test entries. <!-- skill-rule liferay-objects.autoincrement-not-required --> <!-- skill-rule liferay-objects.autoincrement-initial-value -->
+- **Boolean** fields are never required: a required Boolean refuses every entry with `false`. <!-- skill-rule liferay-objects.boolean-not-required -->
+- **Picklist keys** are ASCII letters and digits only, at most 75 characters (`inReview`, not `in_review`): `_`, `-` and `.` make Liferay answer HTTP 500. A picklist field's picklist must be in the file's `picklists` or exist already; Liferay accepts a field with a missing picklist and leaves it without values. <!-- skill-rule liferay-objects.picklist-keys -->
+- **Attachment** fields need `fileSource` (`documentsAndMedia`, `userComputerToDocumentsAndMedia` or `userComputerToCMSBasicDocument`; `userComputer` is refused), `acceptedFileExtensions` and `maximumFileSize`; `showFilesInDocumentsAndMedia` is now `showFilesInLibrary`. Only `userComputerToDocumentsAndMedia` lets visitors upload through a page form. <!-- skill-rule liferay-objects.attachment-settings -->
+- **Text** values hold at most 280 characters; longer text goes into LongText. <!-- skill-rule liferay-objects.text-max-length -->
+- **Fixed after publishing:** name, scope, account restriction, a field's type and its required setting. The script refuses to change them; use a new field name instead. <!-- skill-rule liferay-objects.fixed-after-publishing -->
 
 ## 4. Deploy and Verify
 Run from the workspace root, for your own object's folder:
@@ -86,7 +86,7 @@ Any outcome other than `deployed and verified` is a failure: fix the file and ru
 - **Demo-day dates:** dates the storyboard shows relative to the demo day.
 
 ## 6. Generated Entries
-When the spec asks for volume ("40 further tickets, 60% resolved"), write those entries into `entries.json` too, with ERCs derived from the object's (`ACME_TICKET_GEN_001`). You may produce the JSON with a small generator script of your own, kept in the object's folder; only `deploy_entries.py` talks to Liferay. Entries are industry-realistic: real names and texts from the prospect's world, never "test", "lorem ipsum" or "123". Check the spec's Demo Requirements against the result.
+When the spec asks for volume ("40 further tickets, 60% resolved"), write those entries into `entries.json` too, with ERCs derived from the object's (`ACME_TICKET_GEN_001`). You may produce the JSON with a small generator script of your own, kept in the object's folder; only `deploy_entries.py` talks to Liferay. Entries are industry-realistic: real names and texts from the prospect's world, never "test", "lorem ipsum" or "123". Check the spec's Demo Requirements against the result. <!-- skill-rule liferay-objects.realistic-entries -->
 
 ## Available Resources
 - Scripts: `scripts/create-object-definition.py`, `scripts/deploy_entries.py`, `scripts/demo_day.py`
