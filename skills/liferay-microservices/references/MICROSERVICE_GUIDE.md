@@ -238,6 +238,7 @@ Demos must not depend on third-party systems: mock external calls inside the ser
 - **The keys are ERCs.** Object actions, validation rules and workflows call a function as `function#<ERC>`, and the functions name the application by its ERC. Renaming a key breaks them: change every reference with it, and `--check` reports the ones that no longer agree.
 - **Grouping:** a microservice project holds its OAuth application and microservice entries (`objectAction`, `workflowAction`, `objectValidationRule`, `notificationType`) only. A frontend or batch entry in the same project fails the build: give it its own project.
 - **Only the script builds and deploys.** Never pack the zip by hand, copy it into LDM's folders or run `ldm deploy` yourself.
+- **Builds in one workspace run one at a time.** Every Gradle build runs the workspace's yarn install, which links all client extension projects into `liferay/node_modules`; two builds at once break each other (`EEXIST ... symlink`). The script holds the lock file `liferay/.lda-build.lock` while it builds: a second build started meanwhile prints `Waiting for the build of <project> ...` and starts when the first ends. Let it wait; delete the file only when no build runs (the script also takes over the lock of a process that has ended).
 
 ## Deployment
 
