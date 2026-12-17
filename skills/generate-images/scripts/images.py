@@ -12,7 +12,7 @@ Produces one web-ready image for a demo slot from the workspace's image provider
   python "<skill_dir>/scripts/images.py" placeholder --out <file.jpg> --colors "#0b5fff,#003366" [--aspect 16:9]
       A gradient without text, for decorative slots only (backgrounds, banners) when no image source works.
 
-Run it from the workspace root. The result is a cropped, resized, compressed JPEG (1K: long edge 1600 px, 2K: 2400 px),
+Run it from the workspace root. The result is a cropped, resized, compressed JPEG (1K: long edge at most 1600 px, 2K: at most 2400 px; never enlarged),
 and its source record (provider, model or page, creator, license) goes to liferay/image-sources/<path>.json.
 Look at every image before you use it. Exit code 1 when no provider delivered an image.
 """

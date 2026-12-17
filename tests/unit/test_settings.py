@@ -127,3 +127,11 @@ def test_liferay_credentials_never_come_from_the_system_environment(workspace, m
     (workspace / ".env").write_text("LIFERAY_HOST=https://demo.test\n", encoding="utf-8")
     monkeypatch.setenv("LIFERAY_ADMIN_PASSWORD", "from-system")
     assert settings.secret_value(settings.find("liferay.password")) == ("", "")
+
+
+def test_remove_restores_the_default(workspace):
+    settings.write_workspace("images.gemini-model", "x")
+    settings.write_workspace("images.provider", "openverse")
+    settings.remove_workspace("images.gemini-model")
+    assert settings.workspace_value("images.gemini-model") == "gemini-3.1-flash-image"
+    assert settings.read_workspace()["images.provider"] == "openverse"

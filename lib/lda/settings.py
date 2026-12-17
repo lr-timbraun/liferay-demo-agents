@@ -196,6 +196,16 @@ def write_workspace(key, value, path=WORKSPACE_FILE):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def remove_workspace(key, path=WORKSPACE_FILE):
+    """Removes one key from the workspace settings file (its default applies again), keeping every other line."""
+    path = Path(path)
+    if not path.exists():
+        return
+    pattern = re.compile(rf"^\s*{re.escape(key)}\s*=")
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if not pattern.match(line)]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def workspace_value(key, path=WORKSPACE_FILE):
     """A workspace setting's value, or its default."""
     setting = find(key)

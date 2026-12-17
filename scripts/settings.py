@@ -104,6 +104,9 @@ def check_images():
     return problems
 
 
+# Model settings are checked against their provider before they are kept (when the provider has a key).
+MODEL_SETTINGS = {"images.gemini-model": "gemini", "images.openai-model": "openai"}
+
 CHECKS = {"connection": check_connection, "liferay": check_liferay, "images": check_images}
 
 
@@ -131,6 +134,7 @@ def set_value(key, value):
         if state != "ok":
             print(f"Error: image provider {value} does not work ({message}); nothing changed")
             return 1
+    previous = settings.read_workspace().get(key)
     created = settings.ensure_workspace_file()
     if created:
         print(f"Created {settings.WORKSPACE_FILE}")
@@ -139,6 +143,19 @@ def set_value(key, value):
     if stored != value:
         print(f"Error: {settings.WORKSPACE_FILE} holds {key}={stored!r} after writing {value!r}")
         return 1
+    provider = MODEL_SETTINGS.get(key)
+    if provider:
+        if not images.PROVIDERS[provider].configured():
+            print(f"Set {key}={value} in {settings.WORKSPACE_FILE} (not checked: {provider} has no key)")
+            return 0
+        state, message = images.PROVIDERS[provider].check()
+        if state != "ok":
+            if previous is None:
+                settings.remove_workspace(key)
+            else:
+                settings.write_workspace(key, previous)
+            print(f"Error: {provider} does not work with {value} ({message}); the setting is unchanged")
+            return 1
     print(f"Set {key}={value} in {settings.WORKSPACE_FILE}")
     return 0
 
