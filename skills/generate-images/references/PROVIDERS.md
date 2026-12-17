@@ -1,6 +1,6 @@
 # Image Providers
 
-The image script (`scripts/images.py`, library `lib/lda/images.py`) supports four providers. The user chooses one per workspace (setting `images.provider`, with `/lda:settings`); keys are in `.env`. This page says what each one does, what it needs and what its license allows. Agents never call these APIs directly.
+The image script (`scripts/images.py`, library `lib/lda/images.py`) supports four providers. The user chooses one for a workspace or for every workspace (setting `images.provider`, with `/lda:settings`). Keys come from the workspace's `.env`, then the global file `~/.lda/settings.properties`, then system environment variables; the models (`images.gemini-model`, `images.openai-model`) cascade from the workspace to the global file to their defaults. This page says what each one does, what it needs and what its license allows. Agents never call these APIs directly.
 
 ## Fallback order
 

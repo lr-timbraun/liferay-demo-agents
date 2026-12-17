@@ -152,8 +152,8 @@ class Provider:
     def configured(self):
         return not self.key_setting or bool(self.key())
 
-    def check(self):
-        """("ok" | "missing" | "failed", message). Costs nothing."""
+    def check(self, model=None):
+        """("ok" | "missing" | "failed", message). Costs nothing. `model`: check this model instead of the set one."""
         raise NotImplementedError
 
     def fetch(self, request):
@@ -168,20 +168,26 @@ class Gemini(Provider):
     def model(self):
         return settings.workspace_value("images.gemini-model")
 
-    def check(self):
+    def check(self, model=None):
+        model = model or self.model()
         if not self.key():
-            return "missing", f"no key: add {self.key_variable()} to .env or the system environment"
+            return (
+                "missing",
+                f"no key: add {self.key_variable()} to .env, the global settings file or the system environment",
+            )
         status, raw = _http("GET", f"{self.base}/models?pageSize=1000", {"x-goog-api-key": self.key()}, timeout=30)
         if status != 200:
             return "failed", f"key rejected or API unreachable ({_error_text(status, raw, self.key())})"
         models = {m.get("name", "").split("/")[-1] for m in _json(raw).get("models", [])}
-        if self.model() not in models:
-            return "failed", f"model {self.model()} is not available to this key (setting images.gemini-model)"
-        return "ok", f"key from {self.key_origin()} works, model {self.model()}"
+        if model not in models:
+            return "failed", f"model {model} is not available to this key (setting images.gemini-model)"
+        return "ok", f"key from {self.key_origin()} works, model {model}"
 
     def fetch(self, request):
         if not self.key():
-            raise ProviderError(f"no key: add {self.key_variable()} to .env or the system environment")  # builder-only
+            raise ProviderError(
+                f"no key: add {self.key_variable()} to .env, the global settings file or the system environment"
+            )  # builder-only
         image_config = {"imageSize": request.size}
         if request.aspect in GEMINI_ASPECTS:
             image_config["aspectRatio"] = request.aspect
@@ -217,22 +223,28 @@ class OpenAI(Provider):
     def model(self):
         return settings.workspace_value("images.openai-model")
 
-    def check(self):
+    def check(self, model=None):
+        model = model or self.model()
         if not self.key():
-            return "missing", f"no key: add {self.key_variable()} to .env or the system environment"
-        status, raw = _http("GET", f"{self.base}/models/{self.model()}", self._auth(), timeout=30)
+            return (
+                "missing",
+                f"no key: add {self.key_variable()} to .env, the global settings file or the system environment",
+            )
+        status, raw = _http("GET", f"{self.base}/models/{model}", self._auth(), timeout=30)
         if status == 404:
-            return "failed", f"model {self.model()} is not available to this key (setting images.openai-model)"
+            return "failed", f"model {model} is not available to this key (setting images.openai-model)"
         if status != 200:
             return "failed", f"key rejected or API unreachable ({_error_text(status, raw, self.key())})"
-        return "ok", f"key from {self.key_origin()} works, model {self.model()}"
+        return "ok", f"key from {self.key_origin()} works, model {model}"
 
     def _auth(self):
         return {"Authorization": f"Bearer {self.key()}"}
 
     def fetch(self, request):
         if not self.key():
-            raise ProviderError(f"no key: add {self.key_variable()} to .env or the system environment")  # builder-only
+            raise ProviderError(
+                f"no key: add {self.key_variable()} to .env, the global settings file or the system environment"
+            )  # builder-only
         body = {
             "model": self.model(),
             "prompt": request.prompt,
@@ -329,9 +341,12 @@ class Pixabay(Provider):
         }
         return _http("GET", f"{self.base}?{urllib.parse.urlencode(params)}", timeout=timeout)
 
-    def check(self):
+    def check(self, model=None):
         if not self.key():
-            return "missing", f"no key: add {self.key_variable()} to .env or the system environment"
+            return (
+                "missing",
+                f"no key: add {self.key_variable()} to .env, the global settings file or the system environment",
+            )
         status, raw = self._search("office", "16:9", per_page=3, timeout=30)
         if status != 200:
             return "failed", f"key rejected or API unreachable ({_error_text(status, raw, self.key())})"
@@ -339,7 +354,9 @@ class Pixabay(Provider):
 
     def fetch(self, request):
         if not self.key():
-            raise ProviderError(f"no key: add {self.key_variable()} to .env or the system environment")  # builder-only
+            raise ProviderError(
+                f"no key: add {self.key_variable()} to .env, the global settings file or the system environment"
+            )  # builder-only
         status, raw = self._search(request.query, request.aspect)
         if status != 200:
             raise ProviderError(_error_text(status, raw, self.key()))
@@ -373,7 +390,7 @@ class Openverse(Provider):
         }
         return _http("GET", f"{self.base}?{urllib.parse.urlencode(params)}", timeout=timeout)
 
-    def check(self):
+    def check(self, model=None):
         status, raw = self._search("office", "16:9", page_size=1, timeout=30)
         if status != 200:
             return "failed", f"search unreachable ({_error_text(status, raw)})"
@@ -416,8 +433,8 @@ def check_all():
 
 
 def chosen():
-    """The provider name from the workspace setting, or "" when none is chosen."""
-    return settings.read_workspace().get("images.provider", "")
+    """The provider name from the workspace or the global settings, or "" when none is chosen."""
+    return settings.choice("images.provider")[0]
 
 
 def order(primary, configured=None):
