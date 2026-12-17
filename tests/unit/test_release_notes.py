@@ -91,7 +91,15 @@ def test_release_candidate_fails_off_develop_or_for_another_version():
 def test_release_candidate_needs_unreleased_entries():
     empty = CHANGELOG.replace("- Something new.", "")
     problems, _, _ = rn.check("v1.1.0-rc.1", DEV, empty, on_master=False, on_develop=True)
-    assert problems == ["CHANGELOG.md's Unreleased section has no entries"]
+    assert problems == ["CHANGELOG.md's Unreleased section and changelog.d/ have no entries"]
+
+
+def test_release_candidate_notes_include_changelog_files():
+    empty = CHANGELOG.replace("- Something new.", "")
+    files = [("367-changelog-files.md", "### Fixed\n- From a file.\n")]
+    problems, notes, _ = rn.check("v1.1.0-rc.1", DEV, empty, on_master=False, on_develop=True, files=files)
+    assert problems == []
+    assert "### Fixed\n- From a file." in notes
 
 
 def test_not_a_release_tag():

@@ -6,7 +6,8 @@ every pushed v* tag and publishes the GitHub Release only when it passes; mainta
   vX.Y.Z        a release: the tagged commit is on master, both manifests say X.Y.Z, and CHANGELOG.md has a
                 "## [X.Y.Z] - <date>" section with entries. The notes are that section.
   vX.Y.Z-rc.N   a release candidate: the tagged commit is on develop, both manifests say X.Y.Z-dev.<n> (the release it
-                leads to), and the Unreleased section has entries. The notes are that section.
+                leads to), and the Unreleased section or changelog.d/ has entries. The notes are the Unreleased section
+                with the changelog.d/ files merged in (#367).
 
 Everything is read from the tagged commit, so the working tree doesn't matter.
 
@@ -24,11 +25,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import changelog as changelog_files
+
 for _stream in (sys.stdout, sys.stderr):  # UTF-8 console output, also on Windows
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parents[1]
+
 MANIFESTS = ["gemini-extension.json", ".claude-plugin/plugin.json"]
 TAG_RE = re.compile(r"^v(?P<version>\d+\.\d+\.\d+)(?:-rc\.(?P<rc>[1-9]\d*))?$")
 
@@ -58,8 +63,11 @@ def has_entries(section):
     return bool(section) and any(line.lstrip().startswith(("- ", "* ")) for line in section.splitlines())
 
 
-def check(tag, manifest_versions, changelog, on_master, on_develop):
-    """(problems, notes, prerelease) for a tag, given what the tagged commit holds and where it is."""
+def check(tag, manifest_versions, changelog, on_master, on_develop, files=()):
+    """(problems, notes, prerelease) for a tag, given what the tagged commit holds and where it is.
+
+    files: [(name, text)] of the tagged commit's changelog.d/ files, merged into a release candidate's notes.
+    """
     parsed = parse_tag(tag)
     if not parsed:
         return [f"'{tag}' is not a release tag: use vX.Y.Z or vX.Y.Z-rc.N"], None, False
@@ -84,9 +92,12 @@ def check(tag, manifest_versions, changelog, on_master, on_develop):
     for path, found in manifest_versions.items():
         if not re.fullmatch(rf"{re.escape(version)}-dev(\.\d+)?", str(found)):
             problems.append(f"{path} has version {found!r}; a release candidate for {version} needs {version}-dev.<n>")
-    section = changelog_section(changelog, "Unreleased")
+    try:
+        section = changelog_files.render(changelog_files.merge(changelog, list(files)))
+    except ValueError:
+        section = None
     if not has_entries(section):
-        problems.append("CHANGELOG.md's Unreleased section has no entries")
+        problems.append("CHANGELOG.md's Unreleased section and changelog.d/ have no entries")
     notes = f"Release candidate {rc} for LDA {version}. Not a release: install it only to test.\n\n{section or ''}"
     return problems, notes.strip(), True
 
@@ -113,12 +124,18 @@ def main(argv):
         shown = _git("show", f"{args.tag}:{path}")
         manifests[path] = json.loads(shown.stdout).get("version") if shown.returncode == 0 else None
     changelog = _git("show", f"{args.tag}:CHANGELOG.md").stdout
+    files = []
+    listed = _git("ls-tree", "--name-only", f"{args.tag}", f"{changelog_files.DIRECTORY}/")
+    for path in sorted(listed.stdout.split(), key=lambda p: changelog_files.sort_key(Path(p).name)):
+        if path.endswith(".md") and Path(path).name != "README.md":
+            files.append((Path(path).name, _git("show", f"{args.tag}:{path}").stdout))
     problems, notes, prerelease = check(
         args.tag,
         manifests,
         changelog,
         on_master=_is_ancestor(args.tag, f"{args.remote}/master"),
         on_develop=_is_ancestor(args.tag, f"{args.remote}/develop"),
+        files=files,
     )
     if problems:
         for problem in problems:

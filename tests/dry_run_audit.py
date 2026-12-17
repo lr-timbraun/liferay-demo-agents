@@ -24,7 +24,7 @@ from pathlib import Path
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import agent_build, ldm_version, liferay_version, markdown_links, page_catalog, registry
+from lda import agent_build, changelog, ldm_version, liferay_version, markdown_links, page_catalog, registry
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = ROOT / "skills"
@@ -598,6 +598,19 @@ def check_spec_conflicts(r):
     r.ok(check)
 
 
+def check_changelog_files(r):
+    """Every file in changelog.d/ must be a valid changelog file, and CHANGELOG.md must keep its Unreleased section (#367)."""
+    check = "Changelog files"
+    for name, text in changelog.read_files(ROOT / changelog.DIRECTORY):
+        for problem in changelog.check_file(name, text):
+            r.error(check, f"{changelog.DIRECTORY}/{name}", problem)
+    try:
+        changelog.unreleased_bounds(read(ROOT / "CHANGELOG.md"))
+    except ValueError as error:
+        r.error(check, "CHANGELOG.md", str(error))
+    r.ok(check)
+
+
 def python_files():
     for path in sorted(ROOT.rglob("*.py")):
         if not EXCLUDED_DIRS & set(path.relative_to(ROOT).parts):
@@ -840,6 +853,7 @@ CHECKS = [
     ("Credentials", check_credentials),
     ("Permissions", check_permissions),
     ("Spec conflicts", check_spec_conflicts),
+    ("Changelog files", check_changelog_files),
     ("Root context files", check_root_context_files),
     ("Python scripts", check_python),
     ("Linters vs templates", check_linters),
