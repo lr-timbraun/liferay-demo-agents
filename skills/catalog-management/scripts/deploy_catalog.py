@@ -164,11 +164,18 @@ class Validator:
                     "[catalog-management.catalog-languages] defaultLanguage must be a code like 'en-US' and part of 'languages'",
                 )
         channel = d.get("channel")
-        if channel is not None and self.keys(channel, {"erc", "name", "site", "currency", "paymentMethods"}, "channel"):
+        if channel is not None and self.keys(
+            channel, {"erc", "name", "site", "currency", "paymentMethods", "productDisplayPage"}, "channel"
+        ):
             self.erc(channel.get("erc"), "channel.erc")
             self.erc(channel.get("site"), "channel.site")
             if not isinstance(channel.get("name"), str):
                 p.add("channel.name", "is required")
+            page = channel.get("productDisplayPage")
+            if page is not None and not (isinstance(page, str) and re.match(r"^[A-Za-z0-9_-]+$", page)):
+                p.add(
+                    "channel.productDisplayPage", "must be the ERC of a content page of the channel's site"
+                )  # builder-only
             engines = set()
             for i, method in enumerate(channel.get("paymentMethods") or []):
                 w = f"channel.paymentMethods[{i}]"
@@ -176,7 +183,9 @@ class Validator:
                     continue
                 engine = method.get("engine")
                 if not isinstance(engine, str) or not KEY.match(engine):
-                    p.add(f"{w}.engine", "must be a payment engine key such as 'money-order' or 'paypal'")
+                    p.add(
+                        f"{w}.engine", "must be a payment engine key such as 'money-order' or 'paypal'"
+                    )  # builder-only
                 elif engine in engines:
                     p.add(f"{w}.engine", f"[catalog-management.payment-method-per-engine] '{engine}' is listed twice")
                 engines.add(engine)
@@ -284,7 +293,7 @@ class Validator:
                     p.add(f"{w}.url", "must be a lowercase slug (or a map of slugs per language)")
             for field in ("shippable", "freeShipping"):
                 if product.get(field) is not None and not isinstance(product[field], bool):
-                    p.add(f"{w}.{field}", "must be true or false")
+                    p.add(f"{w}.{field}", "must be true or false")  # builder-only
             if product.get("taxCategory") is not None and product["taxCategory"] not in tax_categories:
                 p.add(
                     f"{w}.taxCategory",
@@ -429,7 +438,7 @@ class Validator:
                 if not self.keys(entry, {"sku", "price", "tiers"}, ew):
                     continue
                 if entry.get("sku") not in skus:
-                    p.add(f"{ew}.sku", f"'{entry.get('sku')}' is not a SKU code or ERC of this file")
+                    p.add(f"{ew}.sku", f"'{entry.get('sku')}' is not a SKU code or ERC of this file")  # builder-only
                 self.number(entry.get("price"), f"{ew}.price", required=True)
                 for k, tier in enumerate(entry.get("tiers") or []):
                     if (
@@ -541,7 +550,7 @@ class Validator:
                 continue
             self.erc(order.get("erc"), f"{w}.erc")
             if order.get("erc") in order_ercs:
-                p.add(f"{w}.erc", f"'{order.get('erc')}' is used twice")
+                p.add(f"{w}.erc", f"'{order.get('erc')}' is used twice")  # builder-only
             order_ercs.add(order.get("erc"))
             if not d.get("channel"):
                 p.add(w, "[catalog-management.orders-need-channel] orders are placed on the channel: add 'channel'")
@@ -562,7 +571,7 @@ class Validator:
                         or isinstance(item.get("quantity"), bool)
                         or item["quantity"] < 1
                     ):
-                        p.add(f"{iw}.quantity", "must be a whole number of at least 1")
+                        p.add(f"{iw}.quantity", "must be a whole number of at least 1")  # builder-only
             if order.get("status", "completed") not in ORDER_STATUSES:
                 p.add(f"{w}.status", f"[catalog-management.order-status] must be one of {list(ORDER_STATUSES)}")
             if order.get("paymentStatus", "paid") not in PAYMENT_STATUSES:
@@ -573,7 +582,7 @@ class Validator:
             if order.get("orderDate") is not None and not (
                 isinstance(order["orderDate"], str) and DATE_TIME.match(order["orderDate"])
             ):
-                p.add(f"{w}.orderDate", "must be a date like '2026-10-03' or '2026-10-03T14:30:00Z'")
+                p.add(f"{w}.orderDate", "must be a date like '2026-10-03' or '2026-10-03T14:30:00Z'")  # builder-only
         return p
 
 
@@ -673,6 +682,14 @@ class Deployer:
             print(f"Channel '{ch['erc']}' (id {channel.get('id')}) saved for site '{ch['site']}'.")
             if ch.get("paymentMethods"):
                 self.deploy_payment_methods(ch)
+            if ch.get("productDisplayPage"):
+                self.call(
+                    "POST",
+                    f"{CHANNEL}/channels/by-externalReferenceCode/{quote(ch['erc'])}/default-product-display-page",
+                    {"pageUuid": self.page_uuid(ch)},
+                    f"setting the product display page of channel '{ch['erc']}'",
+                )
+                print(f"Products of channel '{ch['erc']}' open on page '{ch['productDisplayPage']}'.")
 
         self.tax_category_ids = {}
         for tax in d.get("taxCategories") or []:
@@ -783,22 +800,36 @@ class Deployer:
             "GET", f"/api/jsonws/commerce.commercechannel/get-commerce-channel?commerceChannelId={self.channel_id}"
         )
         if status != 200 or not isinstance(channel, dict):
-            sys.exit(f"Error: reading channel {self.channel_id} failed (HTTP {status}): {error_text(channel)}")
+            sys.exit(
+                f"Error: reading channel {self.channel_id} failed (HTTP {status}): {error_text(channel)}"
+            )  # builder-only
         status, group = self.liferay.jsonws(
             "group/get-group", companyId=channel["companyId"], groupKey=str(self.channel_id)
         )
         if status != 200 or not isinstance(group, dict):
-            sys.exit(
+            sys.exit(  # builder-only
                 f"Error: reading the group of channel {self.channel_id} failed (HTTP {status}): {error_text(group)}"
             )
         return int(group["groupId"])
+
+    def page_uuid(self, channel):
+        status, page = self.liferay.get(
+            f"/o/headless-admin-site/v1.0/sites/{quote(channel['site'])}/site-pages/{quote(channel['productDisplayPage'])}"
+        )
+        if status != 200 or not isinstance(page, dict) or not page.get("uuid"):
+            sys.exit(
+                f"Error: [catalog-management.display-page-first] page '{channel['productDisplayPage']}' does not exist in site '{channel['site']}'; deploy it (page-creation skill) before the catalog."
+            )
+        return page["uuid"]
 
     def payment_methods(self, group_id):
         status, data = self.liferay.jsonws(
             "commerce.commercepaymentmethodgrouprel/get-commerce-payment-method-group-rels", groupId=group_id
         )
         if status != 200 or not isinstance(data, list):
-            sys.exit(f"Error: reading the payment methods of the channel failed (HTTP {status}): {error_text(data)}")
+            sys.exit(
+                f"Error: reading the payment methods of the channel failed (HTTP {status}): {error_text(data)}"
+            )  # builder-only
         return {m["paymentIntegrationKey"]: m for m in data}
 
     def deploy_payment_methods(self, channel):
@@ -823,7 +854,7 @@ class Deployer:
                 "POST", f"/api/jsonws/commerce.commercepaymentmethodgrouprel/{action}", form=form
             )
             if status != 200 or not isinstance(data, dict):
-                sys.exit(
+                sys.exit(  # builder-only
                     f"Error: saving payment method '{engine}' of channel '{channel['erc']}' failed (HTTP {status}): {error_text(data)}"
                 )
         print(f"{len(channel['paymentMethods'])} payment methods saved on channel '{channel['erc']}'.")
@@ -1417,36 +1448,46 @@ class Deployer:
     def verify_settings(self):
         problems = []
         channel = self.data.get("channel") or {}
+        if channel.get("productDisplayPage"):
+            status, data = self.liferay.get(
+                f"{CHANNEL}/channels/by-externalReferenceCode/{quote(channel['erc'])}/default-product-display-page"
+            )
+            if status != 200 or data.get("pageUuid") != self.page_uuid(channel):
+                problems.append(  # builder-only
+                    f"channel '{channel['erc']}' does not open products on page '{channel['productDisplayPage']}'"
+                )
         if channel.get("paymentMethods"):
             present = self.payment_methods(self.channel_group_id())
             for method in channel["paymentMethods"]:
                 stored = present.get(method["engine"])
                 if stored is None:
-                    problems.append(f"payment method '{method['engine']}' is missing on channel '{channel['erc']}'")
-                elif bool(stored.get("active")) != method.get("active", True):
                     problems.append(
+                        f"payment method '{method['engine']}' is missing on channel '{channel['erc']}'"
+                    )  # builder-only
+                elif bool(stored.get("active")) != method.get("active", True):
+                    problems.append(  # builder-only
                         f"payment method '{method['engine']}' is {'active' if stored.get('active') else 'inactive'}, expected the opposite"
                     )
         for tax in self.data.get("taxCategories") or []:
             if self.liferay.get(f"{TAX_CATEGORIES}/by-externalReferenceCode/{quote(tax['erc'])}")[0] != 200:
-                problems.append(f"tax category '{tax['erc']}' cannot be read back")
+                problems.append(f"tax category '{tax['erc']}' cannot be read back")  # builder-only
         for product in self.data.get("products") or []:
             status, configuration = self.liferay.get(
                 f"{CATALOG}/products/by-externalReferenceCode/{quote(product['erc'])}/configuration"
             )
             if status != 200:
-                problems.append(f"the configuration of product '{product['erc']}' cannot be read back")
+                problems.append(f"the configuration of product '{product['erc']}' cannot be read back")  # builder-only
                 continue
             shipping = configuration.get("productShippingConfiguration") or {}
             if shipping.get("shippable") != product.get("shippable", True):
-                problems.append(
+                problems.append(  # builder-only
                     f"product '{product['erc']}' is {'shippable' if shipping.get('shippable') else 'not shippable'}, expected the opposite"
                 )
             if bool(shipping.get("freeShipping")) != bool(product.get("freeShipping", False)):
-                problems.append(f"free shipping of product '{product['erc']}' does not match the file")
+                problems.append(f"free shipping of product '{product['erc']}' does not match the file")  # builder-only
             tax = (configuration.get("productTaxConfiguration") or {}).get("taxCategoryExternalReferenceCode")
             if product.get("taxCategory") and tax != product["taxCategory"]:
-                problems.append(
+                problems.append(  # builder-only
                     f"product '{product['erc']}' has tax category '{tax}', expected '{product['taxCategory']}'"
                 )
         return problems
@@ -1457,30 +1498,32 @@ class Deployer:
             erc = order["erc"]
             status, stored = self.liferay.get(f"{ORDERS}/by-externalReferenceCode/{quote(erc)}")
             if status != 200:
-                problems.append(f"order '{erc}' cannot be read back")
+                problems.append(f"order '{erc}' cannot be read back")  # builder-only
                 continue
             if stored.get("orderStatus") != ORDER_STATUSES[order.get("status", "completed")]:
-                problems.append(
+                problems.append(  # builder-only
                     f"order '{erc}' has status {stored.get('orderStatus')}, expected {order.get('status', 'completed')}"
                 )
             if stored.get("paymentStatus") != PAYMENT_STATUSES[order.get("paymentStatus", "paid")]:
-                problems.append(
+                problems.append(  # builder-only
                     f"order '{erc}' has payment status {stored.get('paymentStatus')}, expected {order.get('paymentStatus', 'paid')}"
                 )
             if order.get("purchaseOrderNumber") and stored.get("purchaseOrderNumber") != order["purchaseOrderNumber"]:
-                problems.append(f"order '{erc}' has purchase order number '{stored.get('purchaseOrderNumber')}'")
+                problems.append(
+                    f"order '{erc}' has purchase order number '{stored.get('purchaseOrderNumber')}'"
+                )  # builder-only
             status, data = self.liferay.get(f"{ORDERS}/by-externalReferenceCode/{quote(erc)}/orderItems?pageSize=200")
             items = {i.get("externalReferenceCode"): i for i in (data or {}).get("items", [])} if status == 200 else {}
             for index, item in enumerate(order["items"]):
                 held = items.get(f"{erc}_{index + 1}")
                 if held is None:
-                    problems.append(f"order '{erc}' lacks its item '{item['sku']}'")
+                    problems.append(f"order '{erc}' lacks its item '{item['sku']}'")  # builder-only
                 elif int(float(held.get("quantity") or 0)) != item["quantity"]:
-                    problems.append(
+                    problems.append(  # builder-only
                         f"order '{erc}' has {held.get('quantity')} of '{item['sku']}', expected {item['quantity']} (items are set when the order is created)"
                     )
                 elif not float(held.get("unitPrice") or 0) and self.base_price(item["sku"]):
-                    problems.append(
+                    problems.append(  # builder-only
                         f"order '{erc}' has price 0 for '{item['sku']}': the channel's prices were not applied"
                     )
             if (
@@ -1488,7 +1531,7 @@ class Deployer:
                 and not float(stored.get("totalAmount") or 0)
                 and any(self.base_price(i["sku"]) for i in order["items"])
             ):
-                problems.append(f"order '{erc}' has a total of 0")
+                problems.append(f"order '{erc}' has a total of 0")  # builder-only
         return problems
 
     def base_price(self, sku):
