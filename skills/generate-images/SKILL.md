@@ -1,47 +1,56 @@
 ---
 name: generate-images
-description: Workflow management for Imagen 4 / Gemini 3.1 Flash Image generation and post-processing. Use when generating AI assets, enforcing aspect ratios (e.g. 16:9), changing resolutions (1K or 2K), or optimizing file sizes for web delivery.
+description: Produces web-ready demo images (heroes, banners, product shots, portraits, article images) with the workspace's image provider - AI generation (Gemini, OpenAI) or license-free stock photos (Pixabay, Openverse) - in the right aspect ratio and size, as compressed JPEGs with a recorded source, plus the review every image must pass.
 ---
 
-# Skill: Generate Images (Sub-Agent Implementation)
+# Skill: Generate Images
 
-## Description
-This skill provides implementation guidance for generating high-quality product assets, homepage heroes, and B2B media catalogs using the `gemini-3.1-flash-image` API model. It is designed to be executed by sub-agents to prepare pristine visual assets for Liferay projects.
+Every image a demo uses comes from one script, whatever the source. It reads the provider the user chose for this workspace (setting `images.provider`, see the `settings` skill) and the provider's key from `.env`. You never call an image API yourself, never choose another provider, and never look for keys.
 
-## STRICT EXECUTION PROTOCOL (MANDATORY READS)
+## Providers
 
-You MUST NOT attempt to write API calls to the model from memory. You MUST read the following reference document BEFORE generating images:
+| Provider | Kind | Needs | Notes |
+|---|---|---|---|
+| `gemini` | generates | `GEMINI_API_KEY` | model from setting `images.gemini-model` |
+| `openai` | generates | `OPENAI_API_KEY` | model from setting `images.openai-model` |
+| `pixabay` | stock photos | `PIXABAY_API_KEY` | Pixabay Content License, no attribution required |
+| `openverse` | stock photos | nothing | only CC0 and public domain photos |
 
-- **Gemini Flash Image API Usage**: You MUST read **[GEMINI_3_1_FLASH_IMAGE_GUIDE.md](references/GEMINI_3_1_FLASH_IMAGE_GUIDE.md)** to obtain the correct Python script templates, endpoint URLs, and valid parameter configurations (e.g., `aspectRatio`, `sampleImageSize`).
+Details, licenses and limits: [PROVIDERS.md](references/PROVIDERS.md). When no provider is chosen, the script uses stock photos.
 
-## Supplemental Guidance
+## Producing an image
 
-### 1. Model Configuration
-- **Model ID:** Always use the active `gemini-3.1-flash-image` model.
-- **Endpoint Structure:** Run standard `generateContent` requests directly against the Google Generative Language v1beta REST API using the user's `GEMINI_API_KEY` (or fallback keys).
+Run from the workspace root:
 
-### 2. Implementation: Aspect Ratio & Size
-- **Descriptive Prompt Hints:** Because native JSON properties can vary, always append aspect ratio and resolution preferences directly to the text prompt string (e.g., `"Aspect Ratio: 16:9, Size: 1K"`).
-- **Resolution Cap:** Prefer generating `1K` over `2K` to ensure optimal performance, low latency, and rapid image processing on target local systems.
+```bash
+python "<skill_dir>/scripts/images.py" generate --out <path>.jpg --prompt "<what the image shows>" --query "<3-6 search words>" --aspect 16:9 --size 1K
+```
 
-### 3. Image Post-Processing (Pillow)
-- **Web-Ready Compression:** After generating images, use Python's standard `Pillow` library to resize and compress large PNG payloads to highly optimized, compact JPEGs before uploading to Liferay, reducing bandwidth congestion.
+- **Always give both** `--prompt` and `--query`. The prompt is for generators, the query for stock photos. When the chosen provider fails (quota, a rejected key), the script falls back to stock photos with your query and prints `Fallback:`.
+- **Prompt:** describe the subject, setting, light and style the spec asks for, consistent with the demo's other images; say "no text, no logos, no watermarks".
+- **Query:** a few concrete nouns ("modern office team meeting", "stainless steel valve"); stock search does not understand long sentences.
+- **Aspect and size:** `--aspect` takes W:H (`16:9` heroes and banners, `1:1` products and portraits, `4:3` cards); the image is cropped to it, centered. `--size 1K` (long edge 1600 px) fits almost every slot; use `2K` (2400 px) only for full-width heroes.
+- **Output:** a compressed JPEG at `--out`, saved where the deploying skill expects it (next to the content, catalog or users file), and a source record in `liferay/image-sources/<path>.json` (provider, model or page, creator, license). Don't write files next to the image yourself: fragment folders are deployed with every file in them.
+- **Another stock result:** when a stock photo fails the review, run the same command with `--pick 2` (then 3, ...) or a better query.
 
-### 4. Image Review (MANDATORY)
-Open and look at every image with your file-reading tool before it is used, whether you generated, downloaded or copied it. Check each one:
+`python "<skill_dir>/scripts/images.py" --check` shows which providers work and which one is chosen; it generates nothing.
+
+## Image Review (MANDATORY)
+
+Open and look at every image with your file-reading tool before it is used, whether it was generated or found. Check each one:
 - safe for work and business-appropriate: people fully and professionally dressed, no suggestive poses, no violence, nothing a prospect could find offensive;
 - fits its slot: the subject, setting and style the spec describes, consistent with the other images of the demo;
 - no readable text, letters, numbers or watermarks (generated text comes out garbled);
 - for a fictional place or company: no real landmarks, real people, real logos or brands.
 
-Never choose an image by its title, file name or search snippet: a stock photo titled "woman wearing sweater" turned out to be unusable. Regenerate or replace every image that fails.
+Never choose an image by its title, file name or search snippet: a stock photo titled "woman wearing sweater" turned out to be unusable. Regenerate, pick another result or change the query for every image that fails.
 
-### 5. When Generation Fails (403, quota, no API key)
-Stop after two failed attempts; do not try other keys or endpoints. Then:
-- for decorative slots (hero backgrounds, banners, card headers): create a clean placeholder with Pillow in the style book's colours (gradient or simple geometric shapes, no text);
-- for slots that need a real subject (people, products, places): use only sources the spec names, review each image as above, and tell the Orchestrator which images still need a proper source;
-- record a feedback file (`tool-gap`, area `generate-images`) with the exact error.
+## When No Image Comes Back
 
-## Available Resources
-- Liferay Learn - Documents and Media APIs: https://learn.liferay.com/w/dxp/content-authoring-and-management/documents-and-media/developer-guide/apis
-- Reference: Gemini 3.1 Flash Image Guide: `references/GEMINI_3_1_FLASH_IMAGE_GUIDE.md`
+The script exits with an error when the chosen provider and every stock source fail. Don't retry more than once, and don't try other keys, endpoints or websites. Then:
+- **decorative slots** (hero backgrounds, banners, card headers): make a gradient in the style book's colours, which has no text:
+  `python "<skill_dir>/scripts/images.py" placeholder --out <path>.jpg --colors "#rrggbb,#rrggbb" --aspect 16:9`
+- **slots that need a real subject** (people, products, places): use only sources the spec names, review each image as above, and tell the orchestrator which images still need a proper source;
+- record a feedback file (`tool-gap`, area `generate-images`) with the errors the script printed.
+
+When `--check` says the chosen provider does not work (a key expired), tell the orchestrator: the user fixes it with `/lda:settings`.

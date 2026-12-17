@@ -1,0 +1,121 @@
+"""Unit tests for the image providers, the fallback order and the JPEG output (lib/lda/images.py, #372)."""
+
+import json
+from io import BytesIO
+
+import pytest
+from PIL import Image
+
+from lda import images
+
+
+@pytest.fixture
+def workspace(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("LIFERAY_HOST=https://demo.test\n", encoding="utf-8")
+    (tmp_path / "liferay").mkdir()
+    return tmp_path
+
+
+def png(width, height, color=(200, 30, 30)):
+    out = BytesIO()
+    Image.new("RGB", (width, height), color).save(out, "PNG")
+    return out.getvalue()
+
+
+class Fake(images.Provider):
+    def __init__(self, name, kind, result=None, error=None, configured=True):
+        self.name, self.kind, self._result, self._error, self._configured = name, kind, result, error, configured
+        self.calls = 0
+
+    def configured(self):
+        return self._configured
+
+    def fetch(self, request):
+        self.calls += 1
+        if self._error:
+            raise images.ProviderError(self._error)
+        return images.Result(self._result, {"provider": self.name, "license": "test"})
+
+
+def test_order_never_swaps_one_generator_for_another():
+    configured = {"gemini": True, "openai": True, "pixabay": True, "openverse": True}
+    assert images.order("gemini", configured) == ["gemini", "pixabay", "openverse"]
+    assert images.order("openai", {**configured, "pixabay": False}) == ["openai", "openverse"]
+    assert images.order("pixabay", configured) == ["pixabay", "openverse"]
+    assert images.order("", configured) == ["pixabay", "openverse"]
+    assert images.order("openverse", configured) == ["openverse", "pixabay"]
+
+
+def test_fallback_to_stock_when_the_generator_fails(workspace):
+    providers = {
+        "gemini": Fake("gemini", "generator", error="HTTP 429: quota"),
+        "openai": Fake("openai", "generator", result=png(10, 10)),
+        "pixabay": Fake("pixabay", "stock", configured=False),
+        "openverse": Fake("openverse", "stock", result=png(2000, 1500)),
+    }
+    request = images.Request("a hero", "office team", "16:9", "1K")
+    record, failures = images.produce(request, "liferay/content/news/hero.jpg", "gemini", providers)
+    assert record["provider"] == "openverse"
+    assert failures == [("gemini", "HTTP 429: quota")]
+    assert providers["openai"].calls == 0 and providers["pixabay"].calls == 0
+    written = Image.open(workspace / "liferay/content/news/hero.jpg")
+    assert written.format == "JPEG"
+    assert written.size == (1600, 900)
+    source = json.loads((workspace / "liferay/image-sources/content/news/hero.jpg.json").read_text(encoding="utf-8"))
+    assert source["provider"] == "openverse" and source["width"] == 1600
+
+
+def test_stock_needs_a_query(workspace):
+    providers = {"openverse": Fake("openverse", "stock", result=png(100, 100))}
+    record, failures = images.produce(images.Request("a prompt", ""), "liferay/x.jpg", "", providers)
+    assert record is None
+    assert failures == [("openverse", "no --query for a stock photo search")]
+
+
+def test_crop_to_aspect_and_never_enlarge():
+    data, size = images.to_jpeg(png(800, 800), "16:9", "1K")
+    assert size == (800, 450)
+    data, size = images.to_jpeg(png(3000, 1000), "1:1", "2K")
+    assert size == (1000, 1000)
+    data, size = images.to_jpeg(png(4000, 3000), "1:1", "1K")
+    assert size == (1600, 1600)
+    assert Image.open(BytesIO(data)).format == "JPEG"
+
+
+@pytest.mark.parametrize("aspect", ["16:9", "1:1", "4:3", "3:2", "9:16", "21:9", "4:1", "1:8"])
+def test_openai_sizes_follow_the_model_rules(aspect):
+    width, height = (int(n) for n in images.openai_size(aspect).split("x"))
+    assert width % 16 == 0 and height % 16 == 0
+    assert 1 / 3 <= width / height <= 3
+    assert width * height >= 655_360
+
+
+@pytest.mark.parametrize("aspect", ["16-9", "a:b", "0:1", ""])
+def test_bad_aspect(aspect):
+    with pytest.raises(ValueError):
+        images.parse_aspect(aspect)
+
+
+def test_placeholder_has_the_target_size():
+    data, size = images.placeholder(["#0b5fff", "#003366"], "16:9", "1K")
+    assert size == (1600, 900)
+    assert Image.open(BytesIO(data)).getpixel((0, 0))[2] > 200
+
+
+def test_errors_never_contain_the_key():
+    raw = json.dumps({"error": {"message": "API key not valid: secret-123"}}).encode()
+    assert "secret-123" not in images._error_text(400, raw, "secret-123")
+
+
+def test_missing_key_is_reported_without_a_call(workspace):
+    state, message = images.Gemini().check()
+    assert state == "missing" and "GEMINI_API_KEY" in message
+    assert images.Openverse().configured()
+    assert not images.Pixabay().configured()
+
+
+def test_source_path_mirrors_the_image_path(workspace):
+    assert images.source_path("liferay/commerce/valves/bv-200.jpg").as_posix() == (
+        "liferay/image-sources/commerce/valves/bv-200.jpg.json"
+    )
