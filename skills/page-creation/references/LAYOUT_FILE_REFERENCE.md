@@ -13,7 +13,7 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 | `page` | yes | External reference code of the page: letters, digits, `-`, `_`. Deploying the same code again replaces the page's layout. | <!-- skill-rule page-creation.page-erc-format -->
 | `name` | yes | Page name. Text value (see [Text values](#text-values)). |
 | `friendlyUrl` | content pages | URL path starting with `/`. Text value, so it can differ per language. | <!-- skill-rule page-creation.friendly-url-slash -->
-| `displays` | display page templates | ERC of the object or CMS content structure the template displays. Editables show the displayed item's fields with `{"field": ...}` (see [Mapped values](#mapped-values)). Items open at `/web/<site>/<separator>/<space friendly URL>/<item URL title>` for CMS content and `/web/<site>/<separator>/<entry URL title>` for objects (site- or company-scoped); the separator is each definition's own `friendlyURLSeparator` (e.g. `c_acmenews` for a custom structure or object `AcmeNews`, `cmsbasicwebcontent` for Basic Web Content), and the script prints the resulting pattern after deploying. Visitors need view permission on the item (Guest has none on CMS items by default), otherwise the URL returns 404. | <!-- skill-rule page-creation.display-page-view-permission -->
+| `displays` | display page templates | ERC of the object or CMS content structure the template displays, or `L_COMMERCE_PRODUCT` for commerce products (see [Product display page templates](#product-display-page-templates)). Editables show the displayed item's fields with `{"field": ...}` (see [Mapped values](#mapped-values)). Items open at `/web/<site>/<separator>/<space friendly URL>/<item URL title>` for CMS content and `/web/<site>/<separator>/<entry URL title>` for objects (site- or company-scoped); the separator is each definition's own `friendlyURLSeparator` (e.g. `c_acmenews` for a custom structure or object `AcmeNews`, `cmsbasicwebcontent` for Basic Web Content), and the script prints the resulting pattern after deploying. Visitors need view permission on the item (Guest has none on CMS items by default), otherwise the URL returns 404. | <!-- skill-rule page-creation.display-page-view-permission -->
 | `default` | no | Display page templates: `true` makes this template the default for its content type, used whenever an item of that type is opened. Master pages: `true` makes it the site's default master, which new pages created in the page editor start with. Default `false`. |
 | `masterPage` | content pages and display page templates | Code of the site's master page. It must already be deployed; the script refuses the page otherwise. The script also refuses a page without it: Liferay's blank master has none of the site's header, footer, global CSS and JS. | <!-- skill-rule page-creation.master-page-required -->
 | `styleBook` | no | Key of a Style Book in a design library connected to the site (the folder name in `liferay/stylebooks/`). A changed Style Book reaches the page without a redeploy. |
@@ -205,6 +205,25 @@ Text, rich text and HTML editables can show a field of a CMS content item or obj
 - Anywhere: `{"object": "<ERC>", "space": "<Space ERC>", "entry": "<item ERC>", "field": "headline"}` shows the field of one CMS content item. For a custom object entry, leave out `space`. System objects such as users cannot be mapped this way.
 
 Field names are the structure's or object's field names and are case-sensitive. Translated fields follow the page language.
+
+### Product display page templates
+
+`"displays": "L_COMMERCE_PRODUCT"` makes a display page template for the commerce products of the site's channel. Products open at `/web/<site>/p/<product URL>`.
+- **Fields** for `{"field": ...}`: `name`, `shortDescription`, `description` (HTML: map it to an HTML or rich text editable), `finalPrice` (the visitor's price, formatted with the currency), `sku`, `availabilityStatus`, `inventory`, `productTypeName`, `categories`, `displayDate`, `expirationDate`. The script refuses others. Liferay offers shipping and dimension fields too, but they show stale values, because Liferay reads them from a different place than orders do.
+- **Images, options, Add to Cart and specifications** are not fields: put the Product Details widget (`com_liferay_commerce_product_content_web_internal_portlet_CPContentPortlet`) on the template. It shows the product the page displays.
+- **`"default": true`** makes it the site's template for products. Navigation menus need it: Liferay links a product menu item only when the site has one. On 2026.Q4.3 it also takes over the product URLs from the channel's product page (catalog-management's `productDisplayPage`), so one default template is the product page for links and menus alike.
+
+```json
+{
+  "site": "ACME_SITE", "page": "acme-product", "type": "DisplayPageTemplate", "name": "Product",
+  "displays": "L_COMMERCE_PRODUCT", "default": true, "masterPage": "acme-master",
+  "elements": [{"id": "main", "type": "Container", "width": "Fixed", "elements": [
+    {"id": "title", "fragment": "BASIC_COMPONENT-heading", "editables": {"element-text": {"field": "name"}}, "config": {"headingLevel": "h1"}},
+    {"id": "price", "fragment": "BASIC_COMPONENT-paragraph", "editables": {"element-text": {"field": "finalPrice"}}},
+    {"id": "details", "widget": "com_liferay_commerce_product_content_web_internal_portlet_CPContentPortlet"}
+  ]}]
+}
+```
 
 ## Links
 

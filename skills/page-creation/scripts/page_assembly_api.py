@@ -109,6 +109,26 @@ CONFIG_TYPES = {
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 LANGUAGE_PATTERN = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]+)+$")
 OBJECT_CLASS_PREFIX = "com.liferay.object.model.ObjectDefinition#"
+# A display page template for commerce products: "displays": PRODUCT_DISPLAY. The fields are those of Liferay's
+# product mapping form (CPDefinitionInfoItemFormProvider in commerce-product-content-web), each rendered on 2026.Q4.3.
+# Left out: shippable, freeShipping and the dimensions, which the form reads from the product while orders and the
+# product configuration API use its configuration entry, so they show stale values; userName is the product's creator.
+# Product images and specifications are not fields: the Product Details widget shows them.
+PRODUCT_DISPLAY = "L_COMMERCE_PRODUCT"
+PRODUCT_CLASS = "com.liferay.commerce.product.model.CPDefinition"
+PRODUCT_FIELDS = (
+    "name",
+    "shortDescription",
+    "description",
+    "finalPrice",
+    "sku",
+    "availabilityStatus",
+    "inventory",
+    "productTypeName",
+    "categories",
+    "displayDate",
+    "expirationDate",
+)
 # A form fragment's fieldKey names the object field with this prefix. Liferay also stores a bare field name without
 # an error, but the form then ignores the input on submit (verified on 2026.Q4.2).
 OBJECT_FIELD_KEY = "ObjectField_"
@@ -343,6 +363,17 @@ class Liferay:
 # --------------------------------------------------------------------------------------------------
 # Workspace lookups (custom fragments and client extensions)
 # --------------------------------------------------------------------------------------------------
+
+
+def product_display_type():
+    """What a display page template for commerce products displays, shaped like an object definition."""
+    return {
+        "className": PRODUCT_CLASS,
+        "name": "commerce product",
+        "objectFields": [{"name": field} for field in PRODUCT_FIELDS],
+        "friendlyURLSeparator": "p",
+        "scope": "product",
+    }
 
 
 def menu_source(erc):
@@ -1816,9 +1847,9 @@ class Assembler:
         elif page_type == "DisplayPageTemplate":
             allowed |= {"displays", "default", "masterPage"}
             if "displays" not in layout:
-                self.error(
+                self.error(  # builder-only
                     "layout",
-                    "a DisplayPageTemplate needs 'displays': the ERC of the object or CMS content structure it displays",
+                    f"a DisplayPageTemplate needs 'displays': the ERC of the object or CMS content structure it displays, or '{PRODUCT_DISPLAY}' for commerce products",
                 )
         elif page_type == "MasterPage":
             allowed |= {"default"}
@@ -1893,7 +1924,9 @@ class Assembler:
             settings.update(self.global_bindings)
             settings["themeSettings"] = theme_settings(layout)
 
-        if page_type == "DisplayPageTemplate" and "displays" in layout:
+        if page_type == "DisplayPageTemplate" and layout.get("displays") == PRODUCT_DISPLAY:
+            self.display_type = product_display_type()
+        elif page_type == "DisplayPageTemplate" and "displays" in layout:
             self.display_type = self.object("displays", layout["displays"])
 
         self.drop_zones = 0
@@ -2419,6 +2452,16 @@ def main():
                 sys.exit(1)
             print(f"Visibility {personas.report(layout['checkAs'])}.")
         report_form_access(assembler.forms)
+    elif page_type == "DisplayPageTemplate" and assembler.display_type.get("scope") == "product":
+        print(
+            f"Products open at: {site_url}/p/<product URL> (the site must be a channel's site; "
+            + (
+                "this is the site's default template for products"
+                if layout.get("default")
+                else "set 'default': true to make it the site's default for products"
+            )
+            + ")"
+        )
     elif page_type == "DisplayPageTemplate" and assembler.display_type.get("friendlyURLSeparator"):
         # Verified on 2026.Q4 (2026-11-30): CMS items live in their Space's group, so their URL
         # names the Space; object entries (site- or company-scoped) are found by URL title alone.

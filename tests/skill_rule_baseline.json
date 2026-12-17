@@ -408,7 +408,6 @@
     "Space '{}' has no document '{}'",
     "a CollectionDisplay needs an 'item' list: the elements repeated for every entry",
     "a ContentPage needs a 'friendlyUrl'",
-    "a DisplayPageTemplate needs 'displays': the ERC of the object or CMS content structure it displays",
     "a FormContainer cannot contain another FormContainer",
     "a Grid needs a non-empty 'modules' list",
     "a date editable needs a mapped field: {'field': ..., 'format': 'dd.MM.yyyy'} (plus 'object', 'space', 'entry' outside a collection item or display page template)",

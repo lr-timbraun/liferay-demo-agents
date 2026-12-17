@@ -19,7 +19,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Page Name:** [Name, per language if needed]
 *   **Friendly URL:** [/url, per language if needed; content pages only]
 *   **Master Page ERC:** [the site's Master Page ERC; required for content pages and display page templates, never the blank master]
-*   **Displays:** [Object or content structure ERC; default template: yes | no; display page templates only]
+*   **Displays:** [Object or content structure ERC, or L_COMMERCE_PRODUCT for commerce products; default template: yes | no; display page templates only]
 *   **Style Book Key:** [Style Book key]
 *   **Global CSS / JS:** [master pages only: global CSS and JS client extension ids for the whole site, or `None`]
 *   **Navigation:** [parent page ERC or top level; shown in | hidden from navigation; content pages only]

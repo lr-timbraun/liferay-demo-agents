@@ -37,7 +37,7 @@ The site (channel), the Space taxonomy holding the product categories, the accou
 
 What a storefront page needs, verified on 2026.Q4.3 (build the pages with the page-creation skill):
 - **Product list:** the Product Search Results widget lists nothing until a search runs. Put the Search Options widget with `allowEmptySearches` `"true"` on the same page, and the Category Facet with the category Space's vocabulary next to it for filtering.
-- **Product page:** a page with the Product Details widget, named as the channel's `productDisplayPage`; product links answer 404 without it.
+- **Product page:** a page with the Product Details widget, named as the channel's `productDisplayPage`; product links answer 404 without it. A site's default product display page template (page-creation, `"displays": "L_COMMERCE_PRODUCT"`) replaces it for product links and is what navigation menus need for product items: build that instead when the demo has a menu with products or designs its product page.
 - **Buyers:** each user sees the prices of their account's account groups. A person account's buyer also needs Account Administrator on that account (users file), or adding to the cart fails with 403.
 - **Stock:** a SKU at or below its `lowStockThreshold` shows *Unavailable*, and so does a SKU without stock in any warehouse of the channel; the available quantity is the stock minus what open orders have booked.
 - **Changed `shippable`:** carts keep the value of the moment an item was added; remove those items or carts after changing it.
