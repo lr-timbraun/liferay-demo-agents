@@ -1,0 +1,292 @@
+"""LDA's settings: one registry of what a workspace is configured with, where each value lives, and how it is read.
+
+Three homes, each with its own owner:
+  .env                        connection values and API keys (read through lda.env, never printed when secret);
+  files/, osgi/configs/       the Liferay settings the scaffold writes (feature flags, OSGi configurations);
+  lda-settings.properties     choices the user makes for this workspace, such as the image provider. Owned by the
+                              user: the scaffold creates it once and never overwrites it.
+
+scripts/settings.py shows, checks and changes them (/lda:settings); the preflight and the image script read them here.
+"""
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from lda import env
+from lda.requirements import OSGI_CONFIGS, REQUIRED_FLAGS
+
+WORKSPACE_FILE = Path("lda-settings.properties")
+PROPERTIES = Path("files/portal-ext.properties")
+OSGI_DIR = Path("osgi/configs")
+
+WORKSPACE_HEADER = """# LDA workspace settings
+#
+# Owned by you: LDA creates this file once and never overwrites it. Change a value with /lda:settings, or edit it
+# here as key=value; /lda:settings lists every key. API keys and passwords never go here: they go into .env.
+"""
+
+IMAGE_PROVIDERS = ["gemini", "openai", "pixabay", "openverse"]
+
+
+@dataclass
+class Setting:
+    key: str
+    group: str  # connection | liferay | images
+    label: str
+    home: str  # env | workspace | liferay
+    variable: str = ""  # the .env variable, for home "env"
+    secret: bool = False
+    read_only: bool = False
+    choices: list = field(default_factory=list)
+    default: str = ""
+    help: str = ""
+
+
+REGISTRY = [
+    Setting(
+        "liferay.host",
+        "connection",
+        "Liferay URL",
+        "env",
+        "LIFERAY_HOST",
+        read_only=True,
+        help="written by /lda:init from the URL you chose",
+    ),
+    Setting(
+        "liferay.admin",
+        "connection",
+        "Admin login",
+        "env",
+        "LIFERAY_ADMIN_EMAIL_ADDRESS",
+        read_only=True,
+        help="the agent admin account /lda:init provisions",
+    ),
+    Setting(
+        "liferay.password",
+        "connection",
+        "Admin password",
+        "env",
+        "LIFERAY_ADMIN_PASSWORD",
+        secret=True,
+        read_only=True,
+        help="the agent admin account /lda:init provisions",
+    ),
+    Setting(
+        "liferay.flags",
+        "liferay",
+        "Required feature flags",
+        "liferay",
+        read_only=True,
+        help="written into files/portal-ext.properties by the scaffold (/lda:resume refreshes them)",
+    ),
+    Setting(
+        "liferay.osgi",
+        "liferay",
+        "Required OSGi configurations",
+        "liferay",
+        read_only=True,
+        help="written into osgi/configs/ by the scaffold (/lda:resume refreshes them)",
+    ),
+    Setting(
+        "images.provider",
+        "images",
+        "Image provider",
+        "workspace",
+        choices=IMAGE_PROVIDERS,
+        help="where images come from: gemini or openai generate them, pixabay or openverse find stock photos",
+    ),
+    Setting(
+        "images.gemini-model",
+        "images",
+        "Gemini image model",
+        "workspace",
+        default="gemini-3.1-flash-image",
+        help="model the gemini provider uses",
+    ),
+    Setting(
+        "images.openai-model",
+        "images",
+        "OpenAI image model",
+        "workspace",
+        default="gpt-image-2.5-sunburst",
+        help="model the openai provider uses",
+    ),
+    Setting(
+        "images.gemini-key",
+        "images",
+        "Gemini API key",
+        "env",
+        "GEMINI_API_KEY",
+        secret=True,
+        help="from Google AI Studio; enables the gemini provider",
+    ),
+    Setting(
+        "images.openai-key",
+        "images",
+        "OpenAI API key",
+        "env",
+        "OPENAI_API_KEY",
+        secret=True,
+        help="from the OpenAI platform; enables the openai provider",
+    ),
+    Setting(
+        "images.pixabay-key",
+        "images",
+        "Pixabay API key",
+        "env",
+        "PIXABAY_API_KEY",
+        secret=True,
+        help="free with a Pixabay account; enables the pixabay provider (openverse needs no key)",
+    ),
+]
+
+GROUPS = ["connection", "liferay", "images"]
+
+
+def find(key):
+    return next((s for s in REGISTRY if s.key == key), None)
+
+
+# --- the workspace settings file -------------------------------------------------------------------------------
+
+
+def _parse(text):
+    values = {}
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and "=" in stripped:
+            key, value = stripped.split("=", 1)
+            values[key.strip()] = value.strip()
+    return values
+
+
+def read_workspace(path=WORKSPACE_FILE):
+    """The values in the workspace settings file, {} when it does not exist."""
+    path = Path(path)
+    return _parse(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def ensure_workspace_file(path=WORKSPACE_FILE):
+    """Creates the workspace settings file with its ownership header when it is missing. Returns True when created."""
+    path = Path(path)
+    if path.exists():
+        return False
+    path.write_text(WORKSPACE_HEADER, encoding="utf-8")
+    return True
+
+
+def write_workspace(key, value, path=WORKSPACE_FILE):
+    """Sets one key in the workspace settings file, keeping every other line and comment."""
+    path = Path(path)
+    ensure_workspace_file(path)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    pattern = re.compile(rf"^\s*{re.escape(key)}\s*=")
+    for index, line in enumerate(lines):
+        if pattern.match(line):
+            lines[index] = f"{key}={value}"
+            break
+    else:
+        lines.append(f"{key}={value}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def workspace_value(key, path=WORKSPACE_FILE):
+    """A workspace setting's value, or its default."""
+    setting = find(key)
+    return read_workspace(path).get(key) or (setting.default if setting else "")
+
+
+def env_value(variable):
+    """A .env value, or "" when .env or the variable is missing. Never print it when the setting is secret."""
+    if not env.get_env_path():
+        return ""
+    return env.read_env_variable(variable, default_value="") or ""
+
+
+# --- Liferay settings the scaffold writes ------------------------------------------------------------------------
+
+
+def written_flags(path=PROPERTIES):
+    """The feature flags written in files/portal-ext.properties: {"LPD-1": "true", ...}."""
+    flags = {}
+    path = Path(path)
+    if path.exists():
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            match = re.match(r"\s*feature\.flag\.([A-Z]+-\d+)\s*=\s*(\S+)", line)
+            if match:
+                flags[match.group(1)] = match.group(2).lower()
+    return flags
+
+
+def osgi_value(path, key):
+    """A key's value in an OSGi .config file, or None."""
+    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.strip().startswith(f"{key}="):
+            return line.split("=", 1)[1].strip()
+    return None
+
+
+def missing_flags(path=PROPERTIES):
+    written = written_flags(path)
+    return [flag for flag in REQUIRED_FLAGS if written.get(flag) != "true"]
+
+
+def wrong_osgi(directory=OSGI_DIR):
+    """[(file, key, expected, current)] for every required OSGi value that is not written as LDA needs it."""
+    wrong = []
+    for name, values in OSGI_CONFIGS.items():
+        path = Path(directory) / name
+        for key, value in values.items():
+            current = osgi_value(path, key) if path.exists() else None
+            if current != value:
+                wrong.append((name, key, value, current))
+    return wrong
+
+
+# --- show -------------------------------------------------------------------------------------------------------
+
+
+def display_value(setting):
+    """(value as shown, where it lives). Secret values are only ever shown as set / not set."""
+    if setting.home == "env":
+        value = env_value(setting.variable)
+        shown = ("set" if value else "not set") if setting.secret else (value or "not set")
+        return shown, f".env {setting.variable}"
+    if setting.home == "workspace":
+        stored = read_workspace().get(setting.key)
+        if stored:
+            return stored, str(WORKSPACE_FILE)
+        return (f"{setting.default} (default)" if setting.default else "not set"), str(WORKSPACE_FILE)
+    if setting.key == "liferay.flags":
+        missing = missing_flags()
+        done = len(REQUIRED_FLAGS) - len(missing)
+        return f"{done} of {len(REQUIRED_FLAGS)} written", str(PROPERTIES)
+    if setting.key == "liferay.osgi":
+        wrong = wrong_osgi()
+        total = sum(len(values) for values in OSGI_CONFIGS.values())
+        return f"{total - len(wrong)} of {total} written", str(OSGI_DIR)
+    return "", ""
+
+
+# --- set --------------------------------------------------------------------------------------------------------
+
+
+def validate_set(key, value):
+    """The reason a value cannot be set, or "" when it can."""
+    setting = find(key)
+    if setting is None:
+        return f"unknown setting '{key}'; `settings.py show` lists them"
+    if setting.secret:
+        return (
+            f"'{key}' is secret and is never set through LDA, so it does not pass through the chat: add "
+            f"{setting.variable}=<value> to the .env file in the workspace root yourself, then run `settings.py check "
+            f"{setting.group}`"
+        )
+    if setting.read_only:
+        return f"'{key}' is managed by LDA ({setting.help})"
+    if not value.strip() or "\n" in value:
+        return "the value must be one non-empty line"
+    if setting.choices and value not in setting.choices:
+        return f"'{value}' is not one of: {', '.join(setting.choices)}"
+    return ""

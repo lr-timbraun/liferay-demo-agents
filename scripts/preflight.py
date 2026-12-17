@@ -22,13 +22,15 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import env, ldm, ldm_version, liferay_version, microservices, search_engine
+from lda import env, images, ldm, ldm_version, liferay_version, microservices, search_engine, settings
 from lda import version as lda_version
 from lda.requirements import OPTIONAL_FLAGS, OSGI_CONFIGS, REQUIRED_APIS, REQUIRED_FLAGS
 from lda.rest import Liferay
 
-PROPERTIES = Path("files/portal-ext.properties")
-OSGI_DIR = Path("osgi/configs")
+PROPERTIES = settings.PROPERTIES
+OSGI_DIR = settings.OSGI_DIR
+written_flags = settings.written_flags
+osgi_value = settings.osgi_value
 
 
 def page_dict(html, name):
@@ -37,23 +39,6 @@ def page_dict(html, name):
     if not match:
         return None
     return dict(re.findall(r"'([^']+)'\s*:\s*('(?:[^'\\]|\\.)*'|true|false)", match.group(1)))
-
-
-def written_flags():
-    flags = {}
-    if PROPERTIES.exists():
-        for line in PROPERTIES.read_text(encoding="utf-8", errors="replace").splitlines():
-            match = re.match(r"\s*feature\.flag\.([A-Z]+-\d+)\s*=\s*(\S+)", line)
-            if match:
-                flags[match.group(1)] = match.group(2).lower()
-    return flags
-
-
-def osgi_value(path, key):
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line.strip().startswith(f"{key}="):
-            return line.split("=", 1)[1].strip()
-    return None
 
 
 def main():
@@ -118,9 +103,9 @@ def main():
     for flag, label in OPTIONAL_FLAGS.items():
         print(f"  {'on ' if flags.get(flag) == 'true' else 'off'}   flag {flag} {label} (optional)")
 
-    for name, settings in OSGI_CONFIGS.items():
+    for name, values in OSGI_CONFIGS.items():
         path = OSGI_DIR / name
-        for key, value in settings.items():
+        for key, value in values.items():
             current = osgi_value(path, key) if path.exists() else None
             if current == value:
                 print(f"  ok    {name.split('.')[-2]}: {key}={value}")
@@ -203,6 +188,16 @@ def main():
                 problems.append(
                     f"language {language} is not available in the instance (Instance Settings > Localization)"
                 )
+
+    # The image provider is a workspace choice (/lda:settings); its keys are checked there, not here (no network).
+    provider = images.chosen()
+    if provider:
+        configured = images.PROVIDERS[provider].configured() if provider in images.PROVIDERS else False
+        state = "ok  " if configured else "warn"
+        note = "" if configured else f" but {images.PROVIDERS[provider].key_variable() or 'its key'} is not in .env"
+        print(f"  {state}  image provider {provider}{note} (/lda:settings checks it)")
+    else:
+        print("  warn  no image provider chosen: agents use stock photos; choose one with /lda:settings")
 
     if problems:
         print(f"Not ready: {len(problems)} problem(s):")
