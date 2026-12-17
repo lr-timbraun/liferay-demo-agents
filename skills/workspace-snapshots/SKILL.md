@@ -33,6 +33,8 @@ Success ends with `Restore <name>: N passed, 0 failed`. A failing preflight name
 
 Everything changed since the snapshot is gone after a restore, including fixes made directly in Liferay. Changes that must survive belong in their source (spec, layout file, users, role or catalog file, client extension) and are deployed again by their sub-agent's script after the restore.
 
+A restore also brings back the microservice builds of the snapshot: code changed since then is gone from Liferay and from the containers, while the project's source keeps it. The preflight at the end of the restore names every microservice whose deployed build is older than its source; deploy each one again with `deploy_microservice.py <project>` (the plain deploy, not `--verify`, which builds nothing), then run the preflight again.
+
 ## List snapshots
 
 ```bash

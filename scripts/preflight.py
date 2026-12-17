@@ -11,8 +11,8 @@ Liferay does not answer. It reports the Liferay version and warns, without faili
 (COMPATIBILITY.md). It fails when LDM is older than LDA needs and warns when it is newer than the version LDA was
 tested with, and warns when a newer LDA is published (or the check could not run). It checks the admin login, every required feature flag (read from the page's Liferay.FeatureFlags, so it
 proves the flag is active, not only written), the fragment propagation configuration, the APIs the scripts use, search (and the search container's clause limit, which LDM sets too low), the available languages, and for each microservice its container
-(stopped, unhealthy or holding routes from before Liferay's start) and OAuth scope grants (which Liferay can drop when
-it starts). It changes nothing.
+(stopped, unhealthy or holding routes from before Liferay's start), whether it runs the project's current code, and
+its OAuth scope grants (which Liferay can drop when it starts). It changes nothing.
 Exit code 0: ready. Exit code 1: something is missing; each problem names its fix.
 """
 
@@ -152,32 +152,49 @@ def main():
                 "then restart Liferay"
             )
 
-    # Microservices: Liferay re-registers their OAuth applications on every start and may drop scope grants then.
+    # Microservices: Liferay re-registers their OAuth applications on every start and may drop scope grants then; a
+    # code change or a snapshot restore can leave an older build deployed (#300).
     verify_script = (
         Path(__file__).resolve().parents[1] / "skills" / "liferay-microservices" / "scripts" / "deploy_microservice.py"
     )
     meta = ldm.read_meta() if Path("meta").exists() else {}
     ldm_project = meta.get("project_name") or Path.cwd().name
     for project in microservices.find_projects():
+        verify = f'python "{verify_script}" liferay/client-extensions/{project.name} --verify'
+        deploy = f'python "{verify_script}" liferay/client-extensions/{project.name}'
+        if meta:
+            stale, notices = microservices.code_problems(Path.cwd(), ldm_project, project)
+            for notice in notices:
+                print(f"  info  microservice {project.name}: {notice}")
+            if stale:
+                problems.append(
+                    f"microservice {project.name}: {'; '.join(stale)}. Deploy the current code (not --verify, which "
+                    f"builds nothing): {deploy}"
+                )
+                continue
         broken = microservices.container_problems(Path.cwd(), ldm_project, project) if meta else []
         if broken:
-            problems.append(
-                f'microservice {project.name}: {"; ".join(broken)}. Repair: python "{verify_script}" '
-                f"liferay/client-extensions/{project.name} --verify"
-            )
+            # LDM gives a changed LCP.json env to the container only at `ldm run`; --verify can't do that
+            restart = any("`ldm run`" in problem for problem in broken)
+            repair = f"run `ldm stop` and `ldm run`, then {deploy}" if restart else verify
+            problems.append(f"microservice {project.name}: {'; '.join(broken)}. Repair: {repair}")
             continue
         try:
-            missing = microservices.check_scope_grants(meta, project)
+            report = microservices.scope_report(meta, project)
         except RuntimeError as error:
             print(f"  info  microservice {project.name}: scope grants not checked ({error})")
             continue
-        if missing:
+        for notice in report["notices"]:
+            print(f"  info  microservice {project.name}: {notice}")
+        if report["problems"] and report["repairable"]:
+            problems.append(f"microservice {project.name}: {'; '.join(report['problems'])}. Repair: {verify}")
+        elif report["problems"]:
             problems.append(
-                f'microservice {project.name}: {"; ".join(missing)}. Repair: python "{verify_script}" '
-                f"liferay/client-extensions/{project.name} --verify"
+                f"microservice {project.name}: {'; '.join(report['problems'])}. A redeploy doesn't repair these: check "
+                "the scope names in its client-extension.yaml (OAUTH2_GUIDE.md of the api-usage skill, Scopes)"
             )
         else:
-            print(f"  ok    microservice {project.name}: every OAuth scope granted")
+            print(f"  ok    microservice {project.name}: current code, every OAuth scope granted")
 
     available = page_dict(html, "available") or {}
     languages = sorted(code.replace("_", "-") for code in available)
