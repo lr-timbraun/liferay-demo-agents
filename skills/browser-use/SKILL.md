@@ -1,6 +1,6 @@
 ---
 name: browser-use
-description: Uses the Liferay UI in a headless browser as a demo persona, a guest or the admin with prepared scripts (open pages, click, fill forms, menus, workflow tasks, screenshots, visual and UX checks), drafts and runs storyboard scene tests that need no agent once written, and reads pages rendered by JavaScript and PDFs for research.
+description: Uses the Liferay UI in a headless browser as a demo persona, a guest or the admin with prepared scripts (open pages, click, fill forms, menus, workflow tasks, the page editor, screenshots, visual and UX checks), drafts and runs storyboard scene tests that need no agent once written, and reads pages rendered by JavaScript and PDFs for research.
 ---
 
 # Skill: Browser Use (Liferay UI, Scene Tests, Research)
@@ -9,12 +9,12 @@ description: Uses the Liferay UI in a headless browser as a demo persona, a gues
 This skill drives Liferay in a headless Chromium (Playwright) through prepared scripts, so agents never write browser code. Every script runs from the workspace root, reads the host from `.env` and persona passwords from `liferay/users/*/users.json`, signs a persona in once and keeps the session in `tests/.sessions/`. Steps are plain JSON actions and expectations, the same for exploring a page and for a scene test file.
 
 ## Mandatory Reads
-- **[references/UI_LIBRARY.md](references/UI_LIBRARY.md)**, before any browser task: targets, actions, expectations, Liferay UI actions and the visual and UX checks.
+- **[references/UI_LIBRARY.md](references/UI_LIBRARY.md)**, before any browser task: targets, actions, expectations, Liferay UI actions (menus, sign-in, workflow tasks, the page editor) and the visual and UX checks.
 - **[references/SCENE_TESTS.md](references/SCENE_TESTS.md)**, when you draft, complete or run storyboard scene tests (Phase 3).
 - **[references/RESEARCH.md](references/RESEARCH.md)**, when you read a web page or a PDF for research or to copy a site.
 
 ## 1. Look at and Use a Page
-`browse.py` opens a page as a persona, runs actions, checks expectations and prints an outline of the page (its header, main content and any open dialog or menu, by role and name) with a screenshot path. Read the outline, not the DOM: it names elements the way targets do.
+`browse.py` opens a page as a persona, runs actions, checks expectations and prints an outline of the page (its header, main content and any open dialog or menu, by role and name; in the page editor its toolbar, page and configuration panel) with a screenshot path. Read the outline, not the DOM: it names elements the way targets do.
 
 ```bash
 python <skill_dir>/scripts/browse.py /web/acme --as anna.berger@acme-industries.com

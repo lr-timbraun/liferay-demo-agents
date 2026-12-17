@@ -22,6 +22,8 @@ A target names one element on the page, the way a person would:
 | `{"selector": ".card-title"}` | A CSS selector. Use it only when no role, label or text fits. |
 | `{"testid": "userPersonalMenu"}` | Liferay's `data-qa-id` (or `data-testid`). |
 
+A name that matches both a split button's main action and its options toggle (`Submit for Workflow`, `Submit for Workflow Options`) means the main action; name the toggle by its whole name to open it. The text a button shows counts as its name too: in the CMS editor, `{"role": "button", "name": "Submit for Workflow"}` finds the button whose accessible name is `Submit Offer for Workflow Ctrl + Alt + Enter`.
+
 Add to any target: `"in": "modal"` (inside the open dialog, also when the dialog shows a page in an iframe) or `"in": "<css>"` (inside that part of the page); `"exact": true` (whole name, case-sensitive; `false` for part of a name); `"nth": 1` (the second visible match, counted from 0). Only visible elements count.
 
 ## 3. Actions
@@ -44,13 +46,24 @@ Each action is an object with one key. After every action the library waits unti
 | Action | Example | Does |
 | :--- | :--- | :--- |
 | `menu` | `{"menu": ["Control Panel", "Roles"]}` | Opens the applications menu and clicks each label in turn (`Applications`, `Commerce`, `CMS`, `Control Panel`, then the app). |
-| `product_menu` | `{"product_menu": ["Content & Data", "Web Content"]}` | Opens the product menu of the current site and clicks each label in turn. |
+| `product_menu` | `{"product_menu": ["Content & Data", "Web Content"]}` | Opens the product menu of the current site and clicks each label in turn. In the CMS application, its sidebar (`["Assets", "Contents"]`). Full-page editors, such as the CMS editor and its **Back** button, have no product menu. |
 | `user_menu` | `{"user_menu": "My Workflow Tasks"}` | Opens the signed-in user's menu and clicks an entry. |
 | `sign_in` | `{"sign_in": "anna.berger@acme-industries.com"}` | Fills and sends the Liferay login form on screen (a page, or the dialog the site's Sign In button opened) with the persona's credentials. Click the site's sign-in control first. |
 | `sign_out` | `{"sign_out": true}` | Signs out through the user menu; the session continues as a guest. |
 | `workflow_task` | `{"workflow_task": {"item": "Water damage, Elm Street 12", "transition": "Approve", "comment": "Checked."}}` | In My Workflow Tasks: searches for the item, assigns its task to the user when it is only assigned to their role, runs the transition and confirms its dialog. When the transition does not exist, the error lists the ones the task offers. |
 
 Labels are the ones Liferay shows in the user's language.
+
+### Page Editor Actions
+These act in the page editor of a content page: open it first (the page's **Edit** control, or the page URL with `?p_l_mode=edit`). A fragment on the page is named by a text it shows (`"Spring Campaign"`), by its name as the editor labels it (`"Heading"`, `"Language Selector"`, `"Container"`), or by any target; the innermost fragment around the match counts.
+
+| Action | Example | Does |
+| :--- | :--- | :--- |
+| `add_fragment` | `{"add_fragment": {"name": "Paragraph", "below": "Spring Campaign"}}` | Searches the Components panel for the fragment or widget, drags its card onto the page and releases it `below`, `above` or `into` (a container or drop zone) the named fragment, the way a person drags it. Fails when the page has no new fragment or it landed elsewhere. A widget that may be on a page once is not offered while the page has it. |
+| `map` | `{"map": {"editable": "A paragraph is", "item": "Winter Service Offer", "field": "Teaser"}}` | Selects the editable (by a text it shows, or a target), opens its Mapping, chooses the item in the item selector and then the field, and checks that the panel shows both. Without `type`, the item is looked for in every CMS content type; add `"type": "Offers"` (the type as the selector lists it, `(CMS)` may be left out) for other items or to make it faster. |
+| `widget_config` | `{"widget_config": {"widget": "Language Selector", "set": {"Display Template": "Short Text", "Display Current Locale": false}}}` | Selects the widget, opens **Configuration** from its options menu, sets each field by its label (a select or dropdown by its option, a checkbox with `true` or `false`, a text), saves and closes the dialog. `"save": false` closes it without saving. |
+
+Changes in the page editor are saved as a draft at once and stay after the run: restore the workspace snapshot before running a scene again. The editor's own drag and drop errors (Liferay, [#364](https://github.com/lr-timbraun/liferay-demo-agents/issues/364)) are not reported by `no_errors`.
 
 ## 4. Expectations
 Each expectation waits up to the step's timeout (15 s by default) and fails with a message naming what is missing.
@@ -86,4 +99,5 @@ A finding names the check, the element (CSS selector) and what is wrong; the scr
 
 ## 6. Screenshots and Outlines
 - Screenshots show the viewport (1440 x 900), what the audience sees; `--full-page` (or `"full_page": true` in a step) the whole page.
+- In the page editor, the outline shows the editor's toolbar, the page being edited and the selected item's configuration panel.
 - The outline lists roles and names, such as `button "Send request"`, `textbox "Asset ID"`, `menuitem "Request"`: use them as targets. `--full-outline` adds Liferay's control and product menus, `--in <css>` outlines one part, `--urls` adds link URLs.
