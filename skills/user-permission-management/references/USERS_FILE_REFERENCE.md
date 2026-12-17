@@ -33,7 +33,7 @@ Parents before children. <!-- skill-rule user-permission-management.org-parent-o
 | --- | --- | --- |
 | `erc` | yes | Account ERC. |
 | `name` | yes | Company or person name. |
-| `type` | no | `business` (default) or `person`. | <!-- skill-rule user-permission-management.account-type -->
+| `type` | no | `business` (default) or `person`. A person account's user who buys gets the account roles `L_ACCOUNT_ADMINISTRATOR` and `L_BUYER` in its `account` membership: Liferay creates an order for a person account only for a user who may update that account, and Buyer alone answers every add to cart with 403 (verified on 2026.Q4.3). | <!-- skill-rule user-permission-management.account-type --> <!-- skill-rule user-permission-management.person-account-buyer -->
 | `description`, `taxId` | no | Text. |
 | `domains` | no | Email domains, e.g. `["alpine-logistics.com"]`. Regular domains only: Liferay rejects reserved endings such as `.example`. | <!-- skill-rule user-permission-management.account-domains -->
 | `parent` | no | ERC of an account listed earlier. |
