@@ -18,7 +18,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Description:** [One sentence]
 
 ## 2. REST Source
-*   **Source:** [object OBJECT_ERC (site SITE_ERC if site-scoped) | structure STRUCTURE_ERC in SPACE_ERC | headless: /headless-admin-user, /v1.0/accounts, Account]
+*   **Source:** [object OBJECT_ERC (site SITE_ERC if site-scoped) | structure STRUCTURE_ERC in SPACE_ERC (approved items; add `drafts` for an editors-only data set) | headless: /headless-admin-user, /v1.0/accounts, Account]
 *   **Fixed Query Parameters:** [filter=... | None]
 
 ## 3. Visualization Modes
