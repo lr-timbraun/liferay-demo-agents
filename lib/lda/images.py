@@ -137,8 +137,13 @@ class Provider:
     key_setting = ""  # registry key of its API key, "" when it needs none
 
     def key(self):
+        """The API key from .env, or from the system environment when .env has none."""
         setting = settings.find(self.key_setting) if self.key_setting else None
-        return settings.env_value(setting.variable) if setting else ""
+        return settings.secret_value(setting)[0] if setting else ""
+
+    def key_origin(self):
+        setting = settings.find(self.key_setting) if self.key_setting else None
+        return settings.secret_value(setting)[1] if setting else ""
 
     def key_variable(self):
         setting = settings.find(self.key_setting) if self.key_setting else None
@@ -165,18 +170,18 @@ class Gemini(Provider):
 
     def check(self):
         if not self.key():
-            return "missing", f"no key: add {self.key_variable()} to .env"
+            return "missing", f"no key: add {self.key_variable()} to .env or the system environment"
         status, raw = _http("GET", f"{self.base}/models?pageSize=1000", {"x-goog-api-key": self.key()}, timeout=30)
         if status != 200:
             return "failed", f"key rejected or API unreachable ({_error_text(status, raw, self.key())})"
         models = {m.get("name", "").split("/")[-1] for m in _json(raw).get("models", [])}
         if self.model() not in models:
             return "failed", f"model {self.model()} is not available to this key (setting images.gemini-model)"
-        return "ok", f"key works, model {self.model()}"
+        return "ok", f"key from {self.key_origin()} works, model {self.model()}"
 
     def fetch(self, request):
         if not self.key():
-            raise ProviderError(f"no key: add {self.key_variable()} to .env")  # builder-only
+            raise ProviderError(f"no key: add {self.key_variable()} to .env or the system environment")  # builder-only
         image_config = {"imageSize": request.size}
         if request.aspect in GEMINI_ASPECTS:
             image_config["aspectRatio"] = request.aspect
@@ -214,20 +219,20 @@ class OpenAI(Provider):
 
     def check(self):
         if not self.key():
-            return "missing", f"no key: add {self.key_variable()} to .env"
+            return "missing", f"no key: add {self.key_variable()} to .env or the system environment"
         status, raw = _http("GET", f"{self.base}/models/{self.model()}", self._auth(), timeout=30)
         if status == 404:
             return "failed", f"model {self.model()} is not available to this key (setting images.openai-model)"
         if status != 200:
             return "failed", f"key rejected or API unreachable ({_error_text(status, raw, self.key())})"
-        return "ok", f"key works, model {self.model()}"
+        return "ok", f"key from {self.key_origin()} works, model {self.model()}"
 
     def _auth(self):
         return {"Authorization": f"Bearer {self.key()}"}
 
     def fetch(self, request):
         if not self.key():
-            raise ProviderError(f"no key: add {self.key_variable()} to .env")  # builder-only
+            raise ProviderError(f"no key: add {self.key_variable()} to .env or the system environment")  # builder-only
         body = {
             "model": self.model(),
             "prompt": request.prompt,
@@ -326,15 +331,15 @@ class Pixabay(Provider):
 
     def check(self):
         if not self.key():
-            return "missing", f"no key: add {self.key_variable()} to .env"
+            return "missing", f"no key: add {self.key_variable()} to .env or the system environment"
         status, raw = self._search("office", "16:9", per_page=3, timeout=30)
         if status != 200:
             return "failed", f"key rejected or API unreachable ({_error_text(status, raw, self.key())})"
-        return "ok", "key works"
+        return "ok", f"key from {self.key_origin()} works"
 
     def fetch(self, request):
         if not self.key():
-            raise ProviderError(f"no key: add {self.key_variable()} to .env")  # builder-only
+            raise ProviderError(f"no key: add {self.key_variable()} to .env or the system environment")  # builder-only
         status, raw = self._search(request.query, request.aspect)
         if status != 200:
             raise ProviderError(_error_text(status, raw, self.key()))

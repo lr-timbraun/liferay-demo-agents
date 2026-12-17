@@ -9,6 +9,7 @@ Three homes, each with its own owner:
 scripts/settings.py shows, checks and changes them (/lda:settings); the preflight and the image script read them here.
 """
 
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,6 +42,7 @@ class Setting:
     choices: list = field(default_factory=list)
     default: str = ""
     help: str = ""
+    system_env: bool = False  # also read from the system environment when .env does not set it (API keys only)
 
 
 REGISTRY = [
@@ -119,6 +121,7 @@ REGISTRY = [
         "env",
         "GEMINI_API_KEY",
         secret=True,
+        system_env=True,
         help="from Google AI Studio; enables the gemini provider",
     ),
     Setting(
@@ -128,6 +131,7 @@ REGISTRY = [
         "env",
         "OPENAI_API_KEY",
         secret=True,
+        system_env=True,
         help="from the OpenAI platform; enables the openai provider",
     ),
     Setting(
@@ -137,6 +141,7 @@ REGISTRY = [
         "env",
         "PIXABAY_API_KEY",
         secret=True,
+        system_env=True,
         help="free with a Pixabay account; enables the pixabay provider (openverse needs no key)",
     ),
 ]
@@ -204,6 +209,20 @@ def env_value(variable):
     return env.read_env_variable(variable, default_value="") or ""
 
 
+def secret_value(setting):
+    """(value, origin) of an env setting: .env first, then, for settings with system_env, the system environment
+    (so a key set once for the machine works in every workspace, and .env overrides it). Origin is ".env",
+    "system environment" or "". Never print the value."""
+    value = env_value(setting.variable)
+    if value:
+        return value, ".env"
+    if setting.system_env:
+        value = os.environ.get(setting.variable, "").strip()
+        if value:
+            return value, "system environment"
+    return "", ""
+
+
 # --- Liferay settings the scaffold writes ------------------------------------------------------------------------
 
 
@@ -250,9 +269,13 @@ def wrong_osgi(directory=OSGI_DIR):
 def display_value(setting):
     """(value as shown, where it lives). Secret values are only ever shown as set / not set."""
     if setting.home == "env":
-        value = env_value(setting.variable)
-        shown = ("set" if value else "not set") if setting.secret else (value or "not set")
-        return shown, f".env {setting.variable}"
+        value, origin = secret_value(setting)
+        if setting.secret:
+            shown = f"set ({origin})" if value else "not set"
+        else:
+            shown = value or "not set"
+        home = f".env {setting.variable}" + (" or system environment" if setting.system_env else "")
+        return shown, home
     if setting.home == "workspace":
         stored = read_workspace().get(setting.key)
         if stored:
@@ -280,8 +303,9 @@ def validate_set(key, value):
     if setting.secret:
         return (
             f"'{key}' is secret and is never set through LDA, so it does not pass through the chat: add "
-            f"{setting.variable}=<value> to the .env file in the workspace root yourself, then run `settings.py check "
-            f"{setting.group}`"
+            f"{setting.variable}=<value> to the .env file in the workspace root yourself"
+            + (" (or set it as a system environment variable for every workspace)" if setting.system_env else "")
+            + f", then run `settings.py check {setting.group}`"
         )
     if setting.read_only:
         return f"'{key}' is managed by LDA ({setting.help})"

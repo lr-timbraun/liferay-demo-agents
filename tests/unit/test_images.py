@@ -12,6 +12,8 @@ from lda import images
 @pytest.fixture
 def workspace(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    for variable in ("GEMINI_API_KEY", "OPENAI_API_KEY", "PIXABAY_API_KEY"):
+        monkeypatch.delenv(variable, raising=False)
     (tmp_path / ".env").write_text("LIFERAY_HOST=https://demo.test\n", encoding="utf-8")
     (tmp_path / "liferay").mkdir()
     return tmp_path
@@ -147,3 +149,9 @@ def test_tall_images_keep_the_top():
     data, size = images.to_jpeg(out.getvalue(), "1:1", "1K")
     assert size == (400, 400)
     assert Image.open(BytesIO(data)).getpixel((200, 10))[0] > 200  # the white top survives the crop
+
+
+def test_provider_key_from_the_system_environment(workspace, monkeypatch):
+    monkeypatch.setenv("PIXABAY_API_KEY", "pixabay-from-system")
+    assert images.Pixabay().configured()
+    assert images.Pixabay().key_origin() == "system environment"

@@ -15,6 +15,8 @@ SCRIPT = ROOT / "scripts" / "settings.py"
 @pytest.fixture
 def workspace(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    for variable in ("GEMINI_API_KEY", "OPENAI_API_KEY", "PIXABAY_API_KEY"):
+        monkeypatch.delenv(variable, raising=False)
     (tmp_path / ".env").write_text(
         "LIFERAY_HOST=https://demo.test\nLIFERAY_ADMIN_EMAIL_ADDRESS=agent@demo.test\n"
         "LIFERAY_ADMIN_PASSWORD=pa$$word-secret\nGEMINI_API_KEY=gemini-secret-value\n",
@@ -23,8 +25,12 @@ def workspace(tmp_path, monkeypatch):
     return tmp_path
 
 
-def run(*args):
-    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True)
+def run(*args, environment=None):
+    import os
+
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, env={**os.environ, **(environment or {})}
+    )
 
 
 def test_every_setting_has_a_known_group_and_home():
@@ -39,15 +45,17 @@ def test_every_setting_has_a_known_group_and_home():
 def test_secrets_are_never_shown(workspace):
     for key in ("liferay.password", "images.gemini-key"):
         value, home = settings.display_value(settings.find(key))
-        assert value == "set"
+        assert value == "set (.env)"
         assert ".env" in home
     assert settings.display_value(settings.find("images.openai-key"))[0] == "not set"
 
 
 def test_show_prints_no_secret(workspace):
-    result = run("show")
+    result = run("show", environment={"OPENAI_API_KEY": "openai-from-system"})
     assert result.returncode == 0, result.stderr
     assert "gemini-secret-value" not in result.stdout
+    assert "openai-from-system" not in result.stdout
+    assert "set (system environment)" in result.stdout
     assert "pa$$word-secret" not in result.stdout
     assert "https://demo.test" in result.stdout
 
@@ -103,3 +111,19 @@ def test_flag_and_osgi_helpers(workspace):
         body = "".join(f"{k}={v}\n" for k, v in values.items())
         (workspace / "osgi" / "configs" / name).write_text(body, encoding="utf-8")
     assert settings.wrong_osgi() == []
+
+
+def test_api_keys_fall_back_to_the_system_environment(workspace, monkeypatch):
+    gemini, openai = settings.find("images.gemini-key"), settings.find("images.openai-key")
+    monkeypatch.setenv("GEMINI_API_KEY", "from-system")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-from-system")
+    assert settings.secret_value(gemini) == ("gemini-secret-value", ".env")  # .env wins
+    assert settings.secret_value(openai) == ("openai-from-system", "system environment")
+    monkeypatch.delenv("OPENAI_API_KEY")
+    assert settings.secret_value(openai) == ("", "")
+
+
+def test_liferay_credentials_never_come_from_the_system_environment(workspace, monkeypatch):
+    (workspace / ".env").write_text("LIFERAY_HOST=https://demo.test\n", encoding="utf-8")
+    monkeypatch.setenv("LIFERAY_ADMIN_PASSWORD", "from-system")
+    assert settings.secret_value(settings.find("liferay.password")) == ("", "")
