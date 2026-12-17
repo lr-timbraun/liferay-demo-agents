@@ -101,13 +101,23 @@ def validate(data):
     source = data.get("source")
     if not isinstance(source, dict) or not (
         ("object" in source and set(source) <= {"object", "site"})
-        or ("structure" in source and "space" in source and set(source) <= {"structure", "space"})
+        or ("structure" in source and "space" in source and set(source) <= {"structure", "space", "drafts"})
         or ("restApplication" in source and set(source) <= {"restApplication", "restEndpoint", "restSchema"})
     ):
         p.append(
             'source: {"object": "<ERC>", "site": "<site ERC, for a site-scoped object>"}, '
-            '{"structure": "<CMS structure ERC>", "space": "<Space ERC>"}, or {"restApplication", "restEndpoint", "restSchema"}'
+            '{"structure": "<CMS structure ERC>", "space": "<Space ERC>", "drafts": false}, or {"restApplication", "restEndpoint", "restSchema"}'
         )
+    elif "drafts" in source:
+        if not isinstance(source["drafts"], bool):
+            p.append("source.drafts: true or false")
+        elif source["drafts"] and any(
+            isinstance(c, dict) and c.get("user") == "guest" and c.get("sees") for c in data.get("checkAs") or []
+        ):
+            p.append(
+                "source.drafts: a data set that shows drafts reads the Space's full list, which guests cannot read; "
+                "leave 'drafts' out for a data set guests see"
+            )
     views = [v for v in VIEWS if (v == "table" and data.get("columns")) or (v != "table" and data.get(v))]
     if not views:
         p.append("file: define at least one view: 'columns' (table), 'list' or 'cards'")
@@ -183,6 +193,17 @@ def validate(data):
     return p
 
 
+def cms_endpoint(source):
+    """The list a data set over CMS content reads.
+
+    The approved list holds the approved version of every item the viewer may see: guests can read it, and
+    it never shows drafts. The Space's full list adds drafts, for editors' data sets; guests cannot read it.
+    """
+    if source.get("drafts"):
+        return f"/scopes/{source['space']}"
+    return f"/scopes/{source['space']}/approved"
+
+
 class Deployer:
     def __init__(self, liferay, data):
         self.liferay = liferay
@@ -206,7 +227,7 @@ class Deployer:
             else definition["restContextPath"]
         )
         if "structure" in source:
-            endpoint = f"/scopes/{source['space']}"
+            endpoint = cms_endpoint(source)
         elif source.get("site"):
             endpoint = f"/scopes/{source['site']}"
         elif definition.get("scope") == "site":
