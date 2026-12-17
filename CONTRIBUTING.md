@@ -115,7 +115,7 @@ You need Git, Python 3.10 or newer, and for live checks [Liferay Docker Manager 
 
 - Nobody pushes to them directly, the maintainer included. Changes arrive only through pull requests.
 - **Review:** a pull request into `develop` needs the approval of the code owner, the maintainer (`.github/CODEOWNERS`). An approval no longer counts once new commits are pushed. GitHub doesn't let authors approve their own pull requests, so the maintainer merges their own with an admin bypass that skips only the review, never the checks. Pull requests into `master` need the code owner's approval in the same way.
-- **Checks:** required checks must pass, for everyone: `audit` on both branches, and on `master` also `check` (pull request target).
+- **Checks:** required checks must pass, for everyone: `audit` and `live-test` on both branches, and on `master` also `check` (pull request target).
 - `develop` takes squash merges only, `master` merge commits only (releases and hotfixes keep their history). Pull requests into `master` must be up to date with it.
 - No force pushes, no deleting either branch. Release tags `v*` can only be created by the maintainer and never moved or deleted.
 - Merged branches are deleted automatically.
@@ -138,7 +138,7 @@ A feature that is too big for one pull request is planned as a **parent issue** 
 - Each sub-issue still gets its own branch and pull request, into the feature branch. These pull requests say `Refs #N`: issues close only on merges into `develop`.
 - Merge `develop` into the feature branch at least weekly (merge, don't rebase: others build on the branch).
 - The final pull request into `develop` lists every sub-issue and the parent with `Closes`. It is squash-merged like any other; the individual steps stay visible in the merged sub-pull requests.
-- Feature branches are protected like `develop` (the ruleset in `.github/rulesets/feature-branches.json`): pull requests only, squash merges, a code-owner review, passing `audit` and `lint`, no force pushes. Deleting the branch after its final merge stays allowed. A merge into a feature branch closes no issue; the *Close issues on develop* workflow comments on every issue the pull request names, so the issue shows the step is in.
+- Feature branches are protected like `develop` (the ruleset in `.github/rulesets/feature-branches.json`): pull requests only, squash merges, a code-owner review, passing `audit`, `lint` and `live-test`, no force pushes. Deleting the branch after its final merge stays allowed. A merge into a feature branch closes no issue; the *Close issues on develop* workflow comments on every issue the pull request names, so the issue shows the step is in.
 - Changing the ruleset: edit the JSON file in a pull request; after the merge, the maintainer applies it with `gh api repos/lr-timbraun/liferay-demo-agents/rulesets/<id> --method PUT --input .github/rulesets/feature-branches.json` (the first time: `--method POST` on `.../rulesets`, without an id).
 
 ## Commits
@@ -164,7 +164,7 @@ Refs #<issue>
 
 1. Open the pull request against `develop`. GitHub proposes `master` because it is the default branch; change the base. Only `release/*` and `fix/*` branches (and, rarely, `develop`) may target `master`; the check *Pull request target* fails any other pull request into `master`.
 2. **Title:** a Conventional Commit summary. It becomes the commit title when squash-merged.
-3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)), including the Liferay version you verified on. The pull request template has this checklist.
+3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)). The pull request template has this checklist. A pull request that changes the implementation fills in the template's *Live test* section ([Live verification](#live-verification)) and stays a draft until it does.
 4. Keep pull requests small: one concern per pull request, normally one issue. Closely related small issues may share a pull request when splitting them would only add reviews and rebases (for example two documentation changes to the same lines). List each with its own `Closes #N`, keep the pull request easy to review, and don't group an issue that might need to be reverted alone. Unrelated changes, and code together with CI or documentation changes, stay separate. Clean-ups unrelated to the issue go into their own issue and pull request.
 5. All checks must pass, and the maintainer approves the pull request. The author answers each review comment with a change or a reason; new commits need a new approval.
 6. The pull request is squash-merged (title and description become the commit), and GitHub deletes its branch.
@@ -208,13 +208,16 @@ A bug fix in a script comes with a unit test that fails without the fix, whereve
 
 ### Live verification
 
-Most of LDA talks to Liferay, and Liferay's APIs change between releases. A change to a script, a skill's API usage, a spec format or an agent's instructions is verified live:
+Most of LDA talks to Liferay, and Liferay's APIs change between releases. **No pull request that changes the implementation is merged without a live test.** Implementation means `skills/` (scripts, `SKILL.md`, the references agents follow, templates), `lib/lda/`, `agents-src/`, `profiles/`, `templates/`, `scripts/`, `commands/` and `index.js`. Pure documentation (README, CONTRIBUTING, CHANGELOG, `changelog.d/`), tests and CI are exempt.
+
+A live test means running the changed script, or for an agent or instruction change the agent itself in Claude Code, in a test workspace against a real Liferay instance:
 
 - Run the changed script, or the agent with the changed skill, in your test workspace against a real Liferay instance.
 - Check the result the way a demo would see it: read it back through the API, and for anything visible, in the browser.
 - Where permissions matter, check once as a non-admin demo user, not only as the administrator.
 - Test in Claude Code; that is required. Gemini CLI is deprecated by Google and LDA for Gemini CLI is no longer actively maintained, so testing there is not a requirement and never blocks an issue or pull request. If you have Gemini CLI available, also test there when the change differs per CLI (profiles, commands) or affects agents. A Gemini CLI check you can't run goes into [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166) as an item, and the issue closes on its Claude Code result. Either way, keep the Gemini CLI files building (the audit checks them).
-- Verify on one of the supported Liferay versions in [COMPATIBILITY.md](COMPATIBILITY.md), preferably the newest. In the pull request, state what you ran and the version (for example 2026.Q4.2).
+- Verify on one of the supported Liferay versions in [COMPATIBILITY.md](COMPATIBILITY.md), preferably the newest.
+- Report it in the *Live test* section of the pull request: tick the box and fill in **What I ran**, **Result** and **Liferay version** (for example 2026.Q4.2). Until then the pull request stays a draft. The `live-test` check fails a pull request that changes an implementation path while the box is unticked or a field is empty, and runs again when you edit the description. Pull requests from `develop` and `release/*` are exempt: their changes were tested in their own pull requests.
 - Before a release, and whenever the supported versions change, the version test suite runs every skill on every supported version ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)); its results go into `COMPATIBILITY.md` ([#76](https://github.com/lr-timbraun/liferay-demo-agents/issues/76)).
 
 Clean up what your test created, or use a test workspace you can reset with an LDM snapshot.
