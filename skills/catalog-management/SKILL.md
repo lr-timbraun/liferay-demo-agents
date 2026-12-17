@@ -45,4 +45,5 @@ What a storefront page needs, verified on 2026.Q4.3 (build the pages with the pa
 ## Available Resources
 - Deployment script: `scripts/deploy_catalog.py`
 - File format: `references/CATALOG_FILE_REFERENCE.md`
+- A fee paid in one step through a mock payment provider (catalog, payment integration microservice, custom element): `references/FEE_PAYMENT_GUIDE.md`
 - Example: `templates/catalog.json` (with `templates/bv-300-front.png`, `templates/gasket-set.png`); its orders name the accounts `EVERFLOW_ACC_HOFMANN` and `EVERFLOW_ACC_LENA_WOLF` of a users file.

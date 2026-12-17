@@ -3,6 +3,7 @@
 Creates, checks, builds, deploys and verifies one custom element client extension.
 
   python <skill_dir>/scripts/deploy_custom_element.py --new <name> [--title "<Name>"]   New project from the template.
+         [--commerce]                                                                  ... with src/commerce.js.
   python <skill_dir>/scripts/deploy_custom_element.py <project> --check                Validate and build; no deploy.
   python <skill_dir>/scripts/deploy_custom_element.py <project> --dry-run              Validate only; build nothing.
   python <skill_dir>/scripts/deploy_custom_element.py <project>                        Build, deploy and verify.
@@ -27,6 +28,8 @@ for _stream in (sys.stdout, sys.stderr):  # UTF-8 console output, also on Window
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "react-custom-element"
+# The commerce module (references/COMMERCE_CART_RECIPE.md). The script copies it: agents cannot read-copy plugin files.
+COMMERCE_MODULE = Path(__file__).resolve().parents[1] / "templates" / "commerce" / "commerce.js"
 
 
 def fail(message, problems=()):
@@ -45,16 +48,20 @@ def project_dir(workspace, value):
     return path.resolve()
 
 
-def new_project(workspace, name, title):
+def new_project(workspace, name, title, commerce=False):
     target = workspace / "liferay" / "client-extensions" / name
     try:
         ce.scaffold(TEMPLATE, target, name, title)
     except ValueError as error:
         fail(str(error))
+    if commerce:
+        (target / "src" / "commerce.js").write_bytes(COMMERCE_MODULE.read_bytes())
     problems, _ = ce.project_problems(target)
     if problems:
         fail("the new project does not pass its own check (a template bug):", problems)
     print(f"Created {target.relative_to(workspace)} (ERC and element name '{name}').")
+    if commerce:
+        print("Added src/commerce.js, the commerce module: import from './commerce' (COMMERCE_CART_RECIPE.md).")
     print("Next: implement the spec in src/, then run this script with --check, then without it to deploy.")
 
 
@@ -65,6 +72,7 @@ def main():
     parser.add_argument("project", nargs="?", help="folder name in liferay/client-extensions/ (or its path)")
     parser.add_argument("--new", metavar="NAME", help="create liferay/client-extensions/NAME from the template")
     parser.add_argument("--title", help="with --new: the display name (default: from NAME)")
+    parser.add_argument("--commerce", action="store_true", help="with --new: add the commerce module src/commerce.js")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="validate and build, but don't deploy")
     mode.add_argument("--dry-run", action="store_true", help="validate the sources only; build and deploy nothing")
@@ -72,7 +80,7 @@ def main():
 
     workspace = Path.cwd()
     if args.new:
-        new_project(workspace, args.new, args.title)
+        new_project(workspace, args.new, args.title, args.commerce)
         return
     if not args.project:
         parser.error("name a project, or use --new <name>")

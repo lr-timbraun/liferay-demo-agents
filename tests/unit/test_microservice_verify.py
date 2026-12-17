@@ -1,6 +1,7 @@
 """
 Unit tests for deploy_microservice.py --verify (#217): a redeploy for missing scope grants makes Liferay write the
-extension's routes again, so routes are repaired and the container restarted after it, before "verified".
+extension's routes again, so routes are repaired and the container restarted after it, before "verified". The
+redeploy also deletes a payment integration's channel payment methods (#393), so they are restored after it too.
 """
 
 import importlib.util
@@ -47,6 +48,10 @@ def run_verify(script, monkeypatch, workspace, grants):
     monkeypatch.setattr(script, "repair_routes", lambda workspace: events.append("repair_routes"))
     monkeypatch.setattr(script, "restart_if_stale", lambda *args: events.append("restart_if_stale"))
     monkeypatch.setattr(script, "reachable_from_liferay", lambda *args: (events.append("reachable"), (True, ""))[1])
+    monkeypatch.setattr(script, "payment_integration_keys", lambda workspace, project: {"acme-pay"})
+    monkeypatch.setattr(
+        script, "restore_payment_methods", lambda workspace, keys: (events.append(f"restore {sorted(keys)}"), [])[1]
+    )
     monkeypatch.setattr(script.time, "sleep", lambda seconds: None)
     script.verify(project, LCP)
     return events
@@ -54,12 +59,45 @@ def run_verify(script, monkeypatch, workspace, grants):
 
 def test_routes_are_repaired_after_the_redeploy_for_missing_grants(script, monkeypatch, tmp_path, capsys):
     events = run_verify(script, monkeypatch, tmp_path, [["c_claim.everything: GET only"], []])
-    assert events == ["grants", "grants", "repair_routes", "restart_if_stale", "reachable"]
+    assert events == [
+        "grants",
+        "grants",
+        "repair_routes",
+        "restart_if_stale",
+        "restore ['acme-pay']",
+        "reachable",
+    ]
     assert "verified" in capsys.readouterr().out
 
 
 def test_complete_grants_need_no_redeploy(script, monkeypatch, tmp_path, capsys):
     events = run_verify(script, monkeypatch, tmp_path, [[]])
-    assert events == ["grants", "repair_routes", "restart_if_stale", "reachable"]
+    assert events == ["grants", "repair_routes", "restart_if_stale", "restore ['acme-pay']", "reachable"]
     output = capsys.readouterr().out
     assert "Redeployed" not in output and "verified" in output
+
+
+def test_payment_integration_keys_come_from_the_descriptor(script, tmp_path):
+    project = tmp_path / "liferay" / "client-extensions" / NAME
+    project.mkdir(parents=True)
+    (project / "client-extension.yaml").write_text(
+        "acme-claims-oaua:\n"
+        "    type: oAuthApplicationUserAgent\n"
+        "acme-claims-pay:\n"
+        "    key: acme-pay\n"
+        "    oAuth2ApplicationExternalReferenceCode: acme-claims-oaua\n"
+        "    paymentIntegrationType: 3\n"
+        "    type: commercePaymentIntegration\n",
+        encoding="utf-8",
+    )
+    assert script.payment_integration_keys(tmp_path, project) == {"acme-pay"}
+
+
+def test_a_payment_method_no_catalog_lists_is_reported_not_claimed(script, monkeypatch, tmp_path, capsys):
+    # The microservice is built before the catalog: nothing was checked, so "on their channels" would be false.
+    monkeypatch.setattr(script, "Liferay", lambda: None)
+    monkeypatch.setattr(script.commerce, "restore_payment_methods", lambda liferay, workspace, keys: ([], []))
+    assert script.restore_payment_methods(tmp_path, {"acme-pay"}) == []
+    output = capsys.readouterr().out
+    assert "no catalog file under liferay/commerce lists payment method 'acme-pay'" in output
+    assert "on their channels" not in output

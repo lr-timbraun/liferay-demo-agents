@@ -163,6 +163,7 @@ Liferay Commerce orders are the system object `L_COMMERCE_ORDER`, so a microserv
 - **Don't use `onAfterAdd` for "an order was placed":** it fires when a cart is created, before its items, with total `0` and a generated ERC. Use `liferay/commerce_order_status` and check `orderStatus`.
 - **`onAfterAdd`/`onAfterUpdate` on an order carry no `objectEntry`:** the order is `modelCommerceOrder` (and `originalCommerceOrder` on an update), with the internal field names. `liferay.own_update` (Java: `LoopGuard.ownUpdate`) needs `objectEntry` and always answers no for an order; a handler on `onAfterUpdate` that writes the order compares `modelCommerceOrder` with `originalCommerceOrder` itself.
 - **Write back** with the order admin API and the scope `Liferay.Headless.Commerce.Admin.Order.everything`. A write of other fields (a `PATCH` of `printedNote`) fires `onAfterUpdate`, never the two commerce triggers, so a handler on them does not call itself.
+- **A buyer's token cannot write the order:** at checkout the token is the buyer's, and a buyer may read a placed order through the order admin API but not change it (HTTP 403 for `paymentStatus` and for `printedNote` alike). A payment provider confirms a payment as a [payment integration](#payment-integrations), never through an order action.
 
 ```yaml
 northwind-order-actions-payment:
@@ -281,6 +282,26 @@ const estimate = await client.fetch('/claims/estimate?amount=12500');
 
 Details (the client's errors, the bundle setting): the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md), "Custom element → microservice". Checked on Liferay 2026.Q4.3 with both templates, as a signed-in user who is not an administrator.
 
+## Payment integrations
+
+A microservice can be a commerce payment method: a `commercePaymentIntegration` entry makes it one, and Liferay calls it while the buyer pays an order (the order's payment URL, `/o/commerce-payment`). It is the way to demo a payment provider; the provider is a mock (see [External services](#external-services)). The pattern with its catalog and custom element: catalog-management, [FEE_PAYMENT_GUIDE.md](../../catalog-management/references/FEE_PAYMENT_GUIDE.md).
+
+```yaml
+northwind-fee-payments-provider:
+    key: northwind-fee-payments-provider
+    name: Northwind Pay
+    oAuth2ApplicationExternalReferenceCode: northwind-fee-payments-oaua
+    paymentIntegrationType: 3
+    type: commercePaymentIntegration
+```
+
+- **Routes:** Liferay POSTs to `/set-up-payment`, `/authorize`, `/capture`, `/cancel` and `/refund` at the OAuth application's home page URL, with a JWT (`liferay.verify`). For type `3` (online standard) it calls set-up, authorize and capture one after the other when the buyer opens the payment URL. The body has `commercePaymentEntry` (order id in `classPK`, `amount`, `currencyCode`, `callbackURL`), `httpServletRequestParameterMap` and `typeSettings`.
+- **Answer** `paymentStatus` (`18` created, `2` authorized, `0` completed, `8` cancelled, `17` refunded, `4` failed) and, from `/authorize`, a `transactionCode`; Liferay stores both on the payment entry and the order (`paymentStatus`, `transactionId`). Other fields it reads: `redirectURL`, `errorMessages`, `note`.
+- **Address:** Liferay calls the home page URL itself, from its container, so the deploy script gives the application a payment integration uses the container's address (`http://<ldm project>-<LCP id>:<port>`) instead of the public one. That application then serves no custom element; give custom routes their own project.
+- **The channel's payment method:** `key` is the `engine` of the catalog file's `channel.paymentMethods` entry. Deploy the microservice before the catalog that lists it.
+- **Liferay deletes the payment method from every channel** whenever the integration is deactivated: on each shutdown and each redeploy of a changed zip (#393). The deploy script and `--verify` put it back from the workspace's catalog files (`liferay/commerce/*/catalog.json`) and print `restored payment method ...`; a channel that is not deployed yet is skipped.
+- Checked on Liferay 2026.Q4.3: a buyer paid a fee order through the payment URL; the service logged set-up, authorize and capture, and the order read back with payment status `0` and the transaction code.
+
 ## External services
 
 Demos must not depend on third-party systems: mock external calls inside the service (a fixed, realistic response) unless the spec names a public endpoint that needs no credentials. Secrets never go into the project; when one is unavoidable, read it from an environment variable named in the spec. <!-- skill-rule liferay-microservices.mock-external --> <!-- skill-rule liferay-microservices.no-secrets -->
@@ -323,6 +344,8 @@ python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<pro
 ```
 
 This is the scope grant race described in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md). When Liferay starts, it registers each client extension's OAuth application again. If that runs before an object's REST application is up, the application keeps only some of that object's methods (for example GET without PATCH): every action that writes the object then fails with 403, while Liferay reports healthy. `--verify` builds nothing: it checks that Liferay reaches the service and that every scope is granted, and when grants are missing it redeploys the zip and waits until they are back. It repairs the routes and restarts a stale container only after that, because the redeploy makes Liferay write the routes again, and checks reachability last. The preflight (run by `/lda:resume`) lists projects that need it. Entries saved while the service was unreachable stay pending at their workflow action node; saving them again does not restart them.
+
+`--verify` also puts back the channel payment methods of the project's payment integrations, which Liferay deletes on every shutdown ([Payment integrations](#payment-integrations)).
 
 `--verify` also repairs the routes LDM breaks on Liferay 2026.Q4 and restarts the service when its container stopped or started before its routes changed (see [LDM workarounds](#ldm-workarounds)). After `ldm run` this concerns every Spring Boot microservice of the LDM project, not only the one just deployed: the preflight checks each microservice's container (stopped, unhealthy, `:8080` in the routes, a Spring Boot service started before its routes changed) and names the `--verify` command for each one that needs it.
 
