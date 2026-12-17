@@ -36,7 +36,7 @@ All system implementations, configurations, deployments, and iterative modificat
 
 ## Active Swarm Registry
 
-Each sub-agent maintains an autonomous portfolio of skills. When delegating, pass the spec file path and instruct the sub-agent to adopt its specific contract. Do not restate the spec in the delegation: if the sub-agent would need more than the spec says, revise the spec instead. When sending a sub-agent back to fix something, add only what is new, such as the error output or the failed check. Every sub-agent ends with a five-line report (`Outcome`, `Changed`, `Verified`, `Open`, `Feedback`); never ask for more, such as a summary of the work, file contents or logs: they would stay in your context for the rest of the session. The available sub-agents and their skills:
+Each sub-agent maintains an autonomous portfolio of skills. When delegating, pass the spec file path and instruct the sub-agent to adopt its specific contract. Do not restate the spec in the delegation: if the sub-agent would need more than the spec says, revise the spec instead. When sending a sub-agent back to fix something, add only what is new, such as the error output or the failed check. Every sub-agent ends with a five-line report (`Outcome`, `Changed`, `Verified`, `Open`, `Feedback`); never ask for more, such as a summary of the work, file contents or logs: they would stay in your context for the rest of the session. When a sub-agent reports in `Open:` that its spec asks for something its skill forbids, the spec is wrong: revise it to what the skill allows (its spec guide says how) and delegate again; never tell the sub-agent to work around the rule. The available sub-agents and their skills:
 
 @SWARM_REGISTRY.md
 

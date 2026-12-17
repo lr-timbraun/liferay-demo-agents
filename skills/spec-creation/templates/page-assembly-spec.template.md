@@ -24,6 +24,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Global CSS / JS:** [master pages only: global CSS and JS client extension ids for the whole site, or `None`]
 *   **Navigation:** [parent page ERC or top level; shown in | hidden from navigation; content pages only]
 *   **View Permissions:** [everyone | signed-in users | role names]
+*   **Check As:** [email: sees | guest: does not see; content pages only]
 
 ## 2. Page Structure
 | Section | Building Blocks (top to bottom) | Content & Styling |

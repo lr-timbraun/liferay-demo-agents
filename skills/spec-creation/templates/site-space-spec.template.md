@@ -33,7 +33,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Description:** [en-US: ...; de-DE: ...]
 *   **Languages:** [default en-US; available en-US, de-DE]
 *   **Created Here:** [yes | connect only]
-*   **Public:** [yes: guests see all its content, including content created during the demo | no]
+*   **Public:** [yes: guests see all its content, including content created during the demo | no | - for a connect only Space]
 
 | Connected Site ERC | Searchable |
 | :--- | :--- |

@@ -23,18 +23,19 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 2. Fields
 | Field Name | Label | Type | Required | Translated | Title |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [headline] | [Headline] | [text] | [yes] | [yes] | [yes] |
+| [headline] | [Headline] | [text (always text for the title)] | [yes] | [yes] | [yes] |
 
 ## 3. Content Items
 | Item ERC | URL Title | [field name] (per language if needed) | [field name] | Categories / Tags |
 | :--- | :--- | :--- | :--- | :--- |
-| [item-erc] | [new-plant-opens, or `None`] | [value] | [value] | [CATEGORY_ERC; tag] |
+| [item-erc] | [new-plant-opens, or `None`] | [value] | [value] | [CATEGORY_ERC of this Space; tag] |
 
-*   **Image Files:** [per item: file name, and source in `liferay/input/` or a description to generate it; or `None`]
+*   **Image Files:** [per item: file name (jpg, jpeg, png, webp, gif or svg), and source in `liferay/input/` or a description to generate it; or `None`]
 *   **Item Files (file types):** [per item: file name, and source in `liferay/input/` or a description to write it; or `None`]
 
 ## 4. Visibility
 *   **Guest View:** [yes: visitors who are not signed in see the items | no: signed-in users only]
+*   **Check As:** [user@domain: sees; guest: does not see]
 
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "at least 3 entries with status Overdue", or `None`]

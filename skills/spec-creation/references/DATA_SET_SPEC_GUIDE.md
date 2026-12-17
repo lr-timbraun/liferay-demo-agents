@@ -20,7 +20,7 @@ Name the file after the data set: `liferay/specs/data-sets/<slug>-spec.md`. The 
 ### 2. REST Source
 *   **Source:** one of
     *   an object: its ERC, and for a site-scoped object the site whose entries it shows;
-    *   CMS content: the content structure ERC and the Space ERC; the data set shows the approved items. Add `drafts` only for a data set editors use to see drafts (signed-in users only, never guests);
+    *   CMS content: the content structure ERC and the Space ERC; the data set shows the approved items. Add `drafts` only for a data set editors use to see drafts (signed-in users only, never guests). One data set reads one list: when guests need the approved items and editors their drafts, plan two data sets;
     *   a headless endpoint: REST application (module path, e.g. `/headless-admin-user`), REST endpoint (versioned collection path, e.g. `/v1.0/accounts`) and REST schema (e.g. `Account`).
 *   **Fixed Query Parameters:** parameters always added to the request, e.g. `filter=state eq 'open'` to show only open tickets, or `None`. They may use the tokens `{siteId}`, `{scopeKey}`, `{userId}` and `{userExternalReferenceCode}`.
 
@@ -30,12 +30,12 @@ One row per mode the data set offers: `table`, `list` or `cards`, and which one 
 *   **List and Cards:** the field shown in each slot: `title`, `description`, `image` (an image URL or attachment field) and `symbol` (a Lexicon icon field). Leave unused slots `-`.
 
 ### 4. Table Columns
-One row per column, in display order: field name (case-sensitive, as the REST source returns it; picklist fields as `<field>.name` for the label or `<field>.key` for the key; related fields as `<relationshipName>.<field>`), label per language, renderer, and sortable.
+One row per column, in display order: field name (case-sensitive, as the REST source returns it; picklist fields as `<field>.name` for the label or `<field>.key` for the key; related fields as `<relationshipName>.<field>`), label per language, renderer, and sortable. Each field appears in at most one column.
 *   **Renderers:** `default` (plain text or number), `label` (badge, for picklists and states), `status` (workflow status badge), `date`, `dateTime`, `boolean`, `link`, `image`, `actionLink` (the value opens the first item action), or a client extension renderer by its id.
 *   **Sortable:** only direct fields; related and picklist sub-fields (`<field>.name`) are never sortable.
 
 ### 5. Filters
-One row per filter, in display order:
+One row per filter, in display order, with at most one filter per field:
 *   **Selection:** field name, label per language, values from a picklist (picklist ERC) or from a related object (its ERC and the field shown as the option label; the field is the relationship's `r_<relationship>_c_<object>ERC` field), and single or multiple choice. Visitors can switch a selection to exclude themselves.
 *   **Date range:** date or date-time field and label per language.
 
@@ -47,9 +47,9 @@ One row per filter, in display order:
 
 ### 7. Actions
 *   **Item Actions:** one row per action in the item's action menu, in order: label per language, icon (Lexicon icon name), type, URL, permission key, and messages.
-    *   **Type:** `link` (opens the URL), `modal` (opens it in a modal) or `sidePanel` (opens it in a side panel).
-    *   **URL:** written out in full; `{fieldName}` is replaced with the item's value, e.g. `/web/acme/tickets/{friendlyUrlPath}` opens the item's display page, `/o/c/supporttickets/{id}` deletes it.
-    *   **Permission Key:** the item action that must be present for the user (`get`, `update`, `delete`, `permissions`), or `None` to always show it.
+    *   **Type:** `link` (opens the URL), `modal` (opens it in a modal) or `sidePanel` (opens it in a side panel). An action only opens a URL: a data set cannot delete or change items.
+    *   **URL:** written out in full; `{fieldName}` is replaced with the item's value, for top-level fields only (`{id}`, `{friendlyUrlPath}`, `{externalReferenceCode}`). An object entry's display page is `/web/<site>/<URL separator>/{friendlyUrlPath}`, a CMS item's `/web/<site>/<URL separator>/<space friendly URL>/{friendlyUrlPath}`, e.g. `/web/acme/news/acme-newsroom/{friendlyUrlPath}`.
+    *   **Permission Key:** the item action that must be present for the user (`get`, `update`, `delete`), or `None` to always show it.
     *   **Confirmation:** a confirmation question per language, or `None`.
 *   **Creation Actions:** one row per button in the add menu: label per language, icon, type (`link`, `modal`, `sidePanel`), URL, and permission key (`create` shows it only to users who may add items).
 

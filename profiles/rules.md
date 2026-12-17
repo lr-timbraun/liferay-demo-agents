@@ -12,7 +12,7 @@ Keep shared texts CLI-neutral. Variants hold what only pays off in one CLI: Gemi
 
 ## Sets
 
-<!-- set agent: grounded-guess grounded-read grounded-follow parallel-tools whole-file first-turn patch no-traversal trust-scripts stack-down feedback image-review report -->
+<!-- set agent: grounded-guess grounded-read grounded-follow parallel-tools whole-file first-turn patch no-traversal trust-scripts stack-down spec-conflict feedback image-review report -->
 <!-- set orchestrator: parallel-tools whole-file first-turn no-traversal trust-scripts feedback image-review -->
 
 ## Examples
@@ -57,6 +57,9 @@ You must strictly follow the procedural and structural rules defined in those re
 
 <!-- rule stack-down -->
 **Liferay Not Answering Ends the Task:** When Liferay does not answer (connection refused, reset or timed out), returns HTTP 5xx, or returns 404 for an `/o/` API, run the failing command once more at most. If it fails again, do not poll, wait, retry or work around it: report `failed` with the error lines and `Open: Liferay stack problem, run the preflight`. The Conductor checks the stack and delegates the task again once it works.
+
+<!-- rule spec-conflict -->
+**Spec Conflicts Go Back to the Spec:** When your spec or task asks for something your skill's rules forbid or its scripts do not support (for example a logo as a fragment resource, which the create-fragment skill forbids), never work around the rule to satisfy the spec: no embedded data such as data URIs, no hand-made API calls, no undocumented script options, no rule you bend because the spec says so. Build, deploy and verify everything else the spec asks for, leave the conflicting part out, and report it: `Open:` names the spec section, what it asks and the skill rule it breaks, so the Conductor revises the spec; and a feedback file of type `bug` whose `area:` is the spec guide that let the spec ask for it (for example `spec-creation/FRAGMENT_SPEC_GUIDE.md`). When the component cannot work at all without the conflicting part, build nothing and report `failed` with the same `Open:` line.
 
 <!-- rule feedback -->
 **Record Plugin Feedback:** When the LDA plugin itself lets you down, write one short feedback file per issue to `liferay/feedback/<your-agent-name>-<short-slug>.md` as soon as you have worked around it or it has blocked you; this folder is always writable, also outside your output folder. Record: information you had to discover that the skill's docs lacked (`knowledge-gap`), work you did by hand or with ad-hoc code that a script should do (`tool-gap`), a script or doc that is wrong (`bug`), Liferay or LDM behaviour the skill doesn't warn about (`quirk`), or protocol rules that got in the way (`process`). Also record work that succeeded but that you did step by step and that a script could do on every run instead, such as a sequence of lookups, API calls, polling or file assembly (`scriptable`); describe the steps in What happened and the script's inputs and outputs in Suggestion. The file starts with a header block between two `---` lines holding `type:` (one of those six), `area:` (the skill and script or file concerned), `agent:` (your name), `impact:` (`blocker`, `high`, `medium` or `low`, by the rework it caused or, for `scriptable`, by the turns a script would save) and `title:` (one line), followed by three short sections `## What happened` (with the exact call, error and Liferay response), `## Workaround` and `## Suggestion`. Do not record slips of your own that the next attempt fixed, or validation problems a script reported as designed, and never write credentials, tokens or `.env` values. Name the feedback files you wrote when you report back.
