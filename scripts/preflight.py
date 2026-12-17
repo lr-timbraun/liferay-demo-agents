@@ -10,7 +10,7 @@ Run it from the workspace root after Liferay has booted: at /lda:init and /lda:a
 Liferay does not answer. It reports the Liferay version and warns, without failing, when LDA does not support it
 (COMPATIBILITY.md). It fails when LDM is older than LDA needs and warns when it is newer than the version LDA was
 tested with, and warns when a newer LDA is published (or the check could not run). It checks the admin login, every required feature flag (read from the page's Liferay.FeatureFlags, so it
-proves the flag is active, not only written), the fragment propagation configuration, the APIs the scripts use, search, the available languages, and for each microservice its container
+proves the flag is active, not only written), the fragment propagation configuration, the APIs the scripts use, search (and the search container's clause limit, which LDM sets too low), the available languages, and for each microservice its container
 (stopped, unhealthy or holding routes from before Liferay's start) and OAuth scope grants (which Liferay can drop when
 it starts). It changes nothing.
 Exit code 0: ready. Exit code 1: something is missing; each problem names its fix.
@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import env, ldm, ldm_version, liferay_version, microservices
+from lda import env, ldm, ldm_version, liferay_version, microservices, search_engine
 from lda import version as lda_version
 from lda.requirements import OPTIONAL_FLAGS, OSGI_CONFIGS, REQUIRED_APIS, REQUIRED_FLAGS
 from lda.rest import Liferay
@@ -151,6 +151,16 @@ def main():
         status, found = liferay.get(f"/o/headless-admin-user/v1.0/user-accounts?search={local}&pageSize=1")
         if status == 200 and (found or {}).get("totalCount", 0) > 0:
             print("  ok    search")
+            # LDM's search container allows so few clauses that searches of everyone but administrators fail (#356).
+            clause_state, clause_message = search_engine.check()
+            if clause_state == "low":
+                engine_script = Path(__file__).resolve().parents[1] / "lib" / "lda" / "search_engine.py"
+                problems.append(
+                    f'{clause_message}. Repair: python "{engine_script}" --repair (restarts the search container '
+                    "that every LDM project shares)"
+                )
+            else:
+                print(f"  {'ok  ' if clause_state == 'ok' else 'info'}  {clause_message}")
         else:
             problems.append(
                 f"search does not answer (HTTP {status}, no hits for the admin user): check the search container, "
