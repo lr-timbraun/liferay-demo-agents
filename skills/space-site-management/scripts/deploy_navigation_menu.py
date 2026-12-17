@@ -22,6 +22,7 @@ SITE_API = "/o/headless-admin-site/v1.0/sites"
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
 PRODUCTS = "/o/headless-commerce-admin-catalog/v1.0/products"
 PRODUCT_CLASS = "com.liferay.commerce.product.model.CPDefinition"
+TAXONOMY = "/o/headless-admin-taxonomy/v1.0"
 ERC = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
 ROLES = {"primary": "Primary", "secondary": "Secondary", "social": "Social", "none": None}
@@ -31,9 +32,12 @@ ITEM_KEYS = {
     "submenu": {"type", "erc", "label", "children"},
     "content": {"type", "erc", "structure", "object", "item", "space", "site", "label", "children"},
     "product": {"type", "erc", "product", "label", "children"},
+    "productCategory": {"type", "erc", "category", "label", "children"},
 }
-# Category and vocabulary items save, but with taxonomy in Spaces their links answer 404 (verified on 2026.Q4.3).
-NO_TAXONOMY_ITEMS = {"category", "vocabulary", "productCategory"}
+# Category and vocabulary items of Space (or CMS group) taxonomy save, but their links answer 404: Liferay looks the
+# category page up in the site or the company, never in a Space (verified on 2026.Q4.3). Product categories live in
+# the Global site (catalog-management's categories.json, #392), where the channel's category page opens them.
+NO_TAXONOMY_ITEMS = {"category", "vocabulary"}
 
 
 def slug(value):
@@ -70,8 +74,9 @@ def validate(data):
             w = f"{where}[{index}]"
             if isinstance(item, dict) and item.get("type") in NO_TAXONOMY_ITEMS:
                 p.append(
-                    f"{w}: [space-site-management.menu-no-vocabulary-items] categories and vocabularies cannot be menu items: with taxonomy "
-                    "in Spaces their links lead nowhere; link a page that lists the category's products or content instead"
+                    f"{w}: [space-site-management.menu-no-vocabulary-items] categories and vocabularies of Space taxonomy cannot be menu items: "
+                    "their links lead nowhere; link a page that lists the category's content instead, or use a 'productCategory' item for a "
+                    "commerce product category"
                 )
                 continue
             if not isinstance(item, dict) or item.get("type") not in ITEM_KEYS:
@@ -83,7 +88,7 @@ def validate(data):
                     p.append(f"{w}: unknown property '{key}' for a {kind} item (allowed: {sorted(ITEM_KEYS[kind])})")
             if "erc" in item and not (isinstance(item["erc"], str) and ERC.match(item["erc"])):
                 p.append(f"{w}.erc: letters, digits, '_' and '-'")
-            if kind not in ("page", "product") and not label_ok(item.get("label")):
+            if kind not in ("page", "product", "productCategory") and not label_ok(item.get("label")):
                 p.append(f'{w}.label: required (a string or a map such as {{"en-US": "..."}})')
             if "label" in item and not label_ok(item["label"]):
                 p.append(f"{w}.label: must be a string or a map of translations")
@@ -91,6 +96,8 @@ def validate(data):
                 p.append(f"{w}.page: the page ERC is required")
             if kind == "product" and not isinstance(item.get("product"), str):
                 p.append(f"{w}.product: the product ERC is required")  # builder-only
+            if kind == "productCategory" and not isinstance(item.get("category"), str):
+                p.append(f"{w}.category: the product category ERC is required")  # builder-only
             # Targets inside Liferay are 'page' or 'content' items (references survive renamed pages and new hosts)
             if kind == "url" and not (
                 isinstance(item.get("url"), str) and re.match(r"^(https?://|mailto:|tel:)", item["url"])
@@ -132,6 +139,7 @@ def item_erc(menu_erc, item):
     name = (
         item.get("page")
         or item.get("product")
+        or item.get("category")
         or item.get("item")
         or item.get("url")
         or (
@@ -141,6 +149,30 @@ def item_erc(menu_erc, item):
         )
     )
     return f"{menu_erc}_{slug(name)}"[:75]
+
+
+def item_types(items):
+    found = {}
+    for item in items or []:
+        found[item.get("externalReferenceCode")] = item.get("type")
+        found.update(item_types(item.get("navigationMenuItems")))
+    return found
+
+
+def retyped(stored, sent):
+    """The ERCs of items that are stored with another type than the file now gives them."""
+    old = item_types(stored)
+    return {erc for erc, kind in item_types(sent).items() if erc in old and old[erc] != kind}
+
+
+def without(items, ercs):
+    return [
+        dict(item, navigationMenuItems=without(item.get("navigationMenuItems"), ercs))
+        if item.get("navigationMenuItems")
+        else item
+        for item in items
+        if item.get("externalReferenceCode") not in ercs
+    ]
 
 
 def i18n(value):
@@ -239,9 +271,35 @@ class Deployer:
                 },
             )
             self.products = True
+        elif kind == "productCategory":
+            site = self.global_site()
+            category = self.require(
+                f"{TAXONOMY}/sites/{site['id']}/taxonomy-categories/by-external-reference-code/{quote(item['category'])}",
+                f"product category '{item['category']}' (catalog-management's categories.json, in the Global site)",
+            )
+            # Liferay's own category item links the category's display page template (/v/<vocabulary>/<category>),
+            # which answers 404 for a product category (2026.Q4.3). The storefront opens it at the commerce
+            # category URL, /g/<category> (Liferay's default separator), on the channel's category page; the item
+            # links that path in this site.
+            if not item.get("label"):
+                entry["name_i18n"] = {"en_US": category.get("name") or item["category"]}
+                entry["useCustomName"] = True
+            entry.update(
+                type="url",
+                navigationMenuItemSettings={
+                    "url": f"/web{self.site_path()}/g/{category['friendlyUrlPath']}",
+                    "useNewTab": False,
+                },
+            )
         if item.get("children"):
             entry["navigationMenuItems"] = [self.build(child) for child in item["children"]]
         return entry
+
+    def global_site(self):
+        return self.require("/o/headless-admin-user/v1.0/sites/by-friendly-url-path/global", "the Global site")
+
+    def site_path(self):
+        return self.require(f"{SITE_API}/{quote(self.data['site'])}", f"site '{self.data['site']}'")["friendlyUrlPath"]
 
     def check_product_display_page(self):
         """Liferay links a product item only when the site has a default display page template for products."""
@@ -270,6 +328,18 @@ class Deployer:
         if role:
             body["navigationType"] = role
         self.path = f"{SITE_API}/{quote(d['site'])}/navigation-menus/{quote(d['erc'])}"
+        # Liferay updates a stored item by its ERC but keeps its type (2026.Q4.3): an item whose type changed is
+        # removed by a first PUT without it, so that the second PUT creates it anew.
+        status, stored = self.liferay.get(self.path)
+        changed = retyped(stored.get("navigationMenuItems"), body["navigationMenuItems"]) if status == 200 else set()
+        if changed:
+            first = dict(body, navigationMenuItems=without(body["navigationMenuItems"], changed))
+            status, saved = self.liferay.request("PUT", self.path, first)
+            if status not in (200, 201):
+                sys.exit(
+                    f"Error: Liferay rejected navigation menu '{d['erc']}' (HTTP {status}): {error_text(saved)}"
+                )  # builder-only
+            print(f"{len(changed)} items of navigation menu '{d['erc']}' change their type and are created anew.")
         status, saved = self.liferay.request("PUT", self.path, body)
         if status not in (200, 201):
             sys.exit(f"Error: Liferay rejected navigation menu '{d['erc']}' (HTTP {status}): {error_text(saved)}")

@@ -1,0 +1,16 @@
+{
+  "defaultLanguage": "en-US",
+  "vocabulary": {
+    "erc": "EVERFLOW_PRODUCT_CATEGORIES",
+    "name": {"en-US": "Product Categories", "de-DE": "Produktkategorien"},
+    "description": {"en-US": "Industries and product families of the Everflow catalog."}
+  },
+  "categories": [
+    {"erc": "EVERFLOW_CAT_INDUSTRY", "name": {"en-US": "Industries", "de-DE": "Branchen"}},
+    {"erc": "EVERFLOW_CAT_WATER", "parent": "EVERFLOW_CAT_INDUSTRY", "name": {"en-US": "Water Treatment", "de-DE": "Wasseraufbereitung"}},
+    {"erc": "EVERFLOW_CAT_CHEMICAL", "parent": "EVERFLOW_CAT_INDUSTRY", "name": {"en-US": "Chemical Processing", "de-DE": "Chemische Industrie"}},
+    {"erc": "EVERFLOW_CAT_VALVES", "name": {"en-US": "Valves", "de-DE": "Ventile"}, "description": {"en-US": "Ball, gate and check valves."}},
+    {"erc": "EVERFLOW_CAT_SEALS", "name": {"en-US": "Seals", "de-DE": "Dichtungen"}}
+  ],
+  "guestView": true
+}
