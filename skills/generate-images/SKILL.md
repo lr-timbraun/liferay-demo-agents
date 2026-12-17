@@ -29,9 +29,9 @@ python "<skill_dir>/scripts/images.py" generate --out <path>.jpg --prompt "<what
 - **Always give both** `--prompt` and `--query`. The prompt is for generators, the query for stock photos. When the chosen provider fails (quota, a rejected key), the script falls back to stock photos with your query and prints `Fallback:`.
 - **Prompt:** describe the subject, setting, light and style the spec asks for, consistent with the demo's other images; say "no text, no logos, no watermarks".
 - **Query:** a few concrete nouns ("modern office team meeting", "stainless steel valve"); stock search does not understand long sentences.
-- **Aspect and size:** `--aspect` takes W:H (`16:9` heroes and banners, `1:1` products and portraits, `4:3` cards); the image is cropped to it, centered. `--size 1K` (long edge 1600 px) fits almost every slot; use `2K` (2400 px) only for full-width heroes.
+- **Aspect and size:** `--aspect` takes W:H (`16:9` heroes and banners, `1:1` products and portraits, `4:3` cards); the image is cropped to it, keeping the center of wide images and the top of tall ones. `--size 1K` (long edge 1600 px) fits almost every slot; use `2K` (2400 px) only for full-width heroes.
 - **Output:** a compressed JPEG at `--out`, saved where the deploying skill expects it (next to the content, catalog or users file), and a source record in `liferay/image-sources/<path>.json` (provider, model or page, creator, license). Don't write files next to the image yourself: fragment folders are deployed with every file in them.
-- **Another stock result:** when a stock photo fails the review, run the same command with `--pick 2` (then 3, ...) or a better query.
+- **Another stock result:** when a stock photo fails the review, run the same command with `--pick 2` (then 3, ...) or a better query. Stock results that are too small once cropped (under 800 px on the long edge) are skipped. Openverse has few usable photos of people: when it is the source and portraits keep failing the review, report it to the orchestrator instead of trying more than five results.
 
 `python "<skill_dir>/scripts/images.py" --check` shows which providers work and which one is chosen; it generates nothing.
 

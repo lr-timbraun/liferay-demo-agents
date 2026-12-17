@@ -29,7 +29,7 @@ def show():
             value, home = settings.display_value(setting)
             mode = "managed by LDA" if setting.read_only else ("secret: you add it" if setting.secret else "settable")
             choices = f"; one of {', '.join(setting.choices)}" if setting.choices else ""
-            print(f"  {setting.key:<20} {value:<28} {home}  ({mode}{choices})")
+            print(f"  {setting.key:<20} {value:<36} {home}  ({mode}{choices})")
     return 0
 
 
@@ -78,7 +78,7 @@ def check_images():
     results = images.check_all()
     for name, (state, message) in results.items():
         kind = images.PROVIDERS[name].kind
-        print(f"  {state if state != 'failed' else 'FAIL':<6}{name:<10} {kind:<10} {message}")
+        print(f"  {state if state != 'failed' else 'FAIL':<8}{name:<10} {kind:<10} {message}")
         if state == "failed":
             problems.append(f"image provider {name}: {message}")
     working = [name for name, (state, _) in results.items() if state == "ok"]

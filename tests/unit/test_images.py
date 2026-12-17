@@ -119,3 +119,31 @@ def test_source_path_mirrors_the_image_path(workspace):
     assert images.source_path("liferay/commerce/valves/bv-200.jpg").as_posix() == (
         "liferay/image-sources/commerce/valves/bv-200.jpg.json"
     )
+
+
+def test_stock_results_smaller_than_the_minimum_are_skipped(monkeypatch):
+    files = {"small": png(700, 394), "big1": png(1600, 1000), "big2": png(2000, 1200), "broken": b"<html>"}
+    monkeypatch.setattr(images, "_http", lambda method, url, *a, **k: (200, files[url]))
+    candidates = [(name, {"page": name}) for name in ("small", "broken", "big1", "big2")]
+    assert images._usable(candidates, 1, "q", "16:9")[1] == {"page": "big1"}
+    assert images._usable(candidates, 2, "q", "16:9")[1] == {"page": "big2"}
+    with pytest.raises(images.ProviderError, match="2 smaller than"):
+        images._usable(candidates, 3, "q", "16:9")
+
+
+def test_size_is_checked_after_the_crop():
+    assert images.cropped_edge((683, 1024), "1:1") == 683
+    assert images.cropped_edge((4000, 3000), "16:9") == 4000
+    assert images.cropped_edge((1000, 3000), "16:9") == 1000
+
+
+def test_tall_images_keep_the_top():
+    image = Image.new("RGB", (400, 1000), (0, 0, 0))
+    for y in range(0, 200):
+        for x in range(400):
+            image.putpixel((x, y), (255, 255, 255))
+    out = BytesIO()
+    image.save(out, "PNG")
+    data, size = images.to_jpeg(out.getvalue(), "1:1", "1K")
+    assert size == (400, 400)
+    assert Image.open(BytesIO(data)).getpixel((200, 10))[0] > 200  # the white top survives the crop

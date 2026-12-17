@@ -40,7 +40,7 @@ Init, activate and resume run this section after the preflight. Agents take thei
    - `pixabay` (free key) and `openverse` (no key) find license-free stock photos that need no attribution. Openverse is restricted to CC0 and public domain photos.
 2. Decide by what works:
    - **The chosen provider works** (resume, activate on a workspace that has one): say which one is used and continue. Don't ask again.
-   - **No image generator works:** tell the user, and ask with these options: add a key (name the variables: `GEMINI_API_KEY` for Gemini, `OPENAI_API_KEY` for OpenAI), or use stock photos only (`pixabay` when it works, otherwise `openverse`). If they add a key, wait until they say it is in `.env`, then run step 1 again.
+   - **No image generator works:** tell the user, and ask with these options: add a key (name the variables: `GEMINI_API_KEY` for Gemini, `OPENAI_API_KEY` for OpenAI, `PIXABAY_API_KEY` for Pixabay), or use stock photos only (`pixabay` when it works, otherwise `openverse`). Say that Openverse alone has few usable photos of people, so portraits and team photos may stay unfilled; Pixabay, with a free key, has many more. If they add a key, wait until they say it is in `.env`, then run step 1 again.
    - **Exactly one generator works:** tell the user it will be used, and set it.
    - **More than one generator works:** ask which one to use; mention that both cost money per image.
    - **The chosen provider fails:** show its error and ask: fix the key (then run step 1 again), or choose one of the working providers.

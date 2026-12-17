@@ -25,6 +25,9 @@ STOCK = ["pixabay", "openverse"]
 # Long edge of the final JPEG per size.
 LONG_EDGE = {"1K": 1600, "2K": 2400}
 JPEG_QUALITY = 82
+# Stock photos: the smallest acceptable long edge, and how many search results to download at most.
+MIN_STOCK_EDGE = 800
+MAX_STOCK_DOWNLOADS = 8
 SOURCES_DIR = Path("liferay/image-sources")
 GEMINI_ASPECTS = {"1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"}
 
@@ -250,6 +253,59 @@ def _orientation(aspect):
     return "square" if width == height else ("wide" if width > height else "tall")
 
 
+def _orientation_of(hit):
+    """The orientation of a search result from its width and height, "" when they are unknown."""
+    width, height = hit.get("width") or 0, hit.get("height") or 0
+    if not width or not height:
+        return ""
+    return "square" if abs(width - height) <= 0.05 * max(width, height) else ("wide" if width > height else "tall")
+
+
+def cropped_edge(size, aspect):
+    """The long edge of an image of `size` (width, height) after cropping it to the aspect ratio."""
+    width, height = parse_aspect(aspect)
+    wanted = width / height
+    w, h = size
+    w, h = (h * wanted, h) if w / h > wanted else (w, w / wanted)
+    return round(max(w, h))
+
+
+def _long_edge(data, aspect):
+    """The long edge in pixels of downloaded image bytes once cropped to the aspect ratio, 0 for no image."""
+    from PIL import Image
+
+    try:
+        with Image.open(BytesIO(data)) as image:
+            return cropped_edge(image.size, aspect)
+    except OSError:
+        return 0
+
+
+def _usable(candidates, pick, query, aspect):
+    """Downloads stock search results in order and returns the `pick`-th one that is an image with a long edge of at
+    least MIN_STOCK_EDGE: (bytes, source). Search results often link reduced copies, so the size is checked on the
+    downloaded file, after the crop to the aspect ratio. Tries at most MAX_STOCK_DOWNLOADS files."""
+    found, small, tried = 0, 0, 0
+    for url, source in candidates:
+        if tried >= MAX_STOCK_DOWNLOADS:
+            break
+        tried += 1
+        status, data = _http("GET", url)
+        if status != 200:
+            continue
+        if _long_edge(data, aspect) < MIN_STOCK_EDGE:
+            small += 1
+            continue
+        found += 1
+        if found == pick:
+            return data, source
+    raise ProviderError(  # builder-only
+        f"no usable result {pick} for '{query}' ({tried} downloaded, {small} smaller than {MIN_STOCK_EDGE} px "
+        f"once cropped to {aspect}): "
+        "try other search words"
+    )
+
+
 class Pixabay(Provider):
     """Pixabay Content License: free to use without attribution; images are downloaded, never hotlinked."""
 
@@ -282,23 +338,20 @@ class Pixabay(Provider):
         status, raw = self._search(request.query, request.aspect)
         if status != 200:
             raise ProviderError(_error_text(status, raw, self.key()))
-        hits = _json(raw).get("hits", [])
-        if len(hits) < request.pick:
-            raise ProviderError(f"only {len(hits)} result(s) for '{request.query}'")  # builder-only
-        hit = hits[request.pick - 1]
-        status, data = _http("GET", hit["largeImageURL"])
-        if status != 200:
-            raise ProviderError(f"download failed ({_error_text(status, data)})")  # builder-only
-        return Result(
-            data,
-            {
-                "provider": self.name,
-                "query": request.query,
-                "page": hit.get("pageURL", ""),
-                "creator": hit.get("user", ""),
-                "license": "Pixabay Content License (no attribution required)",
-            },
-        )
+        candidates = [
+            (
+                hit["largeImageURL"],
+                {
+                    "provider": self.name,
+                    "query": request.query,
+                    "page": hit.get("pageURL", ""),
+                    "creator": hit.get("user", ""),
+                    "license": "Pixabay Content License (no attribution required)",
+                },
+            )
+            for hit in _json(raw).get("hits", [])
+        ]
+        return Result(*_usable(candidates, request.pick, request.query, request.aspect))
 
 
 class Openverse(Provider):
@@ -311,8 +364,6 @@ class Openverse(Provider):
         params = {
             "q": query[:200],
             "license": "cc0,pdm",
-            "category": "photograph",
-            "aspect_ratio": _orientation(aspect),
             "page_size": page_size,
         }
         return _http("GET", f"{self.base}?{urllib.parse.urlencode(params)}", timeout=timeout)
@@ -327,26 +378,28 @@ class Openverse(Provider):
         status, raw = self._search(request.query, request.aspect)
         if status != 200:
             raise ProviderError(_error_text(status, raw))
-        results = [r for r in _json(raw).get("results", []) if not r.get("mature")]
-        if len(results) < request.pick:
-            raise ProviderError(f"only {len(results)} result(s) for '{request.query}'")  # builder-only
-        hit = results[request.pick - 1]
-        status, data = _http("GET", hit["url"])
-        if status != 200:
-            raise ProviderError(f"download failed ({_error_text(status, data)})")  # builder-only
-        license_name = (
-            "public domain" if hit.get("license") == "pdm" else f"CC0 {hit.get('license_version', '')}".strip()
-        )
-        return Result(
-            data,
-            {
+        candidates = []
+        for hit in _json(raw).get("results", []):
+            # Illustrations and cut-outs (PNG with transparency) are no photos; many results have no category at all.
+            if hit.get("mature") or hit.get("category") not in (None, "photograph"):
+                continue
+            if (hit.get("filetype") or "").lower() in ("png", "svg", "gif"):
+                continue
+            version = hit.get("license_version", "")
+            license_name = "public domain" if hit.get("license") == "pdm" else f"CC0 {version}".strip()
+            source = {
                 "provider": self.name,
                 "query": request.query,
                 "page": hit.get("foreign_landing_url", ""),
                 "creator": hit.get("creator") or "",
                 "license": f"{license_name} (no attribution required)",
-            },
-        )
+            }
+            candidates.append((hit["url"], source, _orientation_of(hit) == _orientation(request.aspect)))
+        # The search does not filter by aspect ratio (too few results would be left); the image is cropped anyway,
+        # and results whose orientation already matches come first.
+        candidates.sort(key=lambda candidate: not candidate[2])
+        candidates = [(url, source) for url, source, _ in candidates]
+        return Result(*_usable(candidates, request.pick, request.query, request.aspect))
 
 
 PROVIDERS = {provider.name: provider for provider in (Gemini(), OpenAI(), Pixabay(), Openverse())}
@@ -390,9 +443,9 @@ def to_jpeg(data, aspect, size):
         new_width = round(image.height * wanted)
         left = (image.width - new_width) // 2
         image = image.crop((left, 0, left + new_width, image.height))
-    elif current < wanted:  # too tall: cut top and bottom
+    elif current < wanted:  # too tall: cut mostly from the bottom, where faces and heads rarely are
         new_height = round(image.width / wanted)
-        top = (image.height - new_height) // 2
+        top = (image.height - new_height) // 4
         image = image.crop((0, top, image.width, top + new_height))
     target = target_size(aspect, size)
     if image.width > target[0]:

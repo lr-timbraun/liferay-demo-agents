@@ -27,15 +27,15 @@ One generator is never tried in place of another: each call costs money on the u
 ## pixabay (stock photos)
 
 - Key: `PIXABAY_API_KEY` (free with a Pixabay account; shown on the API documentation page when signed in).
-- Search: `GET https://pixabay.com/api/` with `q`, `image_type=photo`, `orientation`, `safesearch=true`. The script downloads `largeImageURL` (up to 1280 px), because Pixabay forbids hotlinking its URLs.
+- Search: `GET https://pixabay.com/api/` with `q`, `image_type=photo`, `orientation`, `safesearch=true`. The script downloads `largeImageURL` (up to 1280 px), because Pixabay forbids hotlinking its URLs, and skips results that are too small once cropped.
 - License: Pixabay Content License. Use is free, without attribution. Don't sell or redistribute the images on their own, and don't use them in a misleading way or as a trademark.
 - Limit: 100 requests a minute per key; a rejected key answers HTTP 400.
 
 ## openverse (stock photos, no key)
 
-- Search: `GET https://api.openverse.org/v1/images/` with `q`, `license=cc0,pdm`, `category=photograph`, `aspect_ratio` (`wide`, `tall`, `square`). Only CC0 and public domain photos are returned, so no attribution is needed. Mature results are skipped.
+- Search: `GET https://api.openverse.org/v1/images/` with `q` and `license=cc0,pdm`, so only CC0 and public domain photos come back and no attribution is needed. Mature results, illustrations and PNG, SVG and GIF files (mostly cut-outs) are skipped. The search does not filter by aspect ratio or size: Openverse knows them for too few images. Results whose orientation matches come first, and every download is checked after the crop.
 - Limit for anonymous use: 100 requests a minute and 1,000 a day.
-- Quality varies more than with Pixabay; review every photo, and use `--pick` or a better query when one doesn't fit.
+- Good for scenes, places, objects and backgrounds. Weak for people: few CC0 photos of people exist, and many are private snapshots of real, identifiable people, which the review rejects for a fictional company. For portraits and people at work, use a generator or Pixabay.
 
 ## Not supported
 
