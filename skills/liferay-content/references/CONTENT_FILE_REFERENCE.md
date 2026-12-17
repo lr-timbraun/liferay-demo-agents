@@ -20,7 +20,7 @@ Text values are a plain string in the default language or a map per language: `{
 
 | Property | Required | Description |
 | --- | --- | --- |
-| `kind` | no | `content` (default): items are texts, which may carry images and files. `file`: a file type, each item is a file with its metadata (a brochure, data sheet, contract, policy): items appear in the CMS Files section, and editors add more with the Files "New" menu. Set once: the script refuses to change it. |
+| `kind` | no | `content` (default): items are texts, which may carry images (no other files: a document that goes with a text is an item of a file type). `file`: a file type, each item is a file with its metadata (a brochure, data sheet, contract, policy): items appear in the CMS Files section, and editors add more with the Files "New" menu. Set once: the script refuses to change it. |
 | `erc` | yes | Structure ERC, e.g. `ACME_NEWS_ARTICLE`. Liferay's system name and REST path are derived from it (`AcmeNewsArticle`, `/o/c/acmenewsarticles`). |
 | `name`, `pluralName` | yes / no | Text values; editors see them in the CMS. The name in the default language is also how vocabularies refer to the structure. |
 | `urlSeparator` | yes | Path segment of every item URL: items open at `/web/<site>/<separator>/<space friendly URL>/<item URL title>`. A short lowercase word, unique among all structures and objects. Set once: the script refuses to change it later, because that breaks every item URL. |
