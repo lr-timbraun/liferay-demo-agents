@@ -41,7 +41,7 @@ def test_scope_family(alias, family):
         # Seen on 2026.Q4.3: what Liferay grants for the JSON web services aliases
         ("liferay-json-web-services.everything.read", JSONWS_READ),
         ("liferay-json-web-services.everything.write", {"everything.write"}),
-        ("liferay-json-web-services.everything", JSONWS_READ | {"everything.write"}),
+        ("liferay-json-web-services.everything", JSONWS_READ | {"everything", "everything.write"}),
     ],
 )
 def test_complete_grants_pass(alias, granted):
@@ -58,7 +58,7 @@ def test_complete_grants_pass(alias, granted):
         ("Liferay.Headless.Admin.User.everything.read", {"POST"}, "GET"),
         ("Liferay.Headless.Admin.User.everything.write", {"GET"}, "any write method"),
         ("liferay-json-web-services.everything.read", {"everything.read.userprofile"}, "everything.read"),
-        ("liferay-json-web-services.everything", {"everything.read"}, "everything.write"),
+        ("liferay-json-web-services.everything", {"everything", "everything.read"}, "everything.write"),
     ],
 )
 def test_missing_grants_are_reported(alias, granted, missing):

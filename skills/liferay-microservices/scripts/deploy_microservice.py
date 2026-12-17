@@ -52,6 +52,7 @@ from lda.microservices import (
     code_problems,
     consistency_problems,
     container_source_hash,
+    env_drift,
     race_explained,
     remove_old_image_override,
     repair_dxp_routes,
@@ -380,7 +381,7 @@ def verify(project, lcp):
             if sorted(missing) == before:
                 print(
                     "The redeploy didn't help: the same grants are still missing, so the start order is not the "
-                    "cause. " + NOT_REPAIRABLE.split(". ", 1)[1]
+                    "likely cause. " + NOT_REPAIRABLE.split(". ", 1)[1]
                 )
             problems += missing
         else:
@@ -678,6 +679,16 @@ def main():
         print(
             f"Ask the user to run, in {workspace}:  ldm stop  then  ldm run   (approve the administrator prompt for the hosts entry)"
         )
+        print("Then run this script again to finish wiring and verification.")
+        sys.exit(2)
+    drift = env_drift(compose, service, lcp)
+    if drift:
+        print(
+            f"\nLCP.json env {', '.join(drift)} of '{name}' changed since LDM's last `ldm run`. LDM gives LCP.json's env "
+            "to the container only at `ldm run` (for example a new OAuth application in "
+            "LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES), which needs a restart."
+        )
+        print(f"Ask the user to run, in {workspace}:  ldm stop  then  ldm run")
         print("Then run this script again to finish wiring and verification.")
         sys.exit(2)
     repair_routes(workspace)

@@ -12,6 +12,9 @@
 - Callback rules (MICROSERVICE_GUIDE.md, "Callback rules"): run_later() hands an action's work to a worker pool so
   Liferay's request never waits for this service's calls back; own_update() and changes() keep a handler from
   triggering itself again; calls back to Liferay wait up to LIFERAY_READ_TIMEOUT seconds.
+- Privileged steps (MICROSERVICE_GUIDE.md, "Whose token for which step"): caller_roles(portal) reads the caller's roles
+  with the caller's token; service_client() returns a client with the service's own token, from the headless server
+  application listed after the user agent application in LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES.
 """
 
 import logging
@@ -27,8 +30,11 @@ import requests
 from fastapi import HTTPException, Request, Response
 
 log = logging.getLogger("liferay")
-# The OAuth2 application (oAuthApplicationUserAgent) this service belongs to, from LCP.json.
-APPLICATION_ERC = os.environ["LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES"].split(",")[0]
+# The OAuth2 application (oAuthApplicationUserAgent) this service belongs to, from LCP.json; a headless server
+# application for privileged steps, if the project declares one, comes after it.
+_ERCS = [e.strip() for e in os.environ["LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES"].split(",") if e.strip()]
+APPLICATION_ERC = _ERCS[0]
+SERVICE_ERCS = _ERCS[1:]
 # Local LDM instances use self-signed certificates.
 TLS_VERIFY = os.environ.get("LIFERAY_TLS_VERIFY", "false").lower() == "true"
 if not TLS_VERIFY:
@@ -193,6 +199,64 @@ class Liferay:
 
     def patch(self, path, body):
         return self.request("PATCH", path, body)
+
+
+def caller_roles(portal):
+    """The names of the calling user's roles, read with the caller's own token. Check them before a privileged step
+    (service_client). Needs the scope Liferay.Headless.Admin.User.everything.read on the user agent application."""
+    account = portal.get("/o/headless-admin-user/v1.0/my-user-account?fields=roleBriefs")
+    return {role.get("name") for role in (account or {}).get("roleBriefs") or []}
+
+
+class ServiceToken:
+    """The service's own access token: the client credentials grant of its headless server application, whose user
+    is the application's userAccountScreenName (MICROSERVICE_GUIDE.md, "Whose token for which step"). Cached until a
+    minute before it expires, and fetched again when Liferay registered the application again (new client id)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.cached = None  # (client id, token, expires at)
+
+    def get(self, erc, values):
+        client = values.get(f"{erc}.oauth2.headless.server.client.id")
+        secret = values.get(f"{erc}.oauth2.headless.server.client.secret")
+        if not client or not secret:
+            raise RuntimeError(
+                f"no client id or secret for the headless server application {erc} in the routes: is it declared in "
+                "client-extension.yaml and deployed?"
+            )
+        with self.lock:
+            if self.cached and self.cached[0] == client and self.cached[2] - 60 > time.monotonic():
+                return self.cached[1]
+            url = portal_url(values)
+            token_uri = resolve(url, values.get(f"{erc}.oauth2.token.uri", "/o/oauth2/token"))
+            response = requests.post(
+                token_uri,
+                data={"grant_type": "client_credentials", "client_id": client, "client_secret": secret},
+                verify=TLS_VERIFY,
+                timeout=10,
+            )
+            if response.status_code != 200:
+                raise RuntimeError(
+                    f"token request for {erc} failed with HTTP {response.status_code}: {response.text[:200]}"
+                )
+            answer = response.json()
+            self.cached = (client, answer["access_token"], time.monotonic() + float(answer.get("expires_in", 600)))
+            return self.cached[1]
+
+
+SERVICE_TOKEN = ServiceToken()
+
+
+def service_client():
+    """A Liferay client with the service's own token, for privileged steps that the caller may trigger but not do
+    (MICROSERVICE_GUIDE.md, "Whose token for which step"). Check that the caller may trigger the step first, for
+    example with caller_roles(portal). Needs an oAuthApplicationHeadlessServer listed after the user agent
+    application in LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES."""
+    if not SERVICE_ERCS:
+        raise RuntimeError("this project declares no headless server application (oAuthApplicationHeadlessServer)")
+    values = config()
+    return Liferay(portal_url(values), SERVICE_TOKEN.get(SERVICE_ERCS[0], values))
 
 
 def route_problem(values=None):

@@ -104,11 +104,11 @@ SCOPE_FAMILIES = {
         "everything.read": ({"GET"}, False),
         "everything.write": (set(), True),
     },
-    # JSON web services: Liferay's own scopes; .everything.read also grants everything.read.documents.download and
-    # everything.read.userprofile, which aren't required
+    # JSON web services: Liferay's own scopes. .everything.read also grants everything.read.documents.download and
+    # everything.read.userprofile; .everything grants all of them and `everything`
     "json-ws": {
         "repairable": False,
-        "everything": ({"everything.read", "everything.write"}, False),
+        "everything": ({"everything", "everything.read", "everything.write"}, False),
         "everything.read": ({"everything.read"}, False),
         "everything.write": ({"everything.write"}, False),
     },
@@ -464,6 +464,7 @@ def consistency_problems(project, descriptor_text, lcp):
         return [f"client-extension.yaml can't be read: {error}"], []
     entries = {k: v for k, v in descriptor.items() if k != "assemble" and isinstance(v, dict)}
     applications = [k for k, v in entries.items() if v.get("type") == "oAuthApplicationUserAgent"]
+    servers = [k for k, v in entries.items() if v.get("type") == "oAuthApplicationHeadlessServer"]
     functions = {
         k: v for k, v in entries.items() if v.get("type") in ("objectAction", "objectValidationRule", "workflowAction")
     }
@@ -477,18 +478,33 @@ def consistency_problems(project, descriptor_text, lcp):
         )
     application = applications[0] if applications else None
     if application:
-        if env.get("LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES") != application:
+        # The user agent application first (the Python template takes it from there), then the headless server
+        # applications for privileged steps (MICROSERVICE_GUIDE.md, "Whose token for which step")
+        wanted = ",".join([application, *servers])
+        listed = env.get("LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES")
+        if listed != wanted:
             problems.append(
-                f"LCP.json env.LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES is "
-                f"'{env.get('LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES')}', but the OAuth application in "
-                f"client-extension.yaml is '{application}'"
+                f"LCP.json env.LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES is '{listed}', expected '{wanted}' "
+                "(the oAuthApplicationUserAgent of client-extension.yaml first, then each oAuthApplicationHeadlessServer)"
             )
-        if spring and properties.get("liferay.oauth.application.external.reference.codes") != application:
-            problems.append(
-                "application-default.properties liferay.oauth.application.external.reference.codes is "
-                f"'{properties.get('liferay.oauth.application.external.reference.codes')}', but the OAuth application "
-                f"in client-extension.yaml is '{application}'"
-            )
+        if spring:
+            codes = properties.get("liferay.oauth.application.external.reference.codes")
+            if sorted((codes or "").split(",")) != sorted(wanted.split(",")):
+                problems.append(
+                    f"application-default.properties liferay.oauth.application.external.reference.codes is '{codes}', "
+                    f"expected '{wanted}' (the OAuth applications in client-extension.yaml)"
+                )
+            service = properties.get("liferay.service.application.external.reference.code", "")
+            if servers and service not in servers:
+                problems.append(
+                    f"application-default.properties liferay.service.application.external.reference.code is "
+                    f"'{service}', expected one of {servers} (ServiceAccess takes the service's token from it)"
+                )
+            elif service and service not in servers:
+                problems.append(
+                    f"application-default.properties liferay.service.application.external.reference.code names "
+                    f"'{service}', which is not an oAuthApplicationHeadlessServer in client-extension.yaml"
+                )
         for erc, entry in functions.items():
             if entry.get("oAuth2ApplicationExternalReferenceCode") != application:
                 problems.append(
@@ -496,6 +512,13 @@ def consistency_problems(project, descriptor_text, lcp):
                     f"'{entry.get('oAuth2ApplicationExternalReferenceCode')}', not the project's OAuth application "
                     f"'{application}'"
                 )
+
+    for erc in servers:
+        if not ({"userAccountScreenName", "userAccountEmailAddress"} & set(entries[erc])):
+            warnings.append(
+                f"'{erc}' names no userAccountScreenName: its token acts as default-service-account, an administrator. "
+                "Name a dedicated service user with only the roles its privileged steps need"
+            )
 
     expected_id = lcp_id(project.name)
     if lcp.get("id") != expected_id:
@@ -672,7 +695,8 @@ def compare_sources(current, deployed):
         older.insert(0, where_names["container"] + " (built before the source hash was recorded)")
     if not older:
         return [], []
-    return [f"{' and '.join(older)} {'hold' if len(older) > 1 else 'holds'} code older than the project's source"], []
+    names = ", ".join(older[:-1]) + " and " + older[-1] if len(older) > 1 else older[0]
+    return [f"{names} {'hold' if len(older) > 1 else 'holds'} code older than the project's source"], []
 
 
 def code_problems(workspace, ldm_project, project):
@@ -723,6 +747,40 @@ def started_before(container, folders):
     return when + float("0" + (match[2] or "")) < max(times)
 
 
+def compose_environment(compose_text, service):
+    """{variable: [values]} of a service's `environment:` list in LDM's docker-compose.yml (empty without it)."""
+    values, inside, in_env = {}, False, False
+    for line in compose_text.splitlines():
+        if re.match(r"^  \S", line):
+            inside = line.strip() == f"{service}:"
+            in_env = False
+            continue
+        if not inside:
+            continue
+        if re.match(r"^    \S", line):
+            in_env = line.strip() == "environment:"
+            continue
+        match = re.match(r"^\s+-\s+([A-Za-z_][A-Za-z0-9_]*)=(.*)$", line) if in_env else None
+        if match:
+            values.setdefault(match[1], []).append(match[2].strip())
+    return values
+
+
+def env_drift(compose_text, service, lcp):
+    """
+    The LCP.json env variables whose value LDM's docker-compose.yml does not give the container yet. LDM writes
+    LCP.json's env into docker-compose.yml only at `ldm run`; `ldm deploy --rebuild` keeps the old values, so a
+    changed variable (for example a headless server application added to the OAuth application list) needs
+    `ldm stop` and `ldm run`. The routes variables are left out: LDM sets its own on purpose (#151).
+    """
+    compose = compose_environment(compose_text, service)
+    return sorted(
+        key
+        for key, value in (lcp.get("env") or {}).items()
+        if key not in ROUTES_VARIABLES and str(value) not in compose.get(key, [])
+    )
+
+
 def container_problems(workspace, ldm_project, project):
     """
     Why a deployed microservice can't work after a Liferay start, as seen from its container: missing, stopped or
@@ -744,6 +802,18 @@ def container_problems(workspace, ldm_project, project):
     if not state:
         return [f"container {service} does not exist (LDM adds it at the next ldm stop + ldm run)"]
     problems = []
+    compose_file = workspace / "docker-compose.yml"
+    if compose_file.is_file():
+        try:
+            lcp = json.loads((project / "LCP.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            lcp = {}
+        drift = env_drift(compose_file.read_text(encoding="utf-8"), service, lcp)
+        if drift:
+            problems.append(
+                f"LCP.json env {', '.join(drift)} changed since LDM's last `ldm run`, which alone gives it to the "
+                "container: run `ldm stop` and `ldm run`"
+            )
     status, _, health = state.partition(" ")
     if status != "running" or health not in ("", "healthy"):
         problems.append(f"container {service} is {status if status != 'running' else health}")
