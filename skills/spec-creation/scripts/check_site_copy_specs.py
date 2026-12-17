@@ -16,6 +16,8 @@ Per spec:
     table row copied unchanged;
   - it is self-contained: no links to or names of other Markdown documents, no DEMO_PLAN.md or
     IMPLEMENTATION_PLAN.md, no storyboard steps, no ids of other specs, no "see the ... spec".
+  - a content spec's Structure ERC and every Item ERC are uppercase letters, digits and '_', as deploy_content.py
+    requires.
   Fenced code blocks (the literal source markup) are not read for these checks.
 
 Across the specs of the scenario:
@@ -60,6 +62,7 @@ FIELDS = {
     "site-copy": ["Output", "Master Page ERC", "Style Book Key", "Fragment Set"],
 }
 COLUMNS = {
+    "content-structure": {"Content Items": "Item ERC"},
     "page-assembly": {"Page Structure": "Building Blocks", "Dynamic Content": "Content Structure"},
     "site-copy": {"Copy Scope": "Target Page ERC"},
 }
@@ -340,6 +343,11 @@ class Checker:
             self.add(doc.path, doc.title_line or 1, f"has no '**{label}:**' line")
         return value, line
 
+    def check_erc(self, doc, line, value, what):
+        """deploy_content.py --check refuses any other ERC of a structure or an item."""
+        if value and not TEMPLATE_PLACEHOLDER.search(value) and not ERC.match(value):
+            self.add(doc.path, line, f"{what} '{value}' must be uppercase letters, digits and '_', e.g. ACME_NEWS")
+
     def unique(self, index, value, doc, line, what):
         if value in index:
             self.add(doc.path, line, f"{what} '{value}' is also defined in {display(index[value][0].path)}")
@@ -365,6 +373,9 @@ class Checker:
                 erc, line = self.required_field(doc, "Structure ERC")
                 if erc:
                     self.unique(structures, first_token(erc), doc, line, "structure ERC")
+                    self.check_erc(doc, line, first_token(erc), "Structure ERC")
+                for line, cell in doc.table("Content Items", COLUMNS["content-structure"]["Content Items"]):
+                    self.check_erc(doc, line, first_token(cell), "Item ERC")
             elif doc.type == "site-design":
                 design_doc = doc
                 style_book = first_token(self.required_field(doc, "Style Book")[0])

@@ -424,6 +424,23 @@ def test_wrong_folder_and_duplicates(tmp_path):
     assert_reported(found, "pages/acme-hero-spec.md", 2, "spec id 'SPEC-ACME-FRAGMENT-ACME-HERO' is also defined")
 
 
+def test_lowercase_item_and_structure_ercs(tmp_path):
+    """deploy_content.py --check refuses them, so the agent would rename them away from what pages reference (#295)."""
+    text = CONTENT.replace("| ACME_SERVICE_CUPPING |", "| acme-service-cupping |")
+    found = problems(tmp_path, **{"content/ACME_SERVICE-spec.md": text})
+    assert_reported(
+        found,
+        "content/ACME_SERVICE-spec.md",
+        line_of(text, "| acme-service-cupping |"),
+        "Item ERC 'acme-service-cupping'",
+    )
+    text = CONTENT.replace("**Structure ERC:** ACME_SERVICE", "**Structure ERC:** `Acme_Service`")
+    found = problems(tmp_path, **{"content/ACME_SERVICE-spec.md": text})
+    assert_reported(
+        found, "content/ACME_SERVICE-spec.md", line_of(text, "Structure ERC"), "Structure ERC 'Acme_Service'"
+    )
+
+
 def test_no_front_matter(tmp_path):
     found = problems(tmp_path, **{"fragments/notes.md": "# Notes\n"})
     assert_reported(found, "fragments/notes.md", 1, "has no front matter")
