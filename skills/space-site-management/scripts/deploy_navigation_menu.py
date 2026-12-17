@@ -20,6 +20,8 @@ from lda.rest import Liferay, error_text, quote
 
 SITE_API = "/o/headless-admin-site/v1.0/sites"
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
+PRODUCTS = "/o/headless-commerce-admin-catalog/v1.0/products"
+PRODUCT_CLASS = "com.liferay.commerce.product.model.CPDefinition"
 ERC = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
 ROLES = {"primary": "Primary", "secondary": "Secondary", "social": "Social", "none": None}
@@ -28,7 +30,10 @@ ITEM_KEYS = {
     "url": {"type", "erc", "url", "label", "newTab", "children"},
     "submenu": {"type", "erc", "label", "children"},
     "content": {"type", "erc", "structure", "object", "item", "space", "site", "label", "children"},
+    "product": {"type", "erc", "product", "label", "children"},
 }
+# Category and vocabulary items save, but with taxonomy in Spaces their links answer 404 (verified on 2026.Q4.3).
+NO_TAXONOMY_ITEMS = {"category", "vocabulary", "productCategory"}
 
 
 def slug(value):
@@ -63,6 +68,12 @@ def validate(data):
             return
         for index, item in enumerate(items):
             w = f"{where}[{index}]"
+            if isinstance(item, dict) and item.get("type") in NO_TAXONOMY_ITEMS:
+                p.append(
+                    f"{w}: [space-site-management.menu-no-vocabulary-items] categories and vocabularies cannot be menu items: with taxonomy "
+                    "in Spaces their links lead nowhere; link a page that lists the category's products or content instead"
+                )
+                continue
             if not isinstance(item, dict) or item.get("type") not in ITEM_KEYS:
                 p.append(f"{w}: needs a 'type' of {list(ITEM_KEYS)}")
                 continue
@@ -72,12 +83,14 @@ def validate(data):
                     p.append(f"{w}: unknown property '{key}' for a {kind} item (allowed: {sorted(ITEM_KEYS[kind])})")
             if "erc" in item and not (isinstance(item["erc"], str) and ERC.match(item["erc"])):
                 p.append(f"{w}.erc: letters, digits, '_' and '-'")
-            if kind != "page" and not label_ok(item.get("label")):
+            if kind not in ("page", "product") and not label_ok(item.get("label")):
                 p.append(f'{w}.label: required (a string or a map such as {{"en-US": "..."}})')
             if "label" in item and not label_ok(item["label"]):
                 p.append(f"{w}.label: must be a string or a map of translations")
             if kind == "page" and not isinstance(item.get("page"), str):
                 p.append(f"{w}.page: the page ERC is required")
+            if kind == "product" and not isinstance(item.get("product"), str):
+                p.append(f"{w}.product: the product ERC is required")  # builder-only
             # Targets inside Liferay are 'page' or 'content' items (references survive renamed pages and new hosts)
             if kind == "url" and not (
                 isinstance(item.get("url"), str) and re.match(r"^(https?://|mailto:|tel:)", item["url"])
@@ -118,6 +131,7 @@ def item_erc(menu_erc, item):
         return item["erc"]
     name = (
         item.get("page")
+        or item.get("product")
         or item.get("item")
         or item.get("url")
         or (
@@ -140,6 +154,7 @@ class Deployer:
         self.liferay = liferay
         self.data = data
         self.cache = {}
+        self.warnings = []
 
     def require(self, path, what):
         if path not in self.cache:
@@ -203,13 +218,48 @@ class Deployer:
             if scope:
                 settings["scopeExternalReferenceCode"] = scope
             entry.update(type=definition["className"], navigationMenuItemSettings=settings)
+        elif kind == "product":
+            product = self.require(
+                f"{PRODUCTS}/by-externalReferenceCode/{quote(item['product'])}", f"product '{item['product']}'"
+            )
+            names = product.get("name") or {}
+            title = (
+                item["label"]
+                if isinstance(item.get("label"), str)
+                else names.get("en_US") or next(iter(names.values()), item["product"])
+            )
+            # The product ERC is resolved company-wide: no scope. Without a label the item shows the product's own name.
+            entry.update(
+                type=PRODUCT_CLASS,
+                navigationMenuItemSettings={
+                    "className": PRODUCT_CLASS,
+                    "externalReferenceCode": item["product"],
+                    "title": title,
+                    "type": "Product",
+                },
+            )
+            self.products = True
         if item.get("children"):
             entry["navigationMenuItems"] = [self.build(child) for child in item["children"]]
         return entry
 
+    def check_product_display_page(self):
+        """Liferay links a product item only when the site has a default display page template for products."""
+        status, data = self.liferay.get(f"{SITE_API}/{quote(self.data['site'])}/display-page-templates?pageSize=500")
+        templates = (data or {}).get("items", []) if status == 200 else []
+        if not any(
+            (t.get("contentTypeReference") or {}).get("className") == PRODUCT_CLASS and t.get("markedAsDefault")
+            for t in templates
+        ):
+            self.warnings.append(
+                f"[space-site-management.menu-product-display-page] site '{self.data['site']}' has no default display page template for "
+                "products: Liferay shows product items without a link and hides them from menus until one exists"
+            )
+
     def deploy(self):
         d = self.data
         self.require(f"{SITE_API}/{quote(d['site'])}", f"site '{d['site']}'")
+        self.products = False
         body = {
             "externalReferenceCode": d["erc"],
             "name": d["name"],
@@ -225,6 +275,8 @@ class Deployer:
             sys.exit(f"Error: Liferay rejected navigation menu '{d['erc']}' (HTTP {status}): {error_text(saved)}")
         self.sent = body
         print(f"Navigation menu '{d['erc']}' (id {saved.get('id')}) saved on site '{d['site']}'.")
+        if self.products:
+            self.check_product_display_page()
 
     def verify(self):
         status, stored = self.liferay.get(self.path)
@@ -236,9 +288,21 @@ class Deployer:
                 (i.get("externalReferenceCode"), i.get("type"), tree(i.get("navigationMenuItems"))) for i in items or []
             ]
 
+        def products(items):
+            found = {}
+            for i in items or []:
+                if i.get("type") == PRODUCT_CLASS:
+                    found[i.get("externalReferenceCode")] = (i.get("navigationMenuItemSettings") or {}).get(
+                        "externalReferenceCode"
+                    )
+                found.update(products(i.get("navigationMenuItems")))
+            return found
+
         problems = []
         if tree(stored.get("navigationMenuItems")) != tree(self.sent["navigationMenuItems"]):
             problems.append("the stored item tree differs from the file")
+        elif products(stored.get("navigationMenuItems")) != products(self.sent["navigationMenuItems"]):
+            problems.append("a stored product item links another product than the file")  # builder-only
         role = ROLES[self.data.get("role", "none")]
         if role and stored.get("navigationType") != role:
             problems.append(f"the menu's role is {stored.get('navigationType')}, expected {role}")
@@ -266,6 +330,8 @@ def main():
     deployer = Deployer(Liferay(), data)
     deployer.deploy()
     problems = deployer.verify()
+    for warning in deployer.warnings:
+        print(f"Warning: {warning}")
     if problems:
         print("Error: the menu was sent but does not match the file:")
         for problem in problems:

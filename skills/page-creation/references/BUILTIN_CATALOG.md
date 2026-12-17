@@ -91,10 +91,11 @@ Use the name in a layout element's `widget` property. Widgets marked *needs setu
 | Open Carts | `com_liferay_commerce_order_content_web_internal_portlet_CommerceOpenOrderContentPortlet` | - | site must belong to a commerce channel |
 | Placed Orders | `com_liferay_commerce_order_content_web_internal_portlet_CommerceOrderContentPortlet` | - | site must belong to a commerce channel |
 | Product Details | `com_liferay_commerce_product_content_web_internal_portlet_CPContentPortlet` | - | site must belong to a commerce channel |
-| Product Search Results | `com_liferay_commerce_product_content_search_web_internal_portlet_CPSearchResultsPortlet` | - | site must belong to a commerce channel |
+| Product Search Results | `com_liferay_commerce_product_content_search_web_internal_portlet_CPSearchResultsPortlet` | - | site must belong to a commerce channel; empty until a search runs: add Search Options with allowEmptySearches 'true' to list the catalog |
 | Product Sort | `com_liferay_commerce_product_content_search_web_internal_portlet_CPSortPortlet` | - | site must belong to a commerce channel |
 | RSS Publisher | `com_liferay_rss_web_portlet_RSSPortlet` | - | needs setup |
 | Search Bar | `com_liferay_portal_search_web_search_bar_portlet_SearchBarPortlet` | `searchScope`, `destination` | renders nothing for guests when destination points to a page that does not exist |
+| Search Options | `com_liferay_portal_search_web_search_options_portlet_SearchOptionsPortlet` | `allowEmptySearches` | shows nothing; allowEmptySearches 'true' makes the page's search widgets show results before anyone searches (verified on 2026.q4.3) |
 | Search Results | `com_liferay_portal_search_web_search_results_portlet_SearchResultsPortlet` | `highlightEnabled`, `paginationDelta`, `viewInContext` | empty until a search runs |
 | Sign In | `com_liferay_login_web_portlet_LoginPortlet` | - | - |
 | Type Facet | `com_liferay_portal_search_web_type_facet_portlet_TypeFacetPortlet` | `assetTypes`, `order`, `frequenciesVisible` | empty until a search runs |

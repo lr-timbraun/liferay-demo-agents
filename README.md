@@ -99,28 +99,13 @@ Before starting, ensure you have the following installed and configured locally:
 *   **Liferay Docker Manager (LDM) (2.27.4+):** Local container orchestrator. [COMPATIBILITY.md](COMPATIBILITY.md#supported-ldm-versions) names the minimum and the version LDA was tested with.
 *   **Python (3.10+):** Available in your shell PATH (`python --version`).
 *   **GitHub CLI (`Optional, only required if you plan to use a github repository`):** Logged in (`gh auth status`) and configured for Git operations.
-*   **Playwright and pypdf:** Python libraries for the browser tests and for reading PDFs (`python -m pip install playwright pypdf`, then `python -m playwright install chromium`).
+*   **Playwright, pypdf and Pillow:** Python libraries for the browser tests, for reading PDFs and for preparing demo images (`python -m pip install playwright pypdf Pillow`, then `python -m playwright install chromium`).
 
 LDA will automatically check if these have been installed and won't initialize projects without them.
 
 **Liferay version:** use one of the versions in [COMPATIBILITY.md](COMPATIBILITY.md). LDA supports the latest two quarterly releases and the latest LTS release, each on its newest patch release.
 
-### 2. Enable Required Feature Flags
-To use all of the advanced features of Liferay Demo Agents (such as the MCP Server, Page Management REST API, and New CMS), you must enable Liferay's developer feature flags.
-
-Add the following to your LDM `/common/portal-ext.properties` file:
-
-```properties
-#LPD-63311 enables the MCP Server
-feature.flag.LPD-63311=true
-#LPD-34594 and LPD-17564 together enable the new CMS
-feature.flag.LPD-34594=true
-feature.flag.LPD-17564=true
-#LPD-35443 enables the Page Management API
-feature.flag.LPD-35443=true
-```
-
-### 3. Auto-Initialization
+### 2. Auto-Initialization
 Create an empty directory, open Claude Code or Gemini CLI in it, and run the following command (it is the same in both):
 
 ```bash
@@ -137,11 +122,11 @@ Always start your CLI from the project root, where LDA keeps the `.env` file the
 
 The scaffolding writes the orchestrator instructions into the project root: `ORCHESTRATOR.md`, one addendum per CLI (`ORCHESTRATOR.claude.md`, `ORCHESTRATOR.gemini.md`) and `SWARM_REGISTRY.md`. These belong to LDA and are replaced on every `/lda:init`, `/lda:activate` and `/lda:resume`, so a plugin update reaches existing projects. Put project-specific rules into `ORCHESTRATOR.local.md`: LDA creates it once and never changes it. `CLAUDE.md` and `GEMINI.md` import the plugin's files first and `ORCHESTRATOR.local.md` last, so your rules refine or override the plugin's.
 
-The scaffolding also sets the feature flags LDA needs in `files/portal-ext.properties` and enables automatic fragment propagation. After Liferay has booted, and on every `/lda:resume`, a read-only preflight confirms that every flag, setting and API is active and names the fix (usually a restart) when one is not.
+The scaffolding also sets the feature flags LDA needs in the project's own `files/portal-ext.properties` and enables automatic fragment propagation, so you don't need to add flags to LDM's `common` folder; the project's settings take precedence over it. After Liferay has booted, and on every `/lda:resume`, a read-only preflight confirms that every flag, setting and API is active and names the fix (usually a restart) when one is not.
 
 Planning and building run in separate sessions. Once all specs are written, the orchestrator records the project state (phase, next action, handoff notes) at the top of `liferay/specs/IMPLEMENTATION_PLAN.md` and asks you to start a new session and run `/lda:resume`. Resume reads it, says what it will continue with, and starts the build after you confirm.
 
-### 4. Continuing your work (Experimental)
+### 3. Continuing your work (Experimental)
 > ⚠️ **EXPERIMENTAL:** This feature is currently experimental and in active development.
 
 To continue where you left off before, you can run:
@@ -160,6 +145,36 @@ In Claude Code you can also start with `claude --continue` to pick up your most 
 ```
 
 It takes an LDM snapshot first, upgrades Liferay and its database, and then checks the demo without changing it: the preflight, the client extensions, every page, and the storyboard's start URL. When something fails, it offers to roll back to the snapshot. Downgrades are not supported.
+
+### 4. Settings and images
+To see what a workspace is configured with, check it, or change a choice, run:
+
+```bash
+/lda:settings
+```
+
+It lists every setting and where it comes from: the Liferay connection in `.env`, the feature flags and OSGi settings the scaffolding writes, and your choices, such as the image source. Passwords and API keys are shown only as set or not set, and LDA never asks you to paste them into the chat: you add them yourself.
+
+Choices and API keys can be set for one workspace or for every workspace on your machine. The more specific one wins:
+
+| Priority | Where | Holds |
+|---|---|---|
+| highest | the workspace: `lda-settings.properties` (choices) and `.env` (keys) | settings for this demo |
+| | `~/.lda/settings.properties` in your home folder | choices and API keys for every workspace |
+| lowest | system environment variables | API keys |
+
+LDA creates `lda-settings.properties` once and the global file only when you set a choice for every workspace, and never overwrites either. The Liferay login is always per workspace.
+
+Demo images come from one of four sources. `/lda:init` checks which ones work and asks you to choose when none or several image generators work, and whether the choice applies to every workspace; a source chosen for every workspace is used without asking. `/lda:resume` asks again when none is chosen or its key is missing, and `/lda:settings` checks whether the keys still work.
+
+| Source | What it does | API key (`.env`, `~/.lda/settings.properties` or environment variable) |
+|---|---|---|
+| `gemini` | generates images | `GEMINI_API_KEY` |
+| `openai` | generates images | `OPENAI_API_KEY` |
+| `pixabay` | license-free stock photos, no attribution needed | `PIXABAY_API_KEY` (free with a Pixabay account) |
+| `openverse` | CC0 and public domain photos | none |
+
+Every key is optional. Without one, agents use Openverse, which has few usable photos of people. When the chosen generator fails during a build (quota, an expired key), agents fall back to stock photos. Where each image came from is recorded in `liferay/image-sources/`.
 
 ### 5. Sending feedback on LDA
 While they work, the orchestrator and every sub-agent record issues with LDA itself, one file per issue in `liferay/feedback/`: documentation they had to discover on their own, work they had to do by hand that a script should do, bugs in a script or guide, Liferay or LDM behaviour the skills don't warn about, and friction with the orchestration rules. They also note work that succeeded but that they did step by step and a script could do on every run; the report lists those in a separate "Could Be Scripted" section. To turn them into one report, run:

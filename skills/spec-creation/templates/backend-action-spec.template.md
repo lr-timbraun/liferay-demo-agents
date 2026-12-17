@@ -22,6 +22,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | [project-name-on-add] | [objectAction] | [/object/entry-added] | [OBJECT_ERC, onAfterAdd] | [status == "submitted" / -] | [en_US: Label] | [-] |
 | [project-name-review] | [workflowAction] | [/workflow/review] | [workflow-name, node [review], on entry; then transition [approve / None]] | [-] | [-] | [-] |
+| [project-name-provider] | [commercePaymentIntegration] | [/set-up-payment, /authorize, /capture, /cancel, /refund] | [payment method key project-name-provider, type 3; answers per route] | [-] | [en_US: name buyers see] | [-] |
 | [project-name-limit] | [objectValidationRule] | [/object/validate] | [OBJECT_ERC, rule ERC [OBJECT_LIMIT]] | [-] | [en_US: Label] | [en_US: one fixed message shown when the save is blocked] |
 
 ## 3. Authorization

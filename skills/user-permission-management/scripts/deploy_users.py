@@ -134,6 +134,7 @@ def validate(data):
         org_ercs.append(org.get("erc"))
 
     account_ercs = []
+    person_accounts = set()
     for i, account in enumerate(data.get("accounts", []) or []):
         where = f"accounts[{i}]"
         if not keys(
@@ -210,6 +211,8 @@ def validate(data):
             if count > 1:
                 problems.add(where, f"only one address can be {flag}")
         account_ercs.append(account.get("erc"))
+        if account.get("type") == "person":
+            person_accounts.add(account.get("erc"))
 
     for i, group in enumerate(data.get("accountGroups", []) or []):
         where = f"accountGroups[{i}]"
@@ -370,6 +373,17 @@ def validate(data):
             problems.add(
                 f"{where}.roles",
                 "[user-permission-management.regular-membership] a regular membership needs at least one role",
+            )
+        elif (
+            kind == "account"
+            and container in person_accounts
+            and "L_BUYER" in roles
+            and "L_ACCOUNT_ADMINISTRATOR" not in roles
+        ):
+            # Liferay places an order for a person account only for a user with UPDATE on that account.
+            problems.add(
+                f"{where}.roles",
+                "[user-permission-management.person-account-buyer] the buyer of a person account also needs L_ACCOUNT_ADMINISTRATOR on it, or every add to cart answers 403",
             )
         elif kind == "userGroup" and roles:
             problems.add(

@@ -10,7 +10,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## Build Target
 *   **Output:** `liferay/commerce/[catalog-slug]/`
-*   **Depends on:** [Site ERC, category Space ERC, account group ERCs]
+*   **Depends on:** [Site ERC, category Space ERC, account group ERCs, account ERCs of the orders, product page ERC]
 
 ## 1. Catalog
 *   **Name:** [Catalog name]
@@ -24,6 +24,18 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Type:** site
 *   **Site:** [SITE_ERC]
 *   **Currency:** [USD]
+*   **Product Page:** [page ERC | None]
+*   **Settings Set in the UI:** [business type B2C / B2B / B2X, order approval workflow, requested delivery date, guest checkout, shipping method, tax calculation | None]
+
+### Payment Methods
+| Engine | Name (per language) | Description (per language) | Active | Priority |
+| :--- | :--- | :--- | :--- | :--- |
+| [money-order] | [en-US: Invoice] | [en-US: Pay within 30 days by bank transfer.] | [yes] | [1] |
+
+### Tax Categories
+| Tax Category ERC | Name (per language) | Description |
+| :--- | :--- | :--- |
+| [TAX_CATEGORY_ERC] | [en-US: Standard rate] | [19 % VAT] |
 
 ## 3. Categories
 *   **Category Space:** [SPACE_ERC] (its Taxonomy spec defines the categories and is built first; products below name them by ERC)
@@ -72,7 +84,16 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | [SKU-CODE] | [SKU_ERC] | [option-key: value-key] | [189.00] | [-] | [92.00] | [-] | [1.4 kg] | [yes] | [yes] |
 
 *   **Order Rules:** [min / max / multiple quantity, allowed quantities | default]
+*   **Shipping and Tax:** [shippable yes / no, free shipping yes / no, TAX_CATEGORY_ERC]
 *   **Related Products:** [PRODUCT_ERC of this spec (related / up-sell / cross-sell), ... | None]
+
+### Generated Products
+*   **Count:** [number, or `None`]
+*   **ERC, SKU and URL Patterns:** [EVF_GEN_001, EVF-GEN-001, evf-gen-001]
+*   **Categories and Prices:** [CATEGORY_ERC: share, price range]
+*   **Specifications and Options:** [spec-key: value range; options used, or one SKU each]
+*   **Stock:** [per warehouse: quantity range]
+*   **Images:** [shared style brief, as in section 9]
 
 ## 7. Prices
 ### Base Price List
@@ -118,6 +139,18 @@ Product images are always square (1:1).
 | Product ERC | File Name | Brief | Main |
 | :--- | :--- | :--- | :--- |
 | [PRODUCT_ERC] | [bv-200-front.jpg] | [Subject, angle, background, lighting, style] | [yes] |
+
+## 10. Orders
+### [ORDER_ERC]
+*   **Account:** [ACCOUNT_ERC]
+*   **Billing / Shipping Address:** [ADDRESS_ERC / ADDRESS_ERC]
+*   **Status / Payment Status:** [completed | processing | pending | on-hold | cancelled | open] / [paid | pending | authorized | failed | refunded]
+*   **Order Date:** [YYYY-MM-DD]
+*   **Purchase Order Number:** [PO-2026-0815 | None]
+
+| SKU | Quantity |
+| :--- | :--- |
+| [SKU-CODE] | [30] |
 
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "SKU BV-200-DN25-SS316 costs 164.43 USD for accounts in EVERFLOW_GOLD_PARTNERS", or `None`]

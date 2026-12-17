@@ -1,6 +1,6 @@
 ---
 name: space-site-management
-description: Creates or updates one Liferay site and its Spaces (languages, friendly URLs, virtual host, connections), one site navigation menu (pages, URLs, submenus, CMS items), or the instance landing and logout pages, from a site, navigation menu or instance file deployed and verified by a script.
+description: Creates or updates one Liferay site and its Spaces (languages, friendly URLs, virtual host, connections), one site navigation menu (pages, URLs, submenus, CMS items, commerce products), or the instance landing and logout pages, from a site, navigation menu or instance file deployed and verified by a script.
 ---
 
 # Skill: Sites and Spaces

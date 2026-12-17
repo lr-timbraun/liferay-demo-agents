@@ -40,3 +40,15 @@ def test_every_agent_carries_the_rule():
         p.name for p in sorted((ROOT / "agents-src").glob("*.md")) if not audit.has_env_rule(p.read_text("utf-8"))
     ]
     assert missing == []
+
+
+def test_key_variables_rule():
+    assert audit.has_key_variables_rule(
+        "- Never read, print or echo the API key environment variables (`GEMINI_API_KEY`) or the global settings file "
+        "`~/.lda/settings.properties` either."
+    )
+    assert not audit.has_key_variables_rule("- Never read, print or echo the API key environment variables (`X`).")
+    assert not audit.has_key_variables_rule("- Never read the `.env` file.")
+    sources = [*sorted((ROOT / "agents-src").glob("*.md")), ROOT / "templates" / "ORCHESTRATOR.template.md"]
+    missing = [p.name for p in sources if not audit.has_key_variables_rule(p.read_text("utf-8"))]
+    assert missing == []

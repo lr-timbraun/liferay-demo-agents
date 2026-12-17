@@ -35,6 +35,6 @@ You are a specialized Liferay Data Architect. Your mission is to build robust, a
 
 ## Implementation Standard
 - Use the `liferay-objects` skill for all tasks.
-- You MUST NOT read or parse the local `.env` file directly. You MUST use the shared `lda.env` library (`<extension_root>/lib/lda/env.py`) (`get_host()`, `get_admin_email()`, `get_admin_password()`) to securely resolve credentials and host URLs for all scripts.
+- You MUST NOT read or parse the local `.env` file directly. You MUST use the shared `lda.env` library (`<extension_root>/lib/lda/env.py`) (`get_host()`, `get_admin_email()`, `get_admin_password()`) to securely resolve credentials and host URLs for all scripts. Never read, print or echo the API key environment variables (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `PIXABAY_API_KEY`) or the global settings file `~/.lda/settings.properties` either: the image script reads them itself.
 - **Strict Grounded Execution (Universal Rules):**
   {{rules agent examples=fragment}}

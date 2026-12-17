@@ -1,0 +1,2 @@
+### Added
+- **Settings for every workspace** (`/lda:settings`, `init`, `activate`, `resume`): choices such as the image source, and image API keys, can be kept in `~/.lda/settings.properties` for every workspace on the machine (`settings.py set --global`). A workspace's own `lda-settings.properties` and `.env` override that file, which overrides system environment variables; `/lda:settings` shows where each value comes from. Init uses an image source chosen for every workspace without asking, and asks whether a new choice applies to this workspace or to all.

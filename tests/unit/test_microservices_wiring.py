@@ -52,6 +52,26 @@ def test_wire_addresses_is_idempotent():
     assert again == wired
 
 
+def test_wire_addresses_gives_a_payment_integration_the_container_address():
+    wired = {
+        f"{PID}~pay-oaua": {
+            "type": "oAuthApplicationUserAgent",
+            ".serviceAddress": "localhost:8000",
+            ".serviceScheme": "http",
+        },
+        f"{PID}~pay-provider": {
+            "type": "commercePaymentIntegration",
+            "key": "pay-provider",
+            "oAuth2ApplicationExternalReferenceCode": "pay-oaua",
+            "paymentIntegrationType": 3,
+        },
+    }
+    assert wire_addresses(wired, "pay.test.demo", "demo-pay:8000") == []
+    app = wired[f"{PID}~pay-oaua"]
+    assert (app[".serviceAddress"], app[".serviceScheme"]) == ("demo-pay:8000", "http")
+    assert "resourcePath" not in wired[f"{PID}~pay-provider"]
+
+
 DESCRIPTOR = """acme-oaua:
     name: ACME
     type: oAuthApplicationUserAgent

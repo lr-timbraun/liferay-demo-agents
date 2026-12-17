@@ -26,7 +26,7 @@ One row per organization, parents before children: name, ERC, parent organizatio
 ### 3. Accounts
 One block per account:
 *   **Name / ERC:** e.g. `Hoffmann Logistik GmbH` / `ACC_HOFFMANN_LOGISTIK`.
-*   **Type:** `business` (a company with several users) or `person` (a single private customer; exactly one user). <!-- covers user-permission-management.account-type -->
+*   **Type:** `business` (a company with several users) or `person` (a single private customer; exactly one user). <!-- covers user-permission-management.account-type --> A person account's user who shops holds the account roles Account Administrator and Buyer on it; Buyer alone cannot place orders for a person account. <!-- covers user-permission-management.person-account-buyer -->
 *   **Description, Tax ID, Email Domains:** the account's domains are the email domains of its users, e.g. `hoffmann-logistik.de`. Account users may have emails on the account's domain instead of the Email Domain above. Use regular domains: Liferay rejects reserved endings such as `.example`, `.test`, `.invalid`, `.localhost` and `.local`. <!-- covers user-permission-management.account-domains -->
 *   **Parent Account:** ERC, or `-`.
 *   **Organizations:** ERCs of the organizations that manage the account, or `-`.

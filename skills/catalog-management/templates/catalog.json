@@ -13,8 +13,41 @@
     "erc": "EVERFLOW_PORTAL",
     "name": "Everflow Partner Portal",
     "site": "EVERFLOW_SITE",
-    "currency": "EUR"
+    "currency": "EUR",
+    "paymentMethods": [
+      {
+        "engine": "money-order",
+        "name": {
+          "en-US": "Invoice",
+          "de-DE": "Rechnung"
+        },
+        "description": {
+          "en-US": "Pay within 30 days by bank transfer.",
+          "de-DE": "Zahlbar innerhalb von 30 Tagen per Überweisung."
+        },
+        "priority": 1
+      }
+    ]
   },
+  "taxCategories": [
+    {
+      "erc": "EVF_TAX_STANDARD",
+      "name": {
+        "en-US": "Standard rate",
+        "de-DE": "Regelsteuersatz"
+      },
+      "description": {
+        "en-US": "19 % VAT"
+      }
+    },
+    {
+      "erc": "EVF_TAX_SERVICES",
+      "name": {
+        "en-US": "Services",
+        "de-DE": "Dienstleistungen"
+      }
+    }
+  ],
   "categorySpace": "EVERFLOW_PRODUCT_INFO",
   "specificationGroups": [
     {
@@ -161,7 +194,8 @@
           "file": "bv-300-front.png",
           "title": "BV-300"
         }
-      ]
+      ],
+      "taxCategory": "EVF_TAX_STANDARD"
     },
     {
       "erc": "EVF_PROD_GASKET",
@@ -181,7 +215,9 @@
         {
           "file": "gasket-set.png"
         }
-      ]
+      ],
+      "taxCategory": "EVF_TAX_STANDARD",
+      "freeShipping": false
     },
     {
       "erc": "EVF_PROD_KIT",
@@ -206,7 +242,9 @@
           "product": "EVF_PROD_GASKET",
           "quantity": 2
         }
-      ]
+      ],
+      "taxCategory": "EVF_TAX_SERVICES",
+      "shippable": true
     }
   ],
   "basePriceList": {
@@ -325,6 +363,41 @@
       "sku": "GS-PTFE-25",
       "warehouse": "EVF_WH_MUC",
       "quantity": 0
+    }
+  ],
+  "orders": [
+    {
+      "erc": "EVF_ORD_1001",
+      "account": "EVERFLOW_ACC_HOFMANN",
+      "billingAddress": "EVERFLOW_ADDR_HOFMANN_HQ",
+      "shippingAddress": "EVERFLOW_ADDR_HOFMANN_PLANT",
+      "items": [
+        {
+          "sku": "BV-300-T",
+          "quantity": 2
+        },
+        {
+          "sku": "GS-PTFE-25",
+          "quantity": 4
+        }
+      ],
+      "status": "completed",
+      "paymentStatus": "paid",
+      "orderDate": "2026-10-03",
+      "purchaseOrderNumber": "PO-2026-0815"
+    },
+    {
+      "erc": "EVF_ORD_1002",
+      "account": "EVERFLOW_ACC_LENA_WOLF",
+      "items": [
+        {
+          "sku": "GS-PTFE-25",
+          "quantity": 1
+        }
+      ],
+      "status": "pending",
+      "paymentStatus": "pending",
+      "orderDate": "2026-12-10T09:15:00Z"
     }
   ]
 }

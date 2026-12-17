@@ -524,10 +524,29 @@ def has_env_rule(text):
     return bool(ENV_RULE.search(text))
 
 
+# API keys may also come from the system environment (#372): agents must not read or print them.
+KEY_VARIABLES_RULE = re.compile(
+    r"\bNever read, print or echo the API key environment variables\b[^\n]*`~/\.lda/settings\.properties`", re.I
+)
+
+
+def has_key_variables_rule(text):
+    """True when instructions forbid reading or printing the API key environment variables and the global settings
+    file, which can hold API keys (#372, #383)."""
+    return bool(KEY_VARIABLES_RULE.search(text))
+
+
 def check_credentials(r):
     """Agents and skills must never be told to read .env directly; lda.env or the proxy tools do that.
     Every agent must also carry the rule that forbids reading it."""
     check = "Credentials"
+    for path in [*sorted(AGENTS_DIR.glob("*.md")), ORCHESTRATOR]:
+        if not has_key_variables_rule(read(path)):
+            r.error(
+                check,
+                rel(path),
+                "has no rule that forbids reading or printing the API key environment variables and ~/.lda/settings.properties",
+            )
     for path in sorted(AGENTS_DIR.glob("*.md")):
         if not has_env_rule(read(path)):
             r.error(

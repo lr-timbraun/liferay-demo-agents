@@ -69,6 +69,26 @@ def mix_white(hex_value, share):
     return "#" + "".join(f"{round(c + (255 - c) * share):02x}" for c in rgb(hex_value))
 
 
+def escape(text):
+    """Text for an HTML element or a double-quoted attribute."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def search_description(data):
+    """The page's search description: plain sentences on what the page is, from the title and the counts only,
+    so it names no persona or customer that the page does not already show in its title."""
+    scenes = len(data["scenes"])
+    steps = sum(len(s["steps"]) for s in data["scenes"])
+    # The page title is "<demo> · Storyboard" (lda.storyboard.parse); the sentence names the demo once
+    title = re.sub(r"\s*·\s*Storyboard$", "", " ".join(data["title"].split()))
+    return (
+        f"Presenter storyboard of the Liferay demo {title}. "
+        f"It walks through {scenes} scene{'s' if scenes != 1 else ''} in {steps} click-by-click "
+        f"step{'s' if steps != 1 else ''}, each with the inputs to copy and the talking points. "
+        "The presenter keeps it open on a second screen during the demo."
+    )
+
+
 def render(data, colour):
     dark = mix_white(colour, 0.45)
     # White text on the brand bar when it is readable (WCAG 4.5:1), otherwise near-black
@@ -79,7 +99,8 @@ def render(data, colour):
         ("{{BRAND}}", colour),
         ("{{BRAND_DARK}}", dark),
         ("{{BRAND_INK}}", ink),
-        ("{{TITLE}}", data["title"].replace("&", "&amp;").replace("<", "&lt;")),
+        ("{{TITLE}}", escape(data["title"])),
+        ("{{SEARCH}}", escape(search_description(data))),
         ("{{DATA}}", payload),
     ):
         html = html.replace(key, value)

@@ -27,6 +27,19 @@ from pathlib import Path
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 OBJECT_METHODS = {"GET"} | WRITE_METHODS
 OAUTH_TYPES = {"oAuthApplicationUserAgent", "oAuthApplicationHeadlessServer"}
+# Extensions Liferay calls at their OAuth application's home page URL plus a fixed path (no resourcePath): their
+# application must carry the container's address, because the public host is unreachable from Liferay's container.
+# commercePaymentIntegration: /set-up-payment, /authorize, /capture, /cancel, /refund (checked on 2026.Q4.3).
+HOME_PAGE_TYPES = {"commercePaymentIntegration"}
+
+
+def internal_applications(config):
+    """ERCs of the OAuth applications that HOME_PAGE_TYPES entries use, in a parsed *.client-extension-config.json."""
+    return {
+        entry.get("oAuth2ApplicationExternalReferenceCode")
+        for entry in config.values()
+        if entry.get("type") in HOME_PAGE_TYPES and entry.get("oAuth2ApplicationExternalReferenceCode")
+    }
 
 
 def wire_addresses(config, public_host, internal_address):
@@ -38,14 +51,18 @@ def wire_addresses(config, public_host, internal_address):
     - each action's relative `resourcePath` becomes the absolute URL of the service's container on LDM's network
       (`http://<ldm project>-<LCP id>:<port><path>`). Liferay calls an absolute resourcePath as it is, and inside
       Liferay's container the public host resolves to the container itself.
+    - an OAuth application that a payment integration uses (HOME_PAGE_TYPES) gets the container's address instead:
+      Liferay calls the integration at the application's home page URL, and no browser calls such a service.
 
     Returns the ERCs of the changed actions.
     """
     changed = []
+    internal = internal_applications(config)
     for pid, entry in config.items():
         if entry.get("type") in OAUTH_TYPES:
-            entry[".serviceAddress"] = public_host
-            entry[".serviceScheme"] = "https"
+            inside = pid.split("~", 1)[-1] in internal
+            entry[".serviceAddress"] = internal_address if inside else public_host
+            entry[".serviceScheme"] = "http" if inside else "https"
         path = entry.get("resourcePath")
         if entry.get("oAuth2ApplicationExternalReferenceCode") and isinstance(path, str) and path.startswith("/"):
             entry["resourcePath"] = f"http://{internal_address}{path}"
@@ -239,6 +256,29 @@ def race_explained(problems):
 
 
 OBJECT_ERC = re.compile(r"^[A-Z][A-Z0-9_]*$")
+
+# Object action triggers every object has; Liferay refuses `standalone` on system objects (ERCs starting with L_).
+OBJECT_ACTION_TRIGGERS = ["onAfterAdd", "onAfterUpdate", "onAfterDelete", "standalone"]
+# Triggers of single system objects: Liferay registers each as a message bus destination of one model class
+# (commerce: CommerceMessagingConfigurator). Only those that fire for the object are listed. Checked on 2026.Q4.3.
+SYSTEM_OBJECT_TRIGGERS = {
+    "L_COMMERCE_ORDER": ["liferay/commerce_order_status", "liferay/commerce_payment_status"],
+}
+
+
+def object_action_trigger_problem(object_erc, trigger):
+    """Why an object action can't use `trigger` on the object `object_erc`, or None when it can."""
+    system = str(object_erc or "").startswith("L_")
+    allowed = [t for t in OBJECT_ACTION_TRIGGERS if not (system and t == "standalone")]
+    allowed += SYSTEM_OBJECT_TRIGGERS.get(object_erc, [])
+    if trigger in allowed:
+        return None
+    if trigger == "standalone":
+        return "Liferay refuses 'standalone' on a system object; use one of " + str(allowed)
+    owners = [erc for erc, triggers in SYSTEM_OBJECT_TRIGGERS.items() if trigger in triggers]
+    if owners:
+        return f"'{trigger}' is a trigger of {', '.join(owners)} only"
+    return f"must be one of {allowed}"
 
 
 def descriptor_entries(descriptor_text, entry_type):

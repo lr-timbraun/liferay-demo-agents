@@ -50,12 +50,12 @@ Spring Boot: `client-extension.yaml` (assembles `fromTask: bootJar`), `build.gra
   - `name` and `scopes`. Scopes name the APIs the service calls back:
     - a custom object: `c_<objectname>.everything` in lowercase, e.g. `c_claim.everything` for `C_Claim` (the object's REST scope; `C_Claim.everything` grants nothing);
     - workflow transitions: `Liferay.Headless.Admin.Workflow.everything`;
-    - other headless APIs: `Liferay.Headless.<Name>.everything`, e.g. `Liferay.Headless.Admin.User.everything`;
+    - other headless APIs: `Liferay.Headless.<Name>.everything`, e.g. `Liferay.Headless.Admin.User.everything`, or `Liferay.Headless.Commerce.Admin.Order.everything` for commerce orders;
     - a call without a headless API (JSON web services): `liferay-json-web-services.everything.read` and `.everything.write`. Only then; the api-usage skill's OAUTH2_GUIDE.md, "Scopes", lists what each scope grants.
   - Optional: `description`, `homePageURL` (default: the service address), `privacyPolicyURL`.
 - **`objectAction`:**
   - `name`, `oAuth2ApplicationExternalReferenceCode` (the application's ERC), `resourcePath` (the route);
-  - `allowedObjectDefinitionNames`: the objects it may be wired to, as `C_<ObjectName>` (`C_Claim`). Liferay then offers it only on those objects, so it can't end up on the wrong one. Set it, and spell the name exactly as the object's internal name (`C_` plus the name, case-sensitive).
+  - `allowedObjectDefinitionNames`: the objects it may be wired to, as `C_<ObjectName>` (`C_Claim`). Liferay then offers it only on those objects, so it can't end up on the wrong one. Set it, and spell the name exactly as the object's internal name (`C_` plus the name, case-sensitive). A system object has no `C_`: the order object is `CommerceOrder`.
 - **`workflowAction`:** `name`, `oAuth2ApplicationExternalReferenceCode` and `resourcePath`. A workflow uses it in a task action: `<script-language>function#<workflowAction ERC></script-language>` with an empty `<script>`, usually `onEntry`.
 - **`objectValidationRule`:** the same keys as `objectAction`, including `allowedObjectDefinitionNames`. See [Validation rules](#validation-rules).
 - **`oAuthApplicationHeadlessServer`** (optional, `<project>-oahs`): the service's own token for privileged steps. See [Whose token for which step](#whose-token-for-which-step).
@@ -174,7 +174,7 @@ Checked against Liferay's source and on Liferay 2026.Q4.
 }
 ```
 
-- `objectActionTriggerKey`: `onAfterAdd`, `onAfterUpdate`, `onAfterDelete` or `standalone`. <!-- skill-rule liferay-microservices.object-action-triggers -->
+- `objectActionTriggerKey`: `onAfterAdd`, `onAfterUpdate`, `onAfterDelete` or `standalone`. Liferay refuses `standalone` on system objects (`L_...`). The order object has two triggers of its own, see [Order events](#order-events). <!-- skill-rule liferay-microservices.object-action-triggers -->
 - Read fields from `objectEntry.values`.
 - `objectEntryDTO<ObjectName>` is the entry as its REST API returns it, with the fields under `properties`. For a system object the key is `model<Name>` (e.g. `modelUser`).
 - For `onAfterUpdate`, the previous values come as `originalObjectEntry.values` (and `originalObjectEntryDTO<ObjectName>`).
@@ -201,6 +201,59 @@ Write back with the object's REST API, e.g. `portal.patch(f"/o/c/claims/{payload
 - To complete the task, POST `{"transitionName": "<transition>"}` to `transitionURL`, a relative path that `portal.post` handles.
 - The templates call only the configured Liferay. An absolute URL to another host is refused with HTTP 400 before the caller's token is sent; keep that check when you adapt them.
 - The transition shows in Liferay a moment after the service takes it.
+
+### Order events
+
+Liferay Commerce orders are the system object `L_COMMERCE_ORDER`, so a microservice reacts to orders with object actions. Besides `onAfterAdd`, `onAfterUpdate` and `onAfterDelete`, the order has two triggers of its own, the events a demo shows: <!-- skill-rule liferay-microservices.order-triggers -->
+
+| Trigger | Fires when | Payload, besides `classPK`, `userId`, `userName` |
+| --- | --- | --- |
+| `liferay/commerce_order_status` | Liferay's order engine changes the order status, e.g. at checkout (open `2` to pending `1`). A `PUT` of `orderStatus` through the order admin API sets the status without the engine and does **not** fire it. | `orderStatus` (the new code), `commerceOrder`, `originalCommerceOrder` |
+| `liferay/commerce_payment_status` | the payment status is written: the payment, or a `PATCH`/`PUT` of `paymentStatus` through the order admin API, **also when the value stays the same**. | `paymentStatus`, `previousPaymentStatus`, `commerceOrder`, `originalCommerceOrder` |
+
+- **`commerceOrder` is the order as the order admin API returns it:** `id`, `externalReferenceCode`, `accountId`, `accountExternalReferenceCode`, `channelId`, `orderStatus` and `orderStatusInfo` (`{"code": 1, "label": "pending"}`), `paymentStatus` and `paymentStatusInfo`, `total`, `currencyCode`, `printedNote`, the addresses. `originalCommerceOrder` is the stored order before the change, with Liferay's internal field names (`commerceOrderId`, `commerceAccountId`, `orderStatus`).
+- **These two payloads have no `objectActionTriggerKey`.** Give each trigger its own route, as below.
+- **Status codes:** order `2` open (a cart), `1` pending, `10` processing, `0` completed; payment `1` pending, `0` completed (paid).
+- **Don't use `onAfterAdd` for "an order was placed":** it fires when a cart is created, before its items, with total `0` and a generated ERC. Use `liferay/commerce_order_status` and check `orderStatus`.
+- **`onAfterAdd`/`onAfterUpdate` on an order carry no `objectEntry`:** the order is `modelCommerceOrder` (and `originalCommerceOrder` on an update), with the internal field names. `liferay.own_update` (Java: `LoopGuard.ownUpdate`) needs `objectEntry` and always answers no for an order; a handler on `onAfterUpdate` that writes the order compares `modelCommerceOrder` with `originalCommerceOrder` itself.
+- **Write back** with the order admin API and the scope `Liferay.Headless.Commerce.Admin.Order.everything`. A write of other fields (a `PATCH` of `printedNote`) fires `onAfterUpdate`, never the two commerce triggers, so a handler on them does not call itself.
+- **A buyer's token cannot write the order:** at checkout the token is the buyer's, and a buyer may read a placed order through the order admin API but not change it (HTTP 403 for `paymentStatus` and for `printedNote` alike). A payment provider confirms a payment as a [payment integration](#payment-integrations), never through an order action.
+
+```yaml
+northwind-order-actions-payment:
+    allowedObjectDefinitionNames:
+        -   CommerceOrder
+    name: Northwind Order Payment
+    oAuth2ApplicationExternalReferenceCode: northwind-order-actions-oaua
+    resourcePath: /orders/payment
+    type: objectAction
+```
+
+```json
+[{"object": "L_COMMERCE_ORDER", "name": "northwindOrderPaid", "label": {"en-US": "Order paid"}, "trigger": "liferay/commerce_payment_status", "action": "northwind-order-actions-payment"}]
+```
+
+```python
+ORDERS = "/o/headless-commerce-admin-order/v1.0/orders"
+
+
+@app.post("/orders/payment")
+def order_payment(request: Request, payload: Annotated[dict, Body()]):
+    token, claims, portal = liferay.verify(request)
+    if payload.get("paymentStatus") != 0 or payload.get("previousPaymentStatus") == 0:
+        return {"status": "skipped"}  # not a new payment
+    log.info("ACTION order %s paid", payload["classPK"])
+    liferay.run_later(f"ACTION order paid {payload['classPK']}", confirm_payment, portal, payload["commerceOrder"])
+    return {"status": "accepted"}
+
+
+def confirm_payment(portal, order):
+    note = f"Payment confirmed for {order['externalReferenceCode']}."
+    if order.get("printedNote") != note:
+        portal.patch(f"{ORDERS}/{order['id']}", {"printedNote": note})
+```
+
+Checked on Liferay 2026.Q4.3 with a Python service: an order created through the admin API (`onAfterAdd`), a cart checked out through the delivery cart API (`liferay/commerce_order_status`, open to pending) and payment status changes (`liferay/commerce_payment_status`), and the handler's write back.
 
 ## Callback rules
 
@@ -283,6 +336,26 @@ const estimate = await client.fetch('/claims/estimate?amount=12500');
 
 Details (the client's errors, the bundle setting): the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md), "Custom element → microservice". Checked on Liferay 2026.Q4.3 with both templates, as a signed-in user who is not an administrator.
 
+## Payment integrations
+
+A microservice can be a commerce payment method: a `commercePaymentIntegration` entry makes it one, and Liferay calls it while the buyer pays an order (the order's payment URL, `/o/commerce-payment`). It is the way to demo a payment provider; the provider is a mock (see [External services](#external-services)). The pattern with its catalog and custom element: catalog-management, [FEE_PAYMENT_GUIDE.md](../../catalog-management/references/FEE_PAYMENT_GUIDE.md).
+
+```yaml
+northwind-fee-payments-provider:
+    key: northwind-fee-payments-provider
+    name: Northwind Pay
+    oAuth2ApplicationExternalReferenceCode: northwind-fee-payments-oaua
+    paymentIntegrationType: 3
+    type: commercePaymentIntegration
+```
+
+- **Routes:** Liferay POSTs to `/set-up-payment`, `/authorize`, `/capture`, `/cancel` and `/refund` at the OAuth application's home page URL, with a JWT (`liferay.verify`). For type `3` (online standard) it calls set-up, authorize and capture one after the other when the buyer opens the payment URL. The body has `commercePaymentEntry` (order id in `classPK`, `amount`, `currencyCode`, `callbackURL`), `httpServletRequestParameterMap` and `typeSettings`.
+- **Answer** `paymentStatus` (`18` created, `2` authorized, `0` completed, `8` cancelled, `17` refunded, `4` failed) and, from `/authorize`, a `transactionCode`; Liferay stores both on the payment entry and the order (`paymentStatus`, `transactionId`). Other fields it reads: `redirectURL`, `errorMessages`, `note`.
+- **Address:** Liferay calls the home page URL itself, from its container, so the deploy script gives the application a payment integration uses the container's address (`http://<ldm project>-<LCP id>:<port>`) instead of the public one. That application then serves no custom element; give custom routes their own project.
+- **The channel's payment method:** `key` is the `engine` of the catalog file's `channel.paymentMethods` entry. Deploy the microservice before the catalog that lists it.
+- **Liferay deletes the payment method from every channel** whenever the integration is deactivated: on each shutdown and each redeploy of a changed zip (#393). The deploy script and `--verify` put it back from the workspace's catalog files (`liferay/commerce/*/catalog.json`) and print `restored payment method ...`; a channel that is not deployed yet is skipped.
+- Checked on Liferay 2026.Q4.3: a buyer paid a fee order through the payment URL; the service logged set-up, authorize and capture, and the order read back with payment status `0` and the transaction code.
+
 ## External services
 
 Demos must not depend on third-party systems: mock external calls inside the service (a fixed, realistic response) unless the spec names a public endpoint that needs no credentials. Secrets never go into the project; when one is unavoidable, read it from an environment variable named in the spec. <!-- skill-rule liferay-microservices.mock-external --> <!-- skill-rule liferay-microservices.no-secrets -->
@@ -327,6 +400,8 @@ python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<pro
 **`--verify` builds nothing, so a code change always needs the plain deploy** (the command without `--verify`). `--verify` repairs grants, routes and the container after a Liferay start. It first checks that the deployed build is the project's current source: the source hash in the running container, in LDM's build folder and in Liferay's copy of the zip must match the project's. A changed `app.py` or Java class, or a snapshot restore that brought an older build back, fails here with the plain deploy as the fix; `--verify` never redeploys an older zip without saying so.
 
 Then the scope grant race described in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md). When Liferay starts, it registers each client extension's OAuth application again. If that runs before an object's or a REST application's API is up, the application keeps only some of its methods (for example GET without PATCH): every action that writes the object then fails with 403, while Liferay reports healthy. `--verify` checks that Liferay reaches the service and that every scope is granted as its family grants it. When object or REST grants are missing, it redeploys the zip and waits until they are back; it doesn't redeploy for other families, and says when a redeploy didn't help. It repairs the routes and restarts a stale container only after that, because the redeploy makes Liferay write the routes again, and checks reachability last. The preflight (run by `/lda:resume`) lists projects that need it. Entries saved while the service was unreachable stay pending at their workflow action node; saving them again does not restart them.
+
+`--verify` also puts back the channel payment methods of the project's payment integrations, which Liferay deletes on every shutdown ([Payment integrations](#payment-integrations)).
 
 `--verify` also repairs the routes LDM breaks on Liferay 2026.Q4 and restarts the service when its container stopped or started before its routes changed (see [LDM workarounds](#ldm-workarounds)). After `ldm run` this concerns every Spring Boot microservice of the LDM project, not only the one just deployed: the preflight checks each microservice's container (stopped, unhealthy, `:8080` in the routes, a Spring Boot service started before its routes changed) and names the `--verify` command for each one that needs it.
 

@@ -33,6 +33,7 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 | `create-custom-element` | Not run yet | Not run yet | Not run yet | |
 | `create-fragment` | Not run yet | Not run yet | Not run yet | |
 | `data-set-creation` | Not run yet | Not run yet | Not run yet | |
+| `generate-images` | Not run yet | Not run yet | Not run yet | Calls image providers, not Liferay: the Liferay version does not affect it. |
 | `global-css-creation` | Not run yet | Not run yet | Not run yet | |
 | `global-js-creation` | Not run yet | Not run yet | Not run yet | |
 | `liferay-content` | Not run yet | Not run yet | Not run yet | |
