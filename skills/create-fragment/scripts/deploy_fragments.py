@@ -153,7 +153,7 @@ def check_configuration(text, where, problems):
             names.add(name)
             if field_type in OTHER_FIELD_TYPES:
                 problems.append(
-                    f"{where}: configuration field '{name}' has type '{field_type}', which no layout file can set; "
+                    f"{where}: [create-fragment.config-types] configuration field '{name}' has type '{field_type}', which no layout file can set; "
                     f"{OTHER_FIELD_TYPES[field_type]}"
                 )
             elif field_type not in FIELD_TYPES:
@@ -188,7 +188,9 @@ def load_fragment(folder, problems):
     if unknown:
         problems.append(f"{where}: unknown fragment.json keys {unknown}")
     if not KEY.match(folder.name):
-        problems.append(f"{where}: the folder name is the fragment key: lowercase letters, digits and '-'")
+        problems.append(
+            f"{where}: [create-fragment.key-format] the folder name is the fragment key: lowercase letters, digits and '-'"
+        )
     if meta.get("fragmentEntryKey") not in (None, folder.name):
         problems.append(f"{where}: fragmentEntryKey must be the folder name '{folder.name}' (or left out)")
     if not meta.get("name"):
@@ -203,7 +205,7 @@ def load_fragment(folder, problems):
             problems.append(f'{where}: an input fragment needs \'fieldTypes\', e.g. ["text", "long-text"]')
         elif not set(field_types) <= INPUT_FIELD_TYPES | SOLO_FIELD_TYPES:
             problems.append(
-                f"{where}: unknown fieldTypes {sorted(set(field_types) - INPUT_FIELD_TYPES - SOLO_FIELD_TYPES)}; "
+                f"{where}: [create-fragment.form-input-field-types] unknown fieldTypes {sorted(set(field_types) - INPUT_FIELD_TYPES - SOLO_FIELD_TYPES)}; "
                 f"use {sorted(INPUT_FIELD_TYPES)}, or one of {sorted(SOLO_FIELD_TYPES)} alone"
             )
         elif set(field_types) & SOLO_FIELD_TYPES and len(field_types) > 1:
@@ -237,44 +239,46 @@ def load_fragment(folder, problems):
         )
     if "[resources:" in html + css:
         problems.append(
-            f"{where}: [resources:...] files are not supported; make the image an image editable (the page sets it "
+            f"{where}: [create-fragment.images-set-by-page] [resources:...] files are not supported; make the image an image editable (the page sets it "
             "from a Space document) and give it a neutral placeholder"
         )
     if (folder / "resources").is_dir() or (folder.parent / "resources").is_dir():
-        problems.append(f"{where}: a resources folder is not supported (see [resources:...] above)")
+        problems.append(
+            f"{where}: [create-fragment.images-set-by-page] a resources folder is not supported (see [resources:...] above)"
+        )
     match = INTERNAL_LINK.search(html)
     if match:
         problems.append(
-            f"{where}: index.html links into Liferay by URL ({match.group(1)}...); use a link or image editable, "
+            f"{where}: [create-fragment.links-set-by-page] index.html links into Liferay by URL ({match.group(1)}...); use a link or image editable, "
             "or a url configuration field, so the page sets it as a reference"
         )
     editable_types = sorted(set(re.findall(r'data-lfr-editable-type="([^"]+)"', html)) - EDITABLE_TYPES)
     if editable_types:
         problems.append(
-            f"{where}: editable type(s) {editable_types} cannot be filled by a layout file; use one of "
+            f"{where}: [create-fragment.editable-types] editable type(s) {editable_types} cannot be filled by a layout file; use one of "
             f"{sorted(EDITABLE_TYPES)}"
         )
     unknown_widgets = sorted({alias for alias in WIDGET_TAG.findall(html) if alias.lower() not in WIDGET_ALIASES})
     if unknown_widgets:
         problems.append(
-            f"{where}: index.html uses <lfr-widget-{unknown_widgets[0]}>, which Liferay does not know (aliases: "
+            f"{where}: [create-fragment.widget-aliases] index.html uses <lfr-widget-{unknown_widgets[0]}>, which Liferay does not know (aliases: "
             f"{sorted(WIDGET_ALIASES)}); embed other widgets with "
             '[@liferay_portlet["runtime"] portletName="<portlet id>" /]'
         )
     if RESTCLIENT_O_PATH.search(html):
         problems.append(
-            f"{where}: index.html calls restClient with a path starting with /o/; restClient paths start after /o "
+            f"{where}: [create-fragment.restclient-path] index.html calls restClient with a path starting with /o/; restClient paths start after /o "
             '(restClient.get("/c/tickets"), not "/o/c/tickets"). With /o Liferay throws and shows an error instead of '
             "the fragment"
         )
     if re.search(r"<lfr-drop-zone(?![^>]*data-lfr-drop-zone-id=)[^>]*>", html):
         problems.append(
-            f'{where}: every <lfr-drop-zone> needs data-lfr-drop-zone-id="<id>"; pages fill drop zones by that id'
+            f'{where}: [create-fragment.drop-zone-ids] every <lfr-drop-zone> needs data-lfr-drop-zone-id="<id>"; pages fill drop zones by that id'
         )
     ids = re.findall(r'data-lfr-editable-id="([^"]+)"', html)
     duplicates = sorted({i for i in ids if ids.count(i) > 1})
     if duplicates:
-        problems.append(f"{where}: editable ids {duplicates} are used twice")
+        problems.append(f"{where}: [create-fragment.editable-ids-unique] editable ids {duplicates} are used twice")
     return {
         "key": folder.name,
         "name": meta.get("name", ""),
@@ -307,14 +311,16 @@ def load(path):
         )
     if (set_dir / "fragments").is_dir():
         problems.append(
-            f"{set_dir.as_posix()}: a fragment set has no 'fragments' subfolder; put each fragment folder next to collection.json"
+            f"{set_dir.as_posix()}: [create-fragment.no-fragments-subfolder] a fragment set has no 'fragments' subfolder; put each fragment folder next to collection.json"
         )
     meta = read_json(set_dir / "collection.json", problems, set_dir.as_posix()) or {}
     unknown = sorted(set(meta) - SET_KEYS)
     if unknown:
         problems.append(f"{set_dir.as_posix()}: unknown collection.json keys {unknown}")
     if not KEY.match(set_dir.name):
-        problems.append(f"{set_dir.as_posix()}: the folder name is the set key: lowercase letters, digits and '-'")
+        problems.append(
+            f"{set_dir.as_posix()}: [create-fragment.key-format] the folder name is the set key: lowercase letters, digits and '-'"
+        )
     if not meta.get("name"):
         problems.append(f"{set_dir.as_posix()}: collection.json needs a 'name'")
     library = meta.get("designLibrary")
@@ -510,7 +516,9 @@ def create(path, name, library=None, set_name=None):
     set_dir = folder.parent
     problems = []
     if not KEY.match(folder.name):
-        problems.append(f"{folder.as_posix()}: the folder name is the fragment key: lowercase letters, digits and '-'")
+        problems.append(
+            f"{folder.as_posix()}: [create-fragment.key-format] the folder name is the fragment key: lowercase letters, digits and '-'"
+        )
     if folder.exists():
         problems.append(f"{folder.as_posix()} already exists; edit it, or choose another fragment key")
     if not (name or "").strip():

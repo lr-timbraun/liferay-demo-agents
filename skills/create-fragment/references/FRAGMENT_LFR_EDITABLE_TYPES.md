@@ -1,8 +1,8 @@
 # Editables and Drop Zones
 
-An editable is an element of the fragment whose content the page sets: its layout file fills it by the editable id (page-creation skill), with a fixed value per language or a field mapped from a content item or object entry. These are the types a layout file can fill; `deploy_fragments.py` refuses others (such as `action`). Verified on 2026.Q4.2.
+An editable is an element of the fragment whose content the page sets: its layout file fills it by the editable id (page-creation skill), with a fixed value per language or a field mapped from a content item or object entry. These are the types a layout file can fill; `deploy_fragments.py` refuses others (such as `action`). Verified on 2026.Q4.2. <!-- skill-rule create-fragment.editable-types -->
 
-- `data-lfr-editable-id` is unique within the fragment, case-sensitive, and stays fixed once pages use it: a renamed id shows its default on every page until their layout files use the new one.
+- `data-lfr-editable-id` is unique within the fragment, case-sensitive, and stays fixed once pages use it: a renamed id shows its default on every page until their layout files use the new one. <!-- skill-rule create-fragment.editable-ids-unique -->
 - The element's own content is the default: what the fragment shows until a page sets the editable. Write real, short default text, never "Lorem ipsum".
 - Editables have no `configuration.json` field. Configuration is for settings (a layout variant, a color, a toggle), editables are for content.
 - Editables cannot sit inside a link editable. For a card that is clickable as a whole, see "Clickable Cards" in FRAGMENT_RECIPES.md.
@@ -67,7 +67,7 @@ Dates the template reads from an API are formatted in FreeMarker instead (see FR
 
 ## Drop Zones
 
-A drop zone is an area of the fragment that the page fills with other elements (fragments, widgets, containers). `data-lfr-drop-zone-id` names it; pages fill it by that id, and `deploy_fragments.py` refuses a drop zone without one.
+A drop zone is an area of the fragment that the page fills with other elements (fragments, widgets, containers). `data-lfr-drop-zone-id` names it; pages fill it by that id, and `deploy_fragments.py` refuses a drop zone without one. <!-- skill-rule create-fragment.drop-zone-ids -->
 
 ```html
 <section class="acme-panel">

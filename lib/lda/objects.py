@@ -193,10 +193,14 @@ def validate_definition(data):
     erc = data.get("externalReferenceCode")
     if not isinstance(erc, str) or not ERC.match(erc) or erc.startswith("L_"):
         problems.add(
-            "externalReferenceCode", "must be uppercase letters, digits and '_' (e.g. ACME_TICKET); 'L_' is Liferay's"
+            "externalReferenceCode",
+            "[liferay-objects.erc-format] must be uppercase letters, digits and '_' (e.g. ACME_TICKET); 'L_' is Liferay's",
         )
     if not isinstance(data.get("name"), str) or not OBJECT_NAME.match(data["name"]):
-        problems.add("name", "must be CamelCase letters and digits starting with a capital (e.g. AcmeTicket)")
+        problems.add(
+            "name",
+            "[liferay-objects.object-name] must be CamelCase letters and digits starting with a capital (e.g. AcmeTicket)",
+        )
     localized(data.get("label"), "label", problems)
     localized(data.get("pluralLabel"), "pluralLabel", problems)
     scope = data.get("scope", "company")
@@ -204,7 +208,10 @@ def validate_definition(data):
         problems.add("scope", f"must be one of {sorted(SCOPES)}")
     separator = data.get("friendlyURLSeparator")
     if separator is not None and (not isinstance(separator, str) or not SEPARATOR.match(separator)):
-        problems.add("friendlyURLSeparator", "must be lowercase letters, digits and '-' (Liferay lowercases it)")
+        problems.add(
+            "friendlyURLSeparator",
+            "[liferay-objects.url-separator-format] must be lowercase letters, digits and '-' (Liferay lowercases it)",
+        )
     for key in ("guestView", "guestAdd"):
         if not isinstance(data.get(key, False), bool):
             problems.add(key, "must be true or false")
@@ -241,7 +248,7 @@ def validate_definition(data):
     ):
         problems.add(
             "accountEntryRestricted",
-            "needs a oneToMany relationship from L_ACCOUNT to this object in 'objectRelationships'",
+            "[liferay-objects.account-restriction-relationship] needs a oneToMany relationship from L_ACCOUNT to this object in 'objectRelationships'",
         )
     if "accountEntryRestrictedObjectFieldName" in data:
         problems.add("accountEntryRestrictedObjectFieldName", "leave it out: the script takes it from the relationship")
@@ -302,7 +309,7 @@ def validate_picklists(picklists, problems):
             if not isinstance(key, str) or not PICKLIST_KEY.match(key):
                 problems.add(
                     f"{here}.key",
-                    f"{key!r}: only ASCII letters and digits, at most 75 (Liferay answers HTTP 500 to '_', '-', '.')",
+                    f"[liferay-objects.picklist-keys] {key!r}: only ASCII letters and digits, at most 75 (Liferay answers HTTP 500 to '_', '-', '.')",
                 )
             elif key in seen:
                 problems.add(f"{here}.key", f"'{key}' is listed twice")
@@ -324,13 +331,19 @@ def validate_field(field, where, file_keys, problems):
             problems.add(where, f"unknown property '{key}'")
     name = field.get("name")
     if not isinstance(name, str) or not FIELD_NAME.match(name):
-        problems.add(f"{where}.name", f"{name!r}: must start with a lowercase letter, then letters and digits only")
+        problems.add(
+            f"{where}.name",
+            f"[liferay-objects.field-name-format] {name!r}: must start with a lowercase letter, then letters and digits only",
+        )
     elif name in RESERVED:
-        problems.add(f"{where}.name", f"'{name}' is reserved by Liferay; choose another name")
+        problems.add(
+            f"{where}.name",
+            f"[liferay-objects.reserved-field-names] '{name}' is reserved by Liferay; choose another name",
+        )
     localized(field.get("label"), f"{where}.label", problems)
     kind = field.get("businessType")
     if kind in NOT_BUILT:
-        problems.add(f"{where}.businessType", f"{kind}: {NOT_BUILT[kind]}")
+        problems.add(f"{where}.businessType", f"[liferay-objects.unbuilt-field-types] {kind}: {NOT_BUILT[kind]}")
         return name
     if kind not in BUSINESS_TYPES:
         problems.add(f"{where}.businessType", f"{kind!r} is not one of {sorted(BUSINESS_TYPES)}")
@@ -345,49 +358,75 @@ def validate_field(field, where, file_keys, problems):
     found = settings(field)
     required = field.get("required") is True
     if kind == "Boolean" and required:
-        problems.add(f"{where}.required", "a required Boolean refuses every entry with false; leave it optional")
+        problems.add(
+            f"{where}.required",
+            "[liferay-objects.boolean-not-required] a required Boolean refuses every entry with false; leave it optional",
+        )
     if kind == "AutoIncrement":
         if required:
-            problems.add(f"{where}.required", "an AutoIncrement field cannot be required (Liferay answers HTTP 500)")
+            problems.add(
+                f"{where}.required",
+                "[liferay-objects.autoincrement-not-required] an AutoIncrement field cannot be required (Liferay answers HTTP 500)",
+            )
         if not str(found.get("initialValue", "")).isdigit():
-            problems.add(f"{where}.objectFieldSettings", "an AutoIncrement field needs 'initialValue' (digits)")
+            problems.add(
+                f"{where}.objectFieldSettings",
+                "[liferay-objects.autoincrement-initial-value] an AutoIncrement field needs 'initialValue' (digits)",
+            )
     if kind == "DateTime" and found.get("timeStorage") not in TIME_STORAGE:
         problems.add(
-            f"{where}.objectFieldSettings", f"a DateTime field needs 'timeStorage': one of {sorted(TIME_STORAGE)}"
+            f"{where}.objectFieldSettings",
+            f"[liferay-objects.datetime-time-storage] a DateTime field needs 'timeStorage': one of {sorted(TIME_STORAGE)}",
         )
     if kind == "PhoneNumber":
         source = found.get("countrySource")
         if source not in ("definedByUser", "fixed"):
             problems.add(
-                f"{where}.objectFieldSettings", "a PhoneNumber field needs 'countrySource': definedByUser or fixed"
+                f"{where}.objectFieldSettings",
+                "[liferay-objects.phone-country-source] a PhoneNumber field needs 'countrySource': definedByUser or fixed",
             )
         elif source == "fixed" and not found.get("country"):
-            problems.add(f"{where}.objectFieldSettings", "countrySource 'fixed' needs 'country' (e.g. DE)")
+            problems.add(
+                f"{where}.objectFieldSettings",
+                "[liferay-objects.phone-country-source] countrySource 'fixed' needs 'country' (e.g. DE)",
+            )
     if kind == "Attachment":
         if "showFilesInDocumentsAndMedia" in found:
             problems.add(f"{where}.objectFieldSettings", "'showFilesInDocumentsAndMedia' is now 'showFilesInLibrary'")
         if found.get("fileSource") not in FILE_SOURCES:
             problems.add(
                 f"{where}.objectFieldSettings",
-                f"fileSource must be one of {sorted(FILE_SOURCES)} ('userComputer' is refused); "
+                f"[liferay-objects.attachment-settings] fileSource must be one of {sorted(FILE_SOURCES)} ('userComputer' is refused); "
                 "only userComputerToDocumentsAndMedia lets visitors upload through a page form",
             )
         for setting in ("acceptedFileExtensions", "maximumFileSize"):
             if setting not in found:
-                problems.add(f"{where}.objectFieldSettings", f"an Attachment field needs '{setting}'")
+                problems.add(
+                    f"{where}.objectFieldSettings",
+                    f"[liferay-objects.attachment-settings] an Attachment field needs '{setting}'",
+                )
         if field.get("indexed"):
-            problems.add(f"{where}.indexed", "an Attachment field cannot be searched; set indexed to false")
+            problems.add(
+                f"{where}.indexed",
+                "[liferay-objects.attachment-not-searchable] an Attachment field cannot be searched; set indexed to false",
+            )
     if kind in ("Picklist", "MultiselectPicklist"):
         picklist = field.get("listTypeDefinitionExternalReferenceCode")
         if not isinstance(picklist, str) or not picklist:
             problems.add(f"{where}.listTypeDefinitionExternalReferenceCode", "a picklist field needs its picklist ERC")
         default = field.get("defaultValue")
         if default is not None and picklist in file_keys and default not in file_keys[picklist]:
-            problems.add(f"{where}.defaultValue", f"'{default}' is not a key of picklist {picklist}")
+            problems.add(
+                f"{where}.defaultValue",
+                f"[liferay-objects.picklist-default] '{default}' is not a key of picklist {picklist}",
+            )
     elif "listTypeDefinitionExternalReferenceCode" in field:
         problems.add(f"{where}.listTypeDefinitionExternalReferenceCode", "only picklist fields have a picklist")
     if field.get("localized") and kind not in ("Text", "LongText", "RichText"):
-        problems.add(f"{where}.localized", "only Text, LongText and RichText fields can be translated")
+        problems.add(
+            f"{where}.localized",
+            "[liferay-objects.translated-text-fields] only Text, LongText and RichText fields can be translated",
+        )
     return name
 
 
@@ -524,7 +563,10 @@ def check_value(field, value, keys, base_dir, where, problems):
         if not isinstance(value, str):
             problems.add(where, "must be text")
         elif kind == "Text" and len(value) > TEXT_LIMIT:
-            problems.add(where, f"has {len(value)} characters; a Text field holds at most {TEXT_LIMIT} (use LongText)")
+            problems.add(
+                where,
+                f"[liferay-objects.text-max-length] has {len(value)} characters; a Text field holds at most {TEXT_LIMIT} (use LongText)",
+            )
         elif kind == "EmailAddress" and "@" not in value:
             problems.add(where, "must be an email address")
         elif kind == "PhoneNumber" and not PHONE.match(value):
@@ -563,7 +605,10 @@ def check_value(field, value, keys, base_dir, where, problems):
         elif "*" not in extensions and Path(value).suffix.lower().lstrip(".") not in extensions:
             problems.add(where, f"{value}: the field accepts only {sorted(extensions)}")
     elif kind == "AutoIncrement":
-        problems.add(where, "Liferay numbers AutoIncrement fields itself; leave the value out")
+        problems.add(
+            where,
+            "[liferay-objects.no-autoincrement-values] Liferay numbers AutoIncrement fields itself; leave the value out",
+        )
 
 
 def _check_keys(field, values, keys, where, problems):

@@ -8,7 +8,7 @@ description: Creates or updates CMS content in Spaces - one content structure wi
 ## Description
 Content editors publish lives in **Spaces** as items of **CMS content structures** (Liferay's object-based CMS). Two file types, each deployed and verified by a script:
 - A **content file** (`liferay/content/<structure-erc>/content.json`) describes one structure and its items. A structure is of kind `content` (items are texts, which may carry images) or `file` (each item *is* a file with its metadata: it appears in the CMS Files section); `scripts/deploy_content.py` creates or extends the structure, publishes it and saves the items.
-- A **taxonomy file** (`liferay/taxonomy/<slug>/taxonomy.json`) describes the taxonomy of one Space (a vocabulary with its categories, and/or the Space's tags; taxonomy lives only in Spaces); `scripts/deploy_taxonomy.py` saves them.
+- A **taxonomy file** (`liferay/taxonomy/<slug>/taxonomy.json`) describes the taxonomy of one Space (a vocabulary with its categories, and/or the Space's tags; taxonomy lives only in Spaces); `scripts/deploy_taxonomy.py` saves them. <!-- skill-rule liferay-content.taxonomy-in-spaces -->
 
 Both match everything by external reference code, so running a file again updates in place. Presentation is not part of this skill: items appear on pages through display page templates and Collection Displays (page-creation skill).
 
@@ -32,7 +32,7 @@ Never create structures, items, vocabularies or categories with hand-written API
    Fix every reported problem; the scripts list them all at once.
 4. **Deploy** (from the workspace root), the same commands without `--check`. Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message, do not work around it with manual API calls.
 
-**Item pages:** an item opens at its own URL only on a site that is connected to the Space and has a display page template for the structure, marked as the default for it (`"default": true`, page-creation skill). When the spec says items need their own page (a "read more" link, a detail page, a link in a menu or email), make sure that display page template is planned as its own page task; the content file alone gives items no page. Items shown only in Collection Displays or mapped fields need no display page template.
+**Item pages:** an item opens at its own URL only on a site that is connected to the Space and has a display page template for the structure, marked as the default for it (`"default": true`, page-creation skill). When the spec says items need their own page (a "read more" link, a detail page, a link in a menu or email), make sure that display page template is planned as its own page task; the content file alone gives items no page. Items shown only in Collection Displays or mapped fields need no display page template. <!-- skill-rule liferay-content.item-pages-need-display-page -->
 
 The Space must exist before a content file is deployed, and the categories its items use must exist before the items are saved: if they do not, the script deploys the structure and stops, so the taxonomy can be deployed and the content file run again.
 

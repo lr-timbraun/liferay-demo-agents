@@ -108,7 +108,7 @@ def test_only_master_pages_take_bindings(page_type):
     assembler = api.Assembler(layout, None)
     assembler.build()
     for key in ("globalCSS", "globalJS"):
-        assert any(e.startswith(f"{key}: belongs on the site's master page") for e in assembler.errors), (
+        assert any(e.startswith(f"{key}: ") and "belongs on the site's master page" in e for e in assembler.errors), (
             assembler.errors
         )
     assert assembler.global_bindings == {}
@@ -119,7 +119,7 @@ def test_pages_need_a_master_page(page_type):
     layout = {"type": page_type, "site": "L_GUEST", "page": "acme-page", "name": "Acme", "displays": "C_ACME"}
     assembler = api.Assembler({**layout, "elements": []}, None)
     assembler.build()
-    assert any(e.startswith("masterPage: is required") for e in assembler.errors), assembler.errors
+    assert any(e.startswith("masterPage: ") and "is required" in e for e in assembler.errors), assembler.errors
 
 
 def test_custom_element_widget_still_resolves():

@@ -56,12 +56,12 @@ Liferay adds a `<link rel="stylesheet" data-senna-track="temporary">` to the pag
 ## Scoping rules (enforced by `--check`)
 
 1. **Every selector starts with `:where(#wrapper)`.** `:where()` adds zero specificity, so a fragment's own `.title { color: ... }` beats `:where(#wrapper) .agc-band .title`. Rules inside a cascade layer (`@layer acme { ... }`) are exempt, because unlayered fragment styles beat every layer.
-2. **Style your own classes only**, prefixed with the project's initials (`.agc-...`). Never bare elements (`a`, `h1`–`h6`, `p`, `button`, `input`, `img`, `table`, ...) or Clay components (`.btn`, `.card`, `.form-control`, `.navbar`, `.dropdown-menu`). Those restyle every fragment on the page.
-3. **Never Liferay's page or UI:** no rules on `html`, `body`, `:root` or a bare `#wrapper`, and no `.lfr-*`, control menu or page editor classes. Admin screens and the page editor must keep working.
+2. **Style your own classes only**, prefixed with the project's initials (`.agc-...`). Never bare elements (`a`, `h1`–`h6`, `p`, `button`, `input`, `img`, `table`, ...) or Clay components (`.btn`, `.card`, `.form-control`, `.navbar`, `.dropdown-menu`). Those restyle every fragment on the page. <!-- skill-rule global-css-creation.own-classes -->
+3. **Never Liferay's page or UI:** no rules on `html`, `body`, `:root` or a bare `#wrapper`, and no `.lfr-*`, control menu or page editor classes. Admin screens and the page editor must keep working. <!-- skill-rule global-css-creation.not-liferay-ui -->
 4. **No `!important`.** It beats fragment and Style Book styles.
 5. **Tokens, not values:** `var(--primary)`, `var(--spacer-4)`, `var(--border-radius-lg)`, `var(--box-shadow-lg)`. Never redefine a token; brand values belong in the Style Book. The check warns about hard-coded colors.
 6. **Motion:** every animation or transition gets a `@media (prefers-reduced-motion: reduce)` rule that turns it off. The check warns when one is missing.
-7. **No remote `@import`:** demos must not load third-party CSS. Fonts go into the Style Book.
+7. **No remote `@import`:** demos must not load third-party CSS. Fonts go into the Style Book. <!-- skill-rule global-css-creation.no-remote-import -->
 
 ```css
 :where(#wrapper) .agc-band {
@@ -78,7 +78,7 @@ Liferay adds a `<link rel="stylesheet" data-senna-track="temporary">` to the pag
 
 ## Using the classes
 
-The spec names the classes and where they go. Page-creation sets them as CSS classes on containers and fragments (`cssClasses`). A fragment can use them in its markup. Document every class in the spec, so the page and fragment agents use the same names.
+The spec names the classes and where they go. Page-creation sets them as CSS classes on containers and fragments (`cssClasses`). A fragment can use them in its markup. Document every class in the spec, so the page and fragment agents use the same names. <!-- skill-rule global-css-creation.document-classes -->
 
 ## Recipes for the Classic theme
 

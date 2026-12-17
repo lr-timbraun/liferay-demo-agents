@@ -4,7 +4,7 @@ A Commerce Catalog specification describes one Liferay Commerce catalog and ever
 
 Name the file after the catalog: `liferay/specs/commerce/<catalog-slug>-spec.md`. The commerce-agent builds everything from this file alone, so write every name, ERC, SKU, price and text out. Products must be industry-realistic: real product names, plausible part numbers, prices and specifications for the prospect's market, never "Product 1" or "lorem ipsum".
 
-A revision of the spec can add and change items, but products, price lists and discounts it removes stay in Liferay: the builder does not delete them.
+A revision of the spec can add and change items, but products, price lists and discounts it removes stay in Liferay: the builder does not delete them. <!-- covers catalog-management.removed-items-stay -->
 
 ---
 
@@ -12,13 +12,13 @@ A revision of the spec can add and change items, but products, price lists and d
 
 ### Build Target
 *   **Output:** `liferay/commerce/<catalog-slug>/`, where the commerce-agent writes the catalog file (`catalog.json`) and the product images it deploys.
-*   **Depends on:** the site the channel sells on, the Space whose taxonomy holds the product categories, and the account groups that price lists and discounts target, all by ERC. Account groups are defined in a Users & Accounts spec and categories in a Taxonomy spec of that Space; this spec only refers to them. Both are built before the catalog.
+*   **Depends on:** the site the channel sells on, the Space whose taxonomy holds the product categories, and the account groups that price lists and discounts target, all by ERC. Account groups are defined in a Users & Accounts spec and categories in a Taxonomy spec of that Space; this spec only refers to them. Both are built before the catalog. <!-- covers catalog-management.channel-site-first --> <!-- covers catalog-management.account-groups-first -->
 
 ### 1. Catalog
 *   **Name:** as administrators see it, e.g. `Everflow Spare Parts`.
-*   **ERC:** stable External Reference Code (uppercase letters, digits, `_`), e.g. `EVERFLOW_SPARE_PARTS`. Every price list, product and channel in this spec refers to it.
-*   **Currency:** ISO 4217 code of an active commerce currency, e.g. `USD`, `EUR`. The catalog's base price list uses it.
-*   **Default Language:** BCP 47 code, e.g. `en-US`, `de-DE`. Localized values in this spec are keyed by these codes.
+*   **ERC:** stable External Reference Code (uppercase letters, digits, `_`), e.g. `EVERFLOW_SPARE_PARTS`. Every price list, product and channel in this spec refers to it. Every other ERC in this spec is written the same way. <!-- covers catalog-management.erc-format -->
+*   **Currency:** ISO 4217 code of an active commerce currency, e.g. `USD`, `EUR`. The catalog's base price list uses it. <!-- covers catalog-management.currency-iso -->
+*   **Default Language:** BCP 47 code, e.g. `en-US`, `de-DE`. Localized values in this spec are keyed by these codes. <!-- covers catalog-management.catalog-languages -->
 *   **Languages:** every further language that names and descriptions are translated into, or `None`.
 
 ### 2. Channel
@@ -28,45 +28,45 @@ A revision of the spec can add and change items, but products, price lists and d
 *   **Currency:** ISO 4217 code; usually the catalog currency.
 
 ### 3. Categories
-Products are classified with categories from a vocabulary of one Space (taxonomy lives only in Spaces), defined in that Space's Taxonomy spec. State the **Category Space** (Space ERC) here; products and category discounts then name categories by ERC. This spec never defines categories: they come from that Space's vocabulary, which its Taxonomy spec creates and which is built before the catalog. Keep the tree to at most three levels; storefront navigation and category filters are built from it.
+Products are classified with categories from a vocabulary of one Space (taxonomy lives only in Spaces), defined in that Space's Taxonomy spec. State the **Category Space** (Space ERC) here; products and category discounts then name categories by ERC. This spec never defines categories: they come from that Space's vocabulary, which its Taxonomy spec creates and which is built before the catalog. Keep the tree to at most three levels; storefront navigation and category filters are built from it. <!-- covers catalog-management.category-space -->
 
 ### 4. Specifications
 Specifications are the technical attributes shown on the product page and used as search facets.
 *   **Specification Groups:** one row per group (Liferay calls them option categories): key, ERC, title per language, priority. Groups order the specification table on the product page, e.g. `Dimensions`, `Performance`.
-*   **Specifications:** one row per specification: key (lowercase, `-`), ERC, title per language, group key, facetable (yes when the storefront filters by it), visible, priority, and the unit written into values (e.g. `bar`, `mm`).
+*   **Specifications:** one row per specification: key (lowercase, `-`), ERC, title per language, group key, facetable (yes when the storefront filters by it), visible, priority, and the unit written into values (e.g. `bar`, `mm`). <!-- covers catalog-management.key-format -->
 
 ### 5. Option Templates
-Options are the choices a buyer makes (size, voltage, material). One block per option: key, ERC, name per language, field type (`select`, `radio`, `checkbox`, `checkbox_multiple`, `numeric`, `text`, `date`), required, SKU contributor (yes when each combination of values is its own SKU), facetable, and every value as key + name per language + priority. Products reuse these templates; a product may limit or reprice values (section 6). A product's options and their price differences take effect only when the product first gets the option: a revision cannot change them for that product.
+Options are the choices a buyer makes (size, voltage, material). One block per option: key, ERC, name per language, field type (`select`, `radio`, `checkbox`, `checkbox_multiple`, `numeric`, `text`, `date`), required, SKU contributor (yes when each combination of values is its own SKU), facetable, and every value as key + name per language + priority. Products reuse these templates; a product may limit or reprice values (section 6). A product's options and their price differences take effect only when the product first gets the option: a revision cannot change them for that product. <!-- covers catalog-management.option-field-types --> <!-- covers catalog-management.options-set-once --> <!-- covers catalog-management.price-differences-set-once -->
 
 ### 6. Products
 One block per product, in the order the storefront should list them:
 *   **Product ERC / Name:** e.g. `EVF_BV_200` / `BV-200 Stainless Ball Valve`, name per language.
-*   **Type:** `simple` or `grouped` (a bundle of other products of this spec, listed by ERC and quantity). Every product, grouped ones included, has at least one SKU.
+*   **Type:** `simple` or `grouped` (a bundle of other products of this spec, listed by ERC and quantity). Every product, grouped ones included, has at least one SKU. <!-- covers catalog-management.product-types --> <!-- covers catalog-management.sku-required --> <!-- covers catalog-management.related-in-file -->
 *   **Short Description / Description:** full text per language. The description may use simple HTML (paragraphs, lists, bold).
 *   **URL:** friendly URL slug per language, e.g. `bv-200-stainless-ball-valve`.
 *   **Categories:** category ERCs from section 3.
-*   **Status:** `published` or `draft`.
+*   **Status:** `published` or `draft`. <!-- covers catalog-management.product-status -->
 *   **Specifications:** one row per specification key with its value per language, including the unit.
 *   **Options:** the option template keys the product uses, and per value any price difference (`+ 45.00`) when it does not have its own SKU.
-*   **SKUs:** one row per SKU: SKU code (unique in the catalog, e.g. `BV-200-DN25-SS316`), SKU ERC, option values (option key: value key), base price, promotional price (or `-`), cost, GTIN or manufacturer part number if shown, weight, purchasable, and published.
+*   **SKUs:** one row per SKU: SKU code (unique in the catalog, e.g. `BV-200-DN25-SS316`), SKU ERC, option values (option key: value key), base price, promotional price (or `-`), cost, GTIN or manufacturer part number if shown, weight, purchasable, and published. <!-- covers catalog-management.sku-unique -->
 *   **Order Rules:** minimum, maximum and multiple order quantity, and allowed order quantities if fixed (e.g. `10, 25, 50`), or `default`.
-*   **Related Products:** ERCs of other products of this spec with the relation type (`related`, `up-sell`, `cross-sell`), or `None`.
+*   **Related Products:** ERCs of other products of this spec with the relation type (`related`, `up-sell`, `cross-sell`), or `None`. <!-- covers catalog-management.related-in-file -->
 
 ### 7. Prices
 *   **Base Price List:** Liferay creates it with the catalog. The SKU base prices in section 6 fill it; state whether its prices are net or gross of tax.
-*   **Further Price Lists:** one block per price list: name, ERC, type (`price-list` for regular prices or `contract` for negotiated account prices), net or gross, priority (higher wins when several apply), the account groups (ERC) and channels (ERC) it applies to, validity dates or `never expires`, and one row per SKU with its price and, for volume pricing, its tiers (minimum quantity + unit price; each tier's minimum quantity is at least 2).
+*   **Further Price Lists:** one block per price list: name, ERC, type (`price-list` for regular prices or `contract` for negotiated account prices), net or gross, priority (higher wins when several apply), the account groups (ERC) and channels (ERC) it applies to, validity dates or `never expires`, and one row per SKU with its price and, for volume pricing, its tiers (minimum quantity + unit price; each tier's minimum quantity is at least 2). <!-- covers catalog-management.price-list-types --> <!-- covers catalog-management.tier-min-quantity -->
 *   **Promotions:** price lists of type `promotion`, written the same way, for time-limited reduced prices shown next to the regular price.
-*   **Discounts:** one block per discount: title, ERC, what it applies to (`products`, `categories`, `skus`, `subtotal`, `total`, `shipping`) and the product, category or SKU ERCs, percentage or fixed amount (currency), maximum discount amount, coupon code or `None`, usage limit (`unlimited` or a number per account), account groups (ERC) and channels (ERC), and validity dates.
+*   **Discounts:** one block per discount: title, ERC, what it applies to (`products`, `categories`, `skus`, `subtotal`, `total`, `shipping`) and the product, category or SKU ERCs, percentage or fixed amount (currency), maximum discount amount, coupon code or `None`, usage limit (`unlimited` or a number per account), account groups (ERC) and channels (ERC), and validity dates. <!-- covers catalog-management.discount-target --> <!-- covers catalog-management.discount-value -->
 Write `None` for every subsection the demo does not use.
 
 ### 8. Inventory
-*   **Warehouses:** one row per warehouse: name, ERC, address (street, city, postal code, ISO country code, region code), latitude/longitude, active, and the channels (ERC) it ships to.
+*   **Warehouses:** one row per warehouse: name, ERC, address (street, city, postal code, ISO country code, region code), latitude/longitude, active, and the channels (ERC) it ships to. <!-- covers catalog-management.country-alpha2 -->
 *   **Stock:** one row per SKU and warehouse with the quantity on hand. Use realistic numbers and include the states the demo shows (e.g. one SKU out of stock, one with fewer than 10 left).
 *   **Availability Display:** per product or for all products: whether the storefront shows availability and stock quantity, whether back orders are allowed, and the low-stock threshold.
 Write `None` when the demo does not show stock.
 
 ### 9. Product Images
-One row per image: product ERC, file name (e.g. `bv-200-front.jpg`), the image brief (subject, angle, background, lighting and style, e.g. "BV-200 valve, three-quarter view, on seamless light grey background, studio lighting, photorealistic"), and which image is the main one. Product images are always square (1:1). The commerce-agent generates, compresses and attaches them. Keep the style identical across products so the catalog looks consistent.
+One row per image: product ERC, file name (e.g. `bv-200-front.jpg`), the image brief (subject, angle, background, lighting and style, e.g. "BV-200 valve, three-quarter view, on seamless light grey background, studio lighting, photorealistic"), and which image is the main one. Product images are always square (1:1). The commerce-agent generates, compresses and attaches them. Keep the style identical across products so the catalog looks consistent. <!-- covers catalog-management.square-images -->
 
 ### Demo Requirements
 Concrete outcomes the demo relies on, e.g. "the SKU `BV-200-DN25-SS316` costs 189.00 USD on the base price list and 164.43 USD for accounts in `EVERFLOW_GOLD_PARTNERS`", "filtering by `operating-pressure` = `40 bar` returns exactly 3 products", "the SKU `PMP-60-400V` shows Out of Stock".

@@ -300,7 +300,7 @@ def validate_settings(data, problems, where="workflow.json"):
         if "object" in link:
             problems.add(
                 at,
-                'objects link their workflow in their own definition file ("workflow": "<name>", liferay-objects '
+                '[liferay-workflows.objects-link-themselves] objects link their workflow in their own definition file ("workflow": "<name>", liferay-objects '
                 "skill); list only CMS content structures here",
             )
             continue
@@ -354,7 +354,10 @@ def validate_definition(root, problems, languages=(), folder_name=None):
     if not name:
         problems.add(where, "needs a <name>: the workflow's name, lowercase with '-' (e.g. claim-approval)")
     elif not NAME.match(name):
-        problems.add("<name>", f"'{name}' must be lowercase letters, digits and '-' (e.g. claim-approval)")
+        problems.add(
+            "<name>",
+            f"[liferay-workflows.name-format] '{name}' must be lowercase letters, digits and '-' (e.g. claim-approval)",
+        )
     elif folder_name and name != folder_name:
         problems.add("<name>", f"'{name}' must be the folder's name, '{folder_name}'")
     _validate_root_order(root, problems)
@@ -366,7 +369,7 @@ def validate_definition(root, problems, languages=(), folder_name=None):
         node_name = text(element, "name") or ""
         at = f"{tag} '{node_name}'" if node_name else f"<{tag}>"
         if tag in REFUSED_NODES:
-            problems.add(at, f"not built: {REFUSED_NODES[tag]}")
+            problems.add(at, f"[liferay-workflows.unbuilt-elements] not built: {REFUSED_NODES[tag]}")
             continue
         if tag not in NODES:
             problems.add(at, f"unknown element (a definition holds {sorted(NODES)} nodes)")
@@ -428,7 +431,7 @@ def _validate_element(element, at, problems, context):
             problems.add(child_at, f"<{name}> is not in the namespace {NAMESPACE}")
             continue
         if name in REFUSED_ELEMENTS:
-            problems.add(child_at, f"not built: {REFUSED_ELEMENTS[name]}")
+            problems.add(child_at, f"[liferay-workflows.unbuilt-elements] not built: {REFUSED_ELEMENTS[name]}")
             continue
         allowed = _allowed(tag, context)
         if name not in allowed:
@@ -495,7 +498,7 @@ def _validate_values(element, tag, at, problems, context):
             if language.lower() in ("groovy", "java", "drl"):
                 problems.add(
                     at,
-                    f"script language '{language}' is refused by Liferay while Script Management is off (the default)"
+                    f"[liferay-workflows.no-scripts] script language '{language}' is refused by Liferay while Script Management is off (the default)"
                     ": use <status> or a backend action (function#<erc>)",
                 )
             elif not FUNCTION.match(language):
@@ -542,7 +545,7 @@ def _validate_values(element, tag, at, problems, context):
         if role_type in REFUSED_ROLE_TYPES:
             problems.add(
                 at,
-                f"{role_type} roles get no task: Liferay assigns an object entry's task to nobody for them. Use a "
+                f"[liferay-workflows.no-organization-account-roles] {role_type} roles get no task: Liferay assigns an object entry's task to nobody for them. Use a "
                 "regular role (or a site role for site-scoped objects, a depot role for Spaces)",
             )
         elif role_type is not None and role_type not in ROLE_TYPES:
@@ -604,7 +607,7 @@ def _validate_notification(element, at, problems, context):
         if value not in NOTIFICATION_TYPES:
             problems.add(
                 at,
-                f"<notification-type> '{value}' must be user-notification (the bell menu) or email (needs a mail "
+                f"[liferay-workflows.notification-types] <notification-type> '{value}' must be user-notification (the bell menu) or email (needs a mail "
                 "server); Liferay refuses im, and LDA does not build the others",
             )
     template = text(element, "template")
@@ -619,7 +622,7 @@ def _validate_notification(element, at, problems, context):
         for variable in template_variables_without_default(template, context):
             problems.add(
                 at,
-                f"${{{variable}}} may be undefined here, and an undefined variable leaves the entry stuck without a "
+                f"[liferay-workflows.notification-variables] ${{{variable}}} may be undefined here, and an undefined variable leaves the entry stuck without a "
                 f'task: write ${{{variable}!""}} or guard it with <#if {variable}??> (always set: '
                 f"{', '.join(sorted(ALWAYS_SET | (SET_IN_TASKS if context.startswith('task') else set())))})",
             )
@@ -657,10 +660,14 @@ def _validate_graph(nodes, problems):
         return
     initial = [n for n, e in nodes.items() if local(e.tag) == "state" and (text(e, "initial") or "") == "true"]
     if not initial:
-        problems.add("workflow.xml", "needs one initial state: <state> with <initial>true</initial>")
+        problems.add(
+            "workflow.xml",
+            "[liferay-workflows.initial-and-end-states] needs one initial state: <state> with <initial>true</initial>",
+        )
     elif len(initial) > 1:
         problems.add(
-            "workflow.xml", f"has {len(initial)} initial states ({', '.join(initial)}); exactly one is allowed"
+            "workflow.xml",
+            f"[liferay-workflows.initial-and-end-states] has {len(initial)} initial states ({', '.join(initial)}); exactly one is allowed",
         )
     incoming = {n: [] for n in nodes}
     for name, element in nodes.items():
@@ -684,7 +691,7 @@ def _validate_graph(nodes, problems):
             if len(defaults) > 1:
                 problems.add(
                     at,
-                    f"has {len(defaults)} default transitions ({', '.join(defaults)}): a transition is the default "
+                    f"[liferay-workflows.one-default-transition] has {len(defaults)} default transitions ({', '.join(defaults)}): a transition is the default "
                     "unless it says <default>false</default>; mark all but one false",
                 )
         if tag in ("fork",) and len(transitions) < 2:
@@ -695,24 +702,33 @@ def _validate_graph(nodes, problems):
         element = nodes[name]
         is_initial = name in initial
         if is_initial and sources:
-            problems.add(f"state '{name}'", f"the initial state must not have incoming transitions (from {sources})")
+            problems.add(
+                f"state '{name}'",
+                f"[liferay-workflows.no-return-to-initial] the initial state must not have incoming transitions (from {sources})",
+            )
         if not is_initial and not sources:
             problems.add(f"{local(element.tag)} '{name}'", "no transition leads to this node")
         if local(element.tag) in ("join", "join-xor") and len(set(sources)) < 2:
             problems.add(f"{local(element.tag)} '{name}'", "a join needs transitions from at least two branches")
     terminals = [n for n, e in nodes.items() if local(e.tag) == "state" and not transitions_of(e)]
     if not terminals:
-        problems.add("workflow.xml", "needs a terminal state: a <state> without transitions, e.g. approved")
+        problems.add(
+            "workflow.xml",
+            "[liferay-workflows.initial-and-end-states] needs a terminal state: a <state> without transitions, e.g. approved",
+        )
     forks = [n for n, e in nodes.items() if local(e.tag) == "fork"]
     joins = [n for n, e in nodes.items() if local(e.tag) in ("join", "join-xor")]
     if len(forks) != len(joins):
         problems.add(
             "workflow.xml",
-            f"has {len(forks)} fork(s) and {len(joins)} join(s); every fork needs its own join or join-xor",
+            f"[liferay-workflows.fork-needs-join] has {len(forks)} fork(s) and {len(joins)} join(s); every fork needs its own join or join-xor",
         )
     for fork in forks:
         if not _reaches(nodes, fork, joins):
-            problems.add(f"fork '{fork}'", "its branches must meet again in a join or join-xor")
+            problems.add(
+                f"fork '{fork}'",
+                "[liferay-workflows.fork-needs-join] its branches must meet again in a join or join-xor",
+            )
     if initial and terminals:
         reachable = _reachable(nodes, initial[0])
         if not reachable & set(terminals):
@@ -788,7 +804,7 @@ def _need_labels(element, at, languages, problems, what):
     if missing:
         problems.add(
             at,
-            f'needs <labels> with a <label language-id="..."> for {", ".join(missing)} ({what}; without it '
+            f'[liferay-workflows.task-labels] needs <labels> with a <label language-id="..."> for {", ".join(missing)} ({what}; without it '
             "Liferay shows the raw name)",
         )
 
@@ -831,12 +847,12 @@ def role_problems(wanted, stored_roles):
             )
             hint = f"; '{name}' is the label of '{label['name']}': use that name" if label else ""
             problems.append(
-                f"role '{name}' ({role_type}) does not exist{hint}. Liferay would create it empty, and nobody would "
+                f"[liferay-workflows.roles-must-exist] role '{name}' ({role_type}) does not exist{hint}. Liferay would create it empty, and nobody would "
                 "get the task: deploy the role first (user-permission-management skill) or fix the name"
             )
         elif stored.get("roleType") != role_type:
             problems.append(
-                f"role '{name}' is a {stored.get('roleType')} role, not {role_type}: write "
+                f"[liferay-workflows.roles-must-exist] role '{name}' is a {stored.get('roleType')} role, not {role_type}: write "
                 f"<role-type>{stored.get('roleType')}</role-type>"
             )
     return problems

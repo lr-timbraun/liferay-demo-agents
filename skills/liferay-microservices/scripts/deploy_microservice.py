@@ -81,7 +81,9 @@ def validate(project):
         return problems, warnings, None, [], []
     descriptor = (project / "client-extension.yaml").read_text(encoding="utf-8")
     if "type: oAuthApplicationUserAgent" not in descriptor:
-        problems.append("client-extension.yaml needs an oAuthApplicationUserAgent (the actions authenticate with it)")
+        problems.append(
+            "[liferay-microservices.user-agent-app] client-extension.yaml needs an oAuthApplicationUserAgent (the actions authenticate with it)"
+        )
     if ".serviceAddress:" not in descriptor:
         problems.append("the oAuthApplicationUserAgent needs a .serviceAddress line")
     if "curl" not in (project / "Dockerfile").read_text(encoding="utf-8"):
@@ -109,7 +111,9 @@ def validate(project):
         if "fromTask: bootJar" not in descriptor:
             problems.append("Spring Boot: client-extension.yaml must assemble 'fromTask: bootJar'")
     elif not (project / "app.py").is_file():
-        problems.append("the project is neither Python (app.py) nor Spring Boot (build.gradle)")
+        problems.append(
+            "[liferay-microservices.runtime] the project is neither Python (app.py) nor Spring Boot (build.gradle)"
+        )
     readiness = ((lcp.get("readinessProbe") or {}).get("httpGet") or {}).get("path")
     if not readiness:
         problems.append("LCP.json needs readinessProbe.httpGet.path (e.g. /ready)")
@@ -131,7 +135,9 @@ def validate(project):
             if not re.match(r"^[a-z][A-Za-z0-9]*$", str(action.get("name", ""))):
                 problems.append(f"{where}.name: a camelCase action name is required")
             if action.get("trigger") not in TRIGGERS:
-                problems.append(f"{where}.trigger: must be one of {TRIGGERS}")
+                problems.append(
+                    f"{where}.trigger: [liferay-microservices.object-action-triggers] must be one of {TRIGGERS}"
+                )
             if action.get("action") not in executors:
                 problems.append(
                     f"{where}.action: '{action.get('action')}' is not an objectAction in client-extension.yaml ({sorted(executors)})"

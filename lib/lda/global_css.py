@@ -60,7 +60,9 @@ def css_problems(css, name="global.css"):
     if "!important" in css:
         problems.append(f"{name}: '!important' overrides fragment and Style Book styles; remove it")
     for match in re.finditer(r"@import\s+(url\()?\s*['\"]?(https?:)?//", css):
-        problems.append(f"{name}: remote @import ({match.group(0)[:40]}...); demos must not load third-party CSS")
+        problems.append(
+            f"{name}: [global-css-creation.no-remote-import] remote @import ({match.group(0)[:40]}...); demos must not load third-party CSS"
+        )
     for prelude, at_rules in blocks:
         if not prelude or prelude.startswith("@"):
             continue
@@ -70,7 +72,7 @@ def css_problems(css, name="global.css"):
         for selector in (s.strip() for s in prelude.split(",")):
             if FORBIDDEN_SELECTOR.search(selector):
                 problems.append(
-                    f"{name}: '{selector}' styles Liferay's page or UI itself (html, body, :root, #wrapper, .lfr-*, "
+                    f"{name}: [global-css-creation.not-liferay-ui] '{selector}' styles Liferay's page or UI itself (html, body, :root, #wrapper, .lfr-*, "
                     "control menu); style your own classes under :where(#wrapper)"
                 )
                 continue
@@ -83,7 +85,7 @@ def css_problems(css, name="global.css"):
             rest = rest.lstrip(">").strip()
             if BARE_ELEMENT.match(rest) or BARE_CLAY.match(rest):
                 problems.append(
-                    f"{name}: '{selector}' restyles every {rest.split(':')[0].split('[')[0]} on the page, fragments "
+                    f"{name}: [global-css-creation.own-classes] '{selector}' restyles every {rest.split(':')[0].split('[')[0]} on the page, fragments "
                     "included; target a class of your own"
                 )
     for match in HARD_CODED_COLOR.finditer(css):

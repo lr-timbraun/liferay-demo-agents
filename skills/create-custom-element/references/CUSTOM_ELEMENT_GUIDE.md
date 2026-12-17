@@ -12,7 +12,7 @@ python <skill_dir>/scripts/deploy_custom_element.py <name> --check
 python <skill_dir>/scripts/deploy_custom_element.py <name>
 ```
 
-1. **`--new <name>`** copies `templates/react-custom-element/` to `liferay/client-extensions/<name>/`. `<name>` is the spec's ERC: lowercase words joined by `-`, at least two words, because it is also the element's tag name. The script replaces the ERC, element name, class name and display name in every file.
+1. **`--new <name>`** copies `templates/react-custom-element/` to `liferay/client-extensions/<name>/`. `<name>` is the spec's ERC: lowercase words joined by `-`, at least two words, because it is also the element's tag name. The script replaces the ERC, element name, class name and display name in every file. <!-- skill-rule create-custom-element.one-erc -->
 2. **Implement the spec** in `src/` and `client-extension.yaml` (below).
 3. **`--check`** validates the sources, builds the project, and checks the zip and the bundle. **`--dry-run`** validates the sources only.
 4. **Without a flag** it also deploys and verifies. Success ends with `Custom element '<name>' deployed and verified`.
@@ -60,7 +60,7 @@ acme-claim-tracker:
   - `friendlyURLMapping`: routes under `/-/<mapping>/`.
   - `instanceable`: whether a page may hold the widget more than once; default `false`.
   - `portletCategoryName`: the widget menu category; default `category.client-extensions`.
-  - `properties`: a **map** of defaults. Liferay renders them as attributes of the element, and each widget instance can override them: a layout file's `properties` give the element on each page its own values (verified in the browser on 2026.Q4.2). Use them when the same component needs different settings per page; one element for two different purposes is still two elements.
+  - `properties`: a **map** of defaults. Liferay renders them as attributes of the element, and each widget instance can override them: a layout file's `properties` give the element on each page its own values (verified in the browser on 2026.Q4.2). Use them when the same component needs different settings per page; one element for two different purposes is still two elements. <!-- skill-rule create-custom-element.one-purpose -->
   - `panelCategoryKey` with `panelAppOrder` (only together): shows the element as an application in a Control Panel or Site Menu category.
   - `description`, `sourceCodeURL`.
 - **`useESM: true`:** the bundle is an ES module that imports React from Liferay's import map.
@@ -119,7 +119,7 @@ Add each new property to `ATTRIBUTES`. Attribute values are strings: convert num
 ## Styling
 
 - Prefix every rule with the element name (`acme-claim-tracker .card { ... }`) so nothing leaks into the page.
-- Use Clay's classes (`card`, `btn btn-primary`, `table`, `alert`) and the Classic theme's tokens (`var(--primary)`, `var(--spacer-3)`, `var(--border-radius-lg)`) wherever a token exists. Hard-coded colors break when the Style Book changes.
+- Use Clay's classes (`card`, `btn btn-primary`, `table`, `alert`) and the Classic theme's tokens (`var(--primary)`, `var(--spacer-3)`, `var(--border-radius-lg)`) wherever a token exists. Hard-coded colors break when the Style Book changes. <!-- skill-rule create-custom-element.style-book-tokens -->
 
 ## Packaging and deployment
 

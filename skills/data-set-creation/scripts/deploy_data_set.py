@@ -94,7 +94,7 @@ def validate(data):
         if key not in allowed:
             p.append(f"file: unknown property '{key}' (allowed: {sorted(allowed)})")
     if not isinstance(data.get("erc"), str) or not ERC.match(data["erc"]):
-        p.append("erc: must be uppercase letters, digits and '_'")
+        p.append("erc: [data-set-creation.erc-format] must be uppercase letters, digits and '_'")
     if not isinstance(data.get("label"), str) or not data["label"].strip():
         p.append("label: the data set name is required (a plain string)")
     p += personas.validate(data.get("checkAs"))
@@ -115,7 +115,7 @@ def validate(data):
             isinstance(c, dict) and c.get("user") == "guest" and c.get("sees") for c in data.get("checkAs") or []
         ):
             p.append(
-                "source.drafts: a data set that shows drafts reads the Space's full list, which guests cannot read; "
+                "source.drafts: [data-set-creation.drafts-signed-in-only] a data set that shows drafts reads the Space's full list, which guests cannot read; "
                 "leave 'drafts' out for a data set guests see"
             )
     views = [v for v in VIEWS if (v == "table" and data.get("columns")) or (v != "table" and data.get(v))]
@@ -131,16 +131,20 @@ def validate(data):
             continue
         if column["field"] in fields:
             p.append(
-                f"{w}: field '{column['field']}' is used by two columns; Liferay then shifts every following column"
+                f"{w}: [data-set-creation.one-column-per-field] field '{column['field']}' is used by two columns; Liferay then shifts every following column"
             )
         fields.append(column["field"])
         p += label_problems(column.get("label"), f"{w}.label")
         if column.get("renderer", "default") not in RENDERERS and not str(column.get("renderer", "")).startswith(
             "LXC:"
         ):
-            p.append(f"{w}.renderer: must be one of {RENDERERS} or 'LXC:<cell renderer client extension>'")
+            p.append(
+                f"{w}.renderer: [data-set-creation.renderers] must be one of {RENDERERS} or 'LXC:<cell renderer client extension>'"
+            )
         if "." in column["field"] and column.get("sortable"):
-            p.append(f"{w}.sortable: dotted fields cannot be sorted by the API; set it to false")
+            p.append(
+                f"{w}.sortable: [data-set-creation.sortable-direct-only] dotted fields cannot be sorted by the API; set it to false"
+            )
     for view in ("list", "cards"):
         slots = data.get(view)
         if slots is not None:
@@ -162,7 +166,9 @@ def validate(data):
             p.append(f"{w}: needs 'type' (selection, date, dateTime) and 'field'")
             continue
         if f["field"] in filter_fields:
-            p.append(f"{w}: field '{f['field']}' already has a filter; two filters on one field share their value")
+            p.append(
+                f"{w}: [data-set-creation.one-filter-per-field] field '{f['field']}' already has a filter; two filters on one field share their value"
+            )
         filter_fields.append(f["field"])
         p += label_problems(f.get("label"), f"{w}.label")
         if f["type"] == "selection" and not (f.get("picklist") or isinstance(f.get("object"), dict)):
@@ -185,7 +191,7 @@ def validate(data):
         for i, a in enumerate(data.get(kind) or []):
             w = f"{kind}[{i}]"
             if not isinstance(a, dict) or not isinstance(a.get("url"), str) or a.get("target", "link") not in TARGETS:
-                p.append(f"{w}: needs 'url' and a 'target' of {TARGETS}")
+                p.append(f"{w}: [data-set-creation.action-targets] needs 'url' and a 'target' of {TARGETS}")
                 continue
             p += label_problems(a.get("label"), f"{w}.label")
             if "key" in a and not (isinstance(a["key"], str) and re.match(r"^[a-z][a-z0-9-]*$", a["key"])):

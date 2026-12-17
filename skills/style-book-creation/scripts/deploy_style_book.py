@@ -48,18 +48,20 @@ def load(path):
     if unknown:
         problems.append(f"{where}: unknown style-book.json keys {unknown}")
     if not KEY.match(folder.name):
-        problems.append(f"{where}: the folder name is the Style Book key: lowercase letters, digits and '-'")
+        problems.append(
+            f"{where}: [style-book-creation.key] the folder name is the Style Book key: lowercase letters, digits and '-'"
+        )
     if not meta.get("name"):
         problems.append(f"{where}: style-book.json needs a 'name'")
     theme = meta.get("themeId", definition["themeId"])
     if theme != definition["themeId"]:
         problems.append(
-            f"{where}: themeId must be '{definition['themeId']}' (the Classic theme; its tokens are checked here)"
+            f"{where}: [style-book-creation.classic-tokens] themeId must be '{definition['themeId']}' (the Classic theme; its tokens are checked here)"
         )
     library = meta.get("designLibrary")
     if not isinstance(library, str) or not ERC.match(library):
         problems.append(
-            f"{where}: style-book.json needs 'designLibrary': the ERC of the design library from the site file"
+            f"{where}: [style-book-creation.design-library] style-book.json needs 'designLibrary': the ERC of the design library from the site file"
         )
     tokens_file = folder / meta.get("frontendTokensValuesPath", "frontend-tokens-values.json")
     try:
@@ -74,7 +76,9 @@ def load(path):
     for name, entry in values.items():
         token = known.get(name)
         if token is None:
-            problems.append(f"{where}: unknown token '{name}' (see references/TOKEN_MAPPING_GUIDE.md)")
+            problems.append(
+                f"{where}: [style-book-creation.classic-tokens] unknown token '{name}' (see references/TOKEN_MAPPING_GUIDE.md)"
+            )
             continue
         if not isinstance(entry, dict) or not isinstance(entry.get("value"), str) or not entry["value"].strip():
             problems.append(
@@ -122,9 +126,13 @@ def deploy(liferay, book):
     erc = book["library"]
     status, library = liferay.get(f"{LIBRARIES}/{quote(erc)}")
     if status != 200:
-        sys.exit(f"Error: design library '{erc}' does not exist; deploy the site file that creates it first")
+        sys.exit(
+            f"Error: [style-book-creation.design-library] design library '{erc}' does not exist; deploy the site file that creates it first"
+        )
     if library.get("type") != "DesignLibrary":
-        sys.exit(f"Error: '{erc}' is an asset library of type {library.get('type')}, not a design library")
+        sys.exit(
+            f"Error: [style-book-creation.design-library] '{erc}' is an asset library of type {library.get('type')}, not a design library"
+        )
     warnings = []
     status, sites = liferay.get(f"{LIBRARIES}/{quote(erc)}/connected-sites?pageSize=500")
     if status == 200 and not sites.get("items"):

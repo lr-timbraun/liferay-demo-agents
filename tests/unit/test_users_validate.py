@@ -1,0 +1,32 @@
+"""Unit tests for deploy_users.py's file check: duplicate emails carry their rule id (#366)."""
+
+import copy
+import importlib.util
+import json
+import pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location(
+    "deploy_users", ROOT / "skills/user-permission-management/scripts/deploy_users.py"
+)
+users = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(users)
+
+TEMPLATE = json.loads((ROOT / "skills/user-permission-management/templates/users.json").read_text("utf-8"))
+
+
+def test_the_template_passes():
+    assert list(users.validate(copy.deepcopy(TEMPLATE))) == []
+
+
+def test_a_duplicate_email_is_refused_with_its_rule_id():
+    data = copy.deepcopy(TEMPLATE)
+    twin = copy.deepcopy(data["users"][0])
+    twin.update(erc="USR_TWIN", screenName="twin.user")
+    twin.pop("addresses", None)
+    data["users"].append(twin)
+    problems = [p for p in users.validate(data) if "defined twice" in p]
+    assert problems == [
+        f"users[{len(data['users']) - 1}].email: [user-permission-management.user-email] "
+        f"'{twin['email']}' is defined twice (also at users[0])"
+    ]

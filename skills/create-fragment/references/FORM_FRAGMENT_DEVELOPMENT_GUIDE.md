@@ -1,6 +1,6 @@
 # Form Fragment Development Guide
 
-A form fragment is an input inside a page's Form Container: the page maps it to a field of the form's object, and Liferay writes the submitted value into that field of the new entry. Build a custom one only when no built-in form fragment fits (page-creation BUILTIN_CATALOG.md, Form Fragments), for example radio buttons or tiles instead of a dropdown. Everything below was verified on Liferay 2026.Q4.2.
+A form fragment is an input inside a page's Form Container: the page maps it to a field of the form's object, and Liferay writes the submitted value into that field of the new entry. Build a custom one only when no built-in form fragment fits (page-creation BUILTIN_CATALOG.md, Form Fragments), for example radio buttons or tiles instead of a dropdown. Everything below was verified on Liferay 2026.Q4.2. <!-- skill-rule create-fragment.form-input-when-needed -->
 
 ## `fragment.json`
 
@@ -9,7 +9,7 @@ A form fragment is an input inside a page's Form Container: the page maps it to 
 ```
 
 - `type` is `"input"`. A fragment's type cannot change later; a new type needs a new fragment key.
-- `fieldTypes` lists the field types the input fills. A page can map it only to object fields of these types:
+- `fieldTypes` lists the field types the input fills. A page can map it only to object fields of these types: <!-- skill-rule create-fragment.form-input-field-types -->
 
 | Field type | Object field types |
 | --- | --- |

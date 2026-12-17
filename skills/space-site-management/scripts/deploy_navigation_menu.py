@@ -83,7 +83,7 @@ def validate(data):
                 isinstance(item.get("url"), str) and re.match(r"^(https?://|mailto:|tel:)", item["url"])
             ):
                 p.append(
-                    f"{w}.url: an external URL (https://..., mailto: or tel:); link pages and content inside Liferay with a 'page' or 'content' item"
+                    f"{w}.url: [space-site-management.menu-url-external] an external URL (https://..., mailto: or tel:); link pages and content inside Liferay with a 'page' or 'content' item"
                 )
             if kind == "content":
                 cms = (
@@ -99,7 +99,7 @@ def validate(data):
                 )
                 if not (cms or entry):
                     p.append(
-                        f"{w}: a content item needs 'structure', 'item' and 'space' (CMS content) or 'object' and 'item' "
+                        f"{w}: [space-site-management.menu-content-item] a content item needs 'structure', 'item' and 'space' (CMS content) or 'object' and 'item' "
                         "(an object entry; add 'site' for a site-scoped object)"
                     )
             erc = item_erc(data.get("erc", ""), item)
@@ -145,7 +145,9 @@ class Deployer:
         if path not in self.cache:
             status, body = self.liferay.get(path)
             if status != 200:
-                sys.exit(f"Error: {what} does not exist; deploy it before this menu.")
+                sys.exit(
+                    f"Error: [space-site-management.menu-targets-exist] {what} does not exist; deploy it before this menu."
+                )
             self.cache[path] = body
         return self.cache[path]
 

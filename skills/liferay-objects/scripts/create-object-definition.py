@@ -268,13 +268,17 @@ class Deployer:
             return created
         problems = []
         if stored.get("name") != self.data["name"]:
-            problems.append(f"its name is '{stored.get('name')}' in Liferay; a name cannot change")
+            problems.append(
+                f"[liferay-objects.fixed-after-publishing] its name is '{stored.get('name')}' in Liferay; a name cannot change"
+            )
         if stored.get("scope") != self.data.get("scope", "company"):
-            problems.append(f"its scope is '{stored.get('scope')}' in Liferay; a scope cannot change after publishing")
+            problems.append(
+                f"[liferay-objects.fixed-after-publishing] its scope is '{stored.get('scope')}' in Liferay; a scope cannot change after publishing"
+            )
         separator = self.data.get("friendlyURLSeparator")
         if separator and stored.get("friendlyURLSeparator") != separator:
             problems.append(
-                f"it uses the URL separator '{stored.get('friendlyURLSeparator')}'; changing it breaks every entry URL"
+                f"[liferay-objects.url-separator-fixed] it uses the URL separator '{stored.get('friendlyURLSeparator')}'; changing it breaks every entry URL"
             )
         held = {f["name"]: f for f in stored.get("objectFields") or []}
         for field in self.data["objectFields"]:
@@ -285,7 +289,7 @@ class Deployer:
                 want = field.get(key, False) if key == "required" else field[key]
                 if current.get(key) != want:
                     problems.append(
-                        f"field '{field['name']}' has {label} {current.get(key)!r} in Liferay, the file says {want!r}; "
+                        f"[liferay-objects.fixed-after-publishing] field '{field['name']}' has {label} {current.get(key)!r} in Liferay, the file says {want!r}; "
                         f"a field's {label} cannot change after publishing (use a new field name)"
                     )
         if problems:

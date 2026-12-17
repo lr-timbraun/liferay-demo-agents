@@ -14,7 +14,7 @@ Sources: Liferay's source (`oauth2-provider-service` and `oauth2-provider-web`, 
 | Microservice → Liferay, during a call | The caller's token, passed on unchanged: Liferay sees the same user | (the caller's) |
 | Microservice → Liferay, with no caller (scheduled or background job) | Client credentials, as a service user | `oAuthApplicationHeadlessServer` |
 
-OAuth applications are declared in the **microservice's** project, next to the service that receives the tokens. A custom element that calls the service uses the service's application by its ERC: one application serves both the browser and Liferay. `customElement` has no OAuth property: `oAuth2ApplicationExternalReferenceCode` belongs to `objectAction`, `workflowAction`, `objectValidationRule` and `notificationType`.
+OAuth applications are declared in the **microservice's** project, next to the service that receives the tokens. A custom element that calls the service uses the service's application by its ERC: one application serves both the browser and Liferay. `customElement` has no OAuth property: `oAuth2ApplicationExternalReferenceCode` belongs to `objectAction`, `workflowAction`, `objectValidationRule` and `notificationType`. <!-- skill-rule api-usage.microservice-user-agent-app -->
 
 ## `Liferay.Util.fetch` (no OAuth application)
 
@@ -52,7 +52,7 @@ acme-claims-actions-oaua:
   - `OAuth2Client.fetch` sends requests only to URLs under the home page URL.
   Liferay publishes it as `<erc>.oauth2.home.page.uri`.
 - **What Liferay creates:** a public client (no secret) with the authorization code grant with PKCE and the JWT bearer grant. It registers one redirect URI per virtual host of the instance, `<protocol>://<host>/o/oauth2/redirect`.
-- **Who can get a token:** signed-in users whose role allows it. Liferay gives the application no role permissions, so only admins get a token until a **regular** role the users hold has `VIEW` and `CREATE_TOKEN` on `com.liferay.oauth2.provider.model.OAuth2Application` at company scope (`ROLE_FILE_REFERENCE.md` of the `user-permission-management` skill, "Permissions demo users often need"). Other users get HTTP 400 (`invalid_grant`). The token carries the user's identity and permissions, narrowed to the scopes. Object and workflow actions need no such permission: Liferay creates their token on the server.
+- **Who can get a token:** signed-in users whose role allows it. Liferay gives the application no role permissions, so only admins get a token until a **regular** role the users hold has `VIEW` and `CREATE_TOKEN` on `com.liferay.oauth2.provider.model.OAuth2Application` at company scope (`ROLE_FILE_REFERENCE.md` of the `user-permission-management` skill, "Permissions demo users often need"). Other users get HTTP 400 (`invalid_grant`). The token carries the user's identity and permissions, narrowed to the scopes. Object and workflow actions need no such permission: Liferay creates their token on the server. <!-- skill-rule api-usage.token-role -->
 
 ## Custom element → microservice
 
@@ -66,7 +66,7 @@ const summary = await client.fetch('/claims/summary');
 - **Import the module; keep it external in the bundle.** The import map resolves `@liferay/oauth2-provider-web/client` at runtime. Mark it external in the bundler (esbuild `--external:@liferay/oauth2-provider-web/client`, Vite `build.rollupOptions.external`).
 - **`FromUserAgentApplication(erc)` is async.** It looks the application up with `GET /o/oauth2/application?externalReferenceCode=<erc>` and rejects when it doesn't exist.
 - **Don't use the global `Liferay.OAuth2Client`.** It reads data that Liferay writes into the page only while a deprecation feature flag (`LPD-48862`) is on.
-- **The user must be signed in, with a role that allows tokens** (see "Who can get a token"). The client gets its token in a hidden iframe (`prompt=none`), so a guest gets no token. Render the call only when `Liferay.ThemeDisplay.isSignedIn()`.
+- **The user must be signed in, with a role that allows tokens** (see "Who can get a token"). The client gets its token in a hidden iframe (`prompt=none`), so a guest gets no token. Render the call only when `Liferay.ThemeDisplay.isSignedIn()`. <!-- skill-rule api-usage.guest-no-token -->
 - **The page's origin must match a virtual host of the instance** (one of the redirect URIs), or the client rejects.
 - **`client.fetch(url, options)`:**
   - a relative path is appended to the home page URL; an absolute URL outside it throws `This client only supports calls to <home page URL>`;
@@ -137,9 +137,9 @@ acme-claims-jobs-oahs:
 
 ## Scopes
 
-A scope grants an API's methods to the application; the user's own permissions still apply.
+A scope grants an API's methods to the application; the user's own permissions still apply. <!-- skill-rule api-usage.scopes-and-permissions -->
 
-- **Custom object entries** (`/o/c/<objects>`): `c_<objectname>.everything` in lowercase, e.g. `c_claim.everything` for `C_Claim`.
+- **Custom object entries** (`/o/c/<objects>`): `c_<objectname>.everything` in lowercase, e.g. `c_claim.everything` for `C_Claim`. <!-- skill-rule api-usage.object-scope-lowercase -->
   - `.everything.read` grants only GET; `.everything.write` grants POST, PUT, PATCH and DELETE.
   - A user agent application silently ignores mixed case (`C_Claim.everything`): the token then grants nothing for the object.
   - `Liferay.Headless.Object.everything` doesn't cover `/o/c/*`.

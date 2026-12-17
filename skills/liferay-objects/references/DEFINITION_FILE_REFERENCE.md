@@ -14,14 +14,14 @@ Labels are maps per language id with an underscore: `{"en_US": "Support Ticket",
 | `scope` | no | `company` (default: one set of entries for the whole instance) or `site` (entries per site, under `/o/c/<plural>/scopes/<site ERC>`). Fixed after publishing. |
 | `panelCategoryKey` | no | Where the object's entries appear in the menus, e.g. `control_panel.object` (Control Panel > Object). Leave it out to hide them. |
 | `titleObjectFieldName` | no | The field shown as the entry's title (in lists, workflow tasks, display pages). |
-| `friendlyURLSeparator` | no | Leave it out when the spec's URL Separator is `None`. Path segment of entry URLs on display pages, e.g. `tickets`: lowercase letters, digits and `-`, unique among objects and structures. Set it at creation: changing it breaks every entry URL, so the script refuses to. |
+| `friendlyURLSeparator` | no | Leave it out when the spec's URL Separator is `None`. Path segment of entry URLs on display pages, e.g. `tickets`: lowercase letters, digits and `-`, unique among objects and structures. Set it at creation: changing it breaks every entry URL, so the script refuses to. <!-- skill-rule liferay-objects.url-separator-format --> <!-- skill-rule liferay-objects.url-separator-fixed --> |
 | `enableLocalization` | no | `true` when fields are `localized` (entry texts per language). |
 | `enableCategorization`, `enableComments`, `enableObjectEntryHistory` | no | `true` for each feature the spec's Features line turns on; leave out the others. |
 | `objectFields` | yes | The fields (below). |
 | `picklists` | no | LDA: the picklists the fields use (below). |
 | `objectRelationships` | no | Relationships (below). |
 | `objectValidationRules` | no | Conditions entries must meet (OBJECT_RECIPES.md, "Validation Rules"). |
-| `accountEntryRestricted` | no | `true`: each entry belongs to an account and only its members see it (OBJECT_RECIPES.md, "Account Restriction"). Needs a relationship from `L_ACCOUNT`. Fixed after publishing. |
+| `accountEntryRestricted` | no | `true`: each entry belongs to an account and only its members see it (OBJECT_RECIPES.md, "Account Restriction"). Needs a relationship from `L_ACCOUNT`. Fixed after publishing. <!-- skill-rule liferay-objects.account-restriction-relationship --> |
 | `workflow` | no | LDA: the name of the workflow definition entries go through, e.g. `Single Approver` (OBJECT_RECIPES.md, "Workflow"). |
 | `workflowSites` | for a site-scoped object with a workflow | LDA: the site ERCs to link the workflow in. |
 | `guestView` | no | LDA: `true` lets visitors who are not signed in view the entries (public pages, data sets). Liferay does not grant it by default. It is a rule on the object, Guest `VIEW` on its class name with company scope: Liferay checks it whenever an entry is read, so it covers entries that forms, users or microservices create later, and LDA grants Guest nothing on single entries. Guests can then also read the object's picklists (below). |
@@ -37,8 +37,8 @@ Labels are maps per language id with an underscore: `{"en_US": "Support Ticket",
 | `required` | no | `true` makes the field mandatory. Fixed after publishing. |
 | `indexed` | no | `true` for fields that are searched, filtered or sorted (data set filters, collection filters). |
 | `indexedAsKeyword` | no | `true` to filter on the exact value of a Text field. |
-| `localized` | no | `true` for Text, LongText and RichText fields with a text per language (needs `enableLocalization`). |
-| `defaultValue` | no | For a Picklist field, the key new entries get. |
+| `localized` | no | `true` for Text, LongText and RichText fields with a text per language (needs `enableLocalization`). <!-- skill-rule liferay-objects.translated-text-fields --> |
+| `defaultValue` | no | For a Picklist field, the key new entries get. <!-- skill-rule liferay-objects.picklist-default --> |
 | `listTypeDefinitionExternalReferenceCode` | for picklist fields | The picklist's ERC. |
 | `objectFieldSettings` | depends on the type | `[{"name": "<setting>", "value": "<value>"}]`, see the types. |
 
@@ -58,12 +58,12 @@ Labels are maps per language id with an underscore: `{"en_US": "Support Ticket",
 | `Boolean` | Yes or no | Never `required` |
 | `Picklist` | One picklist key | `listTypeDefinitionExternalReferenceCode` |
 | `MultiselectPicklist` | Several picklist keys | `listTypeDefinitionExternalReferenceCode` |
-| `Attachment` | One file | `fileSource`, `acceptedFileExtensions` (e.g. `pdf, png`), `maximumFileSize` (MB) required; `showFilesInLibrary` optional. `indexed` must be false. OBJECT_RECIPES.md, "Attachments". |
+| `Attachment` | One file | `fileSource`, `acceptedFileExtensions` (e.g. `pdf, png`), `maximumFileSize` (MB) required; `showFilesInLibrary` optional. `indexed` must be false. OBJECT_RECIPES.md, "Attachments". <!-- skill-rule liferay-objects.attachment-not-searchable --> |
 | `AutoIncrement` | A number Liferay assigns, e.g. `SC-1000` | `initialValue` required; `prefix`, `suffix` optional. Never `required`. |
 | `EmailAddress` | An email address (stored in lowercase) | |
-| `PhoneNumber` | A phone number (stored in E.164, `+49401234567`) | `countrySource` required: `definedByUser`, or `fixed` with `country` (e.g. `DE`) |
+| `PhoneNumber` | A phone number (stored in E.164, `+49401234567`) | `countrySource` required: `definedByUser`, or `fixed` with `country` (e.g. `DE`) <!-- skill-rule liferay-objects.phone-country-source --> |
 
-LDA does not build `Encrypted` (it needs an encryption key in the server's portal properties), `Formula`, `Aggregation`, `Assignee` and `Location` fields. Relationship fields come from `objectRelationships`.
+LDA does not build `Encrypted` (it needs an encryption key in the server's portal properties), `Formula`, `Aggregation`, `Assignee` and `Location` fields. Relationship fields come from `objectRelationships`. <!-- skill-rule liferay-objects.unbuilt-field-types -->
 
 ### Reserved names
 Liferay refuses these field names, or reserves them in its documentation: `actions`, `companyId`, `createDate`, `creator`, `dateCreated`, `dateModified`, `displayDate`, `expirationDate`, `externalReferenceCode`, `groupId`, `id`, `keywords`, `lastPublishDate`, `modifiedDate`, `mvccVersion`, `objectDefinitionId`, `objectEntryId`, `reviewDate`, `status`, `statusByUserId`, `statusByUserName`, `statusDate`, `taxonomyCategoryIds`, `userEmailAddress`, `userFirstName`, `userId`, `userLastName`, `userName`, `uuid`.
@@ -86,7 +86,7 @@ Keys are ASCII letters and digits, at most 75 characters. They are what entries 
 
 | Property | Required | Description |
 | --- | --- | --- |
-| `name` | yes | camelCase, unique on both objects, e.g. `customerTickets`. System objects such as `L_USER` hold every relationship to them, so name it after this object (`ticketWatchers`, not `watchers`). |
+| `name` | yes | camelCase, unique on both objects, e.g. `customerTickets`. System objects such as `L_USER` hold every relationship to them, so name it after this object (`ticketWatchers`, not `watchers`). <!-- skill-rule liferay-objects.relationship-names --> |
 | `label` | yes | Label per language. |
 | `type` | yes | `oneToMany` (the parent has many children; each child has one parent) or `manyToMany`. |
 | `deletionType` | no | `cascade` (default: deleting the parent deletes its children), `disassociate` or `prevent`. |

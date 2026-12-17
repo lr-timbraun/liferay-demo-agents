@@ -61,7 +61,9 @@ def validate(data):
     if "guestView" in data and not isinstance(data["guestView"], bool):
         problems.append("guestView: must be true or false")
     elif data.get("guestView") is True and (data.get("vocabulary") or {}).get("visibility") == "internal":
-        problems.append("guestView: an internal vocabulary is for editors only; make it public or leave guestView out")
+        problems.append(
+            "guestView: [liferay-content.internal-vocabulary-editors-only] an internal vocabulary is for editors only; make it public or leave guestView out"
+        )
     default = data.get("defaultLanguage", "en-US")
     if not isinstance(default, str) or not LANGUAGE.match(default):
         problems.append("defaultLanguage: must be a language code such as 'en-US'")
@@ -78,7 +80,9 @@ def validate(data):
             or not ERC.match(vocabulary["erc"])
             or vocabulary["erc"].startswith("L_")
         ):
-            problems.append("vocabulary.erc: must be uppercase letters, digits and '_' ('L_' is reserved)")
+            problems.append(
+                "vocabulary.erc: [liferay-content.taxonomy-erc-format] must be uppercase letters, digits and '_' ('L_' is reserved)"
+            )
         text_map(vocabulary.get("name"), "vocabulary.name", problems, default)
         text_map(vocabulary.get("description"), "vocabulary.description", problems, default, required=False)
         if vocabulary.get("visibility", "public") not in ("public", "internal"):
@@ -108,11 +112,15 @@ def validate(data):
             if key not in {"erc", "parent", "name", "description"}:
                 problems.append(f"{where}: unknown property '{key}'")
         if not isinstance(category.get("erc"), str) or not ERC.match(category["erc"]):
-            problems.append(f"{where}.erc: must be uppercase letters, digits and '_'")
+            problems.append(
+                f"{where}.erc: [liferay-content.taxonomy-erc-format] must be uppercase letters, digits and '_'"
+            )
         elif category["erc"] in seen:
             problems.append(f"{where}.erc: '{category['erc']}' is defined twice")
         if category.get("parent") is not None and category["parent"] not in seen:
-            problems.append(f"{where}.parent: '{category['parent']}' must be a category listed before this one")
+            problems.append(
+                f"{where}.parent: [liferay-content.categories-parents-first] '{category['parent']}' must be a category listed before this one"
+            )
         text_map(category.get("name"), f"{where}.name", problems, default)
         text_map(category.get("description"), f"{where}.description", problems, default, required=False)
         seen.add(category.get("erc"))
@@ -122,7 +130,7 @@ def validate(data):
         or not tags
         or not all(isinstance(n, str) and n.strip() and n == n.lower() for n in tags)
     ):
-        problems.append("tags: must be a list of lowercase tag names")
+        problems.append("tags: [liferay-content.tags-lowercase] must be a list of lowercase tag names")
     return problems
 
 
@@ -213,7 +221,9 @@ class Deployer:
         """Liferay identifies a content type in a vocabulary by its label in the default language."""
         status, definition = self.liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(entry['type'])}")
         if status != 200:
-            sys.exit(f"Error: content type '{entry['type']}' does not exist; deploy the structure or object first.")
+            sys.exit(
+                f"Error: [liferay-content.content-types-exist] content type '{entry['type']}' does not exist; deploy the structure or object first."
+            )
         if not definition.get("enableCategorization", False):
             sys.exit(f"Error: '{entry['type']}' does not allow categories (enableCategorization is off).")
         label = definition["label"].get(definition.get("defaultLanguageId", "en_US")) or next(

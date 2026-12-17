@@ -86,7 +86,7 @@ Conditions every entry must meet, written in Liferay's expression language (engi
 ]
 ```
 
-The script adds rules that are new in the file on a re-run (matched by name); it does not change existing ones. Checks that call other systems belong in a backend action (liferay-microservices skill).
+The script adds rules that are new in the file on a re-run (matched by name); it does not change existing ones. Checks that call other systems belong in a backend action (liferay-microservices skill). <!-- skill-rule liferay-objects.validation-rules-no-external-calls -->
 
 ## Account Restriction
 Entries that belong to an account and are visible only to its members (B2B portals). The object is the child of a one-to-many relationship with `L_ACCOUNT`:
@@ -106,8 +106,8 @@ Liferay allows the restriction only before the object is published; the script c
 - **Guest view:** `"guestView": true` when visitors who are not signed in see entries (public pages, data sets, display pages). The script grants it and reads the entries as a guest.
 - **Guest add:** `"guestAdd": true` when visitors submit a page's form for this object. Signed-in users then see the form too.
 - **Guest picklists:** with either, guests can also read the picklists of the object's fields through the API (custom elements, fragments with `restClient`); DEFINITION_FILE_REFERENCE.md, "Guests and picklists".
-- **Every other role** (view, add, update, delete, download files) goes into its role file (user-permission-management skill); the users script checks the permissions as each demo user.
-- **Owners:** an entry with `"owner": "rita.request@acme.example"` is created signed in as that user, because Liferay ignores `creator` in an entry. "My requests" lists and permissions that apply to the owner then work. The user must be deployed (users file) and their role must allow adding entries of the object; otherwise the script stops at that entry. Admin updates later keep the owner.
+- **Every other role** (view, add, update, delete, download files) goes into its role file (user-permission-management skill); the users script checks the permissions as each demo user. <!-- skill-rule liferay-objects.other-roles-in-role-spec -->
+- **Owners:** an entry with `"owner": "rita.request@acme.example"` is created signed in as that user, because Liferay ignores `creator` in an entry. "My requests" lists and permissions that apply to the owner then work. The user must be deployed (users file) and their role must allow adding entries of the object; otherwise the script stops at that entry. Admin updates later keep the owner. <!-- skill-rule liferay-objects.owner-needs-add-permission -->
 
 ## Workflow
 `"workflow": "Single Approver"` in the definition file makes new and changed entries go through that workflow. The script links it at instance level with the object's own class name (for a site-scoped object, in each site of `workflowSites`) and checks the link.
@@ -124,7 +124,7 @@ Seeding entries in different stages:
 
 - An entry without `transitions` stays `pending` with a task for the workflow's reviewers ("Assigned to My Roles" in My Workflow Tasks).
 - `transitions` are taken by the admin, one after the other, from the entry's open task: names as the workflow defines them (`approve`, `reject` in Single Approver; the workflow spec's names otherwise).
-- In Single Approver, `reject` is not final: the entry goes back to its submitter (task "update") and stays `pending`. Entries that end `denied` need a workflow whose rejected state is final.
+- In Single Approver, `reject` is not final: the entry goes back to its submitter (task "update") and stays `pending`. Entries that end `denied` need a workflow whose rejected state is final. <!-- skill-rule liferay-objects.single-approver-reject-pending -->
 - Parallel review: list the transition of each branch (`["legal-approve", "finance-approve"]`); the script takes each from the open task that offers it.
 - A workflow whose backend action decides: no `transitions`, and `status` is what the service sets (`approved`); the script waits for it.
 - Every update of an entry, also by `demo_day.py`, restarts its workflow; both scripts take the entry's `transitions` again afterwards.
@@ -136,7 +136,7 @@ When the spec lists **Demo-Day Dates**, write them to `demo-day.json` next to th
 {"object": "ACME_CASE", "entries": [{"erc": "ACME_CASE_001", "dates": {"dueDate": "today+1", "closedAt": "today-2 14:30"}}]}
 ```
 
-A value is `today`, `today+N` or `today-N` (days), with an optional local time `HH:MM` for DateTime fields. Run, from the workspace root:
+A value is `today`, `today+N` or `today-N` (days), with an optional local time `HH:MM` for DateTime fields. Run, from the workspace root: <!-- skill-rule liferay-objects.demo-day-values -->
 
 ```bash
 python <skill_dir>/scripts/demo_day.py liferay/objects/<object-erc>/demo-day.json --check

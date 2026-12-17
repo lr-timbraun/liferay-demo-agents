@@ -93,10 +93,15 @@ def validate(data):
         or not re.search(r"[A-Za-z]", password)
         or not re.search(r"[0-9]", password)
     ):
-        problems.add("password", "the shared demo password must have at least 8 characters with letters and digits")
+        problems.add(
+            "password",
+            "[user-permission-management.demo-password] the shared demo password must have at least 8 characters with letters and digits",
+        )
     default_language = data.get("defaultLanguage", "en-US")
     if not isinstance(default_language, str) or not LANGUAGE.match(default_language):
-        problems.add("defaultLanguage", "must be a language code such as 'en-US'")
+        problems.add(
+            "defaultLanguage", "[user-permission-management.bcp47-languages] must be a language code such as 'en-US'"
+        )
 
     seen = {}
 
@@ -115,9 +120,15 @@ def validate(data):
         unique("organization", org.get("erc"), where)
         required_text(org, "name", where, problems)
         if org.get("parent") is not None and org["parent"] not in org_ercs:
-            problems.add(f"{where}.parent", f"'{org['parent']}' must be an organization listed before this one")
+            problems.add(
+                f"{where}.parent",
+                f"[user-permission-management.org-parent-order] '{org['parent']}' must be an organization listed before this one",
+            )
         if org.get("country") is not None and not re.match(r"^[A-Z]{2}$", str(org["country"])):
-            problems.add(f"{where}.country", "must be an ISO 3166 alpha-2 code such as 'DE'")
+            problems.add(
+                f"{where}.country",
+                "[user-permission-management.country-alpha2] must be an ISO 3166 alpha-2 code such as 'DE'",
+            )
         if org.get("region") is not None and org.get("country") is None:
             problems.add(f"{where}.region", "needs a country")
         org_ercs.append(org.get("erc"))
@@ -136,7 +147,7 @@ def validate(data):
         unique("account", account.get("erc"), where)
         required_text(account, "name", where, problems)
         if account.get("type", "business") not in ACCOUNT_TYPES:
-            problems.add(f"{where}.type", f"must be one of {ACCOUNT_TYPES}")
+            problems.add(f"{where}.type", f"[user-permission-management.account-type] must be one of {ACCOUNT_TYPES}")
         for domain in account.get("domains", []) or []:
             if (
                 not isinstance(domain, str)
@@ -145,13 +156,19 @@ def validate(data):
             ):
                 problems.add(
                     f"{where}.domains",
-                    f"'{domain}' must be a regular domain such as 'acme-industries.com' (Liferay rejects reserved endings like .example)",
+                    f"[user-permission-management.account-domains] '{domain}' must be a regular domain such as 'acme-industries.com' (Liferay rejects reserved endings like .example)",
                 )
         if account.get("parent") is not None and account["parent"] not in account_ercs:
-            problems.add(f"{where}.parent", f"'{account['parent']}' must be an account listed before this one")
+            problems.add(
+                f"{where}.parent",
+                f"[user-permission-management.same-file-references] '{account['parent']}' must be an account listed before this one",
+            )
         for org in account.get("organizations", []) or []:
             if org not in org_ercs:
-                problems.add(f"{where}.organizations", f"'{org}' is not an organization in this file")
+                problems.add(
+                    f"{where}.organizations",
+                    f"[user-permission-management.same-file-references] '{org}' is not an organization in this file",
+                )
         defaults = {"defaultBilling": 0, "defaultShipping": 0}
         for j, address in enumerate(account.get("addresses", []) or []):
             a_where = f"{where}.addresses[{j}]"
@@ -178,9 +195,14 @@ def validate(data):
             for field in ("name", "street", "postalCode", "city"):
                 required_text(address, field, a_where, problems)
             if address.get("type") not in ADDRESS_TYPES:
-                problems.add(f"{a_where}.type", f"must be one of {ADDRESS_TYPES}")
+                problems.add(
+                    f"{a_where}.type", f"[user-permission-management.address-types] must be one of {ADDRESS_TYPES}"
+                )
             if not re.match(r"^[A-Z]{2}$", str(address.get("country", ""))):
-                problems.add(f"{a_where}.country", "must be an ISO 3166 alpha-2 code such as 'DE'")
+                problems.add(
+                    f"{a_where}.country",
+                    "[user-permission-management.country-alpha2] must be an ISO 3166 alpha-2 code such as 'DE'",
+                )
             for flag in defaults:
                 if address.get(flag):
                     defaults[flag] += 1
@@ -198,7 +220,10 @@ def validate(data):
         required_text(group, "name", where, problems)
         for account in group.get("accounts", []) or []:
             if account not in account_ercs:
-                problems.add(f"{where}.accounts", f"'{account}' is not an account in this file")
+                problems.add(
+                    f"{where}.accounts",
+                    f"[user-permission-management.same-file-references] '{account}' is not an account in this file",
+                )
 
     group_ercs = []
     for i, group in enumerate(data.get("userGroups", []) or []):
@@ -211,6 +236,7 @@ def validate(data):
         group_ercs.append(group.get("erc"))
 
     emails = []
+    email_at = {}
     for i, user in enumerate(data.get("users", []) or []):
         where = f"users[{i}]"
         if not keys(
@@ -260,14 +286,28 @@ def validate(data):
             required_text(user, field, where, problems)
         email = user.get("email")
         if not isinstance(email, str) or not EMAIL.match(email):
-            problems.add(f"{where}.email", "must be a lowercase email address")
+            problems.add(f"{where}.email", "[user-permission-management.user-email] must be a lowercase email address")
         elif email.endswith(RESERVED_TLDS):
-            problems.add(f"{where}.email", "must use the demo's regular domain, not a reserved ending like .example")
-        unique("email", email, where)
+            problems.add(
+                f"{where}.email",
+                "[user-permission-management.user-email] must use the demo's regular domain, not a reserved ending like .example",
+            )
+        if isinstance(email, str) and email in email_at:
+            problems.add(
+                f"{where}.email",
+                f"[user-permission-management.user-email] '{email}' is defined twice (also at {email_at[email]})",
+            )
+        email_at.setdefault(email, where)
         if not isinstance(user.get("screenName"), str) or not SCREEN_NAME.match(user["screenName"]):
-            problems.add(f"{where}.screenName", "must be lowercase letters, digits, '.', '_' or '-'")
+            problems.add(
+                f"{where}.screenName",
+                "[user-permission-management.screen-name] must be lowercase letters, digits, '.', '_' or '-'",
+            )
         if user.get("language") is not None and not LANGUAGE.match(str(user["language"])):
-            problems.add(f"{where}.language", "must be a language code such as 'en-US'")
+            problems.add(
+                f"{where}.language",
+                "[user-permission-management.bcp47-languages] must be a language code such as 'en-US'",
+            )
         emails.append(email)
 
     for i, membership in enumerate(data.get("memberships", []) or []):
@@ -284,34 +324,58 @@ def validate(data):
                 "needs exactly one of 'user' (an email of this file) or 'userGroup' (a user group ERC of this file)",
             )
         elif "user" in membership and membership["user"] not in emails:
-            problems.add(f"{where}.user", f"'{membership['user']}' is not a user in this file")
+            problems.add(
+                f"{where}.user",
+                f"[user-permission-management.same-file-references] '{membership['user']}' is not a user in this file",
+            )
         elif "userGroup" in membership:
             if membership["userGroup"] not in group_ercs:
-                problems.add(f"{where}.userGroup", f"'{membership['userGroup']}' is not a user group in this file")
+                problems.add(
+                    f"{where}.userGroup",
+                    f"[user-permission-management.same-file-references] '{membership['userGroup']}' is not a user group in this file",
+                )
             if kind != "space":
                 problems.add(
                     f"{where}.userGroup",
-                    "user groups can only be given Space memberships; list the users for other containers",
+                    "[user-permission-management.user-group-space-only] user groups can only be given Space memberships; list the users for other containers",
                 )
         container = membership.get("container")
         if kind == "regular":
             if container is not None:
-                problems.add(f"{where}.container", "regular roles have no container; leave it out")
+                problems.add(
+                    f"{where}.container",
+                    "[user-permission-management.regular-membership] regular roles have no container; leave it out",
+                )
         else:
             erc(container, f"{where}.container", problems, reserved_ok=True)
             if kind == "organization" and container not in org_ercs:
-                problems.add(f"{where}.container", f"'{container}' is not an organization in this file")
+                problems.add(
+                    f"{where}.container",
+                    f"[user-permission-management.same-file-references] '{container}' is not an organization in this file",
+                )
             if kind == "account" and container not in account_ercs:
-                problems.add(f"{where}.container", f"'{container}' is not an account in this file")
+                problems.add(
+                    f"{where}.container",
+                    f"[user-permission-management.same-file-references] '{container}' is not an account in this file",
+                )
             if kind == "userGroup" and container not in group_ercs:
-                problems.add(f"{where}.container", f"'{container}' is not a user group in this file")
+                problems.add(
+                    f"{where}.container",
+                    f"[user-permission-management.same-file-references] '{container}' is not a user group in this file",
+                )
         roles = membership.get("roles", [])
         if not isinstance(roles, list) or not all(isinstance(r, str) and ERC.match(r) for r in roles):
             problems.add(f"{where}.roles", "must be a list of role ERCs")
         elif kind == "regular" and not roles:
-            problems.add(f"{where}.roles", "a regular membership needs at least one role")
+            problems.add(
+                f"{where}.roles",
+                "[user-permission-management.regular-membership] a regular membership needs at least one role",
+            )
         elif kind == "userGroup" and roles:
-            problems.add(f"{where}.roles", "user groups have no roles; leave it out")
+            problems.add(
+                f"{where}.roles",
+                "[user-permission-management.user-group-no-roles] user groups have no roles; leave it out",
+            )
     return problems
 
 
@@ -336,7 +400,9 @@ class Deployer:
         if (kind, path) not in self.ids:
             status, data = self.liferay.get(path)
             if status != 200:
-                sys.exit(f"Error: {what} does not exist; deploy it before these users.")
+                sys.exit(
+                    f"Error: [user-permission-management.dependencies-first] {what} does not exist; deploy it before these users."
+                )
             self.ids[(kind, path)] = data.get("siteId") if kind == "space" else data["id"]
         return self.ids[(kind, path)]
 
@@ -615,7 +681,9 @@ class Deployer:
         for role in roles:
             status, data = self.liferay.get(f"{USER_API}/roles/by-external-reference-code/{quote(role)}")
             if status != 200:
-                sys.exit(f"Error: role '{role}' does not exist; deploy it before these users.")
+                sys.exit(
+                    f"Error: [user-permission-management.dependencies-first] role '{role}' does not exist; deploy it before these users."
+                )
             names.append({"name": data["name"]})
         return names
 
