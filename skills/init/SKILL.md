@@ -70,4 +70,6 @@ Execute this protocol for a fresh project in the current directory. If the user 
 
 7. Preflight (read-only): run `python "<extension_root>/scripts/preflight.py"` from the project root. It confirms that every required feature flag, setting and API is active, and warns (without failing) when the Liferay version is not one LDA supports, which is expected when the user confirmed such a version in step 2. If it reports problems, show them with the fixes it names and resolve them before planning (for a restart, run `ldm restart -y` in the foreground with a timeout of at least 10 minutes, then run the preflight again). When it names the search clause limit repair (`search_engine.py --repair`), tell the user that it restarts the search container every LDM project on this machine shares (searches pause for about a minute) and run it in the foreground, then run the preflight again.
 
-8. Plan: Transition directly into Centralized Planning (Phase 1) to begin demo building.
+8. Image provider: follow the "Image provider" section of the `settings` skill (`<extension_root>/skills/settings/SKILL.md`). It checks which image providers work and confirms the choice with the user when none or several work.
+
+9. Plan: Transition directly into Centralized Planning (Phase 1) to begin demo building.
