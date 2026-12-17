@@ -158,3 +158,131 @@ def test_rewrite_config_changes_only_the_config(tmp_path):
         k: v for k, v in before.items() if "config" not in k
     }
     assert not list(tmp_path.glob(".*.part"))
+
+
+# Build lock (#286): builds in one workspace run one at a time
+
+
+def test_build_lock_is_created_and_removed(tmp_path):
+    lock = tmp_path / cx.BUILD_LOCK
+    with cx.build_lock(tmp_path, "the build of a", log=lambda m: None):
+        holder = json.loads(lock.read_text(encoding="utf-8"))
+        assert holder["pid"] == __import__("os").getpid()
+        assert holder["what"] == "the build of a"
+    assert not lock.exists()
+
+
+def test_build_lock_is_removed_when_the_build_fails(tmp_path):
+    with pytest.raises(RuntimeError):
+        with cx.build_lock(tmp_path, "the build of a", log=lambda m: None):
+            raise RuntimeError("Gradle failed")
+    assert not (tmp_path / cx.BUILD_LOCK).exists()
+
+
+def test_second_build_waits_for_the_first(tmp_path):
+    import threading
+
+    order, messages = [], []
+    first_holds = threading.Event()
+
+    def first():
+        with cx.build_lock(tmp_path, "the build of a", log=lambda m: None):
+            first_holds.set()
+            __import__("time").sleep(0.5)
+            order.append("a done")
+
+    thread = threading.Thread(target=first)
+    thread.start()
+    first_holds.wait(5)
+    with cx.build_lock(tmp_path, "the build of b", poll=0.05, log=messages.append):
+        order.append("b runs")
+    thread.join()
+    assert order == ["a done", "b runs"]
+    assert any("Waiting for the build of a" in m for m in messages)
+    assert any(m.startswith("Waited ") for m in messages)
+
+
+def test_build_lock_times_out_naming_the_holder(tmp_path):
+    with cx.build_lock(tmp_path, "the build of a", log=lambda m: None):
+        with pytest.raises(cx.ClientExtensionError, match="the build of a .* still holds the build lock"):
+            with cx.build_lock(tmp_path, "the build of b", timeout=0.2, poll=0.05, log=lambda m: None):
+                pass
+        assert (tmp_path / cx.BUILD_LOCK).exists()  # the waiter never removes a lock it does not hold
+
+
+def test_lock_of_an_ended_process_is_taken_over(tmp_path, monkeypatch):
+    lock = tmp_path / cx.BUILD_LOCK
+    lock.write_text(json.dumps({"pid": 999999, "what": "the build of old", "started": 0}), encoding="utf-8")
+    monkeypatch.setattr(cx, "_process_alive", lambda pid: False)
+    messages = []
+    with cx.build_lock(tmp_path, "the build of b", poll=0.05, log=messages.append):
+        assert json.loads(lock.read_text(encoding="utf-8"))["what"] == "the build of b"
+    assert any("no longer runs" in m for m in messages)
+    assert not lock.exists()
+
+
+def test_old_lock_is_taken_over_even_if_its_process_seems_to_run(tmp_path, monkeypatch):
+    import os
+
+    lock = tmp_path / cx.BUILD_LOCK
+    lock.write_text(json.dumps({"pid": 1, "what": "the build of old", "started": 0}), encoding="utf-8")
+    old = __import__("time").time() - cx.BUILD_LOCK_STALE - 10
+    os.utime(lock, (old, old))
+    monkeypatch.setattr(cx, "_process_alive", lambda pid: True)
+    with cx.build_lock(tmp_path, "the build of b", timeout=1, poll=0.05, log=lambda m: None):
+        pass
+
+
+def test_process_alive():
+    import os
+
+    assert cx._process_alive(os.getpid())
+    assert not cx._process_alive(None)
+    assert not cx._process_alive(0)
+
+
+def test_build_retries_once_on_the_yarn_symlink_race(tmp_path, monkeypatch):
+    import subprocess
+    import types
+
+    liferay = tmp_path / "liferay"
+    project = liferay / "client-extensions" / "acme-element"
+    (project / "dist").mkdir(parents=True)
+    (project / "dist" / "acme-element.zip").write_bytes(b"zip")
+    monkeypatch.setattr(cx, "gradle_wrapper", lambda workspace: (liferay, liferay / "gradlew"))
+    results = [
+        types.SimpleNamespace(
+            returncode=1,
+            stdout="",
+            stderr="error Error: EEXIST: file already exists, symlink 'x' -> 'liferay/node_modules/x'",
+        ),
+        types.SimpleNamespace(returncode=0, stdout="", stderr=""),
+    ]
+    calls = []
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: calls.append(a) or results.pop(0))
+    messages = []
+    zips = cx.build(tmp_path, [project], log=messages.append)
+    assert len(calls) == 2
+    assert zips[project].name == "acme-element.zip"
+    assert any("retrying once" in m for m in messages)
+    assert not (liferay / cx.BUILD_LOCK).exists()
+
+
+def test_build_does_not_retry_other_failures(tmp_path, monkeypatch):
+    import subprocess
+    import types
+
+    liferay = tmp_path / "liferay"
+    project = liferay / "client-extensions" / "acme-element"
+    project.mkdir(parents=True)
+    monkeypatch.setattr(cx, "gradle_wrapper", lambda workspace: (liferay, liferay / "gradlew"))
+    calls = []
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *a, **k: calls.append(a) or types.SimpleNamespace(returncode=1, stdout="", stderr="compile error"),
+    )
+    with pytest.raises(cx.ClientExtensionError, match="compile error"):
+        cx.build(tmp_path, [project], log=lambda m: None)
+    assert len(calls) == 1
+    assert not (liferay / cx.BUILD_LOCK).exists()
