@@ -161,7 +161,27 @@ In Claude Code you can also start with `claude --continue` to pick up your most 
 
 It takes an LDM snapshot first, upgrades Liferay and its database, and then checks the demo without changing it: the preflight, the client extensions, every page, and the storyboard's start URL. When something fails, it offers to roll back to the snapshot. Downgrades are not supported.
 
-### 5. Sending feedback on LDA
+### 5. Settings and images
+To see what a workspace is configured with, check it, or change a choice, run:
+
+```bash
+/lda:settings
+```
+
+It lists every setting and where it lives: the Liferay connection in `.env`, the feature flags and OSGi settings the scaffolding writes, and your choices for this workspace in `lda-settings.properties`. LDA creates that file once and never overwrites it. Passwords and API keys are shown only as set or not set, and LDA never asks you to paste them into the chat: you add them to `.env` in the workspace root yourself.
+
+Demo images come from one of four sources. `/lda:init` checks which ones work and asks you to choose when none or several image generators work; `/lda:resume` asks again when none is chosen or its key is missing, and `/lda:settings` checks whether the keys still work.
+
+| Source | What it does | What it needs in `.env` |
+|---|---|---|
+| `gemini` | generates images | `GEMINI_API_KEY` |
+| `openai` | generates images | `OPENAI_API_KEY` |
+| `pixabay` | license-free stock photos, no attribution needed | `PIXABAY_API_KEY` (free with a Pixabay account) |
+| `openverse` | CC0 and public domain photos | nothing |
+
+Every key is optional. Without one, agents use Openverse, which has few usable photos of people. When the chosen generator fails during a build (quota, an expired key), agents fall back to stock photos. Where each image came from is recorded in `liferay/image-sources/`.
+
+### 6. Sending feedback on LDA
 While they work, the orchestrator and every sub-agent record issues with LDA itself, one file per issue in `liferay/feedback/`: documentation they had to discover on their own, work they had to do by hand that a script should do, bugs in a script or guide, Liferay or LDM behaviour the skills don't warn about, and friction with the orchestration rules. They also note work that succeeded but that they did step by step and a script could do on every run; the report lists those in a separate "Could Be Scripted" section. To turn them into one report, run:
 
 ```bash
