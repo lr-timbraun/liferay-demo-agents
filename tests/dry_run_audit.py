@@ -567,6 +567,37 @@ def check_permissions(r):
     r.ok(check)
 
 
+# The spec-conflict rule (#334): when a spec asks for something the skill forbids, the agent never works around the
+# rule, builds the rest and reports the conflict in `Open:` so that the spec is revised.
+NO_WORKAROUND = re.compile(r"\bspec\b[^\n]{0,80}\bforbid\w*\b[^\n]{0,300}\bnever work around\b", re.I)
+REPORT_CONFLICT = re.compile(r"`Open:`[^\n]{0,60}\bspec section\b", re.I)
+
+
+def has_spec_conflict_rule(text):
+    """True when instructions forbid working around a skill rule a spec breaks and report the conflict in `Open:`."""
+    return bool(NO_WORKAROUND.search(text) and REPORT_CONFLICT.search(text))
+
+
+def check_spec_conflicts(r):
+    """Every generated agent must carry the spec-conflict rule of profiles/rules.md (#334)."""
+    check = "Spec conflicts"
+    try:
+        outputs = agent_build.build_outputs()
+    except agent_build.BuildError as error:
+        r.error(check, "profiles/", str(error))
+        return
+    agents = {p.name for p in AGENTS_DIR.glob("*.md")}
+    for path, text in sorted(outputs.items()):
+        if path.name in agents and not has_spec_conflict_rule(text):
+            r.error(
+                check,
+                rel(path),
+                "has no spec-conflict rule: never work around a skill rule the spec breaks, report it in `Open:` "
+                "(add spec-conflict to the agent set in profiles/rules.md and keep {{rules agent}} in the source)",
+            )
+    r.ok(check)
+
+
 def python_files():
     for path in sorted(ROOT.rglob("*.py")):
         if not EXCLUDED_DIRS & set(path.relative_to(ROOT).parts):
@@ -808,6 +839,7 @@ CHECKS = [
     ("CLI neutrality", check_cli_neutrality),
     ("Credentials", check_credentials),
     ("Permissions", check_permissions),
+    ("Spec conflicts", check_spec_conflicts),
     ("Root context files", check_root_context_files),
     ("Python scripts", check_python),
     ("Linters vs templates", check_linters),
