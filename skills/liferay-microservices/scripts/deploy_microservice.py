@@ -43,11 +43,12 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import client_extensions, ldm
+from lda import client_extensions, commerce, ldm
 from lda.microservices import (
     STACKS,
     check_scope_grants,
     consistency_problems,
+    internal_applications,
     object_action_trigger_problem,
     remove_old_image_override,
     repair_dxp_routes,
@@ -332,6 +333,7 @@ def verify(project, lcp):
     # After the last write of the routes (Liferay's start, or the redeploy above).
     repair_routes(workspace)
     restart_if_stale(workspace, service, name)
+    problems += restore_payment_methods(workspace, payment_integration_keys(workspace, project))
     ok, detail = reachable_from_liferay(meta, address, readiness)
     print(f"{'ok   ' if ok else 'FAIL '} Liferay reaches {address}{readiness}" + ("" if ok else f": {detail}"))
     if not ok:
@@ -375,6 +377,43 @@ def deployed_entries(workspace, project):
             return {pid.split("~", 1)[1]: c.get("type") for pid, c in config.items() if "~" in pid}
     descriptor = client_extensions.read_descriptor((project / "client-extension.yaml").read_text(encoding="utf-8"))
     return {erc: entry.get("type") for erc, entry in descriptor.items() if isinstance(entry, dict)}
+
+
+def payment_integration_keys(workspace, project):
+    """Keys of the extension's payment integrations (commercePaymentIntegration), from its zip or its yaml."""
+    name = project.name
+    for archive in (workspace / "client-extensions" / f"{name}.zip", project / "dist" / f"{name}.zip"):
+        if archive.is_file():
+            with zipfile.ZipFile(archive) as zipped:
+                config = json.loads(zipped.read(f"{name}.client-extension-config.json"))
+            return {c.get("key") for c in config.values() if c.get("type") == "commercePaymentIntegration"} - {None}
+    descriptor = client_extensions.read_descriptor((project / "client-extension.yaml").read_text(encoding="utf-8"))
+    return {
+        entry.get("key")
+        for entry in descriptor.values()
+        if isinstance(entry, dict) and entry.get("type") == "commercePaymentIntegration" and entry.get("key")
+    }
+
+
+def restore_payment_methods(workspace, keys):
+    """
+    Liferay deletes a payment integration's payment method from every channel whenever the integration is deactivated:
+    on each shutdown and each redeploy (FunctionCommercePaymentIntegration.deactivate, checked on 2026.Q4.3, #393). Puts
+    them back from the workspace's catalog files. Returns the problems.
+    """
+    if not keys:
+        return []
+    try:
+        restored, skipped = commerce.restore_payment_methods(Liferay(), workspace, keys)
+    except commerce.CommerceError as error:
+        return [f"restoring the payment methods failed: {error}"]
+    for line in restored:
+        print(f"ok    restored {line} (Liferay deletes it on every shutdown and redeploy)")
+    for line in skipped:
+        print(f"note  {line}; deploying its catalog adds the payment method")
+    if not restored and not skipped:
+        print(f"ok    payment methods {', '.join(sorted(keys))} are on their channels")
+    return []
 
 
 def remove(project, lcp):
@@ -601,6 +640,8 @@ def main():
     application = next(
         (pid.split("~", 1)[1] for pid, c in config.items() if c.get("type") == "oAuthApplicationUserAgent"), None
     )
+    # A payment integration's application carries the container's address (wire_addresses), not the public host
+    registered_host = address if application in internal_applications(config) else public_host
     workflow_actions = [pid.split("~", 1)[1] for pid, c in config.items() if c.get("type") == "workflowAction"]
 
     compose = (
@@ -630,14 +671,14 @@ def main():
     home_page = workspace / "routes" / "default" / name / f"{application}.oauth2.home.page.uri"
 
     def registered():
-        return home_page.is_file() and public_host in home_page.read_text(encoding="utf-8")
+        return home_page.is_file() and registered_host in home_page.read_text(encoding="utf-8")
 
     deadline = time.time() + 240
     while time.time() < deadline and not (registered() and home_page.stat().st_mtime >= deployed_at - 2):
         time.sleep(5)
     if not registered():
         fail(
-            f"Liferay has not registered the OAuth application '{application}' with {public_host} yet; "
+            f"Liferay has not registered the OAuth application '{application}' with {registered_host} yet; "
             "check the Liferay log."
         )
     restart_if_stale(workspace, service, name)
@@ -722,6 +763,9 @@ def main():
             "the OAuth application lacks scope grants; run this script with --verify to repair them:\n  - "
             + "\n  - ".join(missing)
         )
+    restored = restore_payment_methods(workspace, payment_integration_keys(workspace, project))
+    if restored:
+        fail(restored[0])
     print(
         f"\nMicroservice '{name}' deployed and verified: container {service} is healthy, reachable from Liferay as {address}, "
         "and its OAuth application holds every scope."

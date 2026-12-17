@@ -18,6 +18,19 @@ from pathlib import Path
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 OBJECT_METHODS = {"GET"} | WRITE_METHODS
 OAUTH_TYPES = {"oAuthApplicationUserAgent", "oAuthApplicationHeadlessServer"}
+# Extensions Liferay calls at their OAuth application's home page URL plus a fixed path (no resourcePath): their
+# application must carry the container's address, because the public host is unreachable from Liferay's container.
+# commercePaymentIntegration: /set-up-payment, /authorize, /capture, /cancel, /refund (checked on 2026.Q4.3).
+HOME_PAGE_TYPES = {"commercePaymentIntegration"}
+
+
+def internal_applications(config):
+    """ERCs of the OAuth applications that HOME_PAGE_TYPES entries use, in a parsed *.client-extension-config.json."""
+    return {
+        entry.get("oAuth2ApplicationExternalReferenceCode")
+        for entry in config.values()
+        if entry.get("type") in HOME_PAGE_TYPES and entry.get("oAuth2ApplicationExternalReferenceCode")
+    }
 
 
 def wire_addresses(config, public_host, internal_address):
@@ -29,14 +42,18 @@ def wire_addresses(config, public_host, internal_address):
     - each action's relative `resourcePath` becomes the absolute URL of the service's container on LDM's network
       (`http://<ldm project>-<LCP id>:<port><path>`). Liferay calls an absolute resourcePath as it is, and inside
       Liferay's container the public host resolves to the container itself.
+    - an OAuth application that a payment integration uses (HOME_PAGE_TYPES) gets the container's address instead:
+      Liferay calls the integration at the application's home page URL, and no browser calls such a service.
 
     Returns the ERCs of the changed actions.
     """
     changed = []
+    internal = internal_applications(config)
     for pid, entry in config.items():
         if entry.get("type") in OAUTH_TYPES:
-            entry[".serviceAddress"] = public_host
-            entry[".serviceScheme"] = "https"
+            inside = pid.split("~", 1)[-1] in internal
+            entry[".serviceAddress"] = internal_address if inside else public_host
+            entry[".serviceScheme"] = "http" if inside else "https"
         path = entry.get("resourcePath")
         if entry.get("oAuth2ApplicationExternalReferenceCode") and isinstance(path, str) and path.startswith("/"):
             entry["resourcePath"] = f"http://{internal_address}{path}"
