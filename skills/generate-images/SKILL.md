@@ -5,7 +5,7 @@ description: Produces web-ready demo images (heroes, banners, product shots, por
 
 # Skill: Generate Images
 
-Every image a demo uses comes from one script, whatever the source. It reads the provider the user chose for this workspace (setting `images.provider`, see the `settings` skill) and the provider's key from `.env`. You never call an image API yourself, never choose another provider, and never look for keys.
+Every image a demo uses comes from one script, whatever the source. It reads the provider the user chose for this workspace (setting `images.provider`, see the `settings` skill) and the provider's key from `.env` or, when `.env` has none, from the system environment. You never call an image API yourself, never choose another provider, and never look for keys or read their variables.
 
 ## Providers
 
@@ -27,13 +27,14 @@ python "<skill_dir>/scripts/images.py" generate --out <path>.jpg --prompt "<what
 ```
 
 - **Always give both** `--prompt` and `--query`. The prompt is for generators, the query for stock photos. When the chosen provider fails (quota, a rejected key), the script falls back to stock photos with your query and prints `Fallback:`.
-- **Prompt:** describe the subject, setting, light and style the spec asks for, consistent with the demo's other images; say "no text, no logos, no watermarks".
+- **Prompt:** describe the subject, setting, light and style the spec asks for, consistent with the demo's other images; say "no text, no logos, no watermarks". Generators still draw garbled labels on things that usually carry them (shelves, boxes, signs, screens, vehicles, containers): describe those as plain and unlabeled ("plain unlabeled racks, no labels, no signs, no numbers").
 - **Query:** a few concrete nouns ("modern office team meeting", "stainless steel valve"); stock search does not understand long sentences.
-- **Aspect and size:** `--aspect` takes W:H (`16:9` heroes and banners, `1:1` products and portraits, `4:3` cards); the image is cropped to it, keeping the center of wide images and the top of tall ones. `--size 1K` (long edge up to 1600 px) fits almost every slot; use `2K` (up to 2400 px) only for full-width heroes. Images are never enlarged: Gemini's 1K, for example, is about 1376 px wide.
+- **Aspect and size:** `--aspect` takes W:H (`16:9` heroes and banners, `1:1` products and portraits, `4:3` cards); the image is cropped to it, keeping the center of wide images and the top of tall ones. `--size 1K` (long edge up to 1600 px) fits almost every slot; use `2K` (up to 2400 px) for full-width heroes and banners, and only for them. Images are never enlarged: Gemini's 1K, for example, is about 1376 px wide.
 - **Output:** a compressed JPEG at `--out`, saved where the deploying skill expects it (next to the content, catalog or users file), and a source record in `liferay/image-sources/<path>.json` (provider, model or page, creator, license). Don't write files next to the image yourself: fragment folders are deployed with every file in them.
+- **Running again** with the same `--out` replaces the image and its source record.
 - **Another stock result:** when a stock photo fails the review, run the same command with `--pick 2` (then 3, ...) or a better query. Stock results that are too small once cropped (under 800 px on the long edge) are skipped. Openverse has few usable photos of people: when it is the source and portraits keep failing the review, report it to the orchestrator instead of trying more than five results.
 
-`python "<skill_dir>/scripts/images.py" --check` shows which providers work and which one is chosen; it generates nothing.
+You don't need to run a check before generating: `generate` says what failed. `python "<skill_dir>/scripts/images.py" --check` shows which providers work and which one is chosen; it generates nothing.
 
 ## Image Review (MANDATORY)
 
