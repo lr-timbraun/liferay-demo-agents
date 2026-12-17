@@ -21,12 +21,15 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 2. Design
 *   **Layout:** [Structure per viewport]
 *   **Styling:** [Style Book tokens for colors, spacing, typography, radius; hover, focus, animation]
-*   **Visual Reference:** [Description, and path in liferay/input/ if any]
+*   **Visual Reference:** [Description, and path in liferay/input/ if any; a design to look at only, its images are set by the page]
+*   **Embedded Widgets:** [widget alias or portlet id, never Sign-In, `asset-list`, `web-content` or `rss`; or `None`]
+*   **Site Header:** [logo image editable in a link to the site home, `navigationMenuSelector` field, sign-in and sign-out links; header fragments only, otherwise delete this line]
 
 ## 3. Editables
 | Editable ID | Type | Shows | Default Content (site's default language) |
 | :--- | :--- | :--- | :--- |
 | [title] | [text] | [Headline] | [Real text] |
+| [image] | [image] | [Photo or logo; background it sits on: Style Book token] | [Neutral placeholder; the page sets the real image] |
 
 *   **Drop Zones:** [drop zone id: what belongs in it, or `None`]
 
@@ -39,7 +42,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Source:** [REST path after /o (e.g. /c/tickets) with filter, sort and page size, or `None`]
 *   **Fields Shown:** [response field: where and how it is formatted]
 *   **Audience:** [signed-in user specific? what guests see]
-*   **Empty and Error States:** [texts]
+*   **Empty and Error States:** [texts, each an editable or a Liferay translation key]
 
 ## 6. Behavior
 *   [Client-side interactions, keyboard and screen-reader behavior, or `None`]

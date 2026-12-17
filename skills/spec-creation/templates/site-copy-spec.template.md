@@ -24,11 +24,11 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | :--- | :--- | :--- | :--- | :--- |
 | `stylebook` | Acme Stylebook | `liferay/stylebooks/my-stylebook/` | `Design Library -> Stylebooks` | `yarefil-stylebook-erc` |
 | `global-css` | Theme Overrides | `liferay/client-extensions/my-css/` | `Client Extensions -> globalCSS` | `yarefil-css-erc` |
-| `master-page` | Acme Master | `liferay/specs/pages/acme-master.layout.json` | `Acme Site -> Masters` | `acme-master` |
+| `master-page` | Acme Master | `liferay/specs/pages/acme-master.layout.json` | `Acme Design Library -> Master Pages` | `acme-master` |
 | `fragment` | Product Card | `liferay/fragments/my-set/my-card/` | `Design Library -> Fragment Sets -> My Set` | `fragment-my-card-erc` |
-| `content-structure`| News Article | `liferay/content/ACME_NEWS_ARTICLE/` | `My Space -> Content Structures` | `ACME_NEWS_ARTICLE` |
-| `content-item` | Press Release | `liferay/content/items/` | `My Space -> Web Content -> Press Releases/` | `article-press-release-erc` |
-| `file-media` | Hero Background | `liferay/content/files/` | `My Space -> Documents -> Banner_Images/` | `file-hero-background-erc` |
+| `content-structure`| News Article | `liferay/content/ACME_NEWS_ARTICLE/content.json` | `My Space -> News Article` | `ACME_NEWS_ARTICLE` |
+| `content-item` | Press Release | `liferay/content/ACME_NEWS_ARTICLE/content.json` | `My Space -> News Article` | `ACME_NEWS_PRESS_RELEASE` |
+| `file-media` | Hero Background | `liferay/content/ACME_BANNER_IMAGE/content.json` | `My Space -> Banner Image` | `ACME_BANNER_HERO_BACKGROUND` |
 
 ## 3. Copy Scope
 | Source URL | Target Page ERC | Page Name (per language) | Target Friendly URL |
@@ -39,6 +39,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Exclusions:** [source areas to leave out, or `None`]
 
 ## 4. Naming
+*   **Design Library ERC:** [ACME_DESIGN]
 *   **Fragment Set:** [set-key] ([Display Name])
 *   **Master Page ERC:** [acme-master]
 *   **Style Book Key:** [acme-style]

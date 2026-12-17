@@ -28,7 +28,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 2. Fields
 | Field Name | Label (per language) | Type | Required | Searchable | Translated | Default | Picklist ERC / Settings |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| [fieldName] | [Label] | [Text] | [yes] | [yes] | [no] | [-] | [-] |
+| [fieldName] | [Label] | [Text] | [yes] | [yes] | [no] | [- (Picklist: a key)] | [Picklist ERC; Attachment: extensions, MB, page form upload; PhoneNumber: user picks country or fixed country; DateTime: viewer's time zone or as entered; AutoIncrement: start, prefix; or -] |
 
 ## 3. Picklists
 ### [PICKLIST_ERC]: [Picklist Name]

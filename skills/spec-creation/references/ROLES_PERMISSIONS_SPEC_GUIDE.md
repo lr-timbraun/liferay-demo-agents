@@ -19,6 +19,8 @@ Name the file after the role: `liferay/specs/roles/<slug>-spec.md`, e.g. `claims
     *   `organization`: inside the organizations where the user holds it.
     *   `account`: inside the accounts where the user holds it. Account roles are shared by all accounts; a role owned by a single account is not used.
     *   `space`: inside the spaces where the user holds it (Liferay stores it as role type `depot`).
+
+    The type cannot change once the role is built. A role that needs a different type is a new role with a new ERC and a new name.
 *   **Name:** the system name, unique across all roles of the instance, in the default language, e.g. `Claims Reviewer`. Workflow tasks and assignments refer to the role by this name and by its ERC.
 *   **ERC:** stable External Reference Code (uppercase letters, digits, `_`), e.g. `ROLE_CLAIMS_REVIEWER`. Never start it with `L_`: that prefix belongs to Liferay's built-in roles.
 *   **Title:** the displayed name per language the demo uses, e.g. `en-US: Claims Reviewer; de-DE: Schadenprüfer`.
@@ -31,6 +33,7 @@ One row per resource: resource label, resource name, actions (Liferay action IDs
 | Resource | Resource Name | Typical Actions |
 | :--- | :--- | :--- |
 | Entries of a custom object or content structure | `object:<ERC>` | `VIEW`, `UPDATE`, `DELETE`, `PERMISSIONS`, `ADD_DISCUSSION`, `ADD_OBJECT_ENTRY` (add new entries), `DOWNLOAD_FILE` (download the entries' attachments). With `VIEW` or `ADD_OBJECT_ENTRY`, holders of a regular role can also read the object's picklists; no row needed. |
+| Documents and files in a Space (images of CMS items, files of file types) | `com.liferay.document.library.kernel.model.DLFileEntry` | `VIEW`, `DOWNLOAD`, `UPDATE`, `DELETE`, with scope `space:<Space ERC>` (regular roles) or `own` (Space roles) |
 | Tokens for custom elements that call a microservice | `com.liferay.oauth2.provider.model.OAuth2Application` | `VIEW`, `CREATE_TOKEN` (regular roles, scope `company`) |
 | A custom element's widget (rarely needed, see below) | `widget:<client extension ERC>` | `VIEW`, `ADD_TO_PAGE`, `CONFIGURATION` |
 | Control Panel / Applications menu access | `90` | `VIEW_CONTROL_PANEL` |
