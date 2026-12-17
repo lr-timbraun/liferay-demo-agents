@@ -33,7 +33,7 @@ Parents before children. <!-- skill-rule user-permission-management.org-parent-o
 | --- | --- | --- |
 | `erc` | yes | Account ERC. |
 | `name` | yes | Company or person name. |
-| `type` | no | `business` (default) or `person`. A person account's user who buys gets the account roles `L_ACCOUNT_ADMINISTRATOR` and `L_BUYER` in its `account` membership: Liferay creates an order for a person account only for a user who may update that account, and Buyer alone answers every add to cart with 403 (verified on 2026.Q4.3). | <!-- skill-rule user-permission-management.account-type --> <!-- skill-rule user-permission-management.person-account-buyer -->
+| `type` | no | `business` (default) or `person`. A person account's user who buys gets the account roles `L_ACCOUNT_ADMINISTRATOR` and `L_BUYER` in its `account` membership: Liferay creates an order for a person account only for a user who may update that account, and Buyer alone answers every add to cart with 403 (verified on 2026.Q4.3). A new person account is created by that user (the member with `L_ACCOUNT_ADMINISTRATOR`), because Liferay's order lists name a person account after the user who created it. | <!-- skill-rule user-permission-management.account-type --> <!-- skill-rule user-permission-management.person-account-buyer -->
 | `description`, `taxId` | no | Text. |
 | `domains` | no | Email domains, e.g. `["alpine-logistics.com"]`. Regular domains only: Liferay rejects reserved endings such as `.example`. | <!-- skill-rule user-permission-management.account-domains -->
 | `parent` | no | ERC of an account listed earlier. |
@@ -81,5 +81,6 @@ Each row names `user` (an email from `users`) or, for Space memberships only, `u
 
 - Running the same file again updates everything in place. Memberships and roles are only added, never removed: to take one away, remove it in Liferay.
 - The password is only set when the demo login does not work yet, because Liferay refuses setting the current password again.
+- A new person account is created by its person: the script gives the user a role with *Add Account* for that one call and removes the role right after. Liferay keeps an account's creator for good, so a person account created earlier by the admin keeps showing the admin's name in order lists; the script warns about it. Give such an account a new ERC to have it created again by its person.
 - After the memberships, the script signs in as each user with regular roles and checks the company-scoped objects those roles may view: the user must list the entries the administrator sees, and where a role has `DOWNLOAD_FILE`, an entry with an attachment must carry its download link. Where a role may view or add an object's entries, the user must also read the picklists of its fields. A role without the permission fails the deploy here, because roles are deployed before their users exist.
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

@@ -96,8 +96,9 @@ Orders the demo shows in order lists and account histories, placed on the channe
 | `paymentStatus` | no | `paid` (default), `pending`, `authorized`, `failed` or `refunded`. |
 | `orderDate` | no | `2026-10-03` or `2026-10-03T14:30:00Z`. Default: the time of the first deploy. |
 | `purchaseOrderNumber` | no | The buyer's reference, e.g. `PO-2026-0815`. |
+| `placedBy` | no | Email of the buyer who placed it, a user of a users file with `L_BUYER` on the account (for a person account also `L_ACCOUNT_ADMINISTRATOR`). Order lists show them as *Submitted By*; without it they show the admin who ran the script. The buyer opens the order and the script completes it, so it takes the account's prices like the others. | <!-- skill-rule catalog-management.order-placed-by -->
 
-An order is created once, with its items; a re-run sets its status, payment status and purchase order number again but never changes its items. To change them, delete the order in Liferay and deploy again.
+An order is created once, with its items and its author; a re-run sets its status, payment status, order date and purchase order number again but never changes its items or who placed it. To change them, delete the order in Liferay or give it a new ERC, and deploy again.
 
 ## Behavior
 

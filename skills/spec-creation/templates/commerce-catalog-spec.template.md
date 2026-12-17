@@ -147,6 +147,7 @@ Product images are always square (1:1).
 *   **Status / Payment Status:** [completed | processing | pending | on-hold | cancelled | open] / [paid | pending | authorized | failed | refunded]
 *   **Order Date:** [YYYY-MM-DD]
 *   **Purchase Order Number:** [PO-2026-0815 | None]
+*   **Placed By:** [buyer's email from the Users & Accounts spec | None]
 
 | SKU | Quantity |
 | :--- | :--- |

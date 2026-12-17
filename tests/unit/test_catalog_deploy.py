@@ -204,7 +204,12 @@ def test_order_in_its_target_status_is_left_alone():
     data["orders"] = data["orders"][:1]
     order = data["orders"][0]
     path, account = order_paths(order["erc"])
-    stored = {"orderStatus": 0, "paymentStatus": 0, "purchaseOrderNumber": order["purchaseOrderNumber"]}
+    stored = {
+        "orderStatus": 0,
+        "paymentStatus": 0,
+        "purchaseOrderNumber": order["purchaseOrderNumber"],
+        "orderDate": f"{order['orderDate']}T10:00:00Z",
+    }
     fake, d = deployer(data, {path: stored, account: {}})
     d.deploy_orders()
     assert [c for c in fake.calls if c[0] != "GET"] == []
@@ -250,3 +255,68 @@ def test_missing_account_stops_before_any_order_is_sent():
     else:
         raise AssertionError("expected the script to stop")
     assert [c for c in fake.calls if c[0] != "GET"] == []
+
+
+# ---- orders placed by their buyer (#391) -------------------------------------------------------------------------
+
+
+def test_placed_by_must_be_an_email():
+    data = copy.deepcopy(TEMPLATE)
+    data["orders"][0]["placedBy"] = "Lena Wolf"
+    assert "[catalog-management.order-placed-by]" in problems_for(data)
+
+
+def test_order_placed_by_its_buyer_is_opened_by_the_buyer_and_completed_by_the_admin(monkeypatch):
+    """The buyer opens the cart (and becomes its author); the admin names it, adds the items and sets date and
+    status. Without placedBy the admin POSTs the order and is its author."""
+    data = copy.deepcopy(TEMPLATE)
+    data["orders"] = data["orders"][:1]
+    order = data["orders"][0]
+    order["placedBy"] = "anna.hofmann@hofmann-water.com"
+    path, account = order_paths(order["erc"])
+    addresses = f"{account}/postal-addresses?pageSize=200"
+    fake, d = deployer(
+        data,
+        {
+            account: {"id": 5},
+            addresses: {
+                "items": [
+                    {"externalReferenceCode": order["billingAddress"], "id": 8},
+                    {"externalReferenceCode": order["shippingAddress"], "id": 9},
+                ]
+            },
+        },
+    )
+    buyer = FakeLiferay()
+    buyer.request = lambda method, p, body=None, form=None, files=None: (
+        buyer.calls.append((method, p, body)),
+        (200, {"id": 77}),
+    )[1]
+    fake.as_user = lambda email, password: buyer
+    monkeypatch.setattr(deploy_catalog.personas, "password", lambda email, root=".": "secret")
+    original = FakeLiferay.request.__get__(fake)
+
+    def request(method, p, body=None, form=None, files=None):
+        if method == "PATCH" and p == f"{deploy_catalog.ORDERS}/77":
+            fake.stored[path] = {
+                "orderStatus": 2,
+                "paymentStatus": 1,
+                "totalAmount": 1.0,
+                "orderDate": "2026-12-17T20:00:00Z",
+            }
+        return original(method, p, body, form, files)
+
+    fake.request = request
+    d.deploy_orders()
+    [(method, cart_path, cart)] = buyer.calls
+    assert cart_path == f"{deploy_catalog.CART}/channels/11/carts"
+    assert cart == {"accountId": 5, "currencyCode": "EUR", "billingAddressId": 8, "shippingAddressId": 9}
+    assert [c for c in fake.calls if c[:2] == ("POST", deploy_catalog.ORDERS)] == []  # the admin never creates it
+    assert fake.sent("PATCH", f"{deploy_catalog.ORDERS}/77") == [{"externalReferenceCode": order["erc"]}]
+    assert fake.sent("POST", f"{path}/orderItems")[0] == {
+        "externalReferenceCode": f"{order['erc']}_1",
+        "skuExternalReferenceCode": "EVF_SKU_BV300_T",
+        "quantity": order["items"][0]["quantity"],
+    }
+    [put] = fake.sent("PUT", path)
+    assert put["orderDate"] == f"{order['orderDate']}T10:00:00Z"  # the cart API takes no date
