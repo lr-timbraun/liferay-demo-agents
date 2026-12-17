@@ -74,6 +74,14 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Order Rules:** [min / max / multiple quantity, allowed quantities | default]
 *   **Related Products:** [PRODUCT_ERC of this spec (related / up-sell / cross-sell), ... | None]
 
+### Generated Products
+*   **Count:** [number, or `None`]
+*   **ERC, SKU and URL Patterns:** [EVF_GEN_001, EVF-GEN-001, evf-gen-001]
+*   **Categories and Prices:** [CATEGORY_ERC: share, price range]
+*   **Specifications and Options:** [spec-key: value range; options used, or one SKU each]
+*   **Stock:** [per warehouse: quantity range]
+*   **Images:** [shared style brief, as in section 9]
+
 ## 7. Prices
 ### Base Price List
 *   **Net or Gross:** [net | gross]

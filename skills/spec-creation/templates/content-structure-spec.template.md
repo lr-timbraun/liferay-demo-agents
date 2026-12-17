@@ -31,6 +31,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | [ITEM_ERC] | [new-plant-opens, or `None`] | [value] | [value] | [CATEGORY_ERC of this Space; tag] |
 
 *   **Image Files:** [per item: file name (jpg, jpeg, png, webp, gif or svg), and source in `liferay/input/` or a description to generate it; or `None`]
+*   **Generated Items:** [count, ERC prefix, topics, share per category or field value, date ranges, text lengths, images; or `None`]
 *   **Item Files (file types):** [per item: file name, and source in `liferay/input/` or a description to write it; or `None`]
 
 ## 4. Visibility

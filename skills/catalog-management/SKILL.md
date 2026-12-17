@@ -27,6 +27,8 @@ Never create catalog items with hand-written API calls: the script handles Lifer
    Fix every reported problem; the script lists them all at once.
 4. **Deploy** (from the workspace root), the same command without `--check`. Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message, do not work around it with manual API calls.
 
+**Generated products:** when the spec asks for generated products, write them into the catalog file too, with the ERC, SKU code and URL patterns the spec gives (`EVF_GEN_001`). You may produce them with a small generator script of your own, kept in the catalog's folder; only `deploy_catalog.py` talks to Liferay. Names, part numbers, specifications and prices are realistic for the prospect's market, never "Product 1" or "lorem ipsum"; generate the images the spec briefs. Check the spec's Demo Requirements (facet counts, account prices) against the result. <!-- skill-rule catalog-management.generated-products -->
+
 The site (channel), the Space taxonomy holding the product categories, and the account groups that prices and discounts target must exist first; the script stops and names what is missing.
 
 ## Available Resources
