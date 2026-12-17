@@ -11,7 +11,7 @@ Child labels are a plain string in the default language or a map per language: `
 | `erc` | yes | Data set ERC, e.g. `ACME_OPEN_TICKETS`. Pages place it by this code. |
 | `label` | yes | Name in the data set admin: a plain string (Liferay stores no translations for it). |
 | `description` | no | One sentence. |
-| `source` | yes | `{"object": "<object ERC>"}` (add `"site": "<site ERC>"` for a site-scoped object), `{"structure": "<CMS structure ERC>", "space": "<Space ERC>"}`, or a headless endpoint `{"restApplication": "/headless-admin-user", "restEndpoint": "/v1.0/accounts", "restSchema": "Account"}`. The script builds the REST path from the object definition. |
+| `source` | yes | `{"object": "<object ERC>"}` (add `"site": "<site ERC>"` for a site-scoped object), `{"structure": "<CMS structure ERC>", "space": "<Space ERC>"}` (add `"drafts": true` only for a data set editors use to see drafts, below), or a headless endpoint `{"restApplication": "/headless-admin-user", "restEndpoint": "/v1.0/accounts", "restSchema": "Account"}`. The script builds the REST path from the object definition. |
 | `defaultView` | no | `table`, `list` or `cards`; default: the first one defined. |
 | `itemsPerPage`, `itemsPerPageOptions` | no | Default `20` of `[10, 20, 50]`. |
 | `search`, `searchAsYouType` | no | Show the search box (default `true`); search while typing (default `false`). |
@@ -45,5 +45,6 @@ One filter per field. Visitors can switch a selection to exclude.
 
 - Running the same file again updates in place. Children removed from the file are deleted, so the data set always matches the file.
 - Visitors only see rows the source returns for them: for public pages, Guest needs view permission on the entries (nothing on the data set itself; for objects, `guestView` in the object file).
-- A data set over CMS content is empty for guests: it reads the Space's full item list, which Liferay refuses visitors who are not signed in (403), because it includes drafts. Guests may list only the approved items (`/scopes/<Space ERC>/approved`, opened by the content deploy for guest-visible content). Show CMS content on public pages with a Collection Display (page-creation skill); keep data sets over CMS content for signed-in members of the site.
+- A data set over CMS content reads the Space's approved items (`/o/c/<plural>/scopes/<Space ERC>/approved`): the approved version of every item the viewer may view, never drafts. Guests can read it for guest-visible content (`guestView` in the content file; the content deploy opens the list to guests), so the data set works on public pages, and signed-in users see the approved items they may view.
+- `"drafts": true` makes the data set read the Space's full list instead, drafts included, for a data set of editors on a page only they see. Liferay refuses that list to guests (403), so the script rejects `drafts` together with a `checkAs` row that says a guest sees the rows. One data set reads one list: when guests need the approved items and editors their drafts, build two data sets.
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.
