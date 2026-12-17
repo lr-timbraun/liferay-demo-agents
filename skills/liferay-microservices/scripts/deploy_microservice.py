@@ -48,6 +48,7 @@ from lda.microservices import (
     STACKS,
     check_scope_grants,
     consistency_problems,
+    object_action_trigger_problem,
     remove_old_image_override,
     repair_dxp_routes,
     scaffold,
@@ -61,7 +62,6 @@ from lda.rest import Liferay, error_text, quote
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
 WORKFLOWS = "/o/headless-admin-workflow/v1.0/workflow-definitions"
 FUNCTION_TYPES = {"objectAction", "objectValidationRule", "workflowAction"}
-TRIGGERS = ["onAfterAdd", "onAfterUpdate", "onAfterDelete", "standalone"]
 REQUIRED_FILES = ["client-extension.yaml", "Dockerfile", "LCP.json"]
 ERC = re.compile(r"^[A-Z][A-Z0-9_]*$")
 TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
@@ -134,10 +134,9 @@ def validate(project):
                 problems.append(f"{where}.object: the object ERC is required")
             if not re.match(r"^[a-z][A-Za-z0-9]*$", str(action.get("name", ""))):
                 problems.append(f"{where}.name: a camelCase action name is required")
-            if action.get("trigger") not in TRIGGERS:
-                problems.append(
-                    f"{where}.trigger: [liferay-microservices.object-action-triggers] must be one of {TRIGGERS}"
-                )
+            trigger_problem = object_action_trigger_problem(action.get("object"), action.get("trigger"))
+            if trigger_problem:
+                problems.append(f"{where}.trigger: [liferay-microservices.object-action-triggers] {trigger_problem}")
             if action.get("action") not in executors:
                 problems.append(
                     f"{where}.action: '{action.get('action')}' is not an objectAction in client-extension.yaml ({sorted(executors)})"
