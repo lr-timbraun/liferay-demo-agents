@@ -53,7 +53,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ### Item Actions
 | # | Label (per language) | Icon | Type | URL | Permission Key | Confirmation |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | [View] | [view] | [link | modal | sidePanel] | [/web/site/separator/{friendlyUrlPath}] | [get] | [-] |
+| 1 | [View] | [view] | [link | modal | sidePanel] | [/web/site/separator/{friendlyUrlPath}; CMS: /web/site/separator/space-url/{friendlyUrlPath}] | [get, update, delete or -] | [-] |
 
 ### Creation Actions
 | Label (per language) | Icon | Type | URL | Permission Key |
@@ -63,6 +63,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 8. Audience
 *   **Shown To:** [Users or roles; page ERC where it is placed]
 *   **Visible Items:** [Expected items per user, e.g. "anna.berger@acme.com sees her 3 open tickets"]
+*   **Check As:** [email: sees | guest: does not see]
 
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "filtering Status = Overdue leaves exactly 2 rows", or `None`]

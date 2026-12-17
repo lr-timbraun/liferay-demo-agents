@@ -40,7 +40,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 5. Actions and Notifications
 | Node | When | Action (status, backend action ERC) | Notify | Channel | Message (main language) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [review] | [assigned] | - | [assignees] | [in-app] | [Full text] |
+| [review] | [assigned] | - | [assignees] | [in-app] | [Full text; may name the item type, the user who acted last, the task's node name, the reviewer's comment] |
 | [approved] | [entry] | [status approved] | [creator] | [in-app] | [Full text] |
 | [rejected] | [entry] | [status denied] | - | - | - |
 
@@ -48,6 +48,8 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   [Task node: after how long, repeating or not, reminder (to whom, text) or reassignment (to whom), or `None`]
 
 ## 7. Seed States
+[Object entries: any step, by transitions. CMS items: only approved (saved before the workflow is linked) or waiting at the first task (saved after it).]
+
 | Step | Transitions | Status |
 | :--- | :--- | :--- |
 | [approved] | [approve] | [approved] |

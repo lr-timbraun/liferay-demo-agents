@@ -41,6 +41,7 @@ The specification must list all pre-existing reusable assets using a single unif
 
 ### 4. Naming
 The names the Site Copy Agent gives everything it specifies, so its specifications fit the rest of the demo:
+*   **Design Library ERC:** the design library (from the site spec) that receives the fragment set, the Style Book and the master page. Fragments, Style Books and master pages live in design libraries, never in the site.
 *   **Fragment Set:** key and display name of the set that receives new fragments.
 *   **Master Page ERC** and **Style Book Key** for the copied site.
 *   **ERC Prefix:** the prefix for new content structures, content items and files (e.g. `ACME_`).
@@ -51,7 +52,7 @@ The names the Site Copy Agent gives everything it specifies, so its specificatio
 ## What the Site Copy Agent Drafts, and the Check
 
 The Site Copy Agent writes these specifications into `liferay/specs/site-copy/<scenario-name>/`, each following its own guide and template:
-*   `fragments/<fragment-key>-spec.md`: one fragment spec per copied section, with its fixed fragment key.
+*   `fragments/<fragment-key>-spec.md`: one fragment spec per copied section, with its fixed fragment key. The copied markup keeps its structure, but colors and spacing become Style Book tokens, and every image and every link into the site becomes an editable that the page sets; the fragment carries no image files (create-fragment skill, [SKILL.md](../../create-fragment/SKILL.md), "Styling").
 *   `content/<structure-erc>-spec.md`: one CMS content spec per repeating block.
 *   `site-design-spec.md`: the site design spec with the Style Book key of the Naming section.
 *   `pages/<page-erc>-spec.md`: one master page spec and one content page spec per page of the Copy Scope. In the Page Structure table, every fragment key and content structure ERC is written in backticks (`` `acme-hero` ``, `` `ACME_SERVICE` ``).

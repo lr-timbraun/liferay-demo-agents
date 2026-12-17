@@ -9,14 +9,12 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 # Specification: [Extension Name]
 
 ## Build Target
-*   **Output:** `liferay/client-extensions/[project-name]/`
+*   **Output:** `liferay/client-extensions/[acme-element-name]/`
 *   **Depends on:** [Objects, content structures, APIs and the Style Book it uses, by identifier, or `None`]
 
 ## 1. Identity
-*   **Project Name:** [project-name]
-*   **Extension ID:** [extension-id]
+*   **ERC:** [acme-element-name] (project folder, `client-extension.yaml` key and HTML element name; lowercase words joined by `-`, at least two)
 *   **Display Name:** [Name] ([one-line description])
-*   **HTML Element Name:** [acme-element-name]
 *   **Friendly URL Mapping:** [acme-element-name]
 *   **Instanceable:** [yes | no]
 *   **Placement:** [widget category; application menu category and order, or `widget only`]
@@ -25,8 +23,9 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | Key | Allowed Values | Default | Effect |
 | :--- | :--- | :--- | :--- |
 | [view] | [compact, full] | [full] | [What it changes] |
+| [entryErc] | [ERC of an entry, never its friendly URL] | [-] | [Which entry the element shows] |
 
-*   **Modes Used by Pages:** [mode name: property values, or `None`]
+*   **Modes Used by Pages:** [mode name: property values (settings of the one purpose), or `None`]
 
 ## 3. User Interface
 *   **Views and Components:** [Screens and states, and the components on each]
@@ -38,8 +37,10 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | Method | Path | Purpose | Request Body | Response Fields Used |
 | :--- | :--- | :--- | :--- | :--- |
 | [GET] | [/o/c/pluralname?filter=...] | [Purpose] | [-] | [fields] |
+| [POST] | [/o/c/pluralname] | [Purpose] | [fields and their sources; no `externalReferenceCode` (Liferay generates it)] | [fields] |
 
 *   **Authentication:** [signed-in session (Liferay APIs) | microservice's user agent application ERC]
+*   **Uploads:** [per upload: file name with a generated id before the original name; who must open it: owner / members / anyone, or `None`]
 *   **Guest View:** [What a guest sees]
 
 ## 5. Behavior

@@ -16,8 +16,8 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Name:** [Catalog name]
 *   **ERC:** [CATALOG_ERC]
 *   **Currency:** [USD | EUR | ...]
-*   **Default Language:** [en_US]
-*   **Languages:** [de_DE, ... | None]
+*   **Default Language:** [en-US]
+*   **Languages:** [de-DE, ... | None]
 
 ## 2. Channel
 *   **Name / ERC:** [Channel name] / [CHANNEL_ERC]
@@ -26,53 +26,53 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Currency:** [USD]
 
 ## 3. Categories
-*   **Category Space:** [SPACE_ERC] (its Taxonomy spec defines the categories; products below name them by ERC)
+*   **Category Space:** [SPACE_ERC] (its Taxonomy spec defines the categories and is built first; products below name them by ERC)
 
 ## 4. Specifications
 ### Specification Groups
 | Key | ERC | Title (per language) | Priority |
 | :--- | :--- | :--- | :--- |
-| [group-key] | [GROUP_ERC] | [en_US: Title] | [1] |
+| [group-key] | [GROUP_ERC] | [en-US: Title] | [1] |
 
 ### Specifications
 | Key | ERC | Title (per language) | Group Key | Facetable | Visible | Priority | Unit |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| [spec-key] | [SPEC_ERC] | [en_US: Title] | [group-key] | [yes] | [yes] | [1] | [bar / mm / -] |
+| [spec-key] | [SPEC_ERC] | [en-US: Title] | [group-key] | [yes] | [yes] | [1] | [bar / mm / -] |
 
 ## 5. Option Templates
 ### [option-key]: [Option Name]
 *   **ERC:** [OPTION_ERC]
-*   **Name (per language):** [en_US: Name]
+*   **Name (per language):** [en-US: Name]
 *   **Field Type:** [select | radio | checkbox | checkbox_multiple | numeric | text | date]
 *   **Required / SKU Contributor / Facetable:** [yes / yes / yes]
 
 | Value Key | Name (per language) | Priority |
 | :--- | :--- | :--- |
-| [value-key] | [en_US: Name] | [1] |
+| [value-key] | [en-US: Name] | [1] |
 
 ## 6. Products
 ### [PRODUCT_ERC]: [Product Name]
-*   **Name (per language):** [en_US: Name]
-*   **Type:** [simple | grouped]
+*   **Name (per language):** [en-US: Name]
+*   **Type:** [simple | grouped] (both need at least one SKU below)
 *   **Short Description (per language):** [Full text]
 *   **Description (per language):** [Full text, simple HTML allowed]
 *   **URL (per language):** [product-url-slug]
 *   **Categories:** [CATEGORY_ERC, ...]
 *   **Status:** [published | draft]
-*   **Grouped Products:** [PRODUCT_ERC x quantity, ... | None]
+*   **Grouped Products:** [PRODUCT_ERC of this spec x quantity, ... | None]
 
 | Specification Key | Value (per language) |
 | :--- | :--- |
-| [spec-key] | [en_US: 40 bar] |
+| [spec-key] | [en-US: 40 bar] |
 
-*   **Options:** [option-key (value-key: price difference or `own SKU`), ... | None]
+*   **Options:** [option-key (value-key: price difference or `own SKU`), ... | None] (fixed once the product has the option)
 
 | SKU | SKU ERC | Option Values | Base Price | Promo Price | Cost | GTIN / MPN | Weight | Purchasable | Published |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | [SKU-CODE] | [SKU_ERC] | [option-key: value-key] | [189.00] | [-] | [92.00] | [-] | [1.4 kg] | [yes] | [yes] |
 
 *   **Order Rules:** [min / max / multiple quantity, allowed quantities | default]
-*   **Related Products:** [PRODUCT_ERC (related / up-sell / cross-sell), ... | None]
+*   **Related Products:** [PRODUCT_ERC of this spec (related / up-sell / cross-sell), ... | None]
 
 ## 7. Prices
 ### Base Price List
@@ -87,7 +87,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Channels:** [CHANNEL_ERC, ... | all]
 *   **Validity:** [YYYY-MM-DD to YYYY-MM-DD | never expires]
 
-| SKU | Price | Tiers (minimum quantity: unit price) |
+| SKU | Price | Tiers (minimum quantity of at least 2: unit price) |
 | :--- | :--- | :--- |
 | [SKU-CODE] | [164.43] | [25: 158.00; 100: 149.00 | -] |
 
@@ -113,9 +113,11 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Low-Stock Threshold:** [10 | None]
 
 ## 9. Product Images
-| Product ERC | File Name | Brief | Aspect Ratio | Main |
-| :--- | :--- | :--- | :--- | :--- |
-| [PRODUCT_ERC] | [bv-200-front.jpg] | [Subject, angle, background, lighting, style] | [1:1] | [yes] |
+Product images are always square (1:1).
+
+| Product ERC | File Name | Brief | Main |
+| :--- | :--- | :--- | :--- |
+| [PRODUCT_ERC] | [bv-200-front.jpg] | [Subject, angle, background, lighting, style] | [yes] |
 
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "SKU BV-200-DN25-SS316 costs 164.43 USD for accounts in EVERFLOW_GOLD_PARTNERS", or `None`]

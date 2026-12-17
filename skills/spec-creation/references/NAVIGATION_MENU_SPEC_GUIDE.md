@@ -27,6 +27,7 @@ One row per item, top to bottom, with its level shown by numbering (`1`, `1.1`, 
     *   **URL:** a link outside Liferay (`https://...`, `mailto:`, `tel:`), and whether it opens in a new tab. Pages and content inside Liferay are always Page or Content items, never URLs.
     *   **Submenu:** a heading without a link that groups its child items (e.g. a dropdown `Services`).
     *   **Content item:** one CMS content item or object entry, opened in its display page: the content structure ERC, the item ERC and the Space ERC, or the object ERC, the entry ERC and (for a site-scoped object) the site ERC. A display page template for that structure or object must exist on the site.
+    *   Categories and vocabularies cannot be menu items: with taxonomy in Spaces they render nothing. To list a category, link a page that shows the category's content.
 *   **Label:** per language the demo uses. For a Page item, write `page name` to show the page's own name in each language instead of a custom label.
 *   **Children:** items numbered below this one. Any item type can have children; the menu display decides how many levels are shown.
 
