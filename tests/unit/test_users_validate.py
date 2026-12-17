@@ -30,3 +30,25 @@ def test_a_duplicate_email_is_refused_with_its_rule_id():
         f"users[{len(data['users']) - 1}].email: [user-permission-management.user-email] "
         f"'{twin['email']}' is defined twice (also at users[0])"
     ]
+
+
+def person_account_membership(roles):
+    data = copy.deepcopy(TEMPLATE)
+    data["accounts"].append({"erc": "ACME_ACC_JONAS", "name": "Jonas Weber", "type": "person"})
+    data["memberships"].append(
+        {"user": data["users"][0]["email"], "type": "account", "container": "ACME_ACC_JONAS", "roles": roles}
+    )
+    return [p for p in users.validate(data) if "person-account-buyer" in p]
+
+
+def test_a_person_account_buyer_needs_account_administrator():
+    assert len(person_account_membership(["L_BUYER"])) == 1
+    assert person_account_membership(["L_ACCOUNT_ADMINISTRATOR", "L_BUYER"]) == []
+
+
+def test_a_business_account_buyer_needs_only_buyer():
+    data = copy.deepcopy(TEMPLATE)
+    for membership in data["memberships"]:
+        if membership["type"] == "account":
+            membership["roles"] = ["L_BUYER"]
+    assert [p for p in users.validate(data) if "person-account-buyer" in p] == []
