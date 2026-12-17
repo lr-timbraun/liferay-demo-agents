@@ -411,8 +411,14 @@ def restore_payment_methods(workspace, keys):
         print(f"ok    restored {line} (Liferay deletes it on every shutdown and redeploy)")
     for line in skipped:
         print(f"note  {line}; deploying its catalog adds the payment method")
-    if not restored and not skipped:
-        print(f"ok    payment methods {', '.join(sorted(keys))} are on their channels")
+    listed = {m["engine"] for *_, methods in commerce.catalog_payment_methods(workspace, keys) for m in methods}
+    for key in sorted(set(keys) - listed):
+        print(
+            f"note  no catalog file under liferay/commerce lists payment method '{key}' yet: add it to the channel's "
+            f"paymentMethods with engine '{key}' and deploy the catalog"
+        )
+    if listed and not restored and not skipped:
+        print(f"ok    payment methods {', '.join(sorted(listed))} are on their channels")
     return []
 
 

@@ -91,3 +91,13 @@ def test_payment_integration_keys_come_from_the_descriptor(script, tmp_path):
         encoding="utf-8",
     )
     assert script.payment_integration_keys(tmp_path, project) == {"acme-pay"}
+
+
+def test_a_payment_method_no_catalog_lists_is_reported_not_claimed(script, monkeypatch, tmp_path, capsys):
+    # The microservice is built before the catalog: nothing was checked, so "on their channels" would be false.
+    monkeypatch.setattr(script, "Liferay", lambda: None)
+    monkeypatch.setattr(script.commerce, "restore_payment_methods", lambda liferay, workspace, keys: ([], []))
+    assert script.restore_payment_methods(tmp_path, {"acme-pay"}) == []
+    output = capsys.readouterr().out
+    assert "no catalog file under liferay/commerce lists payment method 'acme-pay'" in output
+    assert "on their channels" not in output
