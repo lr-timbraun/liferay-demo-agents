@@ -107,8 +107,8 @@ def check_images():
         )
     else:
         origin = settings.choice("images.provider")[1]
-        where = "this workspace" if origin == "workspace" else "global settings"
-        print(f"  ok    chosen image provider: {current} (from the {where})")
+        where = "this workspace" if origin == "workspace" else "the global settings"
+        print(f"  ok    chosen image provider: {current} (from {where})")
     return problems
 
 
