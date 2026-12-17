@@ -36,6 +36,11 @@ COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 SECTION = re.compile(r"^##\s+live test\s*$", re.IGNORECASE)
 VERSION = re.compile(r"\d")
 
+# Pull request descriptions and paths may hold any characters; a Windows console would fail on them.
+for _stream in (sys.stdin, sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 
 def implementation_paths(paths):
     """The changed paths that count as implementation."""
