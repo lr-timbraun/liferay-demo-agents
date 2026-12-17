@@ -11,8 +11,8 @@ A revision of the spec can add and change items, but products, price lists and d
 ## Mandatory Markdown Structure
 
 ### Build Target
-*   **Output:** `liferay/commerce/<catalog-slug>/`, where the commerce-agent writes the catalog file (`catalog.json`) and the product images it deploys.
-*   **Depends on:** the site the channel sells on, the Space whose taxonomy holds the product categories, the account groups that price lists and discounts target, the accounts and addresses that orders name, and the product page, all by ERC. Account groups, accounts and their addresses are defined in a Users & Accounts spec, categories in a Taxonomy spec of that Space and the product page in a Page spec; this spec only refers to them. All are built before the catalog. <!-- covers catalog-management.channel-site-first --> <!-- covers catalog-management.account-groups-first --> <!-- covers catalog-management.order-accounts-first --> <!-- covers catalog-management.display-page-first -->
+*   **Output:** `liferay/commerce/<catalog-slug>/`, where the commerce-agent writes the product categories file (`categories.json`, when section 3 defines categories), the catalog file (`catalog.json`) and the product images it deploys.
+*   **Depends on:** the site the channel sells on, the account groups that price lists and discounts target, the accounts and addresses that orders name, and the product and category pages, all by ERC. Account groups, accounts and their addresses are defined in a Users & Accounts spec and the pages in Page specs; this spec only refers to them. All are built before the catalog. <!-- covers catalog-management.channel-site-first --> <!-- covers catalog-management.account-groups-first --> <!-- covers catalog-management.order-accounts-first --> <!-- covers catalog-management.display-page-first -->
 
 ### 1. Catalog
 *   **Name:** as administrators see it, e.g. `Everflow Spare Parts`.
@@ -27,12 +27,17 @@ A revision of the spec can add and change items, but products, price lists and d
 *   **Site:** the ERC of the site the storefront runs on, e.g. `EVERFLOW_SITE`.
 *   **Currency:** ISO 4217 code; usually the catalog currency.
 *   **Product Page:** the ERC of the site's content page with the Product Details widget, where product links open (its Page spec builds it first), or `None` when the demo never opens a product page.
+*   **Category Page:** the ERC of the site's content page that lists a category's products (Search Options and Product Search Results), where category links open (its Page spec builds it first), or `None` when the demo never opens a category page. Needs product categories (section 3).
 *   **Payment Methods:** one row per payment engine (each engine at most once): engine (`money-order` for invoice or bank transfer, needs no provider account; `paypal`, `authorize-net`, `mercanet`, or the key of a payment integration microservice that plays the payment provider; a fee paid in one step uses one, see catalog-management's FEE_PAYMENT_GUIDE.md), name and description per language, active, priority. With one active method the checkout skips the payment step. `None` when the demo does not check out. <!-- covers catalog-management.payment-method-per-engine -->
 *   **Settings Set in the UI:** business type (`B2C`, `B2B`, `B2X`), buyer and seller order approval workflows (`No Workflow` approves orders automatically), requested delivery date at checkout, guest checkout, shipping methods and tax calculation, only those the demo depends on. No API sets them: the commerce-agent reports them as steps for the User. There is no "paid automatically" setting; seeded orders carry their payment status (section 10).
 *   **Tax Categories:** one row per tax category: ERC, name per language, description, or `None`. Products name them by ERC. <!-- covers catalog-management.tax-category-in-file -->
 
 ### 3. Categories
-Products are classified with categories from a vocabulary of one Space (taxonomy lives only in Spaces), defined in that Space's Taxonomy spec. State the **Category Space** (Space ERC) here; products and category discounts then name categories by ERC. This spec never defines categories: they come from that Space's vocabulary, which its Taxonomy spec creates and which is built before the catalog. Keep the tree to at most three levels; storefront navigation and category filters are built from it. <!-- covers catalog-management.category-space -->
+Products are classified with product categories, which this spec defines and the commerce-agent builds before the catalog. They live in the Global site, not in a Space: only there does Liferay open a category's storefront page (`/web/<site>/g/<category>`). Never put product categories in a Taxonomy spec; Taxonomy specs are for content in Spaces. <!-- covers catalog-management.category-vocabulary -->
+*   **Vocabulary:** ERC (uppercase letters, digits and `_`, never starting with `L_`), name and description per language. <!-- covers catalog-management.product-category-erc -->
+*   **Categories:** one row per category, parents before their children: ERC, parent ERC (or `None`), name per language, description. Keep the tree to at most three levels; storefront navigation and category filters are built from it. A category's page lists only the products assigned to it, so a product that a parent's page should list names the parent too (section 6). <!-- covers catalog-management.product-category-parents-first -->
+*   **Guest View:** `yes` when guests and buyers browse the categories (the facet and category pages); `no` keeps them to administrators.
+*   `None` for the whole section when the products have no categories.
 
 ### 4. Specifications
 Specifications are the technical attributes shown on the product page and used as search facets.
