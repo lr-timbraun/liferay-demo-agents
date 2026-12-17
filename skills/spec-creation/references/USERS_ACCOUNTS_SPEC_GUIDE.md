@@ -19,6 +19,8 @@ Name the file after the directory it describes: `liferay/specs/users/<slug>-spec
 *   **Login Behavior:** demo users sign in straight to the site: no password change at first login, terms of use already accepted, no password reminder question. The LDM instance already behaves this way; the builder only checks that every user can sign in with the Demo Password. Never ask for changes to the instance's password policy.
 
 ### 2. Organizations
+Every ERC in this spec (organizations, accounts, addresses, account groups, user groups, users) is uppercase letters, digits and `_`, e.g. `ACC_HOFFMANN_LOGISTIK`; only built-in roles start with `L_`.
+
 One row per organization, parents before children: name, ERC, parent organization ERC (`-` for a top-level one), country (ISO 3166-1 alpha-2, e.g. `DE`), region code (e.g. `BY`, or `-`), and a one-line description of what it stands for (region, branch, department). Organizations model the internal structure (sales regions, branches, partner networks). Leave the section as `None` when the demo does not show them.
 
 ### 3. Accounts
