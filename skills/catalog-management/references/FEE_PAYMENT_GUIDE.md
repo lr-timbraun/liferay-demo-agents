@@ -55,7 +55,7 @@ Log one line per call with the order, amount and status.
 
 ## 3. The custom element (create-custom-element)
 
-Build it with the create-custom-element skill and its commerce module ([commerce.js](../../create-custom-element/templates/commerce/commerce.js), [COMMERCE_CART_RECIPE.md](../../create-custom-element/references/COMMERCE_CART_RECIPE.md)). Its properties name the fee product's ERC, the payment method key and the provider's display name.
+Build it with the create-custom-element skill (`deploy_custom_element.py --new <name> --commerce`) and its commerce module ([commerce.js](../../create-custom-element/templates/commerce/commerce.js), [COMMERCE_CART_RECIPE.md](../../create-custom-element/references/COMMERCE_CART_RECIPE.md)). Its properties name the fee product's ERC, the payment method key and the provider's display name.
 
 - **On load:** `product(context, erc)` for the fee and its price, `addresses(context)` for the billing address. When the page URL has `?order=<id>`, read `placedOrder(id)`: `paymentStatus` `0` is paid (show "Payment received", `summary.totalFormatted` and the order id as the receipt number), `4` failed (show the error and the *Pay* button again), anything else pending.
 - **On *Pay*:** `createCart(context, [{skuId, quantity: 1}])` (a **new** cart, so the buyer's shopping cart stays as it is), find the method with the configured key in `paymentMethods(cart.id)`, `checkout(cart.id, {addressId, paymentMethod})`, then `window.location.assign(await paymentURL(order.id, <this page>?order=<id>))`.

@@ -6,7 +6,7 @@ Checked on Liferay 2026.Q4.3 as a non-admin buyer of a business account (Buyer a
 
 ## The module
 
-Copy **[`templates/commerce/commerce.js`](../templates/commerce/commerce.js)** into the element's `src/` and import from it. It holds every call below, tested together; change the UI, not the calls.
+Create the project with `deploy_custom_element.py --new <name> --commerce`: the script copies **[`templates/commerce/commerce.js`](../templates/commerce/commerce.js)** into the element's `src/` (never copy plugin files by hand). Import from `./commerce`. It holds every call below, tested together; change the UI, not the calls.
 
 | Function | Call |
 |---|---|
