@@ -71,7 +71,7 @@ Once the storyboard is locked, build the presenter page from the workspace root:
 ```
 python <skill_dir>/scripts/build_storyboard_page.py
 ```
-It writes `liferay/specs/DEMO_STORYBOARD.html` (for the presenter, with the personas' passwords) and `liferay/specs/DEMO_STORYBOARD.share.html` (without passwords, for sharing). Fix every problem it reports in `DEMO_PLAN.md` and run it again. Before the users file and the Style Book exist, the page has no passwords and uses a default colour; the script is run again after Phase 3, when both exist. Tell the User where the page is.
+It writes `liferay/specs/DEMO_STORYBOARD.html` (for the presenter, with the personas' passwords) and `liferay/specs/DEMO_STORYBOARD.share.html` (without passwords, for sharing). Both carry a short search description of the page after their title, so the share page can be published as it is. Fix every problem it reports in `DEMO_PLAN.md` and run it again. Before the users file and the Style Book exist, the page has no passwords and uses a default colour; the script is run again after Phase 3, when both exist. Tell the User where the page is.
 
 ### Step 3: Technical Implementation Plan Generation (Autonomous)
 - **Autonomous & Unassisted:** This step begins ONLY after the User has reviewed and approved `DEMO_PLAN.md`. You MUST author `liferay/specs/IMPLEMENTATION_PLAN.md` autonomously without asking the User questions or requiring user input.
