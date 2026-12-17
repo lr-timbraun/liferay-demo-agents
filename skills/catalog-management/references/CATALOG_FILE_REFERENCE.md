@@ -15,6 +15,7 @@ Every ERC in the file uses only uppercase letters, digits and `_`. <!-- skill-ru
 The storefront that sells the catalog: `erc`, `name`, `site` (ERC of the site; it must exist), `currency` (default: the catalog's). Every product is sold on the channel. <!-- skill-rule catalog-management.channel-site-first -->
 
 - `productDisplayPage`: ERC of the content page of the site that shows a product (a page with the Product Details widget, built with the page-creation skill before the catalog). Product links (`/web/<site>/p/<product url>`) answer 404 until the channel has one, or until the site has a default product display page template (page-creation, `"displays": "L_COMMERCE_PRODUCT"`), which takes over product links from this page (verified on 2026.Q4.3). <!-- skill-rule catalog-management.display-page-first -->
+- `categoryDisplayPage`: ERC of the content page of the site that lists the products of a category (Search Options with `allowEmptySearches` `"true"` and Product Search Results; see SKILL.md, *Storefront*), built before the catalog. Needs `categoryVocabulary`. The script makes it the channel's category page and assigns it to every category of the vocabulary, so that `/web/<site>/g/<category>` opens it with that category's products. A category added to the vocabulary later opens on the page after the catalog is deployed again.
 - `paymentMethods`: `[{"engine": "money-order", "name": <text value>, "description": <text value>, "active": true, "priority": 1}]`, one per payment engine. `engine` is the key of a payment engine of the instance: `money-order` (pay by invoice, check or transfer; needs no provider account), `paypal`, `authorize-net`, `mercanet`, or the `key` of a payment integration client extension (a microservice: liferay-microservices, MICROSERVICE_GUIDE.md, "Payment integrations"; deploy it before the catalog; a fee paid through it: [FEE_PAYMENT_GUIDE.md](FEE_PAYMENT_GUIDE.md)). PayPal, Authorize.Net and Mercanet need the provider's credentials, which only the UI takes. With a single active method, Liferay skips the payment step at checkout. A method left out of the file keeps its state. <!-- skill-rule catalog-management.payment-method-per-engine -->
 
 **Channel settings only the UI has.** No headless API sets them. If the spec names them, report them as a step for the User (*Commerce > Channels > <channel>*):
@@ -29,9 +30,9 @@ There is no "auto-paid" setting. An order's payment status is set per order (see
 
 `erc`, `name`, `description` (text values). Products refer to them with `taxCategory`. Tax rates are not set here: they belong to the channel's tax calculation (UI only). <!-- skill-rule catalog-management.tax-category-in-file -->
 
-## `categorySpace`
+## `categoryVocabulary`
 
-ERC of the Space whose taxonomy holds the product categories (taxonomy lives only in Spaces; deploy it with the liferay-content skill first). Products and category discounts refer to categories by ERC. <!-- skill-rule catalog-management.category-space -->
+ERC of the product categories vocabulary (a product categories file, [PRODUCT_CATEGORIES_FILE_REFERENCE.md](PRODUCT_CATEGORIES_FILE_REFERENCE.md), deployed first). Products and category discounts refer to its categories by ERC. Product categories live in the Global site, never in a Space: only there do category pages open. <!-- skill-rule catalog-management.category-vocabulary -->
 
 ## `specificationGroups` and `specifications`
 
@@ -51,7 +52,7 @@ Option templates products use: `erc`, `key`, `name`, `fieldType` (`select`, `rad
 | `url` | no | URL slug, or a map of slugs per language. |
 | `type` | no | `simple` (default) or `grouped` (a bundle of other products, listed in `grouped`). | <!-- skill-rule catalog-management.product-types -->
 | `status` | no | `published` (default) or `draft`. | <!-- skill-rule catalog-management.product-status -->
-| `categories` | no | Category ERCs from the `categorySpace`. |
+| `categories` | no | Category ERCs from the `categoryVocabulary`. A category's page lists only the products assigned to it: add the parent too when its page should list the product. |
 | `specifications` | no | `{"<specification key>": <text value>}`. |
 | `options` | no | Option keys the product uses. Options are added when missing; existing options are not changed (Liferay refuses re-sent option values). | <!-- skill-rule catalog-management.options-set-once -->
 | `priceDifferences` | no | `{"<option key>": {"<value key>": 45.0}}`: surcharge per value for options that are not SKU contributors. Applied when the option is added. | <!-- skill-rule catalog-management.price-differences-set-once -->

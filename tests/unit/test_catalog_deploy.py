@@ -112,11 +112,19 @@ def deployer(data, stored=None):
 def test_category_discount_is_sent_with_the_category_id():
     data = copy.deepcopy(TEMPLATE)
     data["discounts"] = [d for d in data["discounts"] if d["target"] == "categories"]
-    space, category = data["categorySpace"], data["discounts"][0]["appliesTo"][0]
-    path = f"{deploy_catalog.TAXONOMY}/sites/{space}/taxonomy-categories/by-external-reference-code/{category}"
+    vocabulary, category = data["categoryVocabulary"], data["discounts"][0]["appliesTo"][0]
+    # Product categories live in a vocabulary of the Global site (#392): the site, then the vocabulary, then the category.
+    taxonomy = deploy_catalog.TAXONOMY
     fake, d = deployer(
         data,
-        {path: {"id": "4711"}, f"{deploy_catalog.ACCOUNT_GROUPS}/by-external-reference-code/EVERFLOW_AG_PARTNERS": {}},
+        {
+            "/o/headless-admin-user/v1.0/sites/by-friendly-url-path/global": {"id": 20},
+            f"{taxonomy}/sites/20/taxonomy-vocabularies/by-external-reference-code/{vocabulary}": {"id": 300},
+            f"{taxonomy}/taxonomy-vocabularies/300/taxonomy-categories/by-external-reference-code/{category}": {
+                "id": "4711"
+            },
+            f"{deploy_catalog.ACCOUNT_GROUPS}/by-external-reference-code/EVERFLOW_AG_PARTNERS": {},
+        },
     )
     d.category_ids = {}
     data["priceLists"] = []
@@ -320,3 +328,29 @@ def test_order_placed_by_its_buyer_is_opened_by_the_buyer_and_completed_by_the_a
     }
     [put] = fake.sent("PUT", path)
     assert put["orderDate"] == f"{order['orderDate']}T10:00:00Z"  # the cart API takes no date
+
+
+# ---- category display pages (#392) -------------------------------------------------------------------------------
+
+
+def test_every_category_of_the_vocabulary_gets_the_category_page():
+    """The channel default alone leaves /g/<category> at 404 when the site has a category display page template:
+    each category gets the page itself; a missing one is added, one on another page is moved."""
+    channels = "/o/headless-commerce-admin-channel/v1.0"
+    categories = "/o/headless-admin-taxonomy/v1.0/taxonomy-vocabularies/5/taxonomy-categories?flatten=true&pageSize=500"
+    stored = {
+        "/o/headless-admin-site/v1.0/sites/EVERFLOW_SITE/site-pages/everflow-category": {"uuid": "PAGE"},
+        categories: {"items": [{"id": "11"}, {"id": "12"}, {"id": "13"}]},
+        f"{channels}/channels/by-externalReferenceCode/EVERFLOW_PORTAL/category-display-pages?pageSize=500": {
+            "items": [
+                {"id": 91, "categoryId": 12, "pageUuid": "OTHER"},
+                {"id": 92, "categoryId": 13, "pageUuid": "PAGE"},
+            ]
+        },
+    }
+    fake, d = deployer(copy.deepcopy(TEMPLATE), stored)
+    d._vocabulary_id = 5
+    assert d.deploy_category_display_pages(TEMPLATE["channel"]) == 3
+    assert fake.sent("POST", "/category-display-pages") == [{"categoryId": 11, "pageUuid": "PAGE"}]
+    assert fake.sent("PATCH", f"{channels}/category-display-pages/91") == [{"pageUuid": "PAGE"}]
+    assert fake.sent("PATCH", "/category-display-pages/92") == []

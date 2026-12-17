@@ -25,7 +25,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 | Content Structure ERC | Required |
 | :--- | :--- |
-| [STRUCTURE_ERC, or All content types (always for product categories)] | [no] |
+| [STRUCTURE_ERC, or All content types] | [no] |
 
 ## 3. Categories
 | Category ERC | Parent Category ERC | Name (per language) | Description (per language) |
