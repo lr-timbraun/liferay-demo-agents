@@ -14,6 +14,7 @@ def workspace(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     for variable in ("GEMINI_API_KEY", "OPENAI_API_KEY", "PIXABAY_API_KEY"):
         monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("LDA_HOME", str(tmp_path / "global"))
     (tmp_path / ".env").write_text("LIFERAY_HOST=https://demo.test\n", encoding="utf-8")
     (tmp_path / "liferay").mkdir()
     return tmp_path

@@ -153,6 +153,29 @@ def check_scope_grants(meta, project):
 
 OBJECT_ERC = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
+# Object action triggers every object has; Liferay refuses `standalone` on system objects (ERCs starting with L_).
+OBJECT_ACTION_TRIGGERS = ["onAfterAdd", "onAfterUpdate", "onAfterDelete", "standalone"]
+# Triggers of single system objects: Liferay registers each as a message bus destination of one model class
+# (commerce: CommerceMessagingConfigurator). Only those that fire for the object are listed. Checked on 2026.Q4.3.
+SYSTEM_OBJECT_TRIGGERS = {
+    "L_COMMERCE_ORDER": ["liferay/commerce_order_status", "liferay/commerce_payment_status"],
+}
+
+
+def object_action_trigger_problem(object_erc, trigger):
+    """Why an object action can't use `trigger` on the object `object_erc`, or None when it can."""
+    system = str(object_erc or "").startswith("L_")
+    allowed = [t for t in OBJECT_ACTION_TRIGGERS if not (system and t == "standalone")]
+    allowed += SYSTEM_OBJECT_TRIGGERS.get(object_erc, [])
+    if trigger in allowed:
+        return None
+    if trigger == "standalone":
+        return "Liferay refuses 'standalone' on a system object; use one of " + str(allowed)
+    owners = [erc for erc, triggers in SYSTEM_OBJECT_TRIGGERS.items() if trigger in triggers]
+    if owners:
+        return f"'{trigger}' is a trigger of {', '.join(owners)} only"
+    return f"must be one of {allowed}"
+
 
 def descriptor_entries(descriptor_text, entry_type):
     """ERCs of the entries of one type in client-extension.yaml (top-level keys with `    type: <entry_type>`)."""

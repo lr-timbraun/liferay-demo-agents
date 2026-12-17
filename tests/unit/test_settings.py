@@ -17,6 +17,7 @@ def workspace(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     for variable in ("GEMINI_API_KEY", "OPENAI_API_KEY", "PIXABAY_API_KEY"):
         monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("LDA_HOME", str(tmp_path / "global"))
     (tmp_path / ".env").write_text(
         "LIFERAY_HOST=https://demo.test\nLIFERAY_ADMIN_EMAIL_ADDRESS=agent@demo.test\n"
         "LIFERAY_ADMIN_PASSWORD=pa$$word-secret\nGEMINI_API_KEY=gemini-secret-value\n",
@@ -135,3 +136,69 @@ def test_remove_restores_the_default(workspace):
     settings.remove_workspace("images.gemini-model")
     assert settings.workspace_value("images.gemini-model") == "gemini-3.1-flash-image"
     assert settings.read_workspace()["images.provider"] == "openverse"
+
+
+def test_global_file_location(monkeypatch, tmp_path):
+    monkeypatch.delenv("LDA_HOME", raising=False)
+    assert settings.global_file() == Path.home() / ".lda" / "settings.properties"
+    monkeypatch.setenv("LDA_HOME", str(tmp_path))
+    assert settings.global_file() == tmp_path / "settings.properties"
+
+
+def test_choices_cascade_workspace_global_default(workspace):
+    key = "images.gemini-model"
+    assert settings.choice(key) == ("gemini-3.1-flash-image", "default")
+    settings.write_file(settings.global_file(), key, "global-model", settings.GLOBAL_HEADER)
+    assert settings.choice(key) == ("global-model", "global")
+    settings.write_workspace(key, "workspace-model")
+    assert settings.choice(key) == ("workspace-model", "workspace")
+    settings.remove_workspace(key)
+    assert settings.choice(key) == ("global-model", "global")
+    assert settings.choice("images.provider") == ("", "")
+
+
+def test_keys_cascade_env_global_system(workspace, monkeypatch):
+    openai = settings.find("images.openai-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "from-system")
+    assert settings.secret_value(openai) == ("from-system", "system environment")
+    settings.write_file(settings.global_file(), "OPENAI_API_KEY", "from-global", settings.GLOBAL_HEADER)
+    assert settings.secret_value(openai) == ("from-global", "global")
+    (workspace / ".env").write_text(
+        (workspace / ".env").read_text(encoding="utf-8") + "OPENAI_API_KEY=from-env\n", encoding="utf-8"
+    )
+    assert settings.secret_value(openai) == ("from-env", ".env")
+
+
+def test_liferay_login_never_comes_from_the_global_file(workspace):
+    (workspace / ".env").write_text("LIFERAY_HOST=https://demo.test\n", encoding="utf-8")
+    settings.write_file(settings.global_file(), "LIFERAY_ADMIN_PASSWORD", "global-pw", settings.GLOBAL_HEADER)
+    assert settings.secret_value(settings.find("liferay.password")) == ("", "")
+
+
+def test_set_global_through_the_script(workspace):
+    home = workspace / "global"
+    result = run("set", "--global", "images.openai-model", "gpt-image-2.5-flare", environment={"LDA_HOME": str(home)})
+    assert result.returncode == 0, result.stdout
+    text = (home / "settings.properties").read_text(encoding="utf-8")
+    assert text.startswith("# LDA global settings")
+    assert "images.openai-model=gpt-image-2.5-flare" in text
+    assert not (workspace / "lda-settings.properties").exists()
+    settings.write_workspace("images.openai-model", "gpt-image-2")
+    again = run("set", "--global", "images.openai-model", "gpt-image-2.5-sunburst", environment={"LDA_HOME": str(home)})
+    assert "this workspace overrides it" in again.stdout
+    refused = run("set", "--global", "images.gemini-key", "secret", environment={"LDA_HOME": str(home)})
+    assert refused.returncode == 1
+    assert "images.gemini-key" not in (home / "settings.properties").read_text(encoding="utf-8")
+
+
+def test_show_names_the_layer(workspace):
+    home = workspace / "global"
+    settings.write_file(home / "settings.properties", "images.provider", "openverse", settings.GLOBAL_HEADER)
+    settings.write_file(
+        home / "settings.properties", "PIXABAY_API_KEY", "pixabay-global-secret", settings.GLOBAL_HEADER
+    )
+    result = run("show", environment={"LDA_HOME": str(home)})
+    assert "openverse (global)" in result.stdout
+    assert "gemini-3.1-flash-image (default)" in result.stdout
+    assert "set (global)" in result.stdout
+    assert "pixabay-global-secret" not in result.stdout

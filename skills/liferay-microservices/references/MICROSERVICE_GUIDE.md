@@ -50,11 +50,11 @@ Spring Boot: `client-extension.yaml` (assembles `fromTask: bootJar`), `build.gra
   - `name` and `scopes`. Scopes name the APIs the service calls back:
     - a custom object: `c_<objectname>.everything` in lowercase, e.g. `c_claim.everything` for `C_Claim` (the object's REST scope; `C_Claim.everything` grants nothing);
     - workflow transitions: `Liferay.Headless.Admin.Workflow.everything`;
-    - other headless APIs: `Liferay.Headless.<Name>.everything`, e.g. `Liferay.Headless.Admin.User.everything`.
+    - other headless APIs: `Liferay.Headless.<Name>.everything`, e.g. `Liferay.Headless.Admin.User.everything`, or `Liferay.Headless.Commerce.Admin.Order.everything` for commerce orders.
   - Optional: `description`, `homePageURL` (default: the service address), `privacyPolicyURL`.
 - **`objectAction`:**
   - `name`, `oAuth2ApplicationExternalReferenceCode` (the application's ERC), `resourcePath` (the route);
-  - `allowedObjectDefinitionNames`: the objects it may be wired to, as `C_<ObjectName>` (`C_Claim`). Liferay then offers it only on those objects, so it can't end up on the wrong one. Set it, and spell the name exactly as the object's internal name (`C_` plus the name, case-sensitive).
+  - `allowedObjectDefinitionNames`: the objects it may be wired to, as `C_<ObjectName>` (`C_Claim`). Liferay then offers it only on those objects, so it can't end up on the wrong one. Set it, and spell the name exactly as the object's internal name (`C_` plus the name, case-sensitive). A system object has no `C_`: the order object is `CommerceOrder`.
 - **`workflowAction`:** `name`, `oAuth2ApplicationExternalReferenceCode` and `resourcePath`. A workflow uses it in a task action: `<script-language>function#<workflowAction ERC></script-language>` with an empty `<script>`, usually `onEntry`.
 - **`objectValidationRule`:** the same keys as `objectAction`, including `allowedObjectDefinitionNames`. See [Validation rules](#validation-rules).
 
@@ -120,7 +120,7 @@ Checked against Liferay's source and on Liferay 2026.Q4.
 }
 ```
 
-- `objectActionTriggerKey`: `onAfterAdd`, `onAfterUpdate`, `onAfterDelete` or `standalone`. <!-- skill-rule liferay-microservices.object-action-triggers -->
+- `objectActionTriggerKey`: `onAfterAdd`, `onAfterUpdate`, `onAfterDelete` or `standalone`. Liferay refuses `standalone` on system objects (`L_...`). The order object has two triggers of its own, see [Order events](#order-events). <!-- skill-rule liferay-microservices.object-action-triggers -->
 - Read fields from `objectEntry.values`.
 - `objectEntryDTO<ObjectName>` is the entry as its REST API returns it, with the fields under `properties`. For a system object the key is `model<Name>` (e.g. `modelUser`).
 - For `onAfterUpdate`, the previous values come as `originalObjectEntry.values` (and `originalObjectEntryDTO<ObjectName>`).
@@ -147,6 +147,58 @@ Write back with the object's REST API, e.g. `portal.patch(f"/o/c/claims/{payload
 - To complete the task, POST `{"transitionName": "<transition>"}` to `transitionURL`, a relative path that `portal.post` handles.
 - The templates call only the configured Liferay. An absolute URL to another host is refused with HTTP 400 before the caller's token is sent; keep that check when you adapt them.
 - The transition shows in Liferay a moment after the service takes it.
+
+### Order events
+
+Liferay Commerce orders are the system object `L_COMMERCE_ORDER`, so a microservice reacts to orders with object actions. Besides `onAfterAdd`, `onAfterUpdate` and `onAfterDelete`, the order has two triggers of its own, the events a demo shows: <!-- skill-rule liferay-microservices.order-triggers -->
+
+| Trigger | Fires when | Payload, besides `classPK`, `userId`, `userName` |
+| --- | --- | --- |
+| `liferay/commerce_order_status` | Liferay's order engine changes the order status, e.g. at checkout (open `2` to pending `1`). A `PUT` of `orderStatus` through the order admin API sets the status without the engine and does **not** fire it. | `orderStatus` (the new code), `commerceOrder`, `originalCommerceOrder` |
+| `liferay/commerce_payment_status` | the payment status is written: the payment, or a `PATCH`/`PUT` of `paymentStatus` through the order admin API, **also when the value stays the same**. | `paymentStatus`, `previousPaymentStatus`, `commerceOrder`, `originalCommerceOrder` |
+
+- **`commerceOrder` is the order as the order admin API returns it:** `id`, `externalReferenceCode`, `accountId`, `accountExternalReferenceCode`, `channelId`, `orderStatus` and `orderStatusInfo` (`{"code": 1, "label": "pending"}`), `paymentStatus` and `paymentStatusInfo`, `total`, `currencyCode`, `printedNote`, the addresses. `originalCommerceOrder` is the stored order before the change, with Liferay's internal field names (`commerceOrderId`, `commerceAccountId`, `orderStatus`).
+- **These two payloads have no `objectActionTriggerKey`.** Give each trigger its own route, as below.
+- **Status codes:** order `2` open (a cart), `1` pending, `10` processing, `0` completed; payment `1` pending, `0` completed (paid).
+- **Don't use `onAfterAdd` for "an order was placed":** it fires when a cart is created, before its items, with total `0` and a generated ERC. Use `liferay/commerce_order_status` and check `orderStatus`.
+- **`onAfterAdd`/`onAfterUpdate` on an order carry no `objectEntry`:** the order is `modelCommerceOrder` (and `originalCommerceOrder` on an update), with the internal field names. `liferay.own_update` (Java: `LoopGuard.ownUpdate`) needs `objectEntry` and always answers no for an order; a handler on `onAfterUpdate` that writes the order compares `modelCommerceOrder` with `originalCommerceOrder` itself.
+- **Write back** with the order admin API and the scope `Liferay.Headless.Commerce.Admin.Order.everything`. A write of other fields (a `PATCH` of `printedNote`) fires `onAfterUpdate`, never the two commerce triggers, so a handler on them does not call itself.
+
+```yaml
+northwind-order-actions-payment:
+    allowedObjectDefinitionNames:
+        -   CommerceOrder
+    name: Northwind Order Payment
+    oAuth2ApplicationExternalReferenceCode: northwind-order-actions-oaua
+    resourcePath: /orders/payment
+    type: objectAction
+```
+
+```json
+[{"object": "L_COMMERCE_ORDER", "name": "northwindOrderPaid", "label": {"en-US": "Order paid"}, "trigger": "liferay/commerce_payment_status", "action": "northwind-order-actions-payment"}]
+```
+
+```python
+ORDERS = "/o/headless-commerce-admin-order/v1.0/orders"
+
+
+@app.post("/orders/payment")
+def order_payment(request: Request, payload: Annotated[dict, Body()]):
+    token, claims, portal = liferay.verify(request)
+    if payload.get("paymentStatus") != 0 or payload.get("previousPaymentStatus") == 0:
+        return {"status": "skipped"}  # not a new payment
+    log.info("ACTION order %s paid", payload["classPK"])
+    liferay.run_later(f"ACTION order paid {payload['classPK']}", confirm_payment, portal, payload["commerceOrder"])
+    return {"status": "accepted"}
+
+
+def confirm_payment(portal, order):
+    note = f"Payment confirmed for {order['externalReferenceCode']}."
+    if order.get("printedNote") != note:
+        portal.patch(f"{ORDERS}/{order['id']}", {"printedNote": note})
+```
+
+Checked on Liferay 2026.Q4.3 with a Python service: an order created through the admin API (`onAfterAdd`), a cart checked out through the delivery cart API (`liferay/commerce_order_status`, open to pending) and payment status changes (`liferay/commerce_payment_status`), and the handler's write back.
 
 ## Callback rules
 

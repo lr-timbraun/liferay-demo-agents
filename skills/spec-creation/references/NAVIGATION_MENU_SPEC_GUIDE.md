@@ -10,7 +10,7 @@ Name the file after the menu: `liferay/specs/navigation/<slug>-spec.md`. The adm
 
 ### Build Target
 *   **Output:** `liferay/navigation/<slug>/`, where the administration-agent writes the navigation menu file (`navigation-menu.json`) it deploys.
-*   **Depends on:** the site (by ERC), every page the menu links to (by page ERC), every CMS content item or object entry it links to (structure or object ERC, item ERC, Space or site ERC), and the display page templates those items open in (by page ERC). <!-- covers space-site-management.menu-targets-exist -->
+*   **Depends on:** the site (by ERC), every page the menu links to (by page ERC), every CMS content item or object entry it links to (structure or object ERC, item ERC, Space or site ERC), every product it links to (product ERC, from the Commerce Catalog spec), and the display page templates those items and products open in (by page ERC). <!-- covers space-site-management.menu-targets-exist -->
 
 ### 1. Menu Identity
 *   **Name:** the menu's name as editors see it, e.g. `Main Navigation`. Names are unique within the site. <!-- covers space-site-management.menu-name-unique -->
@@ -27,7 +27,8 @@ One row per item, top to bottom, with its level shown by numbering (`1`, `1.1`, 
     *   **URL:** a link outside Liferay (`https://...`, `mailto:`, `tel:`), and whether it opens in a new tab. Pages and content inside Liferay are always Page or Content items, never URLs. <!-- covers space-site-management.menu-url-external -->
     *   **Submenu:** a heading without a link that groups its child items (e.g. a dropdown `Services`).
     *   **Content item:** one CMS content item or object entry, opened in its display page: the content structure ERC, the item ERC and the Space ERC, or the object ERC, the entry ERC and (for a site-scoped object) the site ERC. A display page template for that structure or object must exist on the site. <!-- covers space-site-management.menu-content-item -->
-    *   Categories and vocabularies cannot be menu items: with taxonomy in Spaces they render nothing. To list a category, link a page that shows the category's content. <!-- covers space-site-management.menu-no-vocabulary-items -->
+    *   **Product:** one commerce product, by product ERC (from the Commerce Catalog spec), opened in its product page. The label is optional; without one the item shows the product's own name. <!-- covers space-site-management.menu-product-item --> The site needs a default display page template for products, or Liferay hides the item: list that template under Depends on. <!-- covers space-site-management.menu-product-display-page -->
+    *   Categories and vocabularies, product categories included, cannot be menu items: with taxonomy in Spaces their links lead nowhere. For a shop category entry ("Shop > Valves"), link a page that lists the category's products or content. <!-- covers space-site-management.menu-no-vocabulary-items -->
 *   **Label:** per language the demo uses. For a Page item, write `page name` to show the page's own name in each language instead of a custom label.
 *   **Children:** items numbered below this one. Any item type can have children; the menu display decides how many levels are shown.
 
