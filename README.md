@@ -153,16 +153,26 @@ To see what a workspace is configured with, check it, or change a choice, run:
 /lda:settings
 ```
 
-It lists every setting and where it lives: the Liferay connection in `.env`, the feature flags and OSGi settings the scaffolding writes, and your choices for this workspace in `lda-settings.properties`. LDA creates that file once and never overwrites it. Passwords and API keys are shown only as set or not set, and LDA never asks you to paste them into the chat: you add them to `.env` in the workspace root yourself.
+It lists every setting and where it comes from: the Liferay connection in `.env`, the feature flags and OSGi settings the scaffolding writes, and your choices, such as the image source. Passwords and API keys are shown only as set or not set, and LDA never asks you to paste them into the chat: you add them yourself.
 
-Demo images come from one of four sources. `/lda:init` checks which ones work and asks you to choose when none or several image generators work; `/lda:resume` asks again when none is chosen or its key is missing, and `/lda:settings` checks whether the keys still work.
+Choices and API keys can be set for one workspace or for every workspace on your machine. The more specific one wins:
 
-| Source | What it does | What it needs in `.env` |
+| Priority | Where | Holds |
+|---|---|---|
+| highest | the workspace: `lda-settings.properties` (choices) and `.env` (keys) | settings for this demo |
+| | `~/.lda/settings.properties` in your home folder | choices and API keys for every workspace |
+| lowest | system environment variables | API keys |
+
+LDA creates `lda-settings.properties` once and the global file only when you set a choice for every workspace, and never overwrites either. The Liferay login is always per workspace.
+
+Demo images come from one of four sources. `/lda:init` checks which ones work and asks you to choose when none or several image generators work, and whether the choice applies to every workspace; a source chosen for every workspace is used without asking. `/lda:resume` asks again when none is chosen or its key is missing, and `/lda:settings` checks whether the keys still work.
+
+| Source | What it does | API key (`.env`, `~/.lda/settings.properties` or environment variable) |
 |---|---|---|
 | `gemini` | generates images | `GEMINI_API_KEY` |
 | `openai` | generates images | `OPENAI_API_KEY` |
 | `pixabay` | license-free stock photos, no attribution needed | `PIXABAY_API_KEY` (free with a Pixabay account) |
-| `openverse` | CC0 and public domain photos | nothing |
+| `openverse` | CC0 and public domain photos | none |
 
 Every key is optional. Without one, agents use Openverse, which has few usable photos of people. When the chosen generator fails during a build (quota, an expired key), agents fall back to stock photos. Where each image came from is recorded in `liferay/image-sources/`.
 

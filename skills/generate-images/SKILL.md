@@ -5,7 +5,7 @@ description: Produces web-ready demo images (heroes, banners, product shots, por
 
 # Skill: Generate Images
 
-Every image a demo uses comes from one script, whatever the source. It reads the provider the user chose for this workspace (setting `images.provider`, see the `settings` skill) and the provider's key from `.env` or, when `.env` has none, from the system environment. You never call an image API yourself, never choose another provider, and never look for keys or read their variables.
+Every image a demo uses comes from one script, whatever the source. It reads the provider the user chose (setting `images.provider`, for this workspace or globally; see the `settings` skill) and the provider's key from `.env`, the global settings file or the system environment, in that order. You never call an image API yourself, never choose another provider, and never look for keys or read their variables.
 
 ## Providers
 
