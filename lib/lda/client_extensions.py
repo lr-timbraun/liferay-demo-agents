@@ -33,8 +33,11 @@ plugin; live checks on Liferay 2026.Q4 with LDM):
   counts it before and after), and every named file must answer 200 under /o/<project>/ (verify_assets). Where the
   extension takes effect is the owning skill's check.
 - The Gradle property dxp.lxc.liferay.com.virtualInstanceId is deprecated; use liferay.virtual.instance.id.
+- Builds run one at a time per workspace (build_lock): every Gradle build runs the workspace's yarn install, which
+  links all client extension projects into liferay/node_modules, and two at once fail with `EEXIST ... symlink` (#286).
 """
 
+import contextlib
 import json
 import os
 import shutil
@@ -187,23 +190,154 @@ def gradle_project_path(workspace, project_dir):
     return ":" + ":".join(relative.parts)
 
 
-def build(workspace, project_dirs):
-    """Builds the given client extension projects with one Gradle run; returns {project_dir: zip path}."""
+BUILD_LOCK = ".lda-build.lock"
+# A lock older than this is taken over even if its process seems to run (the Gradle build times out after 900 s)
+BUILD_LOCK_STALE = 1200
+
+
+def _process_alive(pid):
+    """Whether a process with this id runs on this machine (True when it cannot be told)."""
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    if sys.platform == "win32":
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return kernel32.GetLastError() == 5  # access denied: it exists
+        try:
+            code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return True
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _read_lock(path):
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return None, None
+    try:
+        return text, json.loads(text)
+    except ValueError:
+        return text, {}
+
+
+def _stale(holder, path):
+    try:
+        age = time.time() - path.stat().st_mtime
+    except OSError:
+        return False
+    if age > BUILD_LOCK_STALE:
+        return True
+    # A lock being written has no content yet; give its owner a moment
+    return bool(holder) and not _process_alive(holder.get("pid"))
+
+
+def _describe(holder):
+    if not holder:
+        return "another build"
+    started = time.strftime("%H:%M:%S", time.localtime(holder.get("started", 0)))
+    return f"{holder.get('what', 'a build')} (process {holder.get('pid')}, since {started})"
+
+
+@contextlib.contextmanager
+def build_lock(liferay_dir, what, timeout=1800, poll=2.0, log=print):
+    """
+    Holds the workspace's build lock (liferay/.lda-build.lock) while the block runs, so client extension builds in
+    one workspace run one after another. Waits while another build holds it, says once that it waits and for which
+    build, takes over a lock whose process has ended, and raises ClientExtensionError after `timeout` seconds. The
+    lock is removed when the block ends, also when it fails.
+    """
+    path = Path(liferay_dir) / BUILD_LOCK
+    content = json.dumps({"pid": os.getpid(), "what": what, "started": time.time()})
+    deadline = time.time() + timeout
+    waited_since = None
+    while True:
+        try:
+            descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            text, holder = _read_lock(path)
+            if text is None:
+                continue  # released in the meantime
+            if _stale(holder, path):
+                # Remove it only if it is still the lock judged stale (another waiter may have replaced it)
+                if _read_lock(path)[0] == text:
+                    with contextlib.suppress(OSError):
+                        path.unlink()
+                    log(f"Removed the build lock of {_describe(holder)}, which no longer runs.")
+                continue
+            if waited_since is None:
+                waited_since = time.time()
+                log(f"Waiting for {_describe(holder)} to finish: builds in one workspace run one at a time ...")
+            if time.time() > deadline:
+                raise ClientExtensionError(  # builder-only
+                    f"{_describe(holder)} still holds the build lock {path} after {timeout} s. If no build runs, "
+                    "delete that file and try again."
+                ) from None
+            time.sleep(poll)
+            continue
+        except PermissionError:
+            # Windows: the file is being deleted by its owner
+            if time.time() > deadline:
+                raise ClientExtensionError(f"cannot create the build lock {path}") from None  # builder-only
+            time.sleep(poll)
+            continue
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(content)
+        break
+    if waited_since is not None:
+        log(f"Waited {time.time() - waited_since:.0f} s for the other build.")
+    try:
+        yield
+    finally:
+        if _read_lock(path)[0] == content:
+            with contextlib.suppress(OSError):
+                path.unlink()
+
+
+def _symlink_race(output):
+    """Whether a failed build hit yarn's symlink race (two installs linking the same projects at once)."""
+    return "EEXIST" in output and "symlink" in output
+
+
+def build(workspace, project_dirs, log=print):
+    """
+    Builds the given client extension projects with one Gradle run, holding the workspace's build lock; returns
+    {project_dir: zip path}. Retries once when yarn's install hit a symlink race.
+    """
     liferay_dir, wrapper = gradle_wrapper(workspace)
     tasks = [f"{gradle_project_path(workspace, p)}:build" for p in project_dirs]
-    result = subprocess.run(
-        [str(wrapper), *tasks, "-q"],
-        cwd=liferay_dir,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=900,
-        shell=sys.platform == "win32",
-    )
+    with build_lock(liferay_dir, "the build of " + ", ".join(Path(p).name for p in project_dirs), log=log):
+        for attempt in (1, 2):
+            result = subprocess.run(
+                [str(wrapper), *tasks, "-q"],
+                cwd=liferay_dir,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=900,
+                shell=sys.platform == "win32",
+            )
+            output = (result.stdout + result.stderr).strip()
+            if result.returncode == 0 or attempt == 2 or not _symlink_race(output):
+                break
+            log(
+                "The build failed on yarn's EEXIST symlink race (a build outside LDA ran at the same time); retrying once ..."
+            )
     if result.returncode != 0:
-        output = (result.stdout + result.stderr).strip().splitlines()
-        raise ClientExtensionError("the Gradle build failed:\n" + "\n".join(output[-30:]))
+        raise ClientExtensionError("the Gradle build failed:\n" + "\n".join(output.splitlines()[-30:]))
     zips = {}
     for project_dir in project_dirs:
         built = Path(project_dir) / "dist" / f"{Path(project_dir).name}.zip"

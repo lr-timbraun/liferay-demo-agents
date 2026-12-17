@@ -561,7 +561,12 @@ def main():
     liferay_dir = workspace / "liferay"
     gradle = liferay_dir / ("gradlew.bat" if sys.platform == "win32" else "gradlew")
     print(f"Building {name} ...")
-    run([str(gradle), f":client-extensions:{name}:build", "-q"], liferay_dir, "the Gradle build")
+    # One build at a time per workspace: parallel builds break each other's yarn install (#286)
+    try:
+        with client_extensions.build_lock(liferay_dir, f"the build of {name}"):
+            run([str(gradle), f":client-extensions:{name}:build", "-q"], liferay_dir, "the Gradle build")
+    except client_extensions.ClientExtensionError as error:
+        fail(str(error))
     built = project / "dist" / f"{name}.zip"
     if not built.is_file():
         fail(f"the build produced no {built}")

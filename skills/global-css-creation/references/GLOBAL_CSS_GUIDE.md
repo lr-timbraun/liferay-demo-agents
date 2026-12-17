@@ -117,6 +117,7 @@ The rules apply only to pages whose master page has the class, and not in the pa
 
 - **The key is the ERC.** The `globalCSS` key in `client-extension.yaml` is the ERC that master pages store. Renaming it detaches the stylesheet from every master page that uses it.
 - **Only the script builds and deploys.** It builds the zip with Gradle and puts it into LDM's hot deploy folder (`deploy/`); Liferay serves the file itself, without a container. Never pack the zip by hand, copy it into LDM's `client-extensions/` or `osgi/` folders, or run `ldm deploy` for it: LDM would then run it as a container and bring an old version back on `ldm run` and restore.
+- **Builds in one workspace run one at a time.** Every Gradle build runs the workspace's yarn install, which links all client extension projects into `liferay/node_modules`; two builds at once break each other (`EEXIST ... symlink`). The script holds the lock file `liferay/.lda-build.lock` while it builds: a second build started meanwhile prints `Waiting for the build of <project> ...` and starts when the first ends. Let it wait; delete the file only when no build runs (the script also takes over the lock of a process that has ended).
 - Liferay serves the stylesheet at `/o/<project>/<file>`. After a redeploy the new hash answers and the old one is gone.
 
 ## What the check covers
