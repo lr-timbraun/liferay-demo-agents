@@ -263,7 +263,7 @@ Ideas that come up again and again, and what was decided. Don't propose them aga
 - **No seed engine, no reset or redeploy-everything tooling.** Each agent generates the data of its component; LDM snapshots reset a demo.
 - **Restore after every test run.** Phase 3 restores the snapshot after each test run, passed or failed, and fixes are deployed onto the restored system from their source files ([#56](https://github.com/lr-timbraun/liferay-demo-agents/issues/56)). When the restore is incomplete, the restore gets fixed ([#57](https://github.com/lr-timbraun/liferay-demo-agents/issues/57)); no cleanup scripts as a workaround.
 - **Supported Liferay versions** are the latest two quarterly releases plus the latest LTS, each on its newest patch ([COMPATIBILITY.md](COMPATIBILITY.md)). Other versions get a warning, never a block.
-- **Not in v1.0.0:** segments and experiences (with the Liferay Data Platform) and the AI Hub with MCP server profiles are planned for v1.1; Proxy Objects and API Builder for a later v1.x.
+- **Not in v1.0.0:** segments and experiences (with the Liferay Data Platform) and the AI Hub with MCP server profiles are planned for v1.1; Proxy Objects and API Builder for a later v1.x. Work on the site-copy-agent is planned for v1.1 too (milestone "v1.1: Site copy"): the agent is rarely used, so v1.0.0 doesn't wait for it.
 - **Upstream bugs are worked around in LDA**, and an issue with Area "Upstream: LDM" or "Upstream: Liferay" stays open (Status Blocked) until the upstream fix ships and the workaround can go.
 - **Gemini CLI is not actively maintained.** Claude Code tests are required; Gemini CLI is tested when available and never blocks ([#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166)).
 
