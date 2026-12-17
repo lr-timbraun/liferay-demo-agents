@@ -47,7 +47,7 @@ ruff format .
 python -m pytest tests/unit
 ```
 
-- Add a line to `CHANGELOG.md` under `Unreleased` for anything users notice. Never change the version in the manifests.
+- For anything users notice, add a file `changelog.d/<issue>-<slug>.md` with a Keep a Changelog section and its line ([changelog.d/README.md](changelog.d/README.md)); don't edit `CHANGELOG.md`. Never change the version in the manifests.
 - Update the skill's `SKILL.md` and `references/`, and the README, in the same pull request as the behavior.
 - **Verify live** in a test workspace on a supported Liferay version ([COMPATIBILITY.md](COMPATIBILITY.md)): run the changed script or agent, read the result back through the API, and check visible results in the browser. Don't trust a claim that something works; check it. Testing in Claude Code is required; Gemini CLI is tested when available and never blocks: add each Gemini check you could not run as a checklist item to [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166), and the issue closes on its Claude Code result.
 - A script bug fix comes with a unit test that fails without the fix, where that is possible without Liferay.

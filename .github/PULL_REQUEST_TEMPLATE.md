@@ -20,7 +20,7 @@ Closes #
 ## Checklist
 
 - [ ] One concern (one issue, or closely related issues each listed with Closes), one branch, Conventional Commit title (`<type>(<scope>): <summary>`)
-- [ ] A line in the `Unreleased` section of `CHANGELOG.md`, if users will notice the change
+- [ ] A changelog file `changelog.d/<issue>-<slug>.md`, if users will notice the change (don't edit `CHANGELOG.md`)
 - [ ] Docs updated (README, the skill's guides, CONTRIBUTING), if behavior or setup changed
 - [ ] No credentials, customer names or private hostnames in code, docs or this description
 - [ ] Manifests' version not changed (the development version is stamped automatically)
