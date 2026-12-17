@@ -12,10 +12,19 @@ Closes #
 - [ ] Audit: `python tests/dry_run_audit.py` passes with no new warnings
 - [ ] Lint: `ruff check . && ruff format --check .` passes
 - [ ] Unit tests, once they are in CI (#71)
-- [ ] Live check against a real Liferay instance, if the change touches a script, a skill's API usage, a spec format or an agent's instructions
+
+## Live test
+
+<!-- Required, and checked by the live-test check, when the pull request changes the implementation: skills/, lib/lda/,
+agents-src/, profiles/, templates/, scripts/, commands/ or index.js. Pure documentation, tests and CI are exempt.
+Run the changed script, or the agent with the changed skill or instructions, in Claude Code in a test workspace
+(CONTRIBUTING.md, "Live verification"). Keep the pull request a draft until this section is filled in.
+Gemini CLI checks you could not run go into #166. -->
+
+- [ ] Live test in a test workspace
   - What I ran:
+  - Result:
   - Liferay version (see COMPATIBILITY.md):
-  - CLI: Claude Code / Gemini CLI / both
 
 ## Checklist
 
