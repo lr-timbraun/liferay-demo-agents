@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import roles as lda_roles
 from lda.rest import Liferay, error_text, quote
 
 USER_API = "/o/headless-admin-user/v1.0"
@@ -37,6 +38,10 @@ MEMBERSHIP_TYPES = ["regular", "site", "space", "organization", "account", "user
 # Domains Liferay rejects for accounts (and that are not real mail domains).
 RESERVED_TLDS = (".example", ".test", ".invalid", ".localhost", ".local")
 DEFAULT_ROLES = {"site": ["L_SITE_MEMBER"], "space": ["L_ASSET_LIBRARY_MEMBER"]}
+# Liferay names a person account in order lists after the account's creator (CommerceOrderImpl), and an account's
+# creator is always the caller: the API ignores a given owner (2026.Q4.3, #391; upstream #400). So a new person account is created
+# by its person, who holds this role (Add Account on the portal) only for that call.
+PERSON_ACCOUNT_ROLE = "LDA_PERSON_ACCOUNT_SETUP"
 
 
 class Problems(list):
@@ -464,7 +469,70 @@ class Deployer:
                 body["location"] = location
             self.put("organizations", org["erc"], body, "organization")
 
+        user_ids = {}
+        default_language = data.get("defaultLanguage", "en-US")
+        for user in data.get("users", []) or []:
+            body = {
+                "givenName": user["givenName"],
+                "familyName": user["familyName"],
+                "emailAddress": user["email"],
+                "alternateName": user["screenName"],
+                "jobTitle": user.get("jobTitle", ""),
+                "languageId": user.get("language", default_language).replace("-", "_"),
+            }
+            if user.get("birthDate"):
+                body["birthDate"] = f"{user['birthDate']}T00:00:00Z"
+            # PUT replaces the contact information: the file's addresses are the user's addresses. Liferay matches
+            # existing addresses by id, not ERC (a second run without ids fails with "external reference code is
+            # already in use", 2026.Q4.1), so the ids of addresses the user already has are sent along.
+            status, existing = self.liferay.get(
+                f"{USER_API}/user-accounts/by-external-reference-code/{quote(user['erc'])}"
+            )
+            held = (
+                {
+                    a.get("externalReferenceCode"): a.get("id")
+                    for a in ((existing or {}).get("userAccountContactInformation") or {}).get("postalAddresses") or []
+                }
+                if status == 200
+                else {}
+            )
+            addresses = []
+            for address in user.get("addresses", []) or []:
+                entry = {
+                    "externalReferenceCode": address["erc"],
+                    "addressType": address.get("type", "personal"),
+                    "streetAddressLine1": address["street"],
+                    "streetAddressLine2": address.get("street2", ""),
+                    "postalCode": address["postalCode"],
+                    "addressLocality": address["city"],
+                    "addressCountry": self.country(address["country"])["name"],
+                    "primary": bool(address.get("primary")),
+                }
+                if address.get("region"):
+                    entry["addressRegion"] = self.region_name(address["country"], address["region"])
+                if held.get(address["erc"]):
+                    entry["id"] = held[address["erc"]]
+                addresses.append(entry)
+            body["userAccountContactInformation"] = {"postalAddresses": addresses}
+            # Liferay's password policy refuses setting the current password again, so the password
+            # is only sent when the demo login does not work yet (new user, or a changed password).
+            if self.liferay.as_user(user["email"], data["password"]).get(f"{USER_API}/my-user-account")[0] != 200:
+                body["password"] = data["password"]
+            saved = self.put("user-accounts", user["erc"], body, "user")
+            user_ids[user["email"]] = saved["id"]
+            if user.get("image"):
+                self.upload_image(user, saved["id"])
+        self.user_ids = user_ids
+        self.user_ercs = {u["email"]: u["erc"] for u in data.get("users", []) or []}
+
         for account in data.get("accounts", []) or []:
+            person = self.person_of(account)
+            if (
+                person
+                and self.liferay.get(f"{USER_API}/accounts/by-external-reference-code/{quote(account['erc'])}")[0]
+                != 200
+            ):
+                self.create_as_person(account, person)
             # PUT replaces the whole account, so every field is sent on every run.
             addresses = []
             body = {
@@ -527,64 +595,72 @@ class Deployer:
                 "user group",
             )
 
-        user_ids = {}
-        default_language = data.get("defaultLanguage", "en-US")
-        for user in data.get("users", []) or []:
-            body = {
-                "givenName": user["givenName"],
-                "familyName": user["familyName"],
-                "emailAddress": user["email"],
-                "alternateName": user["screenName"],
-                "jobTitle": user.get("jobTitle", ""),
-                "languageId": user.get("language", default_language).replace("-", "_"),
-            }
-            if user.get("birthDate"):
-                body["birthDate"] = f"{user['birthDate']}T00:00:00Z"
-            # PUT replaces the contact information: the file's addresses are the user's addresses. Liferay matches
-            # existing addresses by id, not ERC (a second run without ids fails with "external reference code is
-            # already in use", 2026.Q4.1), so the ids of addresses the user already has are sent along.
-            status, existing = self.liferay.get(
-                f"{USER_API}/user-accounts/by-external-reference-code/{quote(user['erc'])}"
-            )
-            held = (
-                {
-                    a.get("externalReferenceCode"): a.get("id")
-                    for a in ((existing or {}).get("userAccountContactInformation") or {}).get("postalAddresses") or []
-                }
-                if status == 200
-                else {}
-            )
-            addresses = []
-            for address in user.get("addresses", []) or []:
-                entry = {
-                    "externalReferenceCode": address["erc"],
-                    "addressType": address.get("type", "personal"),
-                    "streetAddressLine1": address["street"],
-                    "streetAddressLine2": address.get("street2", ""),
-                    "postalCode": address["postalCode"],
-                    "addressLocality": address["city"],
-                    "addressCountry": self.country(address["country"])["name"],
-                    "primary": bool(address.get("primary")),
-                }
-                if address.get("region"):
-                    entry["addressRegion"] = self.region_name(address["country"], address["region"])
-                if held.get(address["erc"]):
-                    entry["id"] = held[address["erc"]]
-                addresses.append(entry)
-            body["userAccountContactInformation"] = {"postalAddresses": addresses}
-            # Liferay's password policy refuses setting the current password again, so the password
-            # is only sent when the demo login does not work yet (new user, or a changed password).
-            if self.liferay.as_user(user["email"], data["password"]).get(f"{USER_API}/my-user-account")[0] != 200:
-                body["password"] = data["password"]
-            saved = self.put("user-accounts", user["erc"], body, "user")
-            user_ids[user["email"]] = saved["id"]
-            if user.get("image"):
-                self.upload_image(user, saved["id"])
-        self.user_ids = user_ids
-        self.user_ercs = {u["email"]: u["erc"] for u in data.get("users", []) or []}
-
         for membership in data.get("memberships", []) or []:
             self.add_membership(membership)
+
+    def person_of(self, account):
+        """The email of a person account's person: its member with Account Administrator, else its first member."""
+        if account.get("type") != "person":
+            return None
+        members = [
+            m
+            for m in self.data.get("memberships", []) or []
+            if m.get("type") == "account" and m.get("container") == account["erc"] and m.get("user")
+        ]
+        admins = [m for m in members if "L_ACCOUNT_ADMINISTRATOR" in (m.get("roles") or [])]
+        return (admins or members or [{}])[0].get("user")
+
+    def create_as_person(self, account, email):
+        stored = lda_roles.find(self.liferay, "User")
+        company_id = lda_roles.company_id(stored)
+        if company_id is None:
+            sys.exit("Error: cannot determine the instance's company id from the User role.")  # builder-only
+        role_path = f"{USER_API}/roles/by-external-reference-code/{PERSON_ACCOUNT_ROLE}"
+        body = {
+            "externalReferenceCode": PERSON_ACCOUNT_ROLE,
+            "name": "LDA Person Account Setup",
+            "name_i18n": {"en-US": "LDA Person Account Setup"},
+            "description_i18n": {
+                "en-US": "Held for a moment by a demo user while LDA creates their person account; removed afterwards."
+            },
+            "roleType": "regular",
+            # Add Account is a portal permission (resource 90), company scope.
+            "rolePermissions": [
+                {"actionIds": ["ADD_ACCOUNT_ENTRY"], "primaryKey": company_id, "resourceName": "90", "scope": 1}
+            ],
+        }
+        status, saved = self.liferay.request("PUT", role_path, body)
+        if status == 404:
+            status, saved = self.liferay.request("POST", f"{USER_API}/roles", body)
+        if status not in (200, 201):
+            sys.exit(
+                f"Error: creating role '{PERSON_ACCOUNT_ROLE}' failed (HTTP {status}): {error_text(saved)}"
+            )  # builder-only
+        user_id = self.user_ids[email]
+        association = f"{role_path}/association/user-account/{user_id}"
+        try:
+            self.call("POST", association, what=f"giving '{email}' the right to create their person account")
+            status, created = self.liferay.as_user(email, self.data["password"]).request(
+                "POST",
+                f"{USER_API}/accounts",
+                {"externalReferenceCode": account["erc"], "name": account["name"], "type": "person"},
+            )
+            if status not in (200, 201):
+                sys.exit(  # builder-only
+                    f"Error: creating person account '{account['erc']}' as '{email}' failed (HTTP {status}): {error_text(created)}"
+                )
+        finally:
+            self.liferay.request("DELETE", association)
+            self.liferay.request("DELETE", role_path)
+        print(f"Person account '{account['erc']}' created by its person '{email}'.")
+
+    def account_owner(self, erc):
+        """The user id of an account's creator. The headless account API does not return it; JSON-WS does."""
+        status, account = self.liferay.get(f"{USER_API}/accounts/by-external-reference-code/{quote(erc)}")
+        if status != 200:
+            return None
+        status, entry = self.liferay.jsonws("account.accountentry/get-account-entry", accountEntryId=account["id"])
+        return int(entry["userId"]) if status == 200 and isinstance(entry, dict) and entry.get("userId") else None
 
     def upload_image(self, user, user_id):
         path = (self.base_dir / user["image"]).resolve()
@@ -737,6 +813,14 @@ class Deployer:
             for address in account.get("addresses", []) or []:
                 if address["erc"] not in stored_addresses:
                     problems.append(f"account '{account['erc']}' has no address '{address['erc']}'")
+            person = self.person_of(account)
+            if person and self.account_owner(account["erc"]) != self.user_ids.get(person):
+                # Liferay cannot change an account's creator: only a new account fixes it.
+                self.warnings.append(
+                    f"person account '{account['erc']}' was created by another user than '{person}' (an earlier LDA "
+                    "created person accounts as the admin): order lists show that user's name as its account. Give "
+                    "the account a new ERC to create it again by its person."
+                )
         for group in data.get("accountGroups", []) or []:
             status, members = self.liferay.get(
                 f"{USER_API}/account-groups/by-external-reference-code/{quote(group['erc'])}/accounts?pageSize=500"

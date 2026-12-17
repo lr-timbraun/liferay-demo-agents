@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import commerce
+from lda import commerce, personas
 from lda.rest import Liferay, error_text, quote
 
 CATALOG = "/o/headless-commerce-admin-catalog/v1.0"
@@ -27,6 +27,7 @@ CHANNEL = "/o/headless-commerce-admin-channel/v1.0"
 PRICING = "/o/headless-commerce-admin-pricing/v2.0"
 INVENTORY = "/o/headless-commerce-admin-inventory/v1.0"
 ORDERS = "/o/headless-commerce-admin-order/v1.0/orders"
+CART = "/o/headless-commerce-delivery-cart/v1.0"
 TAX_CATEGORIES = "/o/headless-commerce-admin-channel/v1.0/tax-categories"
 ACCOUNTS = "/o/headless-admin-user/v1.0/accounts"
 TAXONOMY = "/o/headless-admin-taxonomy/v1.0"
@@ -551,6 +552,7 @@ class Validator:
                     "paymentStatus",
                     "orderDate",
                     "purchaseOrderNumber",
+                    "placedBy",
                 },
                 w,
             ):
@@ -590,6 +592,13 @@ class Validator:
                 isinstance(order["orderDate"], str) and DATE_TIME.match(order["orderDate"])
             ):
                 p.add(f"{w}.orderDate", "must be a date like '2026-10-03' or '2026-10-03T14:30:00Z'")  # builder-only
+            if order.get("placedBy") is not None and not (
+                isinstance(order["placedBy"], str) and re.match(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", order["placedBy"])
+            ):
+                p.add(
+                    f"{w}.placedBy",
+                    "[catalog-management.order-placed-by] must be the email of a buyer of the order's account (a user of a users file)",
+                )
         return p
 
 
@@ -1353,7 +1362,9 @@ class Deployer:
                     f"Error: [catalog-management.order-accounts-first] account '{order['account']}' of order '{erc}' does not exist; deploy the users file that defines it first."
                 )
             status, stored = self.liferay.get(path)
-            if status != 200:
+            if status != 200 and order.get("placedBy"):
+                stored = self.create_as_buyer(order)
+            elif status != 200:
                 # Created once, open (a cart) and with its items inline: only then does Liferay apply the
                 # channel's prices; items added to an order of another status get price 0. A second POST would
                 # add the quantities again, so an existing order's items are never sent again.
@@ -1396,7 +1407,10 @@ class Deployer:
                 ORDER_STATUSES[order.get("status", "completed")],
                 PAYMENT_STATUSES[order.get("paymentStatus", "paid")],
             )
-            if (stored.get("orderStatus"), stored.get("paymentStatus")) == target:
+            date = self.date_time(order["orderDate"]) if order.get("orderDate") else None
+            if (stored.get("orderStatus"), stored.get("paymentStatus")) == target and (
+                date is None or str(stored.get("orderDate") or "").startswith(date[:19])
+            ):
                 continue
             # A PATCH of the status is refused ("Invalid order status"); a PUT works, but it must name the
             # account, channel, currency, addresses and texts again, and every amount: Liferay clears what is left
@@ -1422,10 +1436,64 @@ class Deployer:
                 }
             )
             body.update({"orderStatus": target[0], "paymentStatus": target[1]})
+            if date:
+                # An order created as its buyer gets its date here: the cart API takes none, a PATCH ignores it.
+                body["orderDate"] = date
             self.call("PUT", path, body, f"setting the status of order '{erc}'")
             print(
                 f"Order '{erc}' set to {order.get('status', 'completed')}, payment {order.get('paymentStatus', 'paid')}."
             )
+
+    def create_as_buyer(self, order):
+        """Creates an order as its buyer, who becomes its author (Submitted By), and returns it.
+
+        The admin order API makes the caller the author and takes no other. So the buyer opens an empty cart with
+        the cart API (which takes no ERC, and checks stock and order rules for items, as at a real checkout); the
+        admin then names it and adds the items, which an open order prices for the account (verified on
+        2026.Q4.3, #391). The date and status follow in deploy_orders.
+        """
+        erc, email = order["erc"], order["placedBy"]
+        try:
+            buyer = self.liferay.as_user(email, personas.password(email))
+        except personas.PersonaError as error:
+            sys.exit(f"Error: [catalog-management.order-placed-by] order '{erc}': {error}")
+        status, account = self.liferay.get(f"{ACCOUNTS}/by-external-reference-code/{quote(order['account'])}")
+        status, data = self.liferay.get(
+            f"{ACCOUNTS}/by-external-reference-code/{quote(order['account'])}/postal-addresses?pageSize=200"
+        )
+        addresses = (
+            {a.get("externalReferenceCode"): a["id"] for a in (data or {}).get("items", [])} if status == 200 else {}
+        )
+        body = {"accountId": account["id"], "currencyCode": self.data["channel"].get("currency", self.currency)}
+        for field, target in (("billingAddress", "billingAddressId"), ("shippingAddress", "shippingAddressId")):
+            if order.get(field):
+                if order[field] not in addresses:
+                    sys.exit(  # builder-only
+                        f"Error: order '{erc}': account '{order['account']}' has no address '{order[field]}'."
+                    )
+                body[target] = addresses[order[field]]
+        status, cart = buyer.request("POST", f"{CART}/channels/{self.channel_id}/carts", body)
+        if status not in (200, 201):
+            sys.exit(
+                f"Error: [catalog-management.order-placed-by] '{email}' cannot open a cart for account '{order['account']}' "
+                f"(HTTP {status}): {error_text(cart)}. They need L_BUYER on it (a person account: also L_ACCOUNT_ADMINISTRATOR)."
+            )
+        self.call("PATCH", f"{ORDERS}/{cart['id']}", {"externalReferenceCode": erc}, f"naming order '{erc}'")
+        path = f"{ORDERS}/by-externalReferenceCode/{quote(erc)}"
+        for index, item in enumerate(order["items"]):
+            self.call(
+                "POST",
+                f"{path}/orderItems",
+                {
+                    "externalReferenceCode": f"{erc}_{index + 1}",
+                    "skuExternalReferenceCode": self.sku_ercs[item["sku"]],
+                    "quantity": item["quantity"],
+                },
+                f"adding '{item['sku']}' to order '{erc}'",
+            )
+        stored = self.call("GET", path, what=f"reading order '{erc}'")
+        print(f"Order '{erc}' (id {stored.get('id')}) created by '{email}' for account '{order['account']}'.")
+        return stored
 
     @staticmethod
     def date_time(value):
@@ -1592,6 +1660,11 @@ class Deployer:
                 problems.append(
                     f"order '{erc}' has purchase order number '{stored.get('purchaseOrderNumber')}'"
                 )  # builder-only
+            if order.get("placedBy") and stored.get("author") != self.author_name(order["placedBy"]):
+                problems.append(  # builder-only
+                    f"order '{erc}' was submitted by '{stored.get('author')}', not by '{order['placedBy']}' (an order keeps "
+                    "its author: give it a new ERC to create it again by its buyer)"
+                )
             status, data = self.liferay.get(f"{ORDERS}/by-externalReferenceCode/{quote(erc)}/orderItems?pageSize=200")
             items = {i.get("externalReferenceCode"): i for i in (data or {}).get("items", [])} if status == 200 else {}
             for index, item in enumerate(order["items"]):
@@ -1613,6 +1686,13 @@ class Deployer:
             ):
                 problems.append(f"order '{erc}' has a total of 0")  # builder-only
         return problems
+
+    def author_name(self, email):
+        status, users = self.liferay.get(
+            "/o/headless-admin-user/v1.0/user-accounts?filter=" + quote(f"emailAddress eq '{email}'")
+        )
+        items = (users or {}).get("items", []) if status == 200 else []
+        return items[0].get("name") if items else None
 
     def base_price(self, sku):
         erc = self.sku_ercs[sku]
