@@ -16,7 +16,7 @@ A revision of the spec can add and change items, but products, price lists and d
 
 ### 1. Catalog
 *   **Name:** as administrators see it, e.g. `Everflow Spare Parts`.
-*   **ERC:** stable External Reference Code (uppercase letters, digits, `_`), e.g. `EVERFLOW_SPARE_PARTS`. Every price list, product and channel in this spec refers to it.
+*   **ERC:** stable External Reference Code (uppercase letters, digits, `_`), e.g. `EVERFLOW_SPARE_PARTS`. Every price list, product and channel in this spec refers to it. Every other ERC in this spec (channel, groups, specifications, options, products, SKUs, price lists, discounts, warehouses) is written the same way; every key (groups, specifications, options and option values) is lowercase letters, digits and `-`.
 *   **Currency:** ISO 4217 code of an active commerce currency, e.g. `USD`, `EUR`. The catalog's base price list uses it.
 *   **Default Language:** BCP 47 code, e.g. `en-US`, `de-DE`. Localized values in this spec are keyed by these codes.
 *   **Languages:** every further language that names and descriptions are translated into, or `None`.
@@ -32,11 +32,11 @@ Products are classified with categories from a vocabulary of one Space (taxonomy
 
 ### 4. Specifications
 Specifications are the technical attributes shown on the product page and used as search facets.
-*   **Specification Groups:** one row per group (Liferay calls them option categories): key, ERC, title per language, priority. Groups order the specification table on the product page, e.g. `Dimensions`, `Performance`.
+*   **Specification Groups:** one row per group (Liferay calls them option categories): key (lowercase, `-`), ERC, title per language, priority. Groups order the specification table on the product page, e.g. `Dimensions`, `Performance`.
 *   **Specifications:** one row per specification: key (lowercase, `-`), ERC, title per language, group key, facetable (yes when the storefront filters by it), visible, priority, and the unit written into values (e.g. `bar`, `mm`).
 
 ### 5. Option Templates
-Options are the choices a buyer makes (size, voltage, material). One block per option: key, ERC, name per language, field type (`select`, `radio`, `checkbox`, `checkbox_multiple`, `numeric`, `text`, `date`), required, SKU contributor (yes when each combination of values is its own SKU), facetable, and every value as key + name per language + priority. Products reuse these templates; a product may limit or reprice values (section 6). A product's options and their price differences take effect only when the product first gets the option: a revision cannot change them for that product.
+Options are the choices a buyer makes (size, voltage, material). One block per option: key (lowercase, `-`), ERC, name per language, field type (`select`, `radio`, `checkbox`, `checkbox_multiple`, `numeric`, `text`, `date`), required, SKU contributor (yes when each combination of values is its own SKU), facetable, and every value as key (lowercase, `-`) + name per language + priority. Products reuse these templates; a product may limit or reprice values (section 6). A product's options and their price differences take effect only when the product first gets the option: a revision cannot change them for that product.
 
 ### 6. Products
 One block per product, in the order the storefront should list them:
