@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import commerce
 from lda.rest import Liferay, error_text, quote
 
 CATALOG = "/o/headless-commerce-admin-catalog/v1.0"
@@ -796,21 +797,10 @@ class Deployer:
     # order types and terms), so they go through JSON-WS. They live in the channel's own group, whose key is
     # the channel id.
     def channel_group_id(self):
-        status, channel = self.liferay.request(
-            "GET", f"/api/jsonws/commerce.commercechannel/get-commerce-channel?commerceChannelId={self.channel_id}"
-        )
-        if status != 200 or not isinstance(channel, dict):
-            sys.exit(
-                f"Error: reading channel {self.channel_id} failed (HTTP {status}): {error_text(channel)}"
-            )  # builder-only
-        status, group = self.liferay.jsonws(
-            "group/get-group", companyId=channel["companyId"], groupKey=str(self.channel_id)
-        )
-        if status != 200 or not isinstance(group, dict):
-            sys.exit(  # builder-only
-                f"Error: reading the group of channel {self.channel_id} failed (HTTP {status}): {error_text(group)}"
-            )
-        return int(group["groupId"])
+        try:
+            return commerce.channel_group_id(self.liferay, self.channel_id)
+        except commerce.CommerceError as error:
+            sys.exit(f"Error: {error}")  # builder-only
 
     def page_uuid(self, channel):
         status, page = self.liferay.get(
@@ -823,40 +813,18 @@ class Deployer:
         return page["uuid"]
 
     def payment_methods(self, group_id):
-        status, data = self.liferay.jsonws(
-            "commerce.commercepaymentmethodgrouprel/get-commerce-payment-method-group-rels", groupId=group_id
-        )
-        if status != 200 or not isinstance(data, list):
-            sys.exit(
-                f"Error: reading the payment methods of the channel failed (HTTP {status}): {error_text(data)}"
-            )  # builder-only
-        return {m["paymentIntegrationKey"]: m for m in data}
+        try:
+            return commerce.payment_methods(self.liferay, group_id)
+        except commerce.CommerceError as error:
+            sys.exit(f"Error: {error}")  # builder-only
 
     def deploy_payment_methods(self, channel):
-        group_id = self.channel_group_id()
-        present = self.payment_methods(group_id)
-        for method in channel["paymentMethods"]:
-            engine = method["engine"]
-            form = {
-                "nameMap": json.dumps(self.i18n(method["name"])),
-                "descriptionMap": json.dumps(self.i18n(method.get("description") or "")),
-                "active": str(method.get("active", True)).lower(),
-                "-imageFile": "",
-                "priority": str(method.get("priority", 0)),
-            }
-            if engine in present:
-                form["commercePaymentMethodGroupRelId"] = present[engine]["commercePaymentMethodGroupRelId"]
-                action = "update-commerce-payment-method-group-rel"
-            else:
-                form.update({"groupId": group_id, "paymentIntegrationKey": engine, "typeSettings": ""})
-                action = "add-commerce-payment-method-group-rel"
-            status, data = self.liferay.request(
-                "POST", f"/api/jsonws/commerce.commercepaymentmethodgrouprel/{action}", form=form
+        try:
+            commerce.save_payment_methods(
+                self.liferay, self.channel_group_id(), channel["paymentMethods"], self.default
             )
-            if status != 200 or not isinstance(data, dict):
-                sys.exit(  # builder-only
-                    f"Error: saving payment method '{engine}' of channel '{channel['erc']}' failed (HTTP {status}): {error_text(data)}"
-                )
+        except commerce.CommerceError as error:
+            sys.exit(f"Error: {error} on channel '{channel['erc']}'")  # builder-only
         print(f"{len(channel['paymentMethods'])} payment methods saved on channel '{channel['erc']}'.")
 
     def base_price_lists(self):
