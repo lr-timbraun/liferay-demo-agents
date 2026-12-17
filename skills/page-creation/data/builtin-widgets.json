@@ -8,6 +8,7 @@
     "com_liferay_portal_search_web_search_results_portlet_SearchResultsPortlet": {"label": "Search Results", "notes": "empty until a search runs", "configKeys": ["highlightEnabled", "paginationDelta", "viewInContext"]},
     "com_liferay_portal_search_web_type_facet_portlet_TypeFacetPortlet": {"label": "Type Facet", "notes": "empty until a search runs", "configKeys": ["assetTypes", "order", "frequenciesVisible"]},
     "com_liferay_portal_search_web_category_facet_portlet_CategoryFacetPortlet": {"label": "Category Facet", "notes": "empty until a search runs", "configKeys": ["groupVocabularyExternalReferenceCodes"]},
+    "com_liferay_portal_search_web_search_options_portlet_SearchOptionsPortlet": {"label": "Search Options", "notes": "shows nothing; allowEmptySearches 'true' makes the page's search widgets show results before anyone searches (verified on 2026.q4.3)", "configKeys": ["allowEmptySearches"]},
     "com_liferay_search_experiences_web_internal_blueprint_options_portlet_SXPBlueprintOptionsPortlet": {"label": "Blueprint Options", "notes": "applies a Search Blueprint (by ERC) to the page's search widgets; the blueprint must exist first", "configKeys": ["sxpBlueprintExternalReferenceCode"]},
     "com_liferay_journal_content_web_portlet_JournalContentPortlet": {"label": "Web Content Display", "needsSetup": true},
     "com_liferay_asset_publisher_web_portlet_AssetPublisherPortlet": {"label": "Asset Publisher", "needsSetup": true},
@@ -28,7 +29,7 @@
     "com_liferay_commerce_cart_content_web_internal_portlet_CommerceCartContentPortlet": {"label": "Cart", "notes": "site must belong to a commerce channel"},
     "com_liferay_commerce_checkout_web_internal_portlet_CommerceCheckoutPortlet": {"label": "Checkout", "notes": "site must belong to a commerce channel"},
     "com_liferay_commerce_product_content_web_internal_portlet_CPContentPortlet": {"label": "Product Details", "notes": "site must belong to a commerce channel"},
-    "com_liferay_commerce_product_content_search_web_internal_portlet_CPSearchResultsPortlet": {"label": "Product Search Results", "notes": "site must belong to a commerce channel"},
+    "com_liferay_commerce_product_content_search_web_internal_portlet_CPSearchResultsPortlet": {"label": "Product Search Results", "notes": "site must belong to a commerce channel; empty until a search runs: add Search Options with allowEmptySearches 'true' to list the catalog"},
     "com_liferay_commerce_product_content_search_web_internal_portlet_CPSortPortlet": {"label": "Product Sort", "notes": "site must belong to a commerce channel"},
     "com_liferay_commerce_order_content_web_internal_portlet_CommerceOpenOrderContentPortlet": {"label": "Open Carts", "notes": "site must belong to a commerce channel"},
     "com_liferay_commerce_order_content_web_internal_portlet_CommerceOrderContentPortlet": {"label": "Placed Orders", "notes": "site must belong to a commerce channel"}
