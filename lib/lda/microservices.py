@@ -818,7 +818,7 @@ def container_problems(workspace, ldm_project, project):
             # builder-only: LDM's state, not a spec choice
             problems.append(
                 f"LCP.json env {', '.join(drift)} changed since LDM's last `ldm run`, which alone gives it to the "
-                "container: run `ldm stop` and `ldm run`"
+                "container"
             )
     status, _, health = state.partition(" ")
     if status != "running" or health not in ("", "healthy"):

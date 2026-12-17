@@ -686,8 +686,7 @@ def main():
     if drift:
         print(
             f"\nLCP.json env {', '.join(drift)} of '{name}' changed since LDM's last `ldm run`. LDM gives LCP.json's env "
-            "to the container only at `ldm run` (for example a new OAuth application in "
-            "LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES), which needs a restart."
+            "to the container only at `ldm run`, which needs a restart."
         )
         print(f"Ask the user to run, in {workspace}:  ldm stop  then  ldm run")
         print("Then run this script again to finish wiring and verification.")

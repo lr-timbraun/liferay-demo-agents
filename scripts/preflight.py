@@ -189,7 +189,10 @@ def main():
                 continue
         broken = microservices.container_problems(Path.cwd(), ldm_project, project) if meta else []
         if broken:
-            problems.append(f"microservice {project.name}: {'; '.join(broken)}. Repair: {verify}")
+            # LDM gives a changed LCP.json env to the container only at `ldm run`; --verify can't do that
+            restart = any("`ldm run`" in problem for problem in broken)
+            repair = f"run `ldm stop` and `ldm run`, then {deploy}" if restart else verify
+            problems.append(f"microservice {project.name}: {'; '.join(broken)}. Repair: {repair}")
             continue
         try:
             report = microservices.scope_report(meta, project)
