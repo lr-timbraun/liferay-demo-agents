@@ -123,6 +123,10 @@ def validate(data, where="scene"):
                 problems.append(f"{here}, action {i + 1}: must be an object with one key, e.g. {{'click': 'Save'}}")
             elif next(iter(action)) not in known_actions:
                 problems.append(f"{here}, action {i + 1}: unknown action '{next(iter(action))}'")
+            else:
+                ((name, arg),) = action.items()
+                check = liferay_ui.ARG_CHECKS.get(name)
+                problems += [f"{here}, action {i + 1}: {problem}" for problem in (check(arg) if check else [])]
         expectations = step.get("expect", [])
         if not isinstance(expectations, list):
             problems.append(f"{here}: 'expect' must be a list of expectations")
@@ -258,6 +262,9 @@ def draft_actions(row, user):
     if "sign out" in lower or "log out" in lower:
         actions.append({"sign_out": True})
         return actions, guessed
+    page_editor = draft_page_editor(text, labels)
+    if page_editor:
+        return actions + [page_editor[0]], guessed + [page_editor[1]]
     menu_kind = next((k for k, words in MENU_WORDS.items() if any(w in lower for w in words)), None)
     if menu_kind and labels:
         actions.append({menu_kind: labels if menu_kind != "user_menu" else labels[0]})
@@ -289,6 +296,35 @@ def draft_actions(row, user):
     if not actions:
         guessed.append("no action found in the click path: add the actions")
     return actions, guessed
+
+
+ITEM_FIELD = re.compile(r"\bitem \*\*(.+?)\*\*.*?\bfield \*\*(.+?)\*\*", re.I)
+EDITABLE_PLACEHOLDER = "<a text the editable shows>"
+
+
+def draft_page_editor(text, labels):
+    """(action, todo) for a page editor click path: dragging a fragment next to another, or mapping an editable
+    to an item's field; None for anything else."""
+    lower = text.lower()
+    if re.search(r"\bdrag\b", lower) and len(labels) >= 2:
+        place = "below"
+        if re.search(r"\b(above|before)\b", lower):
+            place = "above"
+        elif re.search(r"\b(into|inside)\b", lower):
+            place = "into"
+        return (
+            {"add_fragment": {"name": labels[0], place: labels[1]}},
+            f"add_fragment: check the name in the Components panel and the fragment it goes {place} (a text it shows "
+            "or its name)",
+        )
+    mapping = ITEM_FIELD.search(text)
+    if mapping:
+        return (
+            {"map": {"editable": EDITABLE_PLACEHOLDER, "item": mapping.group(1), "field": mapping.group(2)}},
+            "map: set 'editable' to a text the editable shows; add 'type' (the item selector's type) when the item "
+            "is not CMS content",
+        )
+    return None
 
 
 MENU_WORDS = {

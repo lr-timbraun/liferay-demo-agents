@@ -94,3 +94,20 @@ def test_allow_skips_a_check(session, site):
     assert "contrast" not in checks and "h1" not in checks
     with pytest.raises(ValueError, match="unknown check"):
         ux_checks.run(session, allow=["colour"])
+
+
+@pytest.mark.parametrize(
+    ("target", "status"),
+    [
+        ("Submit for Workflow", "Main action clicked"),
+        ({"role": "button", "name": "Submit for Workflow"}, "Main action clicked"),
+        ({"role": "button", "name": "Submit for Workflow", "exact": True}, "Main action clicked"),
+        ("Submit for Workflow Options", "Options opened"),
+        ({"role": "button", "name": "Submit for Workflow Options"}, "Options opened"),
+    ],
+)
+def test_a_split_button_name_means_its_main_action(session, site, target, status):
+    # #281: the toggle's name contains the main action's text; the main action's own name is longer than its text
+    session.goto(f"{site}/split_button.html")
+    session.run([{"click": target}], timeout=2)
+    assert session.expect([{"text": status, "exact": True}], timeout=1) == []
