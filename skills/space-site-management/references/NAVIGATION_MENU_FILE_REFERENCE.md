@@ -25,11 +25,14 @@ Every item may have an `erc` (otherwise it is derived from its target or label) 
 | `url` | `url` (`https://...`, `mailto:` or `tel:`), `label`, `newTab` | A link outside Liferay. Pages and content inside Liferay are always `page` or `content` items, never URLs: the script rejects paths starting with `/`. | <!-- skill-rule space-site-management.menu-url-external -->
 | `submenu` | `label`, `children` | A heading without a link that groups its children (a dropdown in a horizontal menu). |
 | `content` | CMS content: `structure` (content structure ERC), `item` (item ERC), `space` (Space ERC). Object entry: `object` (object ERC), `item` (entry ERC), and `site` for a site-scoped object. Both: `label`. | A link to the item's display page; a display page template for the structure or object must exist on the site. | <!-- skill-rule space-site-management.menu-content-item -->
+| `product` | `product` (product ERC from a catalog file), `label` (optional; default: the product's own name in each language) | A link to the product's page (`/web/<site>/p/<product URL>`). | <!-- skill-rule space-site-management.menu-product-item -->
 
-Vocabulary items (categories as menu entries) are not supported: with taxonomy in Spaces they render nothing. <!-- skill-rule space-site-management.menu-no-vocabulary-items -->
+**Product items need a product display page template.** Liferay links a product item only when the menu's site has a default display page template for products. The channel's product display page setting does not count. Without the template, the item has no link and Liferay hides it from menus. The script then warns; the menu is still saved, and the links appear as soon as the template exists. <!-- skill-rule space-site-management.menu-product-display-page -->
+
+Category and vocabulary items (also product categories) are not supported. Liferay saves them, but with taxonomy in Spaces their links lead nowhere: the category page URL answers 404, because Liferay looks the category up in the site or the company, never in a Space (verified on 2026.Q4.3). The script refuses `category` and `vocabulary` items. For a "Shop > Valves" entry, link a page that lists the category's products (a `page` item). <!-- skill-rule space-site-management.menu-no-vocabulary-items -->
 
 ## Behavior
 
 - Running the same file again replaces the menu's items with the file's tree; items removed from the file disappear.
-- Pages, content items and the site must exist; the script stops and names what is missing. Deploy the menu after the pages it links to; a master page may show it before it exists. <!-- skill-rule space-site-management.menu-targets-exist -->
+- Pages, content items, products and the site must exist; the script stops and names what is missing. Deploy the menu after the pages it links to; a master page may show it before it exists. <!-- skill-rule space-site-management.menu-targets-exist -->
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.
