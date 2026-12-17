@@ -1,10 +1,15 @@
 """LDA's settings: one registry of what a workspace is configured with, where each value lives, and how it is read.
 
-Three homes, each with its own owner:
+Four homes, each with its own owner:
   .env                        connection values and API keys (read through lda.env, never printed when secret);
   files/, osgi/configs/       the Liferay settings the scaffold writes (feature flags, OSGi configurations);
   lda-settings.properties     choices the user makes for this workspace, such as the image provider. Owned by the
                               user: the scaffold creates it once and never overwrites it.
+  ~/.lda/settings.properties  the user's choices and image API keys for every workspace on this machine ($LDA_HOME
+                              moves the folder). Owned by the user: only `settings.py set --global` creates it.
+
+Choices and image API keys cascade, highest first: the workspace (lda-settings.properties, .env), the global file,
+then the system environment (keys only) or the built-in default (choices). The Liferay connection comes only from .env.
 
 scripts/settings.py shows, checks and changes them (/lda:settings); the preflight and the image script read them here.
 """
@@ -18,6 +23,7 @@ from lda import env
 from lda.requirements import OSGI_CONFIGS, REQUIRED_FLAGS
 
 WORKSPACE_FILE = Path("lda-settings.properties")
+GLOBAL_NAME = "settings.properties"
 PROPERTIES = Path("files/portal-ext.properties")
 OSGI_DIR = Path("osgi/configs")
 
@@ -26,6 +32,21 @@ WORKSPACE_HEADER = """# LDA workspace settings
 # Owned by you: LDA creates this file once and never overwrites it. Change a value with /lda:settings, or edit it
 # here as key=value; /lda:settings lists every key. API keys and passwords never go here: they go into .env.
 """
+
+GLOBAL_HEADER = """# LDA global settings, for every workspace on this machine
+#
+# Owned by you: LDA creates this file only through `settings.py set --global` and never overwrites it. Edit it here as
+# key=value, or change choices with /lda:settings. A workspace's lda-settings.properties and .env override this file;
+# this file overrides system environment variables. Image API keys may go here (for example GEMINI_API_KEY=...);
+# the Liferay login never does.
+"""
+
+
+def global_file():
+    """The global settings file: ~/.lda/settings.properties, or settings.properties in $LDA_HOME when it is set."""
+    home = os.environ.get("LDA_HOME", "").strip()
+    return (Path(home) if home else Path.home() / ".lda") / GLOBAL_NAME
+
 
 IMAGE_PROVIDERS = ["gemini", "openai", "pixabay", "openverse"]
 
@@ -42,7 +63,7 @@ class Setting:
     choices: list = field(default_factory=list)
     default: str = ""
     help: str = ""
-    system_env: bool = False  # also read from the system environment when .env does not set it (API keys only)
+    machine_wide: bool = False  # an API key also read from the global file and the system environment
 
 
 REGISTRY = [
@@ -121,7 +142,7 @@ REGISTRY = [
         "env",
         "GEMINI_API_KEY",
         secret=True,
-        system_env=True,
+        machine_wide=True,
         help="from Google AI Studio; enables the gemini provider",
     ),
     Setting(
@@ -131,7 +152,7 @@ REGISTRY = [
         "env",
         "OPENAI_API_KEY",
         secret=True,
-        system_env=True,
+        machine_wide=True,
         help="from the OpenAI platform; enables the openai provider",
     ),
     Setting(
@@ -141,7 +162,7 @@ REGISTRY = [
         "env",
         "PIXABAY_API_KEY",
         secret=True,
-        system_env=True,
+        machine_wide=True,
         help="free with a Pixabay account; enables the pixabay provider (openverse needs no key)",
     ),
 ]
@@ -166,25 +187,26 @@ def _parse(text):
     return values
 
 
-def read_workspace(path=WORKSPACE_FILE):
-    """The values in the workspace settings file, {} when it does not exist."""
+def read_file(path):
+    """The key=value pairs of a settings file, {} when it does not exist."""
     path = Path(path)
     return _parse(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
-def ensure_workspace_file(path=WORKSPACE_FILE):
-    """Creates the workspace settings file with its ownership header when it is missing. Returns True when created."""
+def ensure_file(path, header):
+    """Creates a settings file (and its folder) with its ownership header when it is missing. True when created."""
     path = Path(path)
     if path.exists():
         return False
-    path.write_text(WORKSPACE_HEADER, encoding="utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(header, encoding="utf-8")
     return True
 
 
-def write_workspace(key, value, path=WORKSPACE_FILE):
-    """Sets one key in the workspace settings file, keeping every other line and comment."""
+def write_file(path, key, value, header):
+    """Sets one key in a settings file, keeping every other line and comment."""
     path = Path(path)
-    ensure_workspace_file(path)
+    ensure_file(path, header)
     lines = path.read_text(encoding="utf-8").splitlines()
     pattern = re.compile(rf"^\s*{re.escape(key)}\s*=")
     for index, line in enumerate(lines):
@@ -196,8 +218,8 @@ def write_workspace(key, value, path=WORKSPACE_FILE):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def remove_workspace(key, path=WORKSPACE_FILE):
-    """Removes one key from the workspace settings file (its default applies again), keeping every other line."""
+def remove_from_file(path, key):
+    """Removes one key from a settings file, keeping every other line."""
     path = Path(path)
     if not path.exists():
         return
@@ -206,10 +228,49 @@ def remove_workspace(key, path=WORKSPACE_FILE):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def workspace_value(key, path=WORKSPACE_FILE):
-    """A workspace setting's value, or its default."""
+def read_workspace(path=WORKSPACE_FILE):
+    """The values in the workspace settings file, {} when it does not exist."""
+    return read_file(path)
+
+
+def read_global():
+    """The values in the global settings file, {} when it does not exist."""
+    return read_file(global_file())
+
+
+def ensure_workspace_file(path=WORKSPACE_FILE):
+    """Creates the workspace settings file with its ownership header when it is missing. Returns True when created."""
+    return ensure_file(path, WORKSPACE_HEADER)
+
+
+def write_workspace(key, value, path=WORKSPACE_FILE):
+    """Sets one key in the workspace settings file, keeping every other line and comment."""
+    write_file(path, key, value, WORKSPACE_HEADER)
+
+
+def remove_workspace(key, path=WORKSPACE_FILE):
+    """Removes one key from the workspace settings file (the global value or the default applies again)."""
+    remove_from_file(path, key)
+
+
+def choice(key, path=WORKSPACE_FILE):
+    """(value, origin) of a choice: the workspace file, then the global file, then the default. Origin is
+    "workspace", "global", "default" or ""."""
+    value = read_file(path).get(key)
+    if value:
+        return value, "workspace"
+    value = read_global().get(key)
+    if value:
+        return value, "global"
     setting = find(key)
-    return read_workspace(path).get(key) or (setting.default if setting else "")
+    if setting and setting.default:
+        return setting.default, "default"
+    return "", ""
+
+
+def workspace_value(key, path=WORKSPACE_FILE):
+    """A choice's resolved value: workspace, global, then default (see choice)."""
+    return choice(key, path)[0]
 
 
 def env_value(variable):
@@ -220,13 +281,16 @@ def env_value(variable):
 
 
 def secret_value(setting):
-    """(value, origin) of an env setting: .env first, then, for settings with system_env, the system environment
-    (so a key set once for the machine works in every workspace, and .env overrides it). Origin is ".env",
-    "system environment" or "". Never print the value."""
+    """(value, origin) of an env setting. Every setting: the workspace's .env. Machine-wide API keys then the global
+    file and then the system environment, so a key set once works in every workspace and .env overrides it. Origin
+    is ".env", "global", "system environment" or "". Never print the value."""
     value = env_value(setting.variable)
     if value:
         return value, ".env"
-    if setting.system_env:
+    if setting.machine_wide:
+        value = read_global().get(setting.variable, "")
+        if value:
+            return value, "global"
         value = os.environ.get(setting.variable, "").strip()
         if value:
             return value, "system environment"
@@ -284,13 +348,11 @@ def display_value(setting):
             shown = f"set ({origin})" if value else "not set"
         else:
             shown = value or "not set"
-        home = f".env {setting.variable}" + (" or system environment" if setting.system_env else "")
+        home = f".env {setting.variable}" + (", global file or system environment" if setting.machine_wide else "")
         return shown, home
     if setting.home == "workspace":
-        stored = read_workspace().get(setting.key)
-        if stored:
-            return stored, str(WORKSPACE_FILE)
-        return (f"{setting.default} (default)" if setting.default else "not set"), str(WORKSPACE_FILE)
+        value, origin = choice(setting.key)
+        return (f"{value} ({origin})" if value else "not set"), f"{WORKSPACE_FILE} or global file"
     if setting.key == "liferay.flags":
         missing = missing_flags()
         done = len(REQUIRED_FLAGS) - len(missing)
@@ -314,7 +376,11 @@ def validate_set(key, value):
         return (
             f"'{key}' is secret and is never set through LDA, so it does not pass through the chat: add "
             f"{setting.variable}=<value> to the .env file in the workspace root yourself"
-            + (" (or set it as a system environment variable for every workspace)" if setting.system_env else "")
+            + (
+                f" (or, for every workspace, to {global_file()} or as a system environment variable)"
+                if setting.machine_wide
+                else ""
+            )
             + f", then run `settings.py check {setting.group}`"
         )
     if setting.read_only:

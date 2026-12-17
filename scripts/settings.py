@@ -6,9 +6,15 @@ Shows, checks and changes the settings of an LDA workspace (/lda:settings). Run 
   python "<extension_root>/scripts/settings.py" check [group]         Check all settings, or one group:
                                                                       connection, liferay or images.
   python "<extension_root>/scripts/settings.py" set <key> <value>     Change one workspace setting and read it back.
+  python "<extension_root>/scripts/settings.py" set --global <key> <value>
+                                                                      The same for every workspace on this machine
+                                                                      (~/.lda/settings.properties, or $LDA_HOME).
+
+Choices and image API keys cascade: the workspace (lda-settings.properties, .env) overrides the global file, which
+overrides system environment variables (keys) or the default (choices). `show` names where each value comes from.
 
 Secret values (passwords, API keys) are only ever shown as set / not set, and `set` refuses them: the user adds them
-to .env in the workspace root, so they never pass through the chat. `check images` lists the image providers that
+to .env in the workspace root (or to the global file), so they never pass through the chat. `check images` lists the image providers that
 work (it generates nothing, so it costs nothing). Exit code 1 when a check fails or a value cannot be set.
 """
 
@@ -100,7 +106,9 @@ def check_images():
             "with `settings.py set images.provider <name>`"
         )
     else:
-        print(f"  ok    chosen image provider: {current}")
+        origin = settings.choice("images.provider")[1]
+        where = "this workspace" if origin == "workspace" else "global settings"
+        print(f"  ok    chosen image provider: {current} (from the {where})")
     return problems
 
 
@@ -124,39 +132,40 @@ def check(group):
     return 0
 
 
-def set_value(key, value):
+def set_value(key, value, globally=False):
     reason = settings.validate_set(key, value)
     if reason:
         print(f"Error: {reason}")
         return 1
+    path = settings.global_file() if globally else settings.WORKSPACE_FILE
+    header = settings.GLOBAL_HEADER if globally else settings.WORKSPACE_HEADER
     if key == "images.provider":
         state, message = images.PROVIDERS[value].check()
         if state != "ok":
             print(f"Error: image provider {value} does not work ({message}); nothing changed")
             return 1
-    previous = settings.read_workspace().get(key)
-    created = settings.ensure_workspace_file()
-    if created:
-        print(f"Created {settings.WORKSPACE_FILE}")
-    settings.write_workspace(key, value)
-    stored = settings.read_workspace().get(key)
-    if stored != value:
-        print(f"Error: {settings.WORKSPACE_FILE} holds {key}={stored!r} after writing {value!r}")
-        return 1
+    note = ""
     provider = MODEL_SETTINGS.get(key)
     if provider:
-        if not images.PROVIDERS[provider].configured():
-            print(f"Set {key}={value} in {settings.WORKSPACE_FILE} (not checked: {provider} has no key)")
-            return 0
-        state, message = images.PROVIDERS[provider].check()
-        if state != "ok":
-            if previous is None:
-                settings.remove_workspace(key)
-            else:
-                settings.write_workspace(key, previous)
-            print(f"Error: {provider} does not work with {value} ({message}); the setting is unchanged")
-            return 1
-    print(f"Set {key}={value} in {settings.WORKSPACE_FILE}")
+        if images.PROVIDERS[provider].configured():
+            state, message = images.PROVIDERS[provider].check(model=value)
+            if state != "ok":
+                print(f"Error: {provider} does not work with {value} ({message}); nothing changed")
+                return 1
+        else:
+            note = f" (not checked: {provider} has no key)"
+    if settings.ensure_file(path, header):
+        print(f"Created {path}")
+    settings.write_file(path, key, value, header)
+    stored = settings.read_file(path).get(key)
+    if stored != value:
+        print(f"Error: {path} holds {key}={stored!r} after writing {value!r}")
+        return 1
+    print(f"Set {key}={value} in {path}{note}")
+    if globally:
+        current, origin = settings.choice(key)
+        if origin == "workspace":
+            print(f"Note: this workspace overrides it with {key}={current} in {settings.WORKSPACE_FILE}")
     return 0
 
 
@@ -166,15 +175,21 @@ def main():
     commands.add_parser("show", help="every setting, its value and where it lives")
     check_parser = commands.add_parser("check", help="check all settings or one group")
     check_parser.add_argument("group", nargs="?", choices=settings.GROUPS)
-    set_parser = commands.add_parser("set", help="change one workspace setting")
+    set_parser = commands.add_parser("set", help="change one workspace setting (or, with --global, a global one)")
     set_parser.add_argument("key")
     set_parser.add_argument("value")
+    set_parser.add_argument(
+        "--global",
+        dest="globally",
+        action="store_true",
+        help="set it for every workspace, in ~/.lda/settings.properties",
+    )
     args = parser.parse_args()
     if args.command == "show":
         sys.exit(show())
     if args.command == "check":
         sys.exit(check(args.group))
-    sys.exit(set_value(args.key, args.value))
+    sys.exit(set_value(args.key, args.value, args.globally))
 
 
 if __name__ == "__main__":

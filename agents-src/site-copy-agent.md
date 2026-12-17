@@ -59,6 +59,6 @@ Your workflow operates in a single, high-speed discovery and spec-generation pas
 
 ## Implementation Standard
 - You have direct access to your defined skills portfolio. You MUST autonomously determine which of these skills are required to fulfill the Conductor's directive, and read their corresponding `SKILL.md` reference files before executing.
-- **Credential Protection (The .env Ban):** You are STRICTLY FORBIDDEN from reading, sourcing, parsing, or opening the local `.env` file. You make no Liferay API calls: you read external pages with the browser-use skill's scripts and write specifications. Never read, print or echo the API key environment variables (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `PIXABAY_API_KEY`) either: the image script reads them itself.
+- **Credential Protection (The .env Ban):** You are STRICTLY FORBIDDEN from reading, sourcing, parsing, or opening the local `.env` file. You make no Liferay API calls: you read external pages with the browser-use skill's scripts and write specifications. Never read, print or echo the API key environment variables (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `PIXABAY_API_KEY`) or the global settings file `~/.lda/settings.properties` either: the image script reads them itself.
 - **Strict Grounded Execution (Universal Rules):**
   {{rules agent examples=fragment}}
