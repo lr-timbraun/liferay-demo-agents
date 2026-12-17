@@ -16,11 +16,13 @@ application ERC (<name>-oaua) in client-extension.yaml, LCP.json and the Spring 
 ERCs, LCP.json's id, the Java package and application class. --check verifies that these names, the port and the routes
 agree across the files.
 
---verify builds nothing. It checks that Liferay reaches the service and that the extension's OAuth application holds
-every scope client-extension.yaml asks for. Liferay re-registers the application on every start, and if that runs
-before an object's REST application is up, the application silently loses methods (writes then fail with 403).
-Missing grants are repaired by redeploying the extension's zip. Run it after every Liferay start (the preflight
-reports which projects need it).
+--verify builds nothing, so it never picks up a code change: after a change to the code, always run the plain deploy.
+It checks that the deployed build is the project's current source (the deploy records a hash of the source in the zip
+and the container), that Liferay reaches the service and that the extension's OAuth application holds every scope
+client-extension.yaml asks for, as that scope's family grants it. Liferay re-registers the application on every
+start, and if that runs before an object's or a REST application is up, the application silently loses methods
+(writes then fail with 403). Those grants are repaired by redeploying the extension's zip. Run it after every Liferay
+start (the preflight reports which projects need it).
 
 Workarounds for LDM bugs, each tracked in an LDA issue until LDM fixes it: deploy and --verify strip Liferay's
 container port from routes/default/dxp (#158). --remove does what LDM has no command for (#160). An LDM project
@@ -46,15 +48,21 @@ sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents 
 from lda import client_extensions, ldm
 from lda.microservices import (
     STACKS,
-    check_scope_grants,
+    add_source_hash,
+    code_problems,
     consistency_problems,
+    container_source_hash,
+    race_explained,
     remove_old_image_override,
     repair_dxp_routes,
     scaffold,
+    scope_report,
+    source_hash,
     started_before,
     validation_rule_body,
     validation_rule_problems,
     wire_addresses,
+    zip_source_hash,
 )
 from lda.rest import Liferay, error_text, quote
 
@@ -248,12 +256,36 @@ def drop_old_image_override(workspace):
         )
 
 
-def grant_problems(meta, project):
+def grant_report(meta, project, notices=True):
+    """scope_report(); prints its notices. A database that can't be read gives an empty report and a warning."""
     try:
-        return check_scope_grants(meta, project)
+        report = scope_report(meta, project)
     except RuntimeError as error:
         print(f"Warning: scope grants not checked: {error}")
-        return []
+        return {"problems": [], "notices": [], "repairable": True}
+    if notices:
+        for notice in report["notices"]:
+            print(f"info  {notice}")
+    return report
+
+
+RACE_CAUSE = (
+    "Likely cause: Liferay registered the application before the object or REST APIs were up; a redeploy of the zip "
+    "repairs that."
+)
+NOT_REPAIRABLE = (
+    "A redeploy doesn't repair grants of this scope family. Check the scope names in client-extension.yaml (the "
+    "api-usage skill's OAUTH2_GUIDE.md, Scopes); if they are right, the check may be wrong for this scope: report it "
+    "as an LDA issue."
+)
+
+
+def print_missing(problems):
+    print("Missing OAuth scope grants:")
+    for problem in problems:
+        print(f"  - {problem}")
+    if race_explained(problems):
+        print(RACE_CAUSE)
 
 
 def reachable_from_liferay(meta, address, readiness):
@@ -294,11 +326,27 @@ def verify(project, lcp):
     readiness = lcp["readinessProbe"]["httpGet"]["path"]
     drop_old_image_override(workspace)
     problems = []
-    missing = grant_problems(meta, project)
-    if missing:
-        print("Missing OAuth scope grants (Liferay registered the application before the object APIs were up):")
-        for problem in missing:
-            print(f"  - {problem}")
+    current = source_hash(project)
+    stale, notices = code_problems(workspace, meta.get("project_name") or workspace.name, project)
+    for notice in notices:
+        print(f"info  {notice}")
+    for problem in stale:
+        print(f"FAIL  {problem}")
+        problems.append(
+            f"{problem}: --verify builds nothing; run this script without --verify (a code change always needs the "
+            "plain deploy)"
+        )
+    if not stale and not notices:
+        print("ok    the deployed build is the project's current source")
+    report = grant_report(meta, project)
+    missing = report["problems"]
+    if missing and not report["repairable"]:
+        print_missing(missing)
+        print(NOT_REPAIRABLE)
+        problems += missing
+        missing = []
+    elif missing:
+        print_missing(missing)
         deployed = workspace / "osgi" / "client-extensions" / f"{name}.zip"
         source = next(
             (
@@ -310,6 +358,12 @@ def verify(project, lcp):
         )
         if source is None:
             fail(f"no {name}.zip to redeploy; run this script without --verify")
+        if zip_source_hash(source) != current:
+            print(
+                f"Warning: {source.relative_to(workspace).as_posix()} holds an older build than the project's source. "
+                "Redeploying it repairs the grants only; run this script without --verify to deploy the current code."
+            )
+        before = sorted(missing)
         redeployed_at = time.time()
         if source != deployed:
             shutil.copyfile(source, deployed)
@@ -319,16 +373,21 @@ def verify(project, lcp):
         deadline = time.time() + 240
         while time.time() < deadline:
             time.sleep(10)
-            missing = grant_problems(meta, project)
+            missing = grant_report(meta, project, notices=False)["problems"]
             if not missing:
                 break
         if missing:
+            if sorted(missing) == before:
+                print(
+                    "The redeploy didn't help: the same grants are still missing, so the start order is not the "
+                    "cause. " + NOT_REPAIRABLE.split(". ", 1)[1]
+                )
             problems += missing
         else:
             print("ok    scope grants repaired")
             if not wait_for_routes(workspace, name, redeployed_at):
                 print(f"Warning: Liferay has not rewritten routes/default/{name} since the redeploy; checking anyway.")
-    else:
+    if not report["problems"]:
         print("ok    every OAuth scope is granted")
     # After the last write of the routes (Liferay's start, or the redeploy above).
     repair_routes(workspace)
@@ -345,7 +404,7 @@ def verify(project, lcp):
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    print(f"Microservice '{name}' verified: reachable from Liferay, all scopes granted.")
+    print(f"Microservice '{name}' verified: current code, reachable from Liferay, all scopes granted.")
 
 
 def all_items(liferay, path):
@@ -560,6 +619,7 @@ def main():
 
     liferay_dir = workspace / "liferay"
     gradle = liferay_dir / ("gradlew.bat" if sys.platform == "win32" else "gradlew")
+    current = source_hash(project)
     print(f"Building {name} ...")
     # One build at a time per workspace: parallel builds break each other's yarn install (#286)
     try:
@@ -571,6 +631,8 @@ def main():
     if not built.is_file():
         fail(f"the build produced no {built}")
     client_extensions.rewrite_config(built, lambda config: wire_addresses(config, public_host, address))
+    # --verify and the preflight compare it with the project's source (#300)
+    add_source_hash(built, current)
     print(f"Addresses: browsers https://{public_host}, Liferay http://{address}.")
     # Java does not trust LDM's self-signed certificates; the Dockerfile imports this CA if present. It goes into the
     # zip, not only into LDM's build folder: `ldm run` unpacks the zip there again and rebuilds the image.
@@ -625,6 +687,13 @@ def main():
     health = wait_healthy(service)
     if health != "healthy":
         fail(f"container {service} is '{health or 'missing'}'. Its log:\n{docker('logs', '--tail', '40', service)}")
+    running = container_source_hash(service)
+    if running != current:
+        fail(
+            f"container {service} does not run the new build (source hash {running or 'missing'}, expected "
+            f"{current[:12]}...): `ldm deploy --rebuild` kept the old image; check `docker images` and the LDM output"
+        )
+    print(f"ok    container {service} runs the new build")
 
     # Liferay registers the application again for the new zip and rewrites its routes; wait for that write, not for
     # the previous deployment's file.
@@ -717,17 +786,23 @@ def main():
     ok, detail = reachable_from_liferay(meta, address, readiness)
     if not ok:
         fail(f"Liferay cannot reach {address}{readiness}: {detail}")
-    missing = grant_problems(meta, project)
+    report = grant_report(meta, project)
+    missing = report["problems"]
     if missing:
         fail(
-            "the OAuth application lacks scope grants; run this script with --verify to repair them:\n  - "
+            "the OAuth application lacks scope grants:\n  - "
             + "\n  - ".join(missing)
+            + "\n"
+            + ("Run this script with --verify to repair them." if report["repairable"] else NOT_REPAIRABLE)
         )
     print(
         f"\nMicroservice '{name}' deployed and verified: container {service} is healthy, reachable from Liferay as {address}, "
         "and its OAuth application holds every scope."
     )
-    print("After every Liferay restart, run this script with --verify (the preflight lists the projects).")
+    print(
+        "After every Liferay restart, run this script with --verify (the preflight lists the projects). After a code "
+        "change, run it without --verify: --verify builds nothing."
+    )
     for erc in workflow_actions:
         print(
             f"Workflow action '{erc}': reference it in a workflow task action as <script-language>function#{erc}</script-language>."

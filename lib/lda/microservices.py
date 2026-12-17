@@ -5,14 +5,23 @@ application is up, the application keeps only some of that object's methods (e.g
 call that writes the object fails with 403 while Liferay reports healthy. There is no API for an application's scope
 grants, so this reads them from the database, read-only (PostgreSQL, LDM's default).
 
+What a scope grants depends on its family (SCOPE_FAMILIES): object and REST scopes grant HTTP methods, JSON web
+services scopes grant Liferay's own `everything.*` scopes. A family the table doesn't know passes with one grant and a
+notice; only object and REST grants can go missing in the start-order race, so only they are repaired by a redeploy.
+
+It also records which source a deployment was built from (source_hash, code_problems): a container or a zip that is
+older than the project's source is reported, with the plain deploy as the fix (#300).
+
 It also wires a built extension's addresses for LDM (wire_addresses), and holds the workarounds for LDM bugs that
 deploy_microservice.py applies (repair_dxp_routes), each tracked in its own LDA issue.
 """
 
 import datetime
+import hashlib
 import json
 import re
 import subprocess
+import zipfile
 from pathlib import Path
 
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -76,16 +85,85 @@ def oauth_applications(descriptor_text):
     return applications
 
 
-def expected_methods(alias):
-    """The methods a scope alias must grant. None means: at least one grant, nothing more is known."""
-    is_object = alias.startswith("c_")
-    if alias.endswith(".everything"):
-        return OBJECT_METHODS if is_object else {"GET", "WRITE"}
-    if alias.endswith(".everything.read"):
-        return {"GET"}
-    if alias.endswith(".everything.write"):
-        return WRITE_METHODS if is_object else {"WRITE"}
+#: What Liferay's scope finders grant for each scope family, as stored in oauth2scopegrant.scope (checked on
+#: Liferay 2026.Q4.3). Per alias suffix: the grants that must all be there, and whether one write method is enough.
+#: `repairable`: grants of this family can go missing when Liferay registers the application before the API is up,
+#: and a redeploy of the zip brings them back.
+JSONWS_PREFIX = "liferay-json-web-services."
+SCOPE_FAMILIES = {
+    "object": {
+        "repairable": True,
+        "everything": (OBJECT_METHODS, False),
+        "everything.read": ({"GET"}, False),
+        "everything.write": (WRITE_METHODS, False),
+    },
+    # A REST application grants only the methods it has (Liferay.Segments.Asah.REST: DELETE, GET, POST)
+    "rest": {
+        "repairable": True,
+        "everything": ({"GET"}, True),
+        "everything.read": ({"GET"}, False),
+        "everything.write": (set(), True),
+    },
+    # JSON web services: Liferay's own scopes; .everything.read also grants everything.read.documents.download and
+    # everything.read.userprofile, which aren't required
+    "json-ws": {
+        "repairable": False,
+        "everything": ({"everything.read", "everything.write"}, False),
+        "everything.read": ({"everything.read"}, False),
+        "everything.write": ({"everything.write"}, False),
+    },
+}
+
+
+def scope_family(alias):
+    """The SCOPE_FAMILIES key of a scope alias, or None for a family the check doesn't know."""
+    if alias.startswith("c_"):
+        return "object"
+    if alias.startswith(JSONWS_PREFIX):
+        return "json-ws"
+    if alias.startswith("Liferay.") and alias.endswith((".everything", ".everything.read", ".everything.write")):
+        return "rest"
     return None
+
+
+def _suffix(alias):
+    for suffix in ("everything.read", "everything.write", "everything"):
+        if alias.endswith("." + suffix):
+            return suffix
+    return None
+
+
+def expected_grants(alias):
+    """(grants that must all be there, whether one write method must be there), or None: at least one grant, nothing
+    more is known."""
+    family = SCOPE_FAMILIES.get(scope_family(alias))
+    suffix = _suffix(alias)
+    if family is None or suffix is None:
+        return None
+    required, one_write = family[suffix]
+    return set(required), one_write
+
+
+def compare_grants(alias, granted):
+    """
+    (problem, notice) for one scope alias and its stored grants: problem names what is missing (None when nothing
+    is), notice says that the family is unknown and only one grant was required (None otherwise).
+    """
+    if not granted:
+        return f"scope {alias} has no grants", None
+    wanted = expected_grants(alias)
+    if wanted is None:
+        return None, (
+            f"scope {alias}: a scope family this check doesn't know; it has {len(granted)} grant(s) "
+            f"({', '.join(sorted(granted))}), which is all that is checked"
+        )
+    required, one_write = wanted
+    missing = sorted(required - granted)
+    if one_write and not granted & WRITE_METHODS:
+        missing.append("any write method")
+    if missing:
+        return f"scope {alias} lacks {', '.join(missing)} (granted: {', '.join(sorted(granted))})", None
+    return None, None
 
 
 def stored_grants(meta, application_erc):
@@ -124,9 +202,14 @@ def stored_grants(meta, application_erc):
     return grants if registered else None
 
 
-def check_scope_grants(meta, project):
-    """Problems with the scope grants of every OAuth application a project declares (empty list: all granted)."""
-    problems = []
+def scope_report(meta, project):
+    """
+    The scope grants of every OAuth application a project declares, against what each scope's family grants:
+    {"problems": [...], "notices": [...], "repairable": bool}. `repairable` is True when a redeploy can repair every
+    problem (an application that isn't registered, or missing object or REST grants). Raises RuntimeError when the
+    database cannot be read.
+    """
+    problems, notices, repairable = [], [], True
     descriptor = (Path(project) / "client-extension.yaml").read_text(encoding="utf-8")
     for erc, scopes in oauth_applications(descriptor).items():
         grants = stored_grants(meta, erc)
@@ -134,21 +217,24 @@ def check_scope_grants(meta, project):
             problems.append(f"OAuth application '{erc}' is not registered in Liferay")
             continue
         for alias in scopes:
-            granted = grants.get(alias, set())
-            wanted = expected_methods(alias)
-            if not granted:
-                problems.append(f"'{erc}': scope {alias} has no grants")
-                continue
-            if wanted is None:
-                continue
-            missing = sorted(m for m in wanted - {"WRITE"} if m not in granted)
-            if "WRITE" in wanted and not granted & WRITE_METHODS:
-                missing.append("any write method")
-            if missing:
-                problems.append(
-                    f"'{erc}': scope {alias} lacks {', '.join(missing)} (granted: {', '.join(sorted(granted))})"
-                )
-    return problems
+            problem, notice = compare_grants(alias, grants.get(alias, set()))
+            if problem:
+                problems.append(f"'{erc}': {problem}")
+                family = SCOPE_FAMILIES.get(scope_family(alias))
+                repairable = repairable and bool(family and family["repairable"])
+            if notice:
+                notices.append(f"'{erc}': {notice}")
+    return {"problems": problems, "notices": notices, "repairable": repairable}
+
+
+def race_explained(problems):
+    """Whether the start-order race (Liferay registered the application before the API was up) may explain these
+    problems: only object and REST scopes, and applications that aren't registered."""
+    for problem in problems:
+        match = re.search(r"scope (\S+) ", problem)
+        if match and scope_family(match.group(1)) not in ("object", "rest"):
+            return False
+    return True
 
 
 OBJECT_ERC = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -498,6 +584,118 @@ def consistency_problems(project, descriptor_text, lcp):
                 "delete it with its route"
             )
     return problems, warnings
+
+
+# ---- Which source a deployment was built from (#300) -------------------------------------------------------------
+
+#: The file the deploy adds to the built zip: the hash of the project's source. It reaches Liferay's copy
+#: (osgi/client-extensions/<project>.zip), LDM's build folder (client-extensions/<project>/) and, through the
+#: templates' `COPY . /app`, the container (/app/lda-source.sha256).
+SOURCE_HASH_FILE = "lda-source.sha256"
+CONTAINER_HASH_PATH = "/app/" + SOURCE_HASH_FILE
+
+
+def source_hash(project):
+    """SHA-256 over the project's source files (relative path and content), without build output."""
+    project = Path(project)
+    digest = hashlib.sha256()
+    for path in sorted(project.rglob("*")):
+        relative = path.relative_to(project)
+        if not path.is_file() or _SKIPPED_PARTS & set(relative.parts) or relative.name == SOURCE_HASH_FILE:
+            continue
+        digest.update(relative.as_posix().encode("utf-8") + b"\0")
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return digest.hexdigest()
+
+
+def add_source_hash(zip_path, value):
+    """Writes the source hash into a built zip (replacing an older one)."""
+    zip_path = Path(zip_path)
+    with zipfile.ZipFile(zip_path) as archive:
+        if SOURCE_HASH_FILE not in archive.namelist():
+            members = None
+        else:
+            members = [(info, archive.read(info)) for info in archive.infolist() if info.filename != SOURCE_HASH_FILE]
+    if members is not None:
+        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
+            for info, data in members:
+                archive.writestr(info, data)
+    with zipfile.ZipFile(zip_path, "a", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(SOURCE_HASH_FILE, value + "\n")
+
+
+def zip_source_hash(zip_path):
+    """The source hash recorded in a built zip, or None."""
+    try:
+        with zipfile.ZipFile(zip_path) as archive:
+            return archive.read(SOURCE_HASH_FILE).decode("utf-8").strip()
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return None
+
+
+def container_source_hash(service):
+    """The source hash in a running container, '' when the container has none, None when it can't be read."""
+    if _docker("inspect", "--format", "{{.State.Status}}", service) != "running":
+        return None
+    try:
+        result = subprocess.run(
+            ["docker", "exec", service, "cat", CONTAINER_HASH_PATH],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def compare_sources(current, deployed):
+    """
+    (problems, notices) for the project's current source hash against the deployed ones:
+    {"container": hash, '' (none recorded) or None (not running), "ldm": hash or None, "liferay": hash or None}.
+    """
+    recorded = {where: value for where, value in deployed.items() if value}
+    if not recorded:
+        return [], [
+            "no source hash recorded for the deployed build (deployed before LDA recorded one): run the plain deploy "
+            "once so that the check can tell whether it runs the project's current code"
+        ]
+    where_names = {
+        "container": "the running container",
+        "ldm": "LDM's build folder (client-extensions/)",
+        "liferay": "Liferay's copy (osgi/client-extensions/)",
+    }
+    older = [where_names[where] for where, value in recorded.items() if value != current]
+    if deployed.get("container") == "" and recorded:
+        older.insert(0, where_names["container"] + " (built before the source hash was recorded)")
+    if not older:
+        return [], []
+    return [f"{' and '.join(older)} {'hold' if len(older) > 1 else 'holds'} code older than the project's source"], []
+
+
+def code_problems(workspace, ldm_project, project):
+    """
+    (problems, notices): whether the deployed microservice was built from the project's current source. Compares the
+    source hash with the one in the running container, in LDM's build folder and in Liferay's copy of the zip. A
+    code change since the last plain deploy, or a snapshot restore that brought an older build back, shows here.
+    Empty for a project that isn't deployed.
+    """
+    workspace, project = Path(workspace), Path(project)
+    context = workspace / "client-extensions" / project.name
+    liferay_zip = workspace / "osgi" / "client-extensions" / f"{project.name}.zip"
+    try:
+        service_id = json.loads((context / "LCP.json").read_text(encoding="utf-8")).get("id")
+    except (OSError, ValueError):
+        return [], []
+    hash_file = context / SOURCE_HASH_FILE
+    deployed = {
+        "container": container_source_hash(f"{ldm_project}-{service_id}"),
+        "ldm": hash_file.read_text(encoding="utf-8").strip() if hash_file.is_file() else None,
+        "liferay": zip_source_hash(liferay_zip) if liferay_zip.is_file() else None,
+    }
+    return compare_sources(source_hash(project), deployed)
 
 
 # ---- The containers LDM runs -------------------------------------------------------------------------------------
