@@ -79,7 +79,8 @@ def search_description(data):
     so it names no persona or customer that the page does not already show in its title."""
     scenes = len(data["scenes"])
     steps = sum(len(s["steps"]) for s in data["scenes"])
-    title = " ".join(data["title"].split())
+    # The page title is "<demo> · Storyboard" (lda.storyboard.parse); the sentence names the demo once
+    title = re.sub(r"\s*·\s*Storyboard$", "", " ".join(data["title"].split()))
     return (
         f"Presenter storyboard of the Liferay demo {title}. "
         f"It walks through {scenes} scene{'s' if scenes != 1 else ''} in {steps} click-by-click "

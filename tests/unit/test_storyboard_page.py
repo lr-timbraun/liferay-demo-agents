@@ -35,8 +35,8 @@ def test_both_pages_carry_the_search_meta_after_the_title(tmp_path):
     for html in build(tmp_path):
         match = META.search(html)
         assert match, "no claude:search meta right after <title>"
-        assert match.group(1).startswith("Presenter storyboard of the Liferay demo ")
-        assert "2 scenes" in match.group(1)
+        assert match.group(1).startswith("Presenter storyboard of the Liferay demo Acme Industries Claims. ")
+        assert "2 scenes in 5 click-by-click steps" in match.group(1)
 
 
 def test_rebuild_keeps_the_search_meta(tmp_path):
