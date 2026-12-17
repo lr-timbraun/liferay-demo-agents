@@ -111,6 +111,7 @@ Add each new property to `ATTRIBUTES`. Attribute values are strings: convert num
 - **Writes:** POST, PATCH or DELETE with `Liferay.Util.fetch` and a JSON body with `Content-Type: application/json`. Afterwards, update the list from the response instead of reloading the page.
 - **Widgets talking to each other:** `Liferay.fire('<event>', payload)` and `Liferay.on('<event>', handler)`. Remove the handler with `Liferay.detach` on unmount.
 - **A microservice:** `OAuth2Client` (OAUTH2_GUIDE.md).
+- **Commerce (add to cart, checkout, a one-step purchase):** copy `templates/commerce/commerce.js` into `src/` and follow [COMMERCE_CART_RECIPE.md](COMMERCE_CART_RECIPE.md). A buyer cannot read the channel list or a channel by ERC; the channel and account come from `Liferay.CommerceContext`.
 
 ## Texts and languages
 

@@ -13,6 +13,7 @@ A custom element is a React app in `liferay/client-extensions/<name>/` that Life
 Before writing any code, read:
 - **[references/CUSTOM_ELEMENT_GUIDE.md](references/CUSTOM_ELEMENT_GUIDE.md)**: workflow, project layout, `client-extension.yaml`, the esbuild build with Liferay's React, the element wrapper, API calls, texts, styling, and what the check covers.
 - The api-usage skill's **[API_USAGE_GUIDE.md](../api-usage/references/API_USAGE_GUIDE.md)** and **[OAUTH2_GUIDE.md](../api-usage/references/OAUTH2_GUIDE.md)**, whenever the element calls an API (finding one entry, uploading documents, authentication). An element that creates entries or uploads files follows its [Identifiers Created at Run Time](../api-usage/references/API_USAGE_GUIDE.md#7-identifiers-created-at-run-time): a unique file name and title per upload, no ERC derived from user input. Liferay's own APIs use `Liferay.Util.fetch` (session and CSRF token, no OAuth application). A microservice is called with `OAuth2Client` and the microservice's user agent application.
+- **[references/COMMERCE_CART_RECIPE.md](references/COMMERCE_CART_RECIPE.md)**, whenever the element sells (products with the account's prices, cart, checkout, payment): it comes with the tested module `templates/commerce/commerce.js`.
 
 ## Workflow
 
@@ -29,4 +30,5 @@ Never build or deploy by hand: no Gradle, npm or `ldm deploy` calls, and no copi
 - Script: `scripts/deploy_custom_element.py` (`--new`, `--check`, `--dry-run`)
 - Guide: `references/CUSTOM_ELEMENT_GUIDE.md`
 - Template: `templates/react-custom-element/`
+- Commerce module: `templates/commerce/commerce.js` ([references/COMMERCE_CART_RECIPE.md](references/COMMERCE_CART_RECIPE.md))
 - Liferay's samples: [liferay-sample-custom-element-2](https://github.com/liferay/liferay-portal/tree/master/workspaces/liferay-sample-workspace/client-extensions/liferay-sample-custom-element-2) (esbuild, OAuth2Client), [liferay-sample-custom-element-6](https://github.com/liferay/liferay-portal/tree/master/workspaces/liferay-sample-workspace/client-extensions/liferay-sample-custom-element-6) (properties)
