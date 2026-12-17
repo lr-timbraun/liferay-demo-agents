@@ -11,8 +11,11 @@ Sources: Liferay's source (`oauth2-provider-service` and `oauth2-provider-web`, 
 | Custom element → Liferay's own APIs | `Liferay.Util.fetch`: the user's session and CSRF token | None |
 | Custom element → microservice | `OAuth2Client` from `@liferay/oauth2-provider-web/client`: a token for the signed-in user | `oAuthApplicationUserAgent` |
 | Liferay → microservice (object action, workflow action, validation, notification) | Liferay sends a token: the triggering user's for object actions, the task's current assignee's for workflow actions (when that is a user), `default-service-account`'s for validation rules (the liferay-microservices skill's guide, "Whose token it is") | `oAuthApplicationUserAgent` |
-| Microservice → Liferay, during a call | The caller's token, passed on unchanged: Liferay sees the same user | (the caller's) |
-| Microservice → Liferay, with no caller (scheduled or background job) | Client credentials, as a service user | `oAuthApplicationHeadlessServer` |
+| Microservice → Liferay, a step the caller may do | The caller's token, passed on unchanged: Liferay sees the same user | (the caller's) |
+| Microservice → Liferay, a privileged step the caller may trigger but not do | The service's own token (client credentials, as its service user), after the service checked that the caller may trigger the step | `oAuthApplicationHeadlessServer` |
+| Microservice → Liferay, with no caller (scheduled or background job) | Client credentials, as the service user | `oAuthApplicationHeadlessServer` |
+
+Which of the first two a step uses is the decision rule in the liferay-microservices skill's MICROSERVICE_GUIDE.md, "Whose token for which step".
 
 OAuth applications are declared in the **microservice's** project, next to the service that receives the tokens. A custom element that calls the service uses the service's application by its ERC: one application serves both the browser and Liferay. `customElement` has no OAuth property: `oAuth2ApplicationExternalReferenceCode` belongs to `objectAction`, `workflowAction`, `objectValidationRule` and `notificationType`. <!-- skill-rule api-usage.microservice-user-agent-app -->
 
@@ -117,23 +120,28 @@ To call Liferay back, pass the caller's token on. Liferay applies that user's pe
 
 ## Headless server application (`oAuthApplicationHeadlessServer`)
 
-For jobs with no caller, such as scheduled tasks:
+For privileged steps that a caller triggers but may not do, and for jobs with no caller, such as scheduled tasks. It goes into the microservice's project next to the user agent application:
 
 ```yaml
-acme-claims-jobs-oahs:
+acme-claims-actions-oahs:
     .serviceAddress: localhost:8000
     .serviceScheme: http
-    name: ACME Claims Jobs
+    name: ACME Claims Service
     scopes:
-        -   c_claim.everything
+        -   Liferay.Headless.Admin.Site.everything
     type: oAuthApplicationHeadlessServer
-    userAccountScreenName: claims-robot
+    userAccountScreenName: claims-service
 ```
 
 - It uses the client credentials grant with a secret: POST `grant_type=client_credentials`, the client ID and the secret to `/o/oauth2/token`. Tokens last about 10 minutes.
 - **It runs as one user:** `userAccountScreenName` or `userAccountEmailAddress`. Without them it runs as `default-service-account`, an administrator. Name a dedicated user with only the roles the job needs. Liferay resolves the user when it first creates the application.
 - The client ID and secret are published in the routes (below), never written into the project. They change when the application is created again.
-- **Spring Boot:** `LiferayOAuth2AccessTokenManager.getAuthorization("<erc>")` returns `Bearer <token>` and refreshes it.
+- **List it after the user agent application** in `LCP.json`'s `env.LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES` (`<project>-oaua,<project>-oahs`). Spring Boot also lists both in `liferay.oauth.application.external.reference.codes` and names it in `liferay.service.application.external.reference.code`. `--check` of the liferay-microservices skill reports a list that doesn't match `client-extension.yaml`.
+- **Adding it to a deployed microservice needs `ldm stop` and `ldm run`.** LDM gives `LCP.json`'s `env` to the container only at `ldm run`; until then the service doesn't know the new application. The deploy script stops with exit code 2 and says so.
+- **Python:** the template's `liferay.service_client()` returns a client with this token. It reads the client ID and secret from the routes, caches the token until a minute before it expires, and fetches a new one when the client ID changes.
+- **Spring Boot:** the template's `ServiceAccess.serviceAuthorization()` returns `Bearer <token>` through Liferay's `LiferayOAuth2AccessTokenManager`, which refreshes it. The library then also accepts this application's tokens on the service's routes; the Python template accepts only the user agent application's.
+
+Checked on Liferay 2026.Q4.3 with both templates: the service token acted as its `userAccountScreenName` user and read an admin-only API.
 
 ## Scopes
 
@@ -145,7 +153,22 @@ A scope grants an API's methods to the application; the user's own permissions s
   - `Liferay.Headless.Object.everything` doesn't cover `/o/c/*`.
 - **Object definitions:** `Liferay.Object.Admin.REST.everything`.
 - **Headless APIs:** `Liferay.Headless.<Name>.everything`, `.everything.read` or `.everything.write`, e.g. `Liferay.Headless.Admin.Workflow.everything`, `Liferay.Headless.Admin.User.everything.read`, `Liferay.Headless.Delivery.everything.read`.
+- **JSON web services** (`/api/jsonws/...`): `liferay-json-web-services.everything.read` and `liferay-json-web-services.everything.write`, or `liferay-json-web-services.everything` for both. Use them only for a call that has no headless API (for example adding a user group to a site), and say so in a comment next to the call. <!-- skill-rule api-usage.jsonws-only-without-headless -->
 - An unknown scope name is silently left out. Ask only for what the service calls.
+
+What Liferay stores for each scope family, which the deploy script, `--verify` and the preflight compare (checked on Liferay 2026.Q4.3):
+
+| Family | Scope | Grants stored |
+|---|---|---|
+| Objects | `c_<name>.everything` | GET, POST, PUT, PATCH, DELETE |
+| | `.everything.read` / `.everything.write` | GET / POST, PUT, PATCH, DELETE |
+| REST applications | `Liferay.<Name>.everything` | the methods the application has (at least GET and one write method; `Liferay.Segments.Asah.REST` has no PUT or PATCH) |
+| | `.everything.read` / `.everything.write` | GET / its write methods |
+| JSON web services | `liferay-json-web-services.everything.read` | `everything.read`, `everything.read.documents.download`, `everything.read.userprofile` |
+| | `liferay-json-web-services.everything.write` | `everything.write` |
+| | `liferay-json-web-services.everything` | `everything` and all of the above |
+
+A scope of another family (for example `analytics.read`) passes the check with at least one grant, and the output says that the check doesn't know its family.
 
 ## The routes Liferay writes
 
@@ -163,8 +186,8 @@ Read them on each call or watch them: Liferay rewrites them when the extension i
 
 ## Scope grants after a Liferay start
 
-When Liferay starts, it registers every OAuth application again. If that happens before an object's REST API is up, the application keeps only some of that object's methods, for example GET without PATCH.
+When Liferay starts, it registers every OAuth application again. If that happens before an object's or a REST application's API is up, the application keeps only some of its methods, for example GET without PATCH.
 
 - **Symptom:** every call that writes the object fails with 403 while Liferay reports healthy. A custom element's reads may still work.
-- **Check and repair:** `deploy_microservice.py <project> --verify` in the liferay-microservices skill compares the stored grants with `client-extension.yaml`. When grants are missing, it redeploys the extension and waits until they are back. Run it after every Liferay start.
+- **Check and repair:** `deploy_microservice.py <project> --verify` in the liferay-microservices skill compares the stored grants with what each scope's family grants (the table above). When object or REST grants are missing, it redeploys the extension and waits until they are back. Grants of another family can't go missing this way, so it doesn't redeploy for them; it tells you to check the scope names. When a redeploy doesn't bring the grants back, it says so: the start order is then not the cause. Run it after every Liferay start.
 - **Never treat a 403 as "no permission, skip".** Let the call fail and log the method, path and status, so the missing grant shows.

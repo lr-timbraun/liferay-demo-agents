@@ -219,6 +219,7 @@ def scope_report(meta, project):
         for alias in scopes:
             problem, notice = compare_grants(alias, grants.get(alias, set()))
             if problem:
+                # builder-only: scope grants are the instance's state, not a spec choice
                 problems.append(f"'{erc}': {problem}")
                 family = SCOPE_FAMILIES.get(scope_family(alias))
                 repairable = repairable and bool(family and family["repairable"])
@@ -483,6 +484,7 @@ def consistency_problems(project, descriptor_text, lcp):
         wanted = ",".join([application, *servers])
         listed = env.get("LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES")
         if listed != wanted:
+            # builder-only: names the project's files must repeat, not a spec choice
             problems.append(
                 f"LCP.json env.LIFERAY_OAUTH_APPLICATION_EXTERNAL_REFERENCE_CODES is '{listed}', expected '{wanted}' "
                 "(the oAuthApplicationUserAgent of client-extension.yaml first, then each oAuthApplicationHeadlessServer)"
@@ -490,17 +492,20 @@ def consistency_problems(project, descriptor_text, lcp):
         if spring:
             codes = properties.get("liferay.oauth.application.external.reference.codes")
             if sorted((codes or "").split(",")) != sorted(wanted.split(",")):
+                # builder-only: names the project's files must repeat, not a spec choice
                 problems.append(
                     f"application-default.properties liferay.oauth.application.external.reference.codes is '{codes}', "
                     f"expected '{wanted}' (the OAuth applications in client-extension.yaml)"
                 )
             service = properties.get("liferay.service.application.external.reference.code", "")
             if servers and service not in servers:
+                # builder-only: names the project's files must repeat, not a spec choice
                 problems.append(
                     f"application-default.properties liferay.service.application.external.reference.code is "
                     f"'{service}', expected one of {servers} (ServiceAccess takes the service's token from it)"
                 )
             elif service and service not in servers:
+                # builder-only: names the project's files must repeat, not a spec choice
                 problems.append(
                     f"application-default.properties liferay.service.application.external.reference.code names "
                     f"'{service}', which is not an oAuthApplicationHeadlessServer in client-extension.yaml"
@@ -810,6 +815,7 @@ def container_problems(workspace, ldm_project, project):
             lcp = {}
         drift = env_drift(compose_file.read_text(encoding="utf-8"), service, lcp)
         if drift:
+            # builder-only: LDM's state, not a spec choice
             problems.append(
                 f"LCP.json env {', '.join(drift)} changed since LDM's last `ldm run`, which alone gives it to the "
                 "container: run `ldm stop` and `ldm run`"

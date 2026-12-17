@@ -50,13 +50,15 @@ Spring Boot: `client-extension.yaml` (assembles `fromTask: bootJar`), `build.gra
   - `name` and `scopes`. Scopes name the APIs the service calls back:
     - a custom object: `c_<objectname>.everything` in lowercase, e.g. `c_claim.everything` for `C_Claim` (the object's REST scope; `C_Claim.everything` grants nothing);
     - workflow transitions: `Liferay.Headless.Admin.Workflow.everything`;
-    - other headless APIs: `Liferay.Headless.<Name>.everything`, e.g. `Liferay.Headless.Admin.User.everything`.
+    - other headless APIs: `Liferay.Headless.<Name>.everything`, e.g. `Liferay.Headless.Admin.User.everything`;
+    - a call without a headless API (JSON web services): `liferay-json-web-services.everything.read` and `.everything.write`. Only then; the api-usage skill's OAUTH2_GUIDE.md, "Scopes", lists what each scope grants.
   - Optional: `description`, `homePageURL` (default: the service address), `privacyPolicyURL`.
 - **`objectAction`:**
   - `name`, `oAuth2ApplicationExternalReferenceCode` (the application's ERC), `resourcePath` (the route);
   - `allowedObjectDefinitionNames`: the objects it may be wired to, as `C_<ObjectName>` (`C_Claim`). Liferay then offers it only on those objects, so it can't end up on the wrong one. Set it, and spell the name exactly as the object's internal name (`C_` plus the name, case-sensitive).
 - **`workflowAction`:** `name`, `oAuth2ApplicationExternalReferenceCode` and `resourcePath`. A workflow uses it in a task action: `<script-language>function#<workflowAction ERC></script-language>` with an empty `<script>`, usually `onEntry`.
 - **`objectValidationRule`:** the same keys as `objectAction`, including `allowedObjectDefinitionNames`. See [Validation rules](#validation-rules).
+- **`oAuthApplicationHeadlessServer`** (optional, `<project>-oahs`): the service's own token for privileged steps. See [Whose token for which step](#whose-token-for-which-step).
 
 The OAuth rules (application properties, token checks, scope names, routes, calls from custom elements) are in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md). A service that creates entries or uploads documents in Liferay gives each one identifiers that cannot collide: the api-usage skill's [API_USAGE_GUIDE.md](../../api-usage/references/API_USAGE_GUIDE.md#7-identifiers-created-at-run-time), "Identifiers Created at Run Time" (a generated id in file names, ERCs never derived from user input). Users other than admins who call the service from a custom element need a regular role with `VIEW` and `CREATE_TOKEN` on OAuth2 applications ("Who can get a token" there); object and workflow actions need nothing.
 
@@ -87,6 +89,58 @@ The token decides whose permissions the call back has. <!-- skill-rule liferay-m
 Liferay's `FunctionActionExecutorImpl` (in `portal-workflow-kaleo-runtime-impl`) takes the first entry of the task's assignee list as it stands when the action runs.
 
 For a workflow action that takes a transition, assign the task to `<assignments><user/></assignments>`. Liferay then assigns the creator of the entry, and the transition runs as that user. With a role assignment the token belongs to `default-service-account`, and taking the transition fails with 403. <!-- skill-rule liferay-microservices.workflow-user-assignment -->
+
+## Whose token for which step
+
+The token Liferay sends belongs to the persona who triggered the call. Decide per step of the handler: <!-- skill-rule liferay-microservices.token-per-step -->
+
+- **A step the persona may do in the storyline** (update their own claim, take the transition of their task): call Liferay with the **caller's token**. Liferay then applies the persona's permissions, and the audit trail names them.
+- **A privileged step that the persona triggers but may not do** (create a site from a site template, link a workflow, add a user group to a site, read workflow definitions): call Liferay with the **service's own token**, from a headless server application whose service user has only the roles those steps need. Before the step, the service checks that the caller may trigger it, for example by a role of the caller, and refuses otherwise. Never give the persona's role the privileged permissions instead: some can't be given at all (workflow definitions are only for the Administrator role or the regular role CMS Administrator; any other user gets 404 from the whole workflow definitions API).
+
+How both templates do it:
+
+```python
+# Python (liferay.py)
+token, claims, portal = liferay.verify(request)          # the caller's client
+if "Claims Manager" not in liferay.caller_roles(portal):  # read with the caller's token
+    raise HTTPException(403, "only claims managers may open a claims site")
+service = liferay.service_client()                       # the service's own token
+service.post("/o/headless-admin-site/v1.0/sites", {...})
+```
+
+```java
+// Spring Boot (ServiceAccess)
+if (!_serviceAccess.callerRoles(jwt).contains("Claims Manager")) {
+	return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+}
+post(_serviceAccess.serviceAuthorization(), body, URI.create("/o/headless-admin-site/v1.0/sites"));
+```
+
+- **`caller_roles` / `callerRoles`** reads `GET /o/headless-admin-user/v1.0/my-user-account` with the caller's token: add `Liferay.Headless.Admin.User.everything.read` to the user agent application's scopes.
+- **The service user** is the headless server application's `userAccountScreenName`. Name a dedicated user (in the users file) with only the roles the privileged steps need; without one the token acts as `default-service-account`, an administrator, and `--check` warns. Give it the Administrator role only for a step that needs it, such as workflow definitions.
+- **Declare the application** as in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md), "Headless server application": `<project>-oahs`, listed after `<project>-oaua` in `LCP.json` (and for Spring Boot in `application-default.properties`, with `liferay.service.application.external.reference.code`). Adding it to a deployed microservice needs `ldm stop` and `ldm run` once; the deploy script stops with exit code 2 and says so.
+- **Object actions** run their work on the worker pool ([Callback rules](#callback-rules)): check the caller's roles in the route, before `run_later`, and log a refusal, because Liferay doesn't show the action's answer.
+
+Checked on Liferay 2026.Q4.3 with both templates.
+
+## Background tasks
+
+Some calls answer at once and do their work in a background task. A step that starts one checks the task's result before the service reports success: the call's 200 only means that the task was queued. <!-- skill-rule liferay-microservices.background-task-check -->
+
+- **A site from a site template** (`POST /o/headless-admin-site/v1.0/sites` with `templateType: site-template` and `templateKey`, the site template's id) answers 200 with an empty site. Liferay copies the template's pages in a background task (`LayoutSetPrototypeMergeBackgroundTaskExecutor`) that runs as the creating user. Check: read the new site's pages (`GET /o/headless-admin-site/v1.0/sites/<site ERC>/site-pages`) every few seconds until the template's pages are there; after 60 seconds, fail and say that the merge didn't finish (Liferay's log names the cause). Checked on Liferay 2026.Q4.3: as an administrator the page was there after 10 seconds. As a user whose role may only add sites, the site stayed empty, and the task failed with `User ... must have PERMISSIONS permission for com.liferay.portal.kernel.model.Layout`. So create such a site with the service's token.
+- **Imports and other batch work:** check the result the same way, by reading what the task should have created.
+
+## Verified calls for backend actions
+
+Calls a backend action often needs, checked on Liferay 2026.Q4.3 as an administrator:
+
+| What | Call |
+|---|---|
+| Connect a Space or design library to a site | `PUT /o/headless-asset-library/v1.0/asset-libraries/<library ERC>/connected-sites/<site ERC>` with `{"searchable": true}` |
+| Link a workflow to a CMS content structure in a Space | `POST /o/headless-admin-workflow/v1.0/workflow-definitions/by-external-reference-code/<definition ERC>/workflow-definition-links` with `className` (`com.liferay.object.model.ObjectDefinition#<structure ERC>`), `groupExternalReferenceCode` (the Space) and `externalReferenceCode` (the link's). `PUT /o/headless-admin-workflow/v1.0/workflow-definition-links/by-external-reference-code/<link ERC>` creates or updates it. Administrator role or CMS Administrator only. |
+| Site languages | `PUT /o/headless-admin-site/v1.0/sites/<site ERC>` with `inheritLocales: false`, `locales` and `defaultLanguageId` (with the site's other fields) |
+| A site's Style Book from a design library | set per page, not on the site: the page's `settings.styleBookItemExternalReference` with `{"externalReferenceCode": <style book ERC>, "scope": {"externalReferenceCode": <library ERC>, "type": "AssetLibrary"}}` (the page-creation skill writes it) |
+| Add a user group to a site | no headless API: `POST /api/jsonws/usergroup/add-group-user-groups?groupId=<site id>&userGroupIds=<user group id>`, with the JSON web services scopes |
 
 ## What Liferay does with your answer
 
@@ -248,16 +302,16 @@ python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<pro
 ```
 
 Run from the LDM project root. The script:
-1. sets the addresses in the built zip; `client-extension.yaml` stays unchanged:
+1. sets the addresses in the built zip, and records the hash of the project's source in it (`lda-source.sha256`), which reaches Liferay's copy, LDM's build folder and the container; `client-extension.yaml` stays unchanged:
    - the OAuth application gets the service's public LDM route, `https://<LCP id>.<LDM host>`, where browsers (custom elements) call it;
    - each action's `resourcePath` becomes the absolute URL of the service's container on LDM's network, `http://<ldm project>-<LCP id>:<port><path>`. Inside Liferay's container the public host resolves to Liferay itself, and Liferay calls an absolute `resourcePath` as it is.
 
    LDM 2.27.4 sets these addresses itself only partly, so the script always sets both, and LDM leaves values that are already right alone (see [LDM workarounds](#ldm-workarounds));
 2. builds the project with Gradle and hands the zip to Liferay and LDM; for Java it adds the public certificate of LDM's local certificate authority to the image, because LDM's https certificates are self-signed;
-3. on the **first** deployment of a project, stops with exit code 2: LDM has to add the container, which needs `ldm stop` and `ldm run` in the LDM project (the user approves an administrator prompt for the hosts entry); then run the script again;
-4. rebuilds the container, waits until it is healthy and Liferay has registered the application with the new address;
+3. on the **first** deployment of a project, and when `LCP.json`'s `env` changed since the last `ldm run` (for example a new OAuth application in the list), stops with exit code 2: LDM adds the container and gives it `LCP.json`'s `env` only at `ldm run`, which needs `ldm stop` and `ldm run` in the LDM project (the user approves an administrator prompt for the hosts entry); then run the script again;
+4. rebuilds the container, checks that it runs the new build (its source hash), and waits until it is healthy and Liferay has registered the application with the new address;
 5. creates or updates the object actions in `object-actions.json` (`object` ERC, camelCase `name`, `label`, `trigger`, `action` = objectAction ERC, optional `condition` expression) and the validation rules in `object-validation-rules.json` (see [Validation rules](#validation-rules));
-6. checks that Liferay's container reaches the service and that the OAuth application holds every scope `client-extension.yaml` asks for;
+6. checks that Liferay's container reaches the service and that each OAuth application holds every scope `client-extension.yaml` asks for, as that scope's family grants it;
 7. ends with `deployed and verified` and prints the `function#...` value of each workflow action.
 
 It also works around LDM bugs, each tracked in an LDA issue until LDM fixes it (see [LDM workarounds](#ldm-workarounds)).
@@ -270,7 +324,9 @@ Liferay marks an object action as successful even when the service was unreachab
 python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --verify
 ```
 
-This is the scope grant race described in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md). When Liferay starts, it registers each client extension's OAuth application again. If that runs before an object's REST application is up, the application keeps only some of that object's methods (for example GET without PATCH): every action that writes the object then fails with 403, while Liferay reports healthy. `--verify` builds nothing: it checks that Liferay reaches the service and that every scope is granted, and when grants are missing it redeploys the zip and waits until they are back. It repairs the routes and restarts a stale container only after that, because the redeploy makes Liferay write the routes again, and checks reachability last. The preflight (run by `/lda:resume`) lists projects that need it. Entries saved while the service was unreachable stay pending at their workflow action node; saving them again does not restart them.
+**`--verify` builds nothing, so a code change always needs the plain deploy** (the command without `--verify`). `--verify` repairs grants, routes and the container after a Liferay start. It first checks that the deployed build is the project's current source: the source hash in the running container, in LDM's build folder and in Liferay's copy of the zip must match the project's. A changed `app.py` or Java class, or a snapshot restore that brought an older build back, fails here with the plain deploy as the fix; `--verify` never redeploys an older zip without saying so.
+
+Then the scope grant race described in the api-usage skill's [OAUTH2_GUIDE.md](../../api-usage/references/OAUTH2_GUIDE.md). When Liferay starts, it registers each client extension's OAuth application again. If that runs before an object's or a REST application's API is up, the application keeps only some of its methods (for example GET without PATCH): every action that writes the object then fails with 403, while Liferay reports healthy. `--verify` checks that Liferay reaches the service and that every scope is granted as its family grants it. When object or REST grants are missing, it redeploys the zip and waits until they are back; it doesn't redeploy for other families, and says when a redeploy didn't help. It repairs the routes and restarts a stale container only after that, because the redeploy makes Liferay write the routes again, and checks reachability last. The preflight (run by `/lda:resume`) lists projects that need it. Entries saved while the service was unreachable stay pending at their workflow action node; saving them again does not restart them.
 
 `--verify` also repairs the routes LDM breaks on Liferay 2026.Q4 and restarts the service when its container stopped or started before its routes changed (see [LDM workarounds](#ldm-workarounds)). After `ldm run` this concerns every Spring Boot microservice of the LDM project, not only the one just deployed: the preflight checks each microservice's container (stopped, unhealthy, `:8080` in the routes, a Spring Boot service started before its routes changed) and names the `--verify` command for each one that needs it.
 

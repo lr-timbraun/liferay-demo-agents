@@ -333,6 +333,7 @@ def verify(project, lcp):
         print(f"info  {notice}")
     for problem in stale:
         print(f"FAIL  {problem}")
+        # builder-only: the deployment's state, not a spec choice
         problems.append(
             f"{problem}: --verify builds nothing; run this script without --verify (a code change always needs the "
             "plain deploy)"
@@ -700,6 +701,7 @@ def main():
         fail(f"container {service} is '{health or 'missing'}'. Its log:\n{docker('logs', '--tail', '40', service)}")
     running = container_source_hash(service)
     if running != current:
+        # builder-only: the deployment's state, not a spec choice
         fail(
             f"container {service} does not run the new build (source hash {running or 'missing'}, expected "
             f"{current[:12]}...): `ldm deploy --rebuild` kept the old image; check `docker images` and the LDM output"
@@ -800,6 +802,7 @@ def main():
     report = grant_report(meta, project)
     missing = report["problems"]
     if missing:
+        # builder-only: the deployment's state, not a spec choice
         fail(
             "the OAuth application lacks scope grants:\n  - "
             + "\n  - ".join(missing)
