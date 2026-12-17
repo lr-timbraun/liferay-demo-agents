@@ -14,6 +14,8 @@
     "name": "Everflow Partner Portal",
     "site": "EVERFLOW_SITE",
     "currency": "EUR",
+    "productDisplayPage": "everflow-product",
+    "categoryDisplayPage": "everflow-category",
     "paymentMethods": [
       {
         "engine": "money-order",
@@ -48,7 +50,7 @@
       }
     }
   ],
-  "categorySpace": "EVERFLOW_PRODUCT_INFO",
+  "categoryVocabulary": "EVERFLOW_PRODUCT_CATEGORIES",
   "specificationGroups": [
     {
       "erc": "EVF_SPEC_GROUP_PERF",

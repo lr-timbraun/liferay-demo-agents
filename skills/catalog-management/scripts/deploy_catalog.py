@@ -133,7 +133,7 @@ class Validator:
                 "catalog",
                 "channel",
                 "taxCategories",
-                "categorySpace",
+                "categoryVocabulary",
                 "specificationGroups",
                 "specifications",
                 "options",
@@ -166,17 +166,23 @@ class Validator:
                 )
         channel = d.get("channel")
         if channel is not None and self.keys(
-            channel, {"erc", "name", "site", "currency", "paymentMethods", "productDisplayPage"}, "channel"
+            channel,
+            {"erc", "name", "site", "currency", "paymentMethods", "productDisplayPage", "categoryDisplayPage"},
+            "channel",
         ):
             self.erc(channel.get("erc"), "channel.erc")
             self.erc(channel.get("site"), "channel.site")
             if not isinstance(channel.get("name"), str):
                 p.add("channel.name", "is required")
-            page = channel.get("productDisplayPage")
-            if page is not None and not (isinstance(page, str) and re.match(r"^[A-Za-z0-9_-]+$", page)):
+            for key in ("productDisplayPage", "categoryDisplayPage"):
+                page = channel.get(key)
+                if page is not None and not (isinstance(page, str) and re.match(r"^[A-Za-z0-9_-]+$", page)):
+                    p.add(f"channel.{key}", "must be the ERC of a content page of the channel's site")  # builder-only
+            if channel.get("categoryDisplayPage") and not d.get("categoryVocabulary"):
                 p.add(
-                    "channel.productDisplayPage", "must be the ERC of a content page of the channel's site"
-                )  # builder-only
+                    "channel.categoryDisplayPage",
+                    "[catalog-management.category-vocabulary] category pages open only for product categories: add 'categoryVocabulary'",
+                )
             engines = set()
             for i, method in enumerate(channel.get("paymentMethods") or []):
                 w = f"channel.paymentMethods[{i}]"
@@ -201,8 +207,8 @@ class Validator:
                 self.text(tax.get("name"), f"{w}.name")
                 self.text(tax.get("description"), f"{w}.description", required=False)
                 tax_categories.add(tax.get("erc"))
-        if d.get("categorySpace") is not None:
-            self.erc(d["categorySpace"], "categorySpace")
+        if d.get("categoryVocabulary") is not None:
+            self.erc(d["categoryVocabulary"], "categoryVocabulary")
 
         group_keys = set()
         for i, group in enumerate(d.get("specificationGroups") or []):
@@ -304,10 +310,10 @@ class Validator:
                 p.add(f"{w}.type", f"[catalog-management.product-types] must be one of {PRODUCT_TYPES}")
             if product.get("status", "published") not in ("published", "draft"):
                 p.add(f"{w}.status", "[catalog-management.product-status] must be 'published' or 'draft'")
-            if product.get("categories") and d.get("categorySpace") is None:
+            if product.get("categories") and d.get("categoryVocabulary") is None:
                 p.add(
                     f"{w}.categories",
-                    "[catalog-management.category-space] need 'categorySpace': the Space whose taxonomy holds the categories",
+                    "[catalog-management.category-vocabulary] need 'categoryVocabulary': the product categories vocabulary (categories.json) that holds the categories",
                 )
             for key, value in (product.get("specifications") or {}).items():
                 if key not in spec_keys:
@@ -687,10 +693,21 @@ class Deployer:
                 self.call(
                     "POST",
                     f"{CHANNEL}/channels/by-externalReferenceCode/{quote(ch['erc'])}/default-product-display-page",
-                    {"pageUuid": self.page_uuid(ch)},
+                    {"pageUuid": self.page_uuid(ch, "productDisplayPage")},
                     f"setting the product display page of channel '{ch['erc']}'",
                 )
                 print(f"Products of channel '{ch['erc']}' open on page '{ch['productDisplayPage']}'.")
+            if ch.get("categoryDisplayPage"):
+                self.call(
+                    "POST",
+                    f"{CHANNEL}/channels/by-externalReferenceCode/{quote(ch['erc'])}/default-category-display-pages",
+                    {"pageUuid": self.page_uuid(ch, "categoryDisplayPage")},
+                    f"setting the category display page of channel '{ch['erc']}'",
+                )
+                count = self.deploy_category_display_pages(ch)
+                print(
+                    f"Product categories of channel '{ch['erc']}' open on page '{ch['categoryDisplayPage']}' ({count} categories assigned)."
+                )
 
         self.tax_category_ids = {}
         for tax in d.get("taxCategories") or []:
@@ -802,15 +819,61 @@ class Deployer:
         except commerce.CommerceError as error:
             sys.exit(f"Error: {error}")  # builder-only
 
-    def page_uuid(self, channel):
+    def page_uuid(self, channel, key):
         status, page = self.liferay.get(
-            f"/o/headless-admin-site/v1.0/sites/{quote(channel['site'])}/site-pages/{quote(channel['productDisplayPage'])}"
+            f"/o/headless-admin-site/v1.0/sites/{quote(channel['site'])}/site-pages/{quote(channel[key])}"
         )
         if status != 200 or not isinstance(page, dict) or not page.get("uuid"):
             sys.exit(
-                f"Error: [catalog-management.display-page-first] page '{channel['productDisplayPage']}' does not exist in site '{channel['site']}'; deploy it (page-creation skill) before the catalog."
+                f"Error: [catalog-management.display-page-first] page '{channel[key]}' does not exist in site '{channel['site']}'; deploy it (page-creation skill) before the catalog."
             )
         return page["uuid"]
+
+    # The channel's default category page alone is not enough: a site with a default display page template
+    # for categories (any CMS vocabulary) takes /g/<category> URLs over and they end in 404. A page assigned
+    # to the category itself wins over both, so every category of the vocabulary gets one; the default stays
+    # for categories added later.
+    def vocabulary_categories(self):
+        status, data = self.liferay.get(
+            f"{TAXONOMY}/taxonomy-vocabularies/{self.vocabulary_id()}/taxonomy-categories?flatten=true&pageSize=500"
+        )
+        if status != 200:
+            sys.exit(
+                f"Error: reading the product categories failed (HTTP {status}): {error_text(data)}"
+            )  # builder-only
+        return [int(item["id"]) for item in data.get("items") or []]
+
+    def category_display_pages(self, channel):
+        status, data = self.liferay.get(
+            f"{CHANNEL}/channels/by-externalReferenceCode/{quote(channel['erc'])}/category-display-pages?pageSize=500"
+        )
+        if status != 200:
+            sys.exit(  # builder-only
+                f"Error: reading the category display pages of channel '{channel['erc']}' failed (HTTP {status}): {error_text(data)}"
+            )
+        return {int(item["categoryId"]): item for item in data.get("items") or [] if item.get("categoryId")}
+
+    def deploy_category_display_pages(self, channel):
+        uuid = self.page_uuid(channel, "categoryDisplayPage")
+        present = self.category_display_pages(channel)
+        categories = self.vocabulary_categories()
+        for category_id in categories:
+            item = present.get(category_id)
+            if item is None:
+                self.call(
+                    "POST",
+                    f"{CHANNEL}/channels/by-externalReferenceCode/{quote(channel['erc'])}/category-display-pages",
+                    {"categoryId": category_id, "pageUuid": uuid},
+                    f"assigning the category page to category {category_id}",
+                )
+            elif item.get("pageUuid") != uuid:
+                self.call(
+                    "PATCH",
+                    f"{CHANNEL}/category-display-pages/{item['id']}",
+                    {"pageUuid": uuid},
+                    f"assigning the category page to category {category_id}",
+                )
+        return len(categories)
 
     def payment_methods(self, group_id):
         try:
@@ -837,15 +900,32 @@ class Deployer:
             items = [x for x in (data or {}).get("items", []) if x.get("catalogId") == self.catalog_id]
         return [x for x in items if x.get("catalogBasePriceList")]
 
-    def category(self, erc):
-        if erc not in self.category_ids:
-            space = self.data["categorySpace"]
+    def vocabulary_id(self):
+        """The id of the product categories vocabulary (categoryVocabulary) in the Global site."""
+        if getattr(self, "_vocabulary_id", None) is None:
+            vocabulary = self.data["categoryVocabulary"]
+            status, site = self.liferay.get("/o/headless-admin-user/v1.0/sites/by-friendly-url-path/global")
+            if status != 200:
+                sys.exit(f"Error: the Global site cannot be read (HTTP {status}): {error_text(site)}")  # builder-only
             status, data = self.liferay.get(
-                f"{TAXONOMY}/sites/{quote(space)}/taxonomy-categories/by-external-reference-code/{quote(erc)}"
+                f"{TAXONOMY}/sites/{site['id']}/taxonomy-vocabularies/by-external-reference-code/{quote(vocabulary)}"
             )
             if status != 200:
                 sys.exit(
-                    f"Error: [catalog-management.category-space] category '{erc}' does not exist in space '{space}'; deploy the Space's taxonomy first."
+                    f"Error: [catalog-management.category-vocabulary] vocabulary '{vocabulary}' does not exist in the Global site; deploy its categories.json (deploy_product_categories.py) first."
+                )
+            self._vocabulary_id = data["id"]
+        return self._vocabulary_id
+
+    def category(self, erc):
+        if erc not in self.category_ids:
+            vocabulary = self.data["categoryVocabulary"]
+            status, data = self.liferay.get(
+                f"{TAXONOMY}/taxonomy-vocabularies/{self.vocabulary_id()}/taxonomy-categories/by-external-reference-code/{quote(erc)}"
+            )
+            if status != 200:
+                sys.exit(
+                    f"Error: [catalog-management.category-vocabulary] category '{erc}' does not exist in vocabulary '{vocabulary}'; add it to the categories.json and deploy that first."
                 )
             self.category_ids[erc] = int(data["id"])
         return self.category_ids[erc]
@@ -1180,7 +1260,7 @@ class Deployer:
                 }[association]
                 body = {key: target}
                 if association == "discount-categories":
-                    # Liferay looks the category ERC up outside the Space and answers 404: send its id.
+                    # Liferay looks the category ERC up in the wrong group and answers 404: send its id.
                     body = {"categoryId": self.category(target)}
                 self.link(
                     f"{PRICING}/discounts/by-externalReferenceCode/{quote(erc)}/{association}",
@@ -1427,10 +1507,25 @@ class Deployer:
             status, data = self.liferay.get(
                 f"{CHANNEL}/channels/by-externalReferenceCode/{quote(channel['erc'])}/default-product-display-page"
             )
-            if status != 200 or data.get("pageUuid") != self.page_uuid(channel):
+            if status != 200 or data.get("pageUuid") != self.page_uuid(channel, "productDisplayPage"):
                 problems.append(  # builder-only
                     f"channel '{channel['erc']}' does not open products on page '{channel['productDisplayPage']}'"
                 )
+        if channel.get("categoryDisplayPage"):
+            status, data = self.liferay.get(
+                f"{CHANNEL}/channels/by-externalReferenceCode/{quote(channel['erc'])}/default-category-display-pages"
+            )
+            if status != 200 or data.get("pageUuid") != self.page_uuid(channel, "categoryDisplayPage"):
+                problems.append(  # builder-only
+                    f"channel '{channel['erc']}' does not open product categories on page '{channel['categoryDisplayPage']}'"
+                )
+            uuid = self.page_uuid(channel, "categoryDisplayPage")
+            present = self.category_display_pages(channel)
+            for category_id in self.vocabulary_categories():
+                if (present.get(category_id) or {}).get("pageUuid") != uuid:
+                    problems.append(  # builder-only
+                        f"category {category_id} does not open on page '{channel['categoryDisplayPage']}' in channel '{channel['erc']}'"
+                    )
         if channel.get("paymentMethods"):
             present = self.payment_methods(self.channel_group_id())
             for method in channel["paymentMethods"]:

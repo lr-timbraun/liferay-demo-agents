@@ -10,7 +10,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## Build Target
 *   **Output:** `liferay/commerce/[catalog-slug]/`
-*   **Depends on:** [Site ERC, category Space ERC, account group ERCs, account ERCs of the orders, product page ERC]
+*   **Depends on:** [Site ERC, account group ERCs, account ERCs of the orders, product page ERC, category page ERC]
 
 ## 1. Catalog
 *   **Name:** [Catalog name]
@@ -25,6 +25,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Site:** [SITE_ERC]
 *   **Currency:** [USD]
 *   **Product Page:** [page ERC | None]
+*   **Category Page:** [page ERC | None]
 *   **Settings Set in the UI:** [business type B2C / B2B / B2X, order approval workflow, requested delivery date, guest checkout, shipping method, tax calculation | None]
 
 ### Payment Methods
@@ -38,7 +39,14 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | [TAX_CATEGORY_ERC] | [en-US: Standard rate] | [19 % VAT] |
 
 ## 3. Categories
-*   **Category Space:** [SPACE_ERC] (its Taxonomy spec defines the categories and is built first; products below name them by ERC)
+Product categories in the Global site, built before the catalog; products below name them by ERC.
+*   **Vocabulary:** [VOCABULARY_ERC] / [en-US: Product Categories] / [description]
+*   **Guest View:** [yes | no]
+
+| Category ERC | Parent ERC | Name (per language) | Description |
+| :--- | :--- | :--- | :--- |
+| [CATEGORY_ERC] | [None] | [en-US: Valves] | [Ball, gate and check valves.] |
+| [CHILD_CATEGORY_ERC] | [CATEGORY_ERC] | [en-US: Ball Valves] | [] |
 
 ## 4. Specifications
 ### Specification Groups

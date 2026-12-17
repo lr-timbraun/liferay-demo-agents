@@ -2,7 +2,7 @@
 
 A Taxonomy specification describes the taxonomy of one Space: one vocabulary and its category tree, which content types editors categorize with it, and the Space's tags. Taxonomy lives only in Spaces: the items of a Space use the vocabularies and tags of that Space. Pages filter and group content by these categories (Category Facet, Collection Display filters), so the ERCs written here are what page specs and content specs use. The content-agent builds everything from this file alone, so write every value out. <!-- covers liferay-content.taxonomy-in-spaces -->
 
-Write one spec per vocabulary. Tags have no tree; put the tags of one Space in a tags-only taxonomy spec, with slug `<space-slug>-tags` and `None` under Vocabulary and Categories. When several Spaces need the same vocabulary, write one spec per Space. Commerce product categories are a vocabulary of a Space too: write them in a taxonomy spec of that Space that applies to `All content types`, and deploy it before the catalog. The catalog builder does not create categories; the Commerce Catalog spec only assigns them by ERC.
+Write one spec per vocabulary. Tags have no tree; put the tags of one Space in a tags-only taxonomy spec, with slug `<space-slug>-tags` and `None` under Vocabulary and Categories. When several Spaces need the same vocabulary, write one spec per Space. Commerce product categories are not Space taxonomy: they live in the Global site, where the storefront opens their category pages, and the Commerce Catalog spec defines them (its section 3).
 
 Name the file after the vocabulary: `liferay/specs/taxonomy/<vocabulary-slug>-spec.md`.
 
@@ -23,7 +23,7 @@ Name the file after the vocabulary: `liferay/specs/taxonomy/<vocabulary-slug>-sp
 *   **Facet Reference:** the value pages use to filter by this vocabulary: `<Space ERC>&&<vocabulary ERC>`, e.g. `ACME_NEWSROOM&&ACME_INDUSTRY`.
 
 ### 2. Usage
-*   **Applies To:** one row per content structure of the Space that editors categorize with this vocabulary: its ERC, and whether a category is **required** (editors cannot save an item of that type without one, and every item the demo creates of that type must carry one). Write `All content types` when the demo does not show a restriction. A vocabulary that classifies commerce products must apply to `All content types`: the restriction only knows content structures.
+*   **Applies To:** one row per content structure of the Space that editors categorize with this vocabulary: its ERC, and whether a category is **required** (editors cannot save an item of that type without one, and every item the demo creates of that type must carry one). Write `All content types` when the demo does not show a restriction.
 *   **Multiple Categories:** `yes` when an item may carry several categories of this vocabulary, `no` for exactly one.
 
 ### 3. Categories
