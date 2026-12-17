@@ -5,6 +5,7 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 ## [Unreleased]
 
 ### Added
+- **Spec conflicts reported, not worked around** (all builder agents, `orchestrator`): when a spec asks for something the agent's skill forbids, such as a logo as a fragment resource, the agent builds the rest, leaves that part out and names the spec section and the rule it breaks in `Open:` and in a feedback file. The orchestrator revises the spec and delegates again. Before, an agent could satisfy the spec by breaking the rule, for example with an embedded image.
 - **Public Spaces** (`space-site-management`, `spec-creation`): `"guestView": true` on a Space in the site file makes all its content public: items of every structure, files and images, including what editors create later in the CMS and items of structures created after the deploy. `false` takes the Space-wide access away again. The script keeps every other role's default permissions and reads everything back.
 - **Guests list a Space's approved items** (`liferay-content`, `spec-creation`): with `guestView`, guests can read `/o/c/<plural>/scopes/<Space ERC>/approved`, for example from a custom element on a public page; drafts stay hidden. Before, guests got HTTP 403 for any list of a Space.
 - **Picklists for guests** (`liferay-objects`): an object with `guestView` or `guestAdd` also lets guests read the picklists of its fields, so custom elements and fragments on public pages can show the options. `--verify` checks it.
