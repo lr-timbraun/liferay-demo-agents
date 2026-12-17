@@ -61,6 +61,7 @@ Details: [CONTRIBUTING.md, Engineering rules](CONTRIBUTING.md#engineering-rules)
 - **Scope of 1.0.0:** generally available core features only, no deprecated features, no add-ons.
 - **Where things go:** taxonomy only in Spaces; fragments, style books, master pages and display page templates in design libraries; demo content in CMS structures in Spaces; objects for business records.
 - **Shared text is CLI-neutral:** no tool names of one CLI and no emoji in skills, agents and profiles (the audit checks this).
+- **Skill rules reach the spec guides:** a rule a spec could break gets `<!-- skill-rule <skill>.<name> -->` where the skill states it and `<!-- covers <skill>.<name> -->` in its spec guide, in the same pull request; a script refusal that enforces it starts with `[<skill>.<name>]`, any other new refusal gets `# builder-only`. Never add to `tests/skill_rule_baseline.json` (the audit checks this; [CONTRIBUTING.md, Skills, agents and the orchestrator](CONTRIBUTING.md#skills-agents-and-the-orchestrator)).
 - **Files LDA writes into a workspace** are plugin-owned (refreshed on every scaffold) or user-owned (created once, never overwritten), kept in separate files.
 - **Docs** give terminal commands that run unchanged on Windows, macOS and Linux; no steps in an app's or IDE's dialogs.
 - **Decisions** that look like improvements but were rejected are listed in [CONTRIBUTING.md, Decisions](CONTRIBUTING.md#decisions). Don't propose them again.
