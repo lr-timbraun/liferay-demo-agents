@@ -68,6 +68,9 @@ What the drafter guesses, and what to check:
 | Clicks from the bold labels of the click path | The right element, and the order; a label may name a page or a section, not a button. |
 | `sign_in` for a step with a password input | The site's control that opens the login form comes first (a header button or link). |
 | `menu`, `product_menu`, `user_menu` from the words of the click path | The menu path. |
+| `add_fragment` for "Drag **Fragment** ... below (above, into) **Target**" | The name in the Components panel, and the target: a text the fragment shows, or its name as the editor labels it. Check the result with a `count` of `.page-editor__topper[data-name='<name>']` or a text the new fragment shows. |
+| `map` for "... item **Item** ... field **Field**" | Set `editable` to a text the editable shows (the drafter writes `<a text the editable shows>`); add `type` when the item is not CMS content. |
+| `click` for **Submit for Workflow**, **Publish** | Nothing to change for a split button: its main action wins over the options toggle. Page editor changes are drafts that stay: a scene that edits a page needs the snapshot restored before it runs again. |
 | `upload` without a label | The file field, when the page has more than one. |
 | `login` where the persona changes without a sign-in step | Keep it when the storyboard shows no sign-in; it switches users without the UI. |
 | Expectations from bold, italic or quoted texts of the outcome | They are what must be visible; add the rest of the outcome (a status, a row, a request). |

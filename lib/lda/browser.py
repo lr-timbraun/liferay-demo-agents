@@ -52,6 +52,19 @@ FIRST_LOGIN_PAGES = {
     "update_password": "set a new password (passwordReset)",
     "update_reminder_query": "answer a password reminder question",
 }
+# The page editor (a content page with ?p_l_mode=edit): the page being edited, and what outline() shows of the editor
+PAGE_EDITOR_LAYOUT = ".page-editor__layout-viewport"
+PAGE_EDITOR_PARTS = (
+    ("page editor toolbar", ".page-editor__toolbar"),
+    ("page being edited", PAGE_EDITOR_LAYOUT),
+    ("selected item", ".page-editor__page-structure__item-configuration, .page-editor__item-configuration-sidebar"),
+)
+# A split button's options toggle, or any button that only opens a menu: a name that matches both a split button's
+# main action and its toggle ("Submit for Workflow", "Submit for Workflow Options") means the main action
+NOT_MENU_TOGGLE = (
+    "xpath=self::*[not(@aria-haspopup='true' or @aria-haspopup='menu' "
+    "or contains(concat(' ', normalize-space(@class), ' '), ' dropdown-toggle '))]"
+)
 TOKEN_HINT = (
     "the OAuth2 token request was refused (invalid_grant): a demo user who is not an administrator needs VIEW and "
     "CREATE_TOKEN on com.liferay.oauth2.provider.model.OAuth2Application in one of their roles "
@@ -393,8 +406,17 @@ class Session:
         """A Playwright locator for a target's first visible match (or its nth, counted from 0): a string (a
         button, link, menu item, tab or option with that name, else that text) or an object with role+name, label,
         text, placeholder, selector or testid, plus optional in ('modal' or a CSS selector), exact and nth."""
-        found = self.matches(target)
+        found = self.prefer_main(self.matches(target))
         return found.nth(target["nth"]) if isinstance(target, dict) and "nth" in target else found.first
+
+    def prefer_main(self, found):
+        """The matches without menu toggles when there are any: a split button's main action wins over its toggle,
+        whose name often contains the main action's ("Submit for Workflow Options")."""
+        try:
+            main = found.locator(NOT_MENU_TOGGLE)  # self:: keeps it in the matches' frame (dialogs in iframes)
+            return main if main.count() else found
+        except Exception:
+            return found
 
     def matches(self, target, default_roles=("button", "link", "menuitem", "tab", "option")):
         """All visible matches of a target (see locate)."""
@@ -404,6 +426,11 @@ class Session:
         exact = target.get("exact", False)
         if "role" in target:
             found = root.get_by_role(target["role"], name=target.get("name"), exact=exact)
+            if target.get("name"):
+                # The text a person sees counts as the name too: Liferay gives some buttons a longer accessible
+                # name ("Submit T281 Offer for Workflow Ctrl + Alt + Enter" shows "Submit for Workflow")
+                shown = re.compile(rf"^\s*{re.escape(target['name'])}\s*$") if exact else target["name"]
+                found = found.or_(root.get_by_role(target["role"]).filter(has_text=shown))
         elif "label" in target:
             found = root.get_by_label(target["label"], exact=exact)
             found = found.or_(root.get_by_placeholder(target["label"], exact=exact))
@@ -433,22 +460,22 @@ class Session:
             # A bare name: an element with exactly that name wins ("Request" is not "Rita Request User Profile");
             # a name that merely contains it counts only when no exact match shows within a third of the time
             spec = {"name": target} if isinstance(target, str) else dict(target)
-            exact, loose = self.locate({**spec, "exact": True}), self.locate({**spec, "exact": False})
+            nth = spec.pop("nth", 0)
+            exact, loose = self.matches({**spec, "exact": True}), self.matches({**spec, "exact": False})
             deadline = time.time() + limit
             while True:
-                if exact.count():
-                    return exact
-                if time.time() >= deadline - limit * 2 / 3 and loose.count():
-                    return loose
+                if exact.count() > nth:
+                    return self.prefer_main(exact).nth(nth)
+                if time.time() >= deadline - limit * 2 / 3 and loose.count() > nth:
+                    return self.prefer_main(loose).nth(nth)
                 if time.time() >= deadline:
                     raise LookupError(f"{target_text(target)} not found on {self.page.url}")
                 time.sleep(0.2)
-        locator = self.locate(target)
         try:
-            locator.wait_for(state="visible", timeout=limit * 1000)
+            self.locate(target).wait_for(state="visible", timeout=limit * 1000)
         except Exception:
             raise LookupError(f"{target_text(target)} not found on {self.page.url}") from None
-        return locator
+        return self.locate(target)  # again: a split button's toggle may have shown before its main action
 
     # --- actions -------------------------------------------------------------------------------------------
 
@@ -463,6 +490,9 @@ class Session:
             handler = ACTIONS.get(name) or liferay_ui.ACTIONS.get(name)
             if handler is None:
                 raise ValueError(f"action {index + 1}: unknown action '{name}'")
+            problems = liferay_ui.ARG_CHECKS.get(name, lambda arg: [])(arg)
+            if problems:
+                raise ValueError(f"action {index + 1} ({name}): {'; '.join(problems)}")
             try:
                 handler(self, arg, timeout or self.timeout)
             except (LookupError, BrowserError) as error:
@@ -512,7 +542,14 @@ class Session:
         page = self.page
         parts = []
         main = page.locator("#main-content")
-        if full or not main.count():
+        editor = page.locator(PAGE_EDITOR_LAYOUT).filter(visible=True)
+        if not full and editor.count():
+            # The page editor: its toolbar, the page being edited and the selected item's configuration
+            for title, selector in PAGE_EDITOR_PARTS:
+                part = page.locator(selector).filter(visible=True)
+                if part.count():
+                    parts.append((title, part.first))
+        elif full or not main.count():
             parts.append(("page", page.locator("body")))
             max_lines = None if full else max_lines
         else:
@@ -521,7 +558,9 @@ class Session:
                 parts.append(("header", header.first))
             parts.append(("main content", main.first))
         overlays = page.locator(
-            ".modal.show, [role=dialog], .dropdown-menu.show, [role=menu]:not(nav [role=menu]), [role=listbox]"
+            ".modal.show, [role=dialog], .dropdown-menu.show, [role=listbox], "
+            # Menus that are part of the page, not opened by a click: navigation, the page editor's sidebars
+            "[role=menu]:not(nav [role=menu]):not([role=menu] [role=menu]):not(.page-editor__sidebar [role=menu])"
         ).filter(visible=True)
         for i in range(min(overlays.count(), 3)):
             overlay = overlays.nth(i)

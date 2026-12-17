@@ -177,3 +177,25 @@ def test_report_lists_failures_wait_times_and_deviations():
 
 def test_outcome_texts():
     assert sc.outcome_texts('The message **Saved** shows next to *Anna* and "Order 7".') == ["Saved", "Anna", "Order 7"]
+
+
+@pytest.mark.parametrize(
+    ("act", "action"),
+    [
+        (
+            "Drag **Paragraph** from the Components panel below the heading **Spring Campaign**.",
+            {"add_fragment": {"name": "Paragraph", "below": "Spring Campaign"}},
+        ),
+        ("Drag **Banner** above **Our offers**.", {"add_fragment": {"name": "Banner", "above": "Our offers"}}),
+        ("Drag **Heading** into the **Container**.", {"add_fragment": {"name": "Heading", "into": "Container"}}),
+        (
+            "Select the text, choose the item **Winter Offer** and the field **Teaser**.",
+            {"map": {"editable": sc.EDITABLE_PLACEHOLDER, "item": "Winter Offer", "field": "Teaser"}},
+        ),
+    ],
+)
+def test_draft_actions_for_the_page_editor(act, action):
+    # #281
+    actions, guessed = sc.draft_actions({"act": act, "ins": []}, "admin")
+    assert actions == [action]
+    assert any(next(iter(action)) in g for g in guessed)
