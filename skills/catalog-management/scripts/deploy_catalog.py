@@ -965,13 +965,17 @@ class Deployer:
         }
         if rules.get("allowed"):
             configuration["allowedOrderQuantities"] = rules["allowed"]
+        # Liferay keeps the shipping settings twice: on the product (the admin's product screen, the
+        # /shippingConfiguration endpoint, display page fields) and on its configuration entry (orders). The PUT
+        # writes both, and without them it resets the product's to shippable, free shipping and ship separately
+        # (ProductResourceImpl defaults; #395).
+        configuration["productShippingConfiguration"] = self.shipping(product)
         body["productConfiguration"] = configuration
         # Options are only sent when the product is created: Liferay rejects re-sent option values.
         if not exists and product.get("options"):
             body["productOptions"] = [self.product_option(product, key, i) for i, key in enumerate(product["options"])]
         saved_product = self.call("PUT", path, body, f"saving product '{erc}'") or {}
-        # Shipping and tax settings are written and read only through /configuration: /shippingConfiguration
-        # answers with fixed values whatever is stored and ignores a PATCH; a tax category is taken by id only.
+        # The configuration entry's shipping and tax settings: a tax category is taken by id only.
         self.call(
             "PATCH",
             f"{path}/configuration",
@@ -1040,13 +1044,16 @@ class Deployer:
             f"Product '{erc}' (id {saved_product.get('productId') or saved_product.get('id')}) saved ({len(product.get('skus') or [])} SKUs)."
         )
 
-    def product_configuration(self, product):
-        body = {
-            "productShippingConfiguration": {
-                "shippable": product.get("shippable", True),
-                "freeShipping": bool(product.get("freeShipping", False)),
-            }
+    @staticmethod
+    def shipping(product):
+        return {
+            "shippable": product.get("shippable", True),
+            "freeShipping": bool(product.get("freeShipping", False)),
+            "shippingSeparately": False,
         }
+
+    def product_configuration(self, product):
+        body = {"productShippingConfiguration": self.shipping(product)}
         if product.get("taxCategory"):
             body["productTaxConfiguration"] = {"id": self.tax_category_ids[product["taxCategory"]], "taxable": True}
         return body
@@ -1548,6 +1555,16 @@ class Deployer:
                 )
             if bool(shipping.get("freeShipping")) != bool(product.get("freeShipping", False)):
                 problems.append(f"free shipping of product '{product['erc']}' does not match the file")  # builder-only
+            # The product's own copy, which the admin's product screen shows (#395)
+            status, own = self.liferay.get(
+                f"{CATALOG}/products/by-externalReferenceCode/{quote(product['erc'])}/shippingConfiguration"
+            )
+            expected = self.shipping(product)
+            if status != 200 or any(bool(own.get(key)) != expected[key] for key in expected):
+                problems.append(  # builder-only
+                    f"the product screen of '{product['erc']}' shows other shipping settings than its orders use: "
+                    + ", ".join(f"{key} {own.get(key)}" for key in expected)
+                )
             tax = (configuration.get("productTaxConfiguration") or {}).get("taxCategoryExternalReferenceCode")
             if product.get("taxCategory") and tax != product["taxCategory"]:
                 problems.append(  # builder-only

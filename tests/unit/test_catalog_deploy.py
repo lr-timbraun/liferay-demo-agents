@@ -147,13 +147,30 @@ def test_shipping_and_tax_go_to_configuration():
     _, d = deployer(data)
     d.tax_category_ids = {"EVF_TAX_STANDARD": 31}
     assert d.product_configuration(product) == {
-        "productShippingConfiguration": {"shippable": True, "freeShipping": False},
+        "productShippingConfiguration": {"shippable": True, "freeShipping": False, "shippingSeparately": False},
         "productTaxConfiguration": {"id": 31, "taxable": True},
     }
     product.update(shippable=False, freeShipping=True)
     del product["taxCategory"]
     assert d.product_configuration(product) == {
-        "productShippingConfiguration": {"shippable": False, "freeShipping": True}
+        "productShippingConfiguration": {"shippable": False, "freeShipping": True, "shippingSeparately": False}
+    }
+
+
+def test_the_product_put_carries_the_shipping_settings():
+    # Without them Liferay resets the product's own copy, which the admin's product screen shows, to shippable,
+    # free shipping and ship separately (#395).
+    data = copy.deepcopy(TEMPLATE)
+    product = next(p for p in data["products"] if not p.get("categories") and not p.get("options"))
+    product.update(shippable=False, images=[])
+    fake, d = deployer(data)
+    d.tax_category_ids = {"EVF_TAX_STANDARD": 31}
+    d.deploy_product(product)
+    [put] = fake.sent("PUT", f"/products/by-externalReferenceCode/{product['erc']}")
+    assert put["productConfiguration"]["productShippingConfiguration"] == {
+        "shippable": False,
+        "freeShipping": False,
+        "shippingSeparately": False,
     }
 
 

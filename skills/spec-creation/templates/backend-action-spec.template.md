@@ -28,6 +28,14 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 3. Authorization
 *   **OAuth2 Application:** [project-name]-oaua (user agent)
 *   **Scopes:** [c_objectname.everything, Liferay.Headless.Admin.Workflow.everything, ...]
+*   **Triggered By:** [per handler: the personas (role) who may trigger it; the role the service checks before a privileged step, and what it does for anyone else | Anyone who can trigger it]
+
+| Handler | Step | Call | Token | Why | Background Task Check |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [extension-id] | [Update the claim's priority] | [PATCH /o/c/claims/{id}] | [caller] | [the persona may edit the claim] | [-] |
+| [extension-id] | [Create the claim's site from the site template] | [POST /o/headless-admin-site/v1.0/sites] | [service] | [the persona may not create sites] | [reads the new site's pages until the template's pages are there; fails after 60 s] |
+
+*   **Service Application:** [[project-name]-oahs (headless server), scopes [...], service user [screen name from the users spec] with roles [...] | None]
 *   **Entry Access:** [per handler: token of (triggering user / task assignee / default-service-account); entries read or written and the role that grants that user access]
 *   **External Credentials:** [ENV_VARIABLE_NAME, ... | None]
 

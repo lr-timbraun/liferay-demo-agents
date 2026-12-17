@@ -2,6 +2,8 @@
 Unit tests for deploy_microservice.py --verify (#217): a redeploy for missing scope grants makes Liferay write the
 extension's routes again, so routes are repaired and the container restarted after it, before "verified". The
 redeploy also deletes a payment integration's channel payment methods (#393), so they are restored after it too.
+#298: grants a redeploy can't repair are not redeployed for, and a redeploy that didn't help says so. #300: a deployed
+build older than the source fails the check.
 """
 
 import importlib.util
@@ -22,7 +24,7 @@ def script():
     return module
 
 
-def run_verify(script, monkeypatch, workspace, grants):
+def run_verify(script, monkeypatch, workspace, grants, repairable=True, stale=()):
     """Runs verify() with the stack faked; `grants` are the successive results of the grant check."""
     events = []
     project = workspace / "liferay" / "client-extensions" / NAME
@@ -33,18 +35,20 @@ def run_verify(script, monkeypatch, workspace, grants):
     routes.mkdir(parents=True)
     results = iter(grants)
 
-    def grant_problems(meta, project):
+    def grant_report(meta, project, notices=True):
         events.append("grants")
         missing = next(results)
         if not missing:
             # Liferay registers the application again and writes its routes.
             (routes / "acme-claims-oaua.oauth2.home.page.uri").write_text("https://acmeclaims.demo")
-        return missing
+        return {"problems": missing, "notices": [], "repairable": repairable}
 
     monkeypatch.chdir(workspace)
     monkeypatch.setattr(script.ldm, "read_meta", lambda: {"project_name": "demo", "container_name": "demo-liferay"})
     monkeypatch.setattr(script, "drop_old_image_override", lambda workspace: None)
-    monkeypatch.setattr(script, "grant_problems", grant_problems)
+    monkeypatch.setattr(script, "code_problems", lambda *args: (list(stale), []))
+    monkeypatch.setattr(script, "zip_source_hash", lambda path: None)
+    monkeypatch.setattr(script, "grant_report", grant_report)
     monkeypatch.setattr(script, "repair_routes", lambda workspace: events.append("repair_routes"))
     monkeypatch.setattr(script, "restart_if_stale", lambda *args: events.append("restart_if_stale"))
     monkeypatch.setattr(script, "reachable_from_liferay", lambda *args: (events.append("reachable"), (True, ""))[1])
@@ -58,7 +62,7 @@ def run_verify(script, monkeypatch, workspace, grants):
 
 
 def test_routes_are_repaired_after_the_redeploy_for_missing_grants(script, monkeypatch, tmp_path, capsys):
-    events = run_verify(script, monkeypatch, tmp_path, [["c_claim.everything: GET only"], []])
+    events = run_verify(script, monkeypatch, tmp_path, [["'x-oaua': scope c_claim.everything lacks PATCH"], []])
     assert events == [
         "grants",
         "grants",
@@ -67,7 +71,10 @@ def test_routes_are_repaired_after_the_redeploy_for_missing_grants(script, monke
         "restore ['acme-pay']",
         "reachable",
     ]
-    assert "verified" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "Missing OAuth scope grants:" in output
+    assert "Likely cause: Liferay registered the application before" in output
+    assert "verified" in output
 
 
 def test_complete_grants_need_no_redeploy(script, monkeypatch, tmp_path, capsys):
@@ -75,6 +82,37 @@ def test_complete_grants_need_no_redeploy(script, monkeypatch, tmp_path, capsys)
     assert events == ["grants", "repair_routes", "restart_if_stale", "restore ['acme-pay']", "reachable"]
     output = capsys.readouterr().out
     assert "Redeployed" not in output and "verified" in output
+
+
+def test_grants_a_redeploy_cannot_repair_are_not_redeployed_for(script, monkeypatch, tmp_path, capsys):
+    missing = ["'x-oaua': scope liferay-json-web-services.everything.read lacks everything.read (granted: x)"]
+    with pytest.raises(SystemExit):
+        run_verify(script, monkeypatch, tmp_path, [missing], repairable=False)
+    output = capsys.readouterr().out
+    assert "Redeployed" not in output
+    assert "Likely cause" not in output
+    assert "doesn't repair grants of this scope family" in output
+
+
+def test_a_redeploy_that_did_not_help_says_so(script, monkeypatch, tmp_path, capsys):
+    missing = ["'x-oaua': scope c_claim.everything lacks PATCH (granted: GET)"]
+    monkeypatch.setattr(script.time, "time", iter(range(0, 10_000, 100)).__next__)
+    with pytest.raises(SystemExit):
+        run_verify(script, monkeypatch, tmp_path, [missing] * 50)
+    output = capsys.readouterr().out
+    assert "Redeployed" in output
+    assert "The redeploy didn't help" in output
+
+
+def test_a_build_older_than_the_source_fails_verify(script, monkeypatch, tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        run_verify(
+            script, monkeypatch, tmp_path, [[]], stale=["the running container holds code older than the source"]
+        )
+    output = capsys.readouterr().out
+    assert "FAIL  the running container holds code older" in output
+    assert "--verify builds nothing; run this script without --verify" in output
+    assert "verified:" not in output
 
 
 def test_payment_integration_keys_come_from_the_descriptor(script, tmp_path):
