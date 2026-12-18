@@ -1,6 +1,6 @@
 # Guide: Liferay Headless REST API Integration
 
-Headers, authentication, endpoints and verified pitfalls (finding one object entry, uploading documents) for calling Liferay's headless REST APIs.
+Headers, authentication, endpoints and verified pitfalls (finding one object entry, uploading documents, CMS items in widgets, checking file links) for calling Liferay's headless REST APIs.
 
 ---
 
@@ -100,3 +100,28 @@ Code that creates records while the demo runs (custom elements, fragment JavaScr
 | Folder per record | Name it after the record's ERC or id, never after a title users type. |
 
 Read a record back by the id or ERC the create call returns, not by the name you sent. `deploy_custom_element.py` and `deploy_fragments.py` warn when code uploads a file under its original name (`form.append('file', file)` or `file.name` as the name).
+
+## 8. CMS Items in Widgets
+
+Custom elements and fragments that list or show CMS content (items of a content structure or file type in a Space) call `/o/c/<plural>` like any object. Three things differ. Verified on 2026.Q4.3:
+
+- **Edit link.** Link an "Edit" button to `/c/cms/edit_content_item?objectEntryId=<id>&redirect=<URL-encoded page to return to>`, the same URL the CMS's own lists use. It needs only the entry's `id` and works for content structures and file types. Liferay forwards it to `/web/cms/e/c_<object name in lower case>/<classNameId>/<id>`; don't build that form yourself: the `classNameId` differs per database (`GET /o/c/<plural>/<id>?nestedFields=systemProperties.objectDefinitionBrief` gives it as `systemProperties.objectDefinitionBrief.classNameId`), and on a structure deployed shortly before, that form answers 404 until `edit_content_item` has opened one of its items. Any other number in place of the `classNameId` (the object definition id, for example) answers 404 as well.
+- **DELETE moves to the Recycle Bin.** The first `DELETE /o/c/<plural>/<id>` answers 204 and moves the item to the CMS Recycle Bin: lists leave it out, but `GET` by id or by ERC still answers 200, with `status` `{"code": 8, "label": "in-trash"}`. Code that deletes and then checks must look at `status.code`, not at the HTTP status. A second `DELETE` removes the item; then `GET` answers 404.
+- **Images for guests.** An image or attachment field has `link.href` and `fileURL`. For a guest `link.href` is empty (`""`) even when the guest may see the file, while `fileURL` (absolute, with `imageThumbnail=1`; the image opens without it too) opens. Widgets that show images to guests use `fileURL`. An empty `link.href` doesn't mean the guest lacks a permission. Which items guests may see at all is set by the structure's `guestView` (liferay-content skill).
+
+```js
+const response = await Liferay.Util.fetch(`/o/c/newsarticles/scopes/${spaceErc}/approved`);
+const {items} = await response.json();
+for (const item of items) {
+  const image = item.heroImage?.fileURL;   // never item.heroImage.link.href: empty for guests
+  const edit = `/c/cms/edit_content_item?objectEntryId=${item.id}&redirect=${encodeURIComponent(location.pathname)}`;
+}
+```
+
+## 9. Checking `/documents/...` Links
+
+File URLs (`link.href`, `fileURL`, `contentUrl`) start with `/documents/...`. That servlet ignores Basic authentication and answers as a guest. A script or test that checks such a link with the admin's Basic auth header gets Liferay's HTML 404 page for any file guests may not download, although a signed-in admin opens the same URL. Verified on 2026.Q4.3: an image field's `link.href` answered 404 to Basic auth and the image to the admin's browser session.
+
+Check a file in one of two ways:
+- **Its bytes:** `GET /o/headless-delivery/v1.0/documents/<id>?nestedFields=contentValue`, with the field's `id`, returns the file Base64-encoded in `contentValue`. This takes Basic auth.
+- **The link as users meet it:** open the URL in a browser session of the persona (browser-use skill). A request without a session tells you what guests get, nothing more.
