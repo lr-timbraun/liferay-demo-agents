@@ -51,6 +51,34 @@ def test_take_snapshot_reads_the_meta_back(workspace, monkeypatch):
     assert "does not include the database" in report.failed[0][2]
 
 
+@pytest.mark.parametrize(
+    "meta, project, ok",
+    [
+        ({"search_snapshot": "acme_20261218_120000"}, {"use_shared_search": "true"}, True),
+        ({"search_snapshot": None}, {"use_shared_search": "true"}, False),
+        (None, {"use_shared_search": "true"}, False),
+        ({"search_snapshot": None}, {}, True),
+    ],
+)
+def test_search_problem(meta, project, ok):
+    assert (sn.search_problem(meta, project) is None) is ok
+
+
+def test_take_snapshot_refuses_a_snapshot_without_search(workspace, monkeypatch):
+    (workspace / "meta").write_text(json.dumps({"use_shared_search": "true"}), encoding="utf-8")
+
+    def fake_run(command, timeout=600):
+        (workspace / "snapshots" / "20261218_120000").mkdir(parents=True)
+        meta = {"name": "fresh", "includes_database": "true", "search_snapshot": None}
+        (workspace / "snapshots" / "20261218_120000" / "meta").write_text(json.dumps(meta), encoding="utf-8")
+        return True
+
+    monkeypatch.setattr(sn, "run", fake_run)
+    report = sn.Report()
+    assert sn.take_snapshot(report, "fresh") is False
+    assert "no search index" in report.failed[0][2]
+
+
 @pytest.mark.parametrize("ok", [True, False])
 def test_restore_is_ldm_restore(monkeypatch, ok):
     calls = []

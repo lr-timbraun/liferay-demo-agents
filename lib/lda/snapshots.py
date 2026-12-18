@@ -2,9 +2,10 @@
 upgrade skill.
 
 `ldm snapshot` makes a snapshot consistent itself (LDM 2.27.5 and newer, LDA's minimum is newer): it stops a running
-Liferay while it copies the database, the document library and the search index, and starts it again; of a stopped
-project it starts the database for the dump. take_snapshot() reads the snapshot's meta back and refuses one without
-the database. `ldm restore` waits for the restored search shards before it checks them, so restore() needs its exit
+Liferay while it copies the database, the document library and the search index, and starts it again. Of a stopped
+project it starts the database for the dump, but not LDM's shared search container: without it, the snapshot has no
+search index and LDM doesn't say so. take_snapshot() therefore needs a running project, and reads the snapshot's meta
+back: it refuses one without the database, or without the search index of a project on shared search. `ldm restore` waits for the restored search shards before it checks them, so restore() needs its exit
 code only. `ldm run` reports Liferay ready before LDM's proxy routes to it; wait_reachable() waits for the proxy.
 Checked live with LDM 2.27.6 (#57, #81, #402).
 """
@@ -102,13 +103,26 @@ def snapshot_problem(meta):
     return None
 
 
+def search_problem(meta, project_meta):
+    """Why a new snapshot lacks the search index (None when it has it, or the project has no shared search)."""
+    if str(project_meta.get("use_shared_search")).lower() != "true":
+        return None
+    if meta and meta.get("search_snapshot") not in (None, "", "None"):
+        return None
+    return "the snapshot has no search index: LDM's shared search container (liferay-search-global) was not running"
+
+
 def take_snapshot(report, name):
-    """Takes the snapshot and reads its meta back. LDM stops a running Liferay for the copy and starts it again
-    (without waiting until it answers: see wait_reachable()); a stopped project stays stopped."""
+    """Takes the snapshot of the running project and reads its meta back. LDM stops Liferay for the copy and starts
+    it again (without waiting until it answers: see wait_reachable())."""
     if not report.add(run(["ldm", "snapshot", "-y", "--name", name], timeout=BOOT_TIMEOUT), f"ldm snapshot {name}"):
         return False
-    problem = snapshot_problem(snapshot_meta(name))
-    return report.add(problem is None, "snapshot includes the database", problem or "")
+    meta = snapshot_meta(name)
+    problem = snapshot_problem(meta)
+    if not report.add(problem is None, "snapshot includes the database", problem or ""):
+        return False
+    problem = search_problem(meta, read_meta())
+    return report.add(problem is None, "snapshot includes the search index", problem or "")
 
 
 def read_meta():

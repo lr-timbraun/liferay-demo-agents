@@ -17,9 +17,9 @@ Moves the current demo workspace to a newer Liferay DXP version and checks that 
 `scripts/upgrade_workspace.py --to <version>` runs these steps and stops at the first one that fails:
 
 1. Checks: the target is newer than the workspace's version (downgrades and the same version are refused), it is a version LDA supports (`COMPATIBILITY.md`) unless the user confirmed another one, and `ldm` is installed.
-2. A snapshot of the current state: the project stops, and LDM takes a snapshot named after the source version (`pre_upgrade_<version>_<date>_<time>`). The script checks that the snapshot includes the database.
+2. A snapshot of the current state: LDM stops Liferay, takes a snapshot named after the source version (`pre_upgrade_<version>_<date>_<time>`) and starts Liferay again. The script checks that the snapshot includes the database and the search index.
 3. The workspace settings: the scaffold's feature flags and OSGi configurations, and `liferay.workspace.product` in `liferay/gradle.properties`.
-4. `ldm run --tag <version> --upgrade-db` boots the new image; Liferay upgrades the database while it starts.
+4. The project stops, and `ldm run --tag <version> --upgrade-db` boots the new image; Liferay upgrades the database while it starts.
 5. The preflight, then read-only checks of the demo: Liferay serves every deployed frontend client extension, every page layout in `liferay/specs/pages/` resolves against Liferay (the page script's `--dry-run`), every page, master page and display page template exists, every content page answers, and the start URL of `liferay/specs/DEMO_PLAN.md` ("Before the Demo") answers. Nothing is redeployed: the demo's content, users, settings and client extensions stay as the database upgrade left them.
 6. A summary of what passed and what failed. When a step after the snapshot failed, it prints the rollback command. A failing client extension comes with the skill command that redeploys it.
 
@@ -30,7 +30,7 @@ Moves the current demo workspace to a newer Liferay DXP version and checks that 
 Checked with LDM 2.27.6 (the script handles each point):
 
 - LDM changes the image only of a stopped project: `ldm run --tag` on a running project fails with "already running".
-- `ldm snapshot` of a stopped project starts the database for the dump and stops it again, so the database, the document library and the search index come from one moment. The script still refuses a snapshot whose `meta` does not say `includes_database: true`.
+- `ldm snapshot` of a running project stops Liferay for the copy and starts it again, so the database, the document library and the search index come from one moment. Of a stopped project it dumps the database but skips the search index without saying so, because it doesn't start LDM's shared search container. The script snapshots the running project and refuses a snapshot whose `meta` lacks the database or the search index.
 - Booting the older image after a restore needs no `--force-downgrade`.
 - `ldm run` reports Liferay ready before the container's health check passes, and LDM's proxy routes to the container only after that: for a few minutes after a boot (longer after a database upgrade) the site answers the proxy's 404. The script waits until the home page answers (up to 15 minutes) before it checks anything.
 - Deployed frontend client extensions (their zips in `osgi/modules/`) survive the image change and keep working: they hold static files, nothing compiled against a Liferay version, so they are not rebuilt. Microservices run in their own containers; the preflight checks their state and OAuth scope grants, which Liferay can drop when it starts.

@@ -318,7 +318,7 @@ def upgrade(args):
     snapshot = snapshot_name(current)
     if args.check:
         print("The upgrade can run. It will:")
-        print(f"  1. stop the project and take the LDM snapshot {snapshot} (with the database)")
+        print(f"  1. take the LDM snapshot {snapshot} (with the database and the search index)")
         print(f"  2. refresh the scaffold's settings and set {PRODUCT_KEY}={target.blade}")
         print(f"  3. run ldm run --tag {target.tag} --upgrade-db (Liferay's database upgrade)")
         print("  4. run the preflight and check the client extensions, every page and the storyboard's start URL")
@@ -326,8 +326,7 @@ def upgrade(args):
 
     report = Report()
     section(f"1. Snapshot of Liferay {current.label}")
-    # LDM changes the image only of a stopped project; of a stopped project, `ldm snapshot` dumps the database too
-    report.add(run(["ldm", "stop", "-y"]), "project stopped")
+    # Of the running project: LDM stops Liferay for the copy, and search must run (lib/lda/snapshots.py)
     if not take_snapshot(report, snapshot):
         report.summary("Upgrade stopped before any change (start Liferay again with `ldm run`)")
         return 1
@@ -339,7 +338,8 @@ def upgrade(args):
     report.add(True, str(GRADLE_PROPERTIES), f"{previous} -> {target.blade}" if changed else "already set")
 
     section(f"3. Liferay {target.label} with database upgrade")
-    # The project is still stopped from step 1; the snapshot of step 1 replaces LDM's own backup
+    # LDM changes the image only of a stopped project; the snapshot of step 1 replaces its own backup
+    report.add(run(["ldm", "stop", "-y"]), "project stopped")
     command = ["ldm", "run", "--tag", target.tag, "--upgrade-db", "--no-backup-on-upgrade", "-y"]
     if not report.add(run(command, timeout=BOOT_TIMEOUT), f"ldm run --tag {target.tag} --upgrade-db"):
         report.summary("Upgrade failed", on_failure=rollback_hint(snapshot))
