@@ -11,7 +11,7 @@ Closes #
 
 - [ ] Audit: `python tests/dry_run_audit.py` passes with no new warnings
 - [ ] Lint: `ruff check . && ruff format --check .` passes
-- [ ] Unit tests, once they are in CI (#71)
+- [ ] Unit tests: `python -m pytest tests/unit` passes (CI runs them on Linux, macOS and Windows)
 
 ## Live test
 

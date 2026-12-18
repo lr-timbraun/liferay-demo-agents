@@ -1,6 +1,7 @@
 name: Audit
 
-# Runs Ruff (lint job) and the LDA structural audit (audit job) on every push and pull request. Among other checks, it fails when a
+# Runs Ruff (lint job), the LDA structural audit (audit job) and the unit tests on Linux, macOS and Windows
+# (unit-tests job) on every push and pull request. Among other checks, it fails when a
 # generated file (per-CLI agent files, swarm registry, built-in catalog) is out of date with its
 # sources: run the generators locally, or enable the pre-commit hook (see README), and push again.
 
@@ -53,3 +54,26 @@ jobs:
 
       - name: Ruff format
         run: ruff format --check .
+
+  # The unit tests (tests/unit) on every OS LDA supports (#421). They need no Liferay, LDM, Docker or network.
+  # fail-fast is off so that a failure on one OS doesn't hide another's. tests/unit/test_hook_commands.py runs the
+  # plugin's hook commands through each OS's shell, as Claude Code does.
+  unit-tests:
+    name: unit-tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Run unit tests
+        run: python -m pytest tests/unit -q -rs
