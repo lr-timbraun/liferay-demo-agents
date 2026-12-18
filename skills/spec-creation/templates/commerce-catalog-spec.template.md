@@ -169,6 +169,6 @@ Product images are always square (1:1).
 ## Additional Instructions
 
 ## History
-| Revision | Date | Author | Description of Changes |
-| :--- | :--- | :--- | :--- |
-| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |
+
+### v1.0 (YYYY-MM-DD, Orchestrator)
+Initial specification.
