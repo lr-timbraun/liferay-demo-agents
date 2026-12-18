@@ -267,8 +267,6 @@
     "Spring Boot: client-extension.yaml must assemble 'fromTask: bootJar'",
     "Spring Boot: src/main/resources/application-default.properties needs liferay.oauth.application.external.reference.codes",
     "active workflow definitions still call this microservice; change or deactivate them first (Workflow > Process Builder), then run --remove again:\n  - {}",
-    "container {} is '{}' after the restart. Its log:\n{}",
-    "container {} is '{}'. Its log:\n{}",
     "deleting object action '{}' failed (HTTP {}): {}",
     "deleting validation rule '{}' failed (HTTP {}): {}",
     "no liferay/ workspace in {}; run this from the LDM project root",

@@ -191,6 +191,19 @@ def docker(*args):
     ).stdout.strip()
 
 
+def container_log(service, lines):
+    """The container's last log lines. `docker logs` writes the container's stderr (Python tracebacks, uvicorn's
+    messages) to its own stderr, so both streams are read."""
+    return subprocess.run(
+        ["docker", "logs", "--tail", str(lines), service],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    ).stdout.strip()
+
+
 def local_certificate_authority():
     """The public certificate of the local mkcert CA that signs LDM's https certificates (never the key)."""
     try:
@@ -211,11 +224,31 @@ def local_certificate_authority():
     return None
 
 
+def container_health(service):
+    """'healthy', 'starting' or 'unhealthy' while the container runs; its state ('exited', 'dead', ...) once it has
+    stopped; '' when there is no such container."""
+    state = docker("inspect", "--format", "{{.State.Status}}", service)
+    if state in ("", "running"):
+        return docker("inspect", "--format", "{{.State.Health.Status}}", service) if state else ""
+    return state
+
+
 def wait_healthy(service, timeout=240):
+    """The container's health once it is healthy, has stopped or the timeout has passed."""
     deadline = time.time() + timeout
-    while time.time() < deadline and docker("inspect", "--format", "{{.State.Health.Status}}", service) != "healthy":
+    health = container_health(service)
+    while time.time() < deadline and health not in ("healthy", "", "exited", "dead"):
         time.sleep(5)
-    return docker("inspect", "--format", "{{.State.Health.Status}}", service)
+        health = container_health(service)
+    return health
+
+
+def require_healthy(service, after=""):
+    """Waits until the container is healthy; fails with its last log lines when it stops or the wait times out."""
+    health = wait_healthy(service)
+    if health != "healthy":
+        # builder-only: the container's state, not a spec choice
+        fail(f"container {service} is '{health or 'missing'}'{after}. Its log:\n{container_log(service, 40)}")
 
 
 def repair_routes(workspace):
@@ -245,12 +278,7 @@ def restart_if_stale(workspace, service, name):
         return
     print(f"Restarting {service}: Liferay rewrote its routes after it started ...")
     docker("restart", service)
-    health = wait_healthy(service)
-    if health != "healthy":
-        fail(
-            f"container {service} is '{health or 'missing'}' after the restart. "
-            f"Its log:\n{docker('logs', '--tail', '40', service)}"
-        )
+    require_healthy(service, " after the restart")
 
 
 def drop_old_image_override(workspace):
@@ -756,17 +784,19 @@ def main():
     print(f"Rebuilding the {service} container ...")
     run(["ldm", "deploy", "-y", "--rebuild", ldm_project, service], workspace, "ldm deploy")
 
+    # Liferay deletes and rewrites the routes while it registers the redeployed application, and a service that reads
+    # them at startup can exit when a file disappears under it (Spring Boot's configtree; liferay.py before #299).
+    # Docker's retries (LDM: on-failure, 3) can all fall into that window. A stopped container is therefore not an
+    # error yet: once Liferay has registered the application, restart_if_stale restarts it if it started before the
+    # routes' last write; one that crashed after it is reported with its log.
     health = wait_healthy(service)
-    if health != "healthy":
-        fail(f"container {service} is '{health or 'missing'}'. Its log:\n{docker('logs', '--tail', '40', service)}")
-    running = container_source_hash(service)
-    if running != current:
-        # builder-only: the deployment's state, not a spec choice
-        fail(
-            f"container {service} does not run the new build (source hash {running or 'missing'}, expected "
-            f"{current[:12]}...): `ldm deploy --rebuild` kept the old image; check `docker images` and the LDM output"
+    if health in ("exited", "dead"):
+        print(
+            f"Container {service} has stopped ({health}), possibly while Liferay rewrote its routes; it is restarted "
+            f"once Liferay has registered the application. Its log:\n{container_log(service, 20)}"
         )
-    print(f"ok    container {service} runs the new build")
+    elif health != "healthy":
+        require_healthy(service)  # fails: running but unhealthy, or missing
 
     # Liferay registers the application again for the new zip and rewrites its routes; wait for that write, not for
     # the previous deployment's file.
@@ -784,6 +814,15 @@ def main():
             "check the Liferay log."
         )
     restart_if_stale(workspace, service, name)
+    require_healthy(service)
+    running = container_source_hash(service)
+    if running != current:
+        # builder-only: the deployment's state, not a spec choice
+        fail(
+            f"container {service} does not run the new build (source hash {running or 'missing'}, expected "
+            f"{current[:12]}...): `ldm deploy --rebuild` kept the old image; check `docker images` and the LDM output"
+        )
+    print(f"ok    container {service} runs the new build")
 
     liferay = Liferay()
     status, data = liferay.get(f"/o/oauth2/application?externalReferenceCode={quote(application)}")
