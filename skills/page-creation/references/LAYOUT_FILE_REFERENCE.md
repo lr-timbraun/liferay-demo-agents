@@ -57,7 +57,7 @@ A utility page is a page Liferay shows in a special situation: the sign-in page 
 }
 ```
 
-A sign-in page needs the Sign In widget (`com_liferay_login_web_portlet_LoginPortlet`); visitors who open a page they may not see are sent there. `name` is one plain string and is also the browser title. Without `friendlyUrl`, Liferay derives the URL from the name. The script creates or updates the page by its code, also one first created in the page editor, marks it default and reads it back. `permissions` and `checkAs` do not apply.
+A sign-in page needs the Sign In widget (`com_liferay_login_web_portlet_LoginPortlet`). Every sign-in that starts on a page of the site (the header's sign-in link) opens the site's default sign-in page; `/c/portal/login` without a page of the site opens the default site's. A guest who opens a restricted page of a private site gets the 404 page, not the sign-in page (verified on 2026.Q4.3). `name` is one plain string and is also the browser title. Without `friendlyUrl`, Liferay derives the URL from the name. The script creates or updates the page by its code, also one first created in the page editor, marks it default and reads it back. `permissions` and `checkAs` do not apply.
 
 ## Global CSS and JS
 

@@ -2670,6 +2670,14 @@ def main():
                 sys.exit(1)
             print(f"Visibility {personas.report(layout['checkAs'])}.")
         report_form_access(assembler.forms)
+    elif page_type == "UtilityPage":
+        status, stored = liferay.request("GET", path)
+        urls = (stored.get("friendlyUrlPath_i18n") or {}) if status == 200 else {}
+        url = urls.get(assembler.language) or next(iter(urls.values()), "")
+        if url:
+            print(f"URL: {site_url}{url}")
+        if layout.get("default"):
+            print(f"It is the site's default {layout['utilityType']} page.")
     elif page_type == "DisplayPageTemplate" and assembler.display_type.get("scope") == "product":
         print(
             f"Products open at: {site_url}/p/<product URL> (the site must be a channel's site; "
