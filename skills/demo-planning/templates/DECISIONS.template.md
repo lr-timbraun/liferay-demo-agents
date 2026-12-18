@@ -6,7 +6,7 @@ One line per decision, in the User's words where the words matter. Leave a secti
 
 ## Shared Identifiers
 Every identifier that more than one spec uses, decided once, before any spec is written: the specs copy them exactly and invent none of their own.
-- [For example: site ERC `NORTHWIND`, friendly URL `/northwind`; Space ERC `NORTHWIND_NEWS`; content structure ERC `NORTHWIND_NEWS_ARTICLE`; navigation menu ERC `NORTHWIND_MAIN_MENU`; fragment collection `northwind`, fragment keys `northwind-hero`, `northwind-news-card`; page friendly URLs `/home`, `/news`; anchor `latest-news` on the home page.]
+- [For example: site ERC `NORTHWIND`, friendly URL `/northwind`; design library ERC `NORTHWIND_DESIGN`; Space ERC `NORTHWIND_NEWS`; content structure ERC `NORTHWIND_NEWS_ARTICLE`; navigation menu ERC `NORTHWIND_MAIN_MENU`; fragment collection `northwind`, fragment keys `northwind-hero`, `northwind-news-card`; page friendly URLs `/home`, `/news`; anchor `latest-news` on the home page.]
 
 ## Architecture and Components
 - [For example: "The claim form is a custom element, not a form fragment: it shows the policy's coverage while the customer types."]
