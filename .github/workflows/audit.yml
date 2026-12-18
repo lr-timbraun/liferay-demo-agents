@@ -1,12 +1,16 @@
 name: Audit
 
 # Runs Ruff (lint job), the LDA structural audit (audit job) and the unit tests on Linux, macOS and Windows
-# (unit-tests job) on every push and pull request. Among other checks, it fails when a
+# (unit-tests job) on every pull request and every push to develop and master. Among other checks, it fails when a
 # generated file (per-CLI agent files, swarm registry, built-in catalog) is out of date with its
 # sources: run the generators locally, or enable the pre-commit hook (see README), and push again.
 
 on:
+  # Pushes only on the protected branches, where they come from merges: they test the merged result. An issue
+  # branch is tested by its pull request's run (the branch merged into its base), so a push run there would
+  # only repeat it.
   push:
+    branches: [develop, master]
   pull_request:
 
 permissions:
