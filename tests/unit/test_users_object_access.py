@@ -145,3 +145,68 @@ def test_user_who_may_only_add_entries_must_read_the_picklists():
 
 def test_user_who_reads_the_picklists_passes():
     assert picklist_check([VIEW_ROW, ADD_ROW], {PRIORITY_ENTRIES: (200, {"items": []})}) == []
+
+
+# CMS content structures (#318): scope depot, no unscoped list (409 for everyone); read per Space instead.
+ARTICLE = "com.liferay.object.model.ObjectDefinition#EF56"
+DEPOT_DEFINITIONS = {
+    "items": [{"className": ARTICLE, "name": "Article", "scope": "depot", "restContextPath": "/o/c/articles"}]
+}
+CONFLICT = (409, {"title": "Conflict with getObjectEntriesPage"})
+IN_NEWS = "/o/c/articles/scopes/NEWS?pageSize=20"
+IN_EMPTY = "/o/c/articles/scopes/EMPTY?pageSize=20"
+ONE = (200, {"totalCount": 1, "items": [{"id": 1}]})
+
+
+def depot_check(
+    user_rows,
+    news=ONE,
+    spaces=(200, {"items": [{"externalReferenceCode": "NEWS"}, {"externalReferenceCode": "EMPTY"}]}),
+):
+    admin_answers = {
+        f"{users.OBJECT_ADMIN}?pageSize=500": (200, DEPOT_DEFINITIONS),
+        f"{users.USER_API}/roles/by-external-reference-code/AGENT": (
+            200,
+            {"rolePermissions": [{"resourceName": ARTICLE, "scope": 1, "actionIds": ["VIEW"]}]},
+        ),
+        f"{users.SPACES}?pageSize=500": spaces,
+        "/o/c/articles?pageSize=20": CONFLICT,
+        IN_NEWS: news,
+        IN_EMPTY: (200, {"totalCount": 0, "items": []}),
+    }
+    user_answers = {"/o/c/articles?pageSize=20": CONFLICT, IN_NEWS: user_rows, IN_EMPTY: (200, {"totalCount": 0})}
+    liferay = FakeLiferay(admin_answers, {"a@example.com": user_answers})
+    return users.object_access_problems(liferay, DATA)
+
+
+def test_content_structure_is_read_per_space_not_unscoped():
+    assert depot_check(ONE) == []
+
+
+def test_user_who_reads_none_of_a_spaces_items_fails():
+    problems = depot_check((200, {"totalCount": 0, "items": []}))
+    assert problems == [
+        "user 'a@example.com' may view Article entries in Space 'NEWS' through its roles but reads 0 of 1"
+    ]
+
+
+def test_user_forbidden_in_a_space_fails():
+    problems = depot_check((403, {}))
+    assert problems == [
+        "user 'a@example.com' may view Article entries in Space 'NEWS' through its roles but reads HTTP 403"
+    ]
+
+
+def test_admin_read_failure_is_a_note_not_a_problem(capsys):
+    assert depot_check((409, {}), news=CONFLICT) == []
+    assert "could not be checked" in capsys.readouterr().out
+
+
+def test_spaces_that_cannot_be_listed_skip_the_check(capsys):
+    assert depot_check((403, {}), spaces=(403, {})) == []
+    assert "Spaces cannot be listed" in capsys.readouterr().out
+
+
+def test_company_object_whose_admin_read_fails_is_a_note(capsys):
+    assert check(admin(role(["VIEW"]), rows=(500, {})), (403, {})) == []
+    assert "could not be checked" in capsys.readouterr().out

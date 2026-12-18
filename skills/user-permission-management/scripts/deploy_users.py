@@ -989,7 +989,11 @@ def object_access_problems(liferay, data):
     """As each user: the objects their regular roles may view (company scope) list the entries the admin sees, and
     where a role may download files, the entries carry their attachments' download links (#4); and where a role may
     view or add entries, the user reads the object's picklists (#285). Roles deploy before their users exist, so this
-    is where a role's permissions are first checked as a holder."""
+    is where a role's permissions are first checked as a holder.
+
+    CMS content structures (scope depot) have no unscoped list: it answers 409 for every caller. They are read per
+    Space, in each Space where the admin sees items (#318). When the admin's own read fails, the check cannot run:
+    that is printed as a note, not reported against the user."""
     roles_by_user = {}
     for membership in data.get("memberships", []) or []:
         if membership.get("type") == "regular" and membership.get("user"):
@@ -1015,6 +1019,7 @@ def object_access_problems(liferay, data):
                 actions.setdefault(name, set()).update(permission.get("actionIds") or [])
         granted[erc] = actions
     problems = []
+    reads = AdminReads(liferay)
     for email, role_ercs in sorted(roles_by_user.items()):
         merged = {}
         for erc in role_ercs:
@@ -1027,29 +1032,87 @@ def object_access_problems(liferay, data):
                 problems += picklist_problems(as_user, email, definition)
             if "VIEW" not in actions:
                 continue
-            path = f"{definition['restContextPath']}?pageSize=20"
-            _, admin_rows = liferay.get(path)
-            status, rows = as_user.get(path)
-            total = (admin_rows or {}).get("totalCount", 0) if isinstance(admin_rows, dict) else 0
-            seen = rows.get("totalCount", 0) if status == 200 and isinstance(rows, dict) else 0
-            if status != 200 or (total and not seen):
-                problems.append(
-                    f"user '{email}' may view {definition['name']} entries through its roles but reads "
-                    + (f"HTTP {status}" if status != 200 else f"0 of {total}")
-                )
-                continue
             files = [f["name"] for f in definition.get("objectFields") or [] if f.get("businessType") == "Attachment"]
-            if "DOWNLOAD_FILE" in actions and files:
-                for entry in rows.get("items", []):
-                    attached = [entry[f] for f in files if isinstance(entry.get(f), dict)]
-                    if attached:
-                        if not all((a.get("link") or {}).get("href") for a in attached):
-                            problems.append(
-                                f"user '{email}' may download {definition['name']} attachments but gets no "
-                                f"download link (entry {entry.get('id')})"
-                            )
-                        break
+            for path, where, total in reads.listings(definition):
+                status, rows = as_user.get(path)
+                seen = rows.get("totalCount", 0) if status == 200 and isinstance(rows, dict) else 0
+                if status != 200 or (total and not seen):
+                    problems.append(
+                        f"user '{email}' may view {definition['name']} entries{where} through its roles but reads "
+                        + (f"HTTP {status}" if status != 200 else f"0 of {total}")
+                    )
+                    continue
+                if "DOWNLOAD_FILE" in actions and files:
+                    problems += download_problems(email, definition, files, rows)
     return problems
+
+
+class AdminReads:
+    """The admin's side of the view check: which listings to read as the user, and how many entries the admin sees in
+    each. Reads and notes happen once per object, whatever the number of users."""
+
+    def __init__(self, liferay):
+        self.liferay = liferay
+        self.cache = {}
+        self.spaces = None
+
+    def listings(self, definition):
+        """(path, where, admin total) for each listing of the object's entries the user should read."""
+        name = definition["className"]
+        if name not in self.cache:
+            self.cache[name] = self._listings(definition)
+        return self.cache[name]
+
+    def _listings(self, definition):
+        rest, label = definition["restContextPath"], definition["name"]
+        if definition.get("scope") != "depot":
+            total = self._total(f"{rest}?pageSize=20", label, "")
+            return [] if total is None else [(f"{rest}?pageSize=20", "", total)]
+        result = []
+        for space in self._spaces():
+            path = f"{rest}/scopes/{quote(space)}?pageSize=20"
+            total = self._total(path, label, f" in Space '{space}'")
+            if total:
+                result.append((path, f" in Space '{space}'", total))
+        if not result and self.spaces:
+            print(f"Note: no Space holds {label} entries the admin can read; whether users see them was not checked.")
+        return result
+
+    def _total(self, path, label, where):
+        status, rows = self.liferay.get(path)
+        if status != 200 or not isinstance(rows, dict):
+            print(
+                f"Note: whether users see {label} entries{where} could not be checked: the admin's own read of "
+                f"{path} answers HTTP {status}."
+            )
+            return None
+        return rows.get("totalCount", 0)
+
+    def _spaces(self):
+        if self.spaces is None:
+            status, listing = self.liferay.get(f"{SPACES}?pageSize=500")
+            if status != 200 or not isinstance(listing, dict):
+                print(f"Note: the Spaces cannot be listed (HTTP {status}); CMS content views were not checked.")
+                self.spaces = []
+            else:
+                self.spaces = sorted(
+                    s["externalReferenceCode"] for s in listing.get("items", []) if s.get("externalReferenceCode")
+                )
+        return self.spaces
+
+
+def download_problems(email, definition, files, rows):
+    """Where a role may download files, the first entry with attachments carries a download link for each (#4)."""
+    for entry in rows.get("items", []):
+        attached = [entry[f] for f in files if isinstance(entry.get(f), dict)]
+        if attached:
+            if not all((a.get("link") or {}).get("href") for a in attached):
+                return [
+                    f"user '{email}' may download {definition['name']} attachments but gets no download link "
+                    f"(entry {entry.get('id')})"
+                ]
+            break
+    return []
 
 
 def picklist_problems(as_user, email, definition):
