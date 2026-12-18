@@ -1,7 +1,8 @@
 """
 Unit tests for deploy_microservice.py's health wait (#299): Liferay rewrites the routes while it registers a
-redeployed extension, and a service that reads them at startup can exit. The deploy restarts a stopped container once
-before it fails, and fails with the container's log when the restart does not help.
+redeployed extension, and a service that reads them at startup can exit. The deploy does not retry blindly: once Liferay
+has registered the application, restart_if_stale restarts a container (stopped or not) that started before the routes'
+last write, and require_healthy then fails with the container's log, without another restart.
 """
 
 import importlib.util
@@ -40,7 +41,7 @@ def fake_container(script, monkeypatch, before, after_restart=None):
         commands.append(args[0])
         if args[0] == "restart" and after_restart:
             healths[:] = list(after_restart)
-        return ""
+        return "c0ffee" if args[0] == "ps" else ""
 
     def container_log(service, lines):
         commands.append("logs")
@@ -52,10 +53,19 @@ def fake_container(script, monkeypatch, before, after_restart=None):
     return commands
 
 
-def test_a_healthy_container_is_not_restarted(script, monkeypatch):
+def test_a_healthy_container_passes(script, monkeypatch):
     commands = fake_container(script, monkeypatch, ["starting", "starting", "healthy"])
-    script.ensure_healthy(SERVICE)
+    script.require_healthy(SERVICE)
     assert commands == []
+
+
+@pytest.mark.parametrize("health", ["exited", "", "unhealthy"])
+def test_an_unhealthy_container_fails_with_its_log_and_is_not_restarted(script, monkeypatch, health):
+    commands = fake_container(script, monkeypatch, ["starting", health])
+    with pytest.raises(SystemExit) as failure:
+        script.require_healthy(SERVICE)
+    assert "restart" not in commands
+    assert f"is '{health or 'missing'}'" in str(failure.value) and "FileNotFoundError" in str(failure.value)
 
 
 def test_the_log_includes_the_containers_stderr(script, monkeypatch):
@@ -73,27 +83,32 @@ def test_the_log_includes_the_containers_stderr(script, monkeypatch):
     assert kwargs["stderr"] is script.subprocess.STDOUT
 
 
-def test_a_container_that_exited_is_restarted_once(script, monkeypatch, capsys):
-    commands = fake_container(script, monkeypatch, ["starting", "exited"], after_restart=["starting", "healthy"])
-    script.ensure_healthy(SERVICE)
+def stale(script, monkeypatch, tmp_path, started_before):
+    monkeypatch.setattr(script, "started_before", lambda container, folders: started_before)
+    return tmp_path
+
+
+def test_a_container_that_stopped_before_the_routes_were_rewritten_is_restarted_once(script, monkeypatch, tmp_path):
+    commands = fake_container(script, monkeypatch, ["exited"], after_restart=["starting", "healthy"])
+    script.restart_if_stale(stale(script, monkeypatch, tmp_path, True), SERVICE, "acme-claims")
+    script.require_healthy(SERVICE)
     assert commands.count("restart") == 1
-    out = capsys.readouterr().out
-    assert "restarting it once" in out and "FileNotFoundError" in out
 
 
-def test_a_container_that_exits_again_fails_with_its_log(script, monkeypatch):
+def test_a_container_that_stops_again_after_the_restart_fails(script, monkeypatch, tmp_path):
     commands = fake_container(script, monkeypatch, ["exited"], after_restart=["starting", "exited"])
     with pytest.raises(SystemExit) as failure:
-        script.ensure_healthy(SERVICE)
+        script.restart_if_stale(stale(script, monkeypatch, tmp_path, True), SERVICE, "acme-claims")
     assert commands.count("restart") == 1
-    assert "is 'exited'" in str(failure.value) and "FileNotFoundError" in str(failure.value)
+    assert "is 'exited' after the restart" in str(failure.value)
 
 
-@pytest.mark.parametrize("health", ["", "unhealthy"])
-def test_a_missing_or_running_unhealthy_container_is_not_restarted(script, monkeypatch, health):
-    commands = fake_container(script, monkeypatch, [health])
+def test_a_container_that_crashed_after_the_routes_settled_is_not_restarted(script, monkeypatch, tmp_path):
+    """Not the routes race: a code problem, reported with the log."""
+    commands = fake_container(script, monkeypatch, ["exited"])
+    script.restart_if_stale(stale(script, monkeypatch, tmp_path, False), SERVICE, "acme-claims")
     with pytest.raises(SystemExit):
-        script.ensure_healthy(SERVICE)
+        script.require_healthy(SERVICE)
     assert "restart" not in commands
 
 

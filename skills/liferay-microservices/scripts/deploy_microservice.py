@@ -243,21 +243,9 @@ def wait_healthy(service, timeout=240):
     return health
 
 
-def ensure_healthy(service, after=""):
-    """
-    Waits until the container is healthy. A container that has stopped is restarted once first: Liferay deletes and
-    rewrites the routes trees while it registers a redeployed extension, and a service that reads them at startup can
-    exit when a file disappears under it (the Spring Boot library's configtree; Python projects with a liferay.py
-    older than LDA #299). Fails with the container's last log lines when it is still not healthy.
-    """
+def require_healthy(service, after=""):
+    """Waits until the container is healthy; fails with its last log lines when it stops or the wait times out."""
     health = wait_healthy(service)
-    if health in ("exited", "dead"):
-        print(
-            f"Container {service} has stopped ({health}){after}; restarting it once, since Liferay may have rewritten "
-            f"its routes while it started. Its log before the restart:\n{container_log(service, 20)}"
-        )
-        docker("restart", service)
-        health = wait_healthy(service)
     if health != "healthy":
         # builder-only: the container's state, not a spec choice
         fail(f"container {service} is '{health or 'missing'}'{after}. Its log:\n{container_log(service, 40)}")
@@ -290,7 +278,7 @@ def restart_if_stale(workspace, service, name):
         return
     print(f"Restarting {service}: Liferay rewrote its routes after it started ...")
     docker("restart", service)
-    ensure_healthy(service, " after the restart")
+    require_healthy(service, " after the restart")
 
 
 def drop_old_image_override(workspace):
@@ -796,15 +784,19 @@ def main():
     print(f"Rebuilding the {service} container ...")
     run(["ldm", "deploy", "-y", "--rebuild", ldm_project, service], workspace, "ldm deploy")
 
-    ensure_healthy(service)
-    running = container_source_hash(service)
-    if running != current:
-        # builder-only: the deployment's state, not a spec choice
-        fail(
-            f"container {service} does not run the new build (source hash {running or 'missing'}, expected "
-            f"{current[:12]}...): `ldm deploy --rebuild` kept the old image; check `docker images` and the LDM output"
+    # Liferay deletes and rewrites the routes while it registers the redeployed application, and a service that reads
+    # them at startup can exit when a file disappears under it (Spring Boot's configtree; liferay.py before #299).
+    # Docker's retries (LDM: on-failure, 3) can all fall into that window. A stopped container is therefore not an
+    # error yet: once Liferay has registered the application, restart_if_stale restarts it if it started before the
+    # routes' last write; one that crashed after it is reported with its log.
+    health = wait_healthy(service)
+    if health in ("exited", "dead"):
+        print(
+            f"Container {service} has stopped ({health}), possibly while Liferay rewrote its routes; it is restarted "
+            f"once Liferay has registered the application. Its log:\n{container_log(service, 20)}"
         )
-    print(f"ok    container {service} runs the new build")
+    elif health != "healthy":
+        require_healthy(service)  # fails: running but unhealthy, or missing
 
     # Liferay registers the application again for the new zip and rewrites its routes; wait for that write, not for
     # the previous deployment's file.
@@ -822,6 +814,15 @@ def main():
             "check the Liferay log."
         )
     restart_if_stale(workspace, service, name)
+    require_healthy(service)
+    running = container_source_hash(service)
+    if running != current:
+        # builder-only: the deployment's state, not a spec choice
+        fail(
+            f"container {service} does not run the new build (source hash {running or 'missing'}, expected "
+            f"{current[:12]}...): `ldm deploy --rebuild` kept the old image; check `docker images` and the LDM output"
+        )
+    print(f"ok    container {service} runs the new build")
 
     liferay = Liferay()
     status, data = liferay.get(f"/o/oauth2/application?externalReferenceCode={quote(application)}")
