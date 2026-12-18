@@ -371,15 +371,16 @@ def stored_settings(definition):
 
 
 def definition_changes(definition):
-    """The PATCH that lets a stored structure take URL titles, puts it in the CMS "New" menu and keeps it a Space
-    structure, or {} when it already
-    does. The PATCH always carries every setting: Liferay replaces objectDefinitionSettings with the list it is
-    sent, and a PATCH without it deletes them all (domain and acceptAllGroups included)."""
+    """The PATCH that lets a stored structure take URL titles, puts it in the CMS "New" menu, keeps versions of its
+    items and keeps it a Space structure, or {} when it already does. The PATCH always carries every setting:
+    Liferay replaces objectDefinitionSettings with the list it is sent, and a PATCH without it deletes them all
+    (domain and acceptAllGroups included)."""
     settings = stored_settings(definition)
     wanted = {**settings, **SPACE_SETTINGS}
     if (
         definition.get("enableFriendlyURLCustomization")
         and definition.get("enableObjectEntryDraft")
+        and definition.get("enableObjectEntryVersioning")
         and settings == wanted
     ):
         return {}
@@ -387,6 +388,7 @@ def definition_changes(definition):
         "enableFriendlyURLCustomization": True,
         # The CMS offers a structure in its "New" menu only with drafts enabled (getCMSObjectDefinitions).
         "enableObjectEntryDraft": True,
+        "enableObjectEntryVersioning": True,
         "objectDefinitionSettings": [{"name": k, "value": v} for k, v in wanted.items()],
     }
 
@@ -469,6 +471,9 @@ class Deployer:
                 "enableFriendlyURLCustomization": True,
                 # The CMS offers a structure in its "New" menu only with drafts enabled; saved items stay approved.
                 "enableObjectEntryDraft": True,
+                # As the CMS structure builder does (#296): editors see an item's versions and can compare and
+                # restore them. The builder leaves enableObjectEntryHistory off, and so does the script.
+                "enableObjectEntryVersioning": True,
                 "titleObjectFieldName": s["titleField"],
                 "enableLocalization": any(f.get("translated") for f in s["fields"]),
                 "enableCategorization": True,
@@ -519,7 +524,9 @@ class Deployer:
             changes = definition_changes(definition)
             if changes:
                 self.call("PATCH", f"{OBJECTS}/{definition['id']}", changes, f"updating structure '{erc}'")
-                print(f"Structure '{erc}' updated: URL titles, drafts (for the CMS 'New' menu) and Space settings.")
+                print(
+                    f"Structure '{erc}' updated: URL titles, drafts (for the CMS 'New' menu), versions and Space settings."
+                )
             print(f"Structure '{erc}' up to date.")
         if (definition.get("status") or {}).get("label") != "approved":
             self.call("POST", f"{OBJECTS}/{definition['id']}/publish", what=f"publishing structure '{erc}'")
@@ -743,6 +750,10 @@ class Deployer:
             problems.append(f"the structure is not in the CMS folder of kind '{self.kind}' ({FOLDERS[self.kind]})")
         if not self.definition.get("enableObjectEntryDraft"):
             problems.append("the structure is not offered in the CMS 'New' menu (enableObjectEntryDraft is off)")
+        if not self.definition.get("enableObjectEntryVersioning"):
+            problems.append(
+                "the structure keeps no versions of its items (enableObjectEntryVersioning is off)"
+            )  # builder-only
         if not self.definition.get("enableFriendlyURLCustomization"):
             problems.append("the structure does not take URL titles (enableFriendlyURLCustomization is off)")
         settings = stored_settings(self.definition)

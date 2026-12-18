@@ -54,6 +54,7 @@ Images are uploaded as CMS documents of the Space. On a re-run, the script compa
 - Running the same file again updates the structure and items in place; nothing is duplicated.
 - Categories are checked before any item is saved. If one is missing, or its vocabulary is not available to the Space, the script stops after deploying the structure: deploy the taxonomy file (a vocabulary limited to this structure can only be created once the structure exists), then run the file again.
 - Every structure is offered in the CMS "New" menu of its section (Contents or Files), so editors can add items in the CMS. Items the script saves are published at once.
+- Every structure keeps versions of its items, as structures made in the CMS structure builder do: editors see an item's version history and can compare and restore versions. Each save of an item, by the script or an editor, adds a version.
 - Guests can read an item by its id and list the Space's approved items, `/o/c/<plural>/scopes/<Space ERC>/approved` (custom elements use this path for public lists); each guest sees only the items they may view. The plain list, `/o/c/<plural>/scopes/<Space ERC>`, stays closed to guests (403), because it would also show them drafts. Data sets over CMS content read the approved list, so they work on public pages too.
 
 ## Guest visibility
