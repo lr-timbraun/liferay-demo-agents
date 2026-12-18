@@ -207,6 +207,7 @@ The available sub-agents and their skills are listed in the [Swarm Registry](tem
 
 Every sub-agent deploys and verifies what it builds with its skill's script; the Orchestrator has no deploy step of its own:
 *   **Client extensions:** custom elements, global CSS and global JS are hot-deployed through LDM's `deploy/` folder without containers (`deploy_custom_element.py`, `deploy_global_css.py`, `deploy_global_js.py`); microservices run as LDM containers (`deploy_microservice.py`).
+*   **Collections** of CMS content or object entries are saved by the content-agent or object-agent (`deploy_collection.py` in collection-creation) after the items they list, before the pages that show them.
 *   **Page fragments and Style Books** go into the design library the site file creates (`deploy_fragments.py` in create-fragment, `deploy_style_book.py` in style-book-creation). Changed fragments reach every page that uses them (fragment propagation), so pages are never redeployed for them.
 
 Progress is tracked live in `IMPLEMENTATION_PLAN.md`.
