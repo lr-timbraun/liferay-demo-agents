@@ -12,8 +12,8 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 | `utilityType` | utility pages | `Login`, `CreateAccount`, `ForgotPassword`, `Error`, `ErrorCode404`, `ErrorCode500`, `ErrorCode503`, `CookiePolicy` or `TermsOfUse`. |
 | `site` | yes | External reference code of the site (e.g. `L_GUEST`). |
 | `page` | yes | External reference code of the page: letters, digits, `-`, `_`. Deploying the same code again replaces the page's layout. | <!-- skill-rule page-creation.page-erc-format -->
-| `name` | yes | Page name. Text value (see [Text values](#text-values)). |
-| `friendlyUrl` | content pages (optional on utility pages) | URL path starting with `/`. Text value, so it can differ per language. | <!-- skill-rule page-creation.friendly-url-slash -->
+| `name` | yes | Page name. Text value (see [Text values](#text-values)). Content and utility pages: at most 255 characters in every language. | <!-- skill-rule page-creation.page-name-rules -->
+| `friendlyUrl` | content pages (optional on utility pages) | URL path starting with `/`. Text value, so it can differ per language. Liferay's rules apply (see [Friendly URL rules](#friendly-url-rules)). | <!-- skill-rule page-creation.friendly-url-slash -->
 | `displays` | display page templates | ERC of the object or CMS content structure the template displays, or `L_COMMERCE_PRODUCT` for commerce products (see [Product display page templates](#product-display-page-templates)). Editables show the displayed item's fields with `{"field": ...}` (see [Mapped values](#mapped-values)). Items open at `/web/<site>/<separator>/<space friendly URL>/<item URL title>` for CMS content and `/web/<site>/<separator>/<entry URL title>` for objects (site- or company-scoped); the separator is each definition's own `friendlyURLSeparator` (e.g. `c_acmenews` for a custom structure or object `AcmeNews`, `cmsbasicwebcontent` for Basic Web Content), and the script prints the resulting pattern after deploying. Visitors need view permission on the item (Guest has none on CMS items by default), otherwise the URL returns 404. | <!-- skill-rule page-creation.display-page-view-permission -->
 | `default` | no | Utility pages: `true` makes this page the site's page of its `utilityType` (its sign-in page, its 404 page). Display page templates: `true` makes this template the default for its content type, used whenever an item of that type is opened. Master pages: `true` makes it the site's default master, which new pages created in the page editor start with. Default `false`. |
 | `masterPage` | content pages, display page templates and utility pages | Code of the site's master page. It must already be deployed; the script refuses the page otherwise. The script also refuses a page without it: Liferay's blank master has none of the site's header, footer, global CSS and JS. | <!-- skill-rule page-creation.master-page-required -->
@@ -28,6 +28,17 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 | `checkAs` | no | Who must and must not see the page (content pages), checked after the deploy: `[{"user": "<email>", "sees": true}, {"user": "guest", "sees": false}]`. A user is a demo user from `liferay/users/*/users.json` (the script reads the password there); `guest` is a visitor who is not signed in. The deploy fails when someone sees a page they must not see, or cannot open one they must. A user is checked through the site pages API; a guest opens the page URL, and a sign-in redirect or 404 counts as not seeing it. When Liferay answers a check with a server error (5xx), the deploy fails with "cannot check as", Liferay's status and detail: that is a Liferay error, not a permission problem, so do not change permissions for it. |
 | `documentSpace` | no | ERC of the Space that stores this page's images and files (see [Images](#images)). Needed when an image or download uses `file` or `document` without its own `space`. |
 | `elements` | yes | The page's elements, top to bottom. |
+
+### Friendly URL rules
+
+Liferay refuses these friendly URLs, and the page API answers each with a bare HTTP 500, so `--check` refuses them first and names the rule (`LayoutImpl`, `LayoutLocalServiceHelper`, `layout.friendly.url.keywords`): <!-- skill-rule page-creation.friendly-url-rules -->
+
+- Characters other than letters, digits and `- . _ + * %` (no spaces, no `&`, `?`, `#`); letters of other alphabets are fine, Liferay stores them percent-encoded. Liferay stores uppercase letters in lowercase, so write lowercase.
+- A trailing `/`, `//`, fewer than 2 or more than 255 characters (counted percent-encoded).
+- A first segment that is one of Liferay's reserved words: `/a`, `/c`, `/o`, `/combo`, `/delegate`, `/dtd`, `/elqNow`, `/facebook`, `/google_gadget`, `/group`, `/html`, `/image`, `/language`, `/lucene`, `/netvibes`, `/osgi`, `/page`, `/pbhs`, `/private`, `/public`, `/rest`, `/tunnel-web`, `/user`, `/wap`, `/web`, `/xmlrpc`, or any URL that starts with `/api`, `/widget`, `/webdav`, `/sitemap`, `/sharepoint`, `/_vti_`, `/robots.txt` or `/llms.txt`. `/pages` and `/web-shop` are fine: only the word itself and the paths below it are reserved, except for the prefixes.
+- A one-letter first segment (`/w`, `/b/news`): Liferay keeps them for its URL separators.
+- `/-/` anywhere or a trailing `/-`, which address widgets.
+- Only digits (`/2027`): Liferay reads a numeric URL as a page ID. `/2027-report` is fine.
 
 ## Restricting a page
 

@@ -28,6 +28,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import names
 from lda.guest import viewers, with_view, without_view
 from lda.rest import Liferay, error_text, quote
 
@@ -53,6 +54,15 @@ def text_map(value, where, problems, default, required=True):
         problems.append(f'{where}: must be a string or a map of translations such as {{"en-US": "..."}}')
     elif default not in value:
         problems.append(f"{where}: needs a value in the default language '{default}'")
+
+
+def name_rule(value, where, problems, check):
+    """Liferay's naming rule for every translation of a name (lda.names)."""
+    for language, text in ({"": value} if isinstance(value, str) else value if isinstance(value, dict) else {}).items():
+        problem = check(text) if isinstance(text, str) and text.strip() else None
+        if problem:
+            at = f"{where}[{language}]" if language else where
+            problems.append(f"{at}: [liferay-content.taxonomy-names] '{text}' {problem}")
 
 
 def validate(data):
@@ -103,6 +113,7 @@ def validate(data):
                 "vocabulary.erc: [liferay-content.taxonomy-erc-format] must be uppercase letters, digits and '_' ('L_' is reserved)"
             )
         text_map(vocabulary.get("name"), "vocabulary.name", problems, default)
+        name_rule(vocabulary.get("name"), "vocabulary.name", problems, names.vocabulary_name_problem)
         text_map(vocabulary.get("description"), "vocabulary.description", problems, default, required=False)
         if vocabulary.get("visibility", "public") not in ("public", "internal"):
             problems.append("vocabulary.visibility: must be 'public' or 'internal'")
@@ -119,6 +130,7 @@ def validate(data):
                     f'vocabulary.contentTypes[{index}]: must be {{"type": "<structure or object ERC>", "required": false}}'
                 )
     seen = set()
+    sibling_names = {}
     for index, category in enumerate(data.get("categories") or []):
         where = f"categories[{index}]"
         if vocabulary is None:
@@ -141,6 +153,19 @@ def validate(data):
                 f"{where}.parent: [liferay-content.categories-parents-first] '{category['parent']}' must be a category listed before this one"
             )
         text_map(category.get("name"), f"{where}.name", problems, default)
+        name_rule(category.get("name"), f"{where}.name", problems, names.category_name_problem)
+        # AssetCategoryLocalServiceImpl.validate: a name is unique among the categories of one parent (HTTP 409).
+        for language, text in i18n(category.get("name"), default).items():
+            if isinstance(text, str) and text.strip():
+                key = (category.get("parent"), language, text[: names.CATEGORY_NAME_MAX_LENGTH])
+                if key in sibling_names:
+                    problems.append(
+                        f"{where}.name: [liferay-content.taxonomy-names] '{text}' is already the name of category "
+                        f"'{sibling_names[key]}' under the same parent; Liferay refuses two categories of one parent "
+                        "with the same name"
+                    )
+                else:
+                    sibling_names[key] = category.get("erc")
         text_map(category.get("description"), f"{where}.description", problems, default, required=False)
         seen.add(category.get("erc"))
     tags = data.get("tags")
@@ -150,6 +175,10 @@ def validate(data):
         or not all(isinstance(n, str) and n.strip() and n == n.lower() for n in tags)
     ):
         problems.append("tags: [liferay-content.tags-lowercase] must be a list of lowercase tag names")
+    for index, tag in enumerate(tags if isinstance(tags, list) else []):
+        problem = names.tag_problem(tag) if isinstance(tag, str) and tag.strip() else None
+        if problem:
+            problems.append(f"tags[{index}]: [liferay-content.tag-names] '{tag}' {problem}")
     return problems
 
 
@@ -273,11 +302,11 @@ class Deployer:
 
     def vocabulary_body(self, types):
         v = self.data["vocabulary"]
-        names = i18n(v["name"], self.default)
+        translations = i18n(v["name"], self.default)
         return {
             "externalReferenceCode": v["erc"],
-            "name": names.get(self.default),
-            "name_i18n": names,
+            "name": translations.get(self.default),
+            "name_i18n": translations,
             "description_i18n": i18n(v.get("description"), self.default),
             "visibilityType": v.get("visibility", "public").upper(),
             "multiValued": v.get("multiValued", True),
@@ -302,11 +331,11 @@ class Deployer:
 
         ids = {}
         for category in self.data.get("categories") or []:
-            names = i18n(category["name"], self.default)
+            translations = i18n(category["name"], self.default)
             body = {
                 "externalReferenceCode": category["erc"],
-                "name": names.get(self.default) or next(iter(names.values())),
-                "name_i18n": names,
+                "name": translations.get(self.default) or next(iter(translations.values())),
+                "name_i18n": translations,
                 "description_i18n": i18n(category.get("description"), self.default),
             }
             path = self.category_path(category["erc"])

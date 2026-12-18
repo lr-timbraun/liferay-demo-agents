@@ -22,7 +22,7 @@ class Definitions:
 
 
 def assembler(liferay):
-    layout = {"site": "S", "page": "p", "name": "P", "friendlyUrl": "/p", "masterPage": "m", "elements": []}
+    layout = {"site": "S", "page": "p", "name": "P", "friendlyUrl": "/demo", "masterPage": "m", "elements": []}
     built = api.Assembler(layout, None)
     built.liferay = liferay
     return built
@@ -58,7 +58,7 @@ def test_check_mode_builds_the_element_with_a_notice():
         "site": "S",
         "page": "p",
         "name": "P",
-        "friendlyUrl": "/p",
+        "friendlyUrl": "/demo",
         "masterPage": "m",
         "elements": [{"id": "w", "objectWidget": "ACME_PARTNER", "decoration": "barebone"}],
     }

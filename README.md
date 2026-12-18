@@ -223,6 +223,8 @@ Every sub-agent deploys and verifies what it builds with its skill's script; the
 
 Progress is tracked live in `IMPLEMENTATION_PLAN.md`.
 
+**Changes and fixes** to a built component go out as a short change file (`liferay/specs/changes/<spec id>-<NN>.md`): what to change, or what fails and what to find out, why, and the check that shows it works. A sub-agent of the component's type carries the change into the spec, changes and redeploys the component, checks the result itself and records the change in the spec's History. In Claude Code the orchestrator resumes the agent that built the component only right after its report, while that agent's cache is still warm; otherwise a new agent takes the change file. When the same step fails twice, the next change file asks for everything the flow needs instead of the next single fix; after a third failure the orchestrator stops and asks you how to go on.
+
 ### Phase 3: Testing (Orchestrator)
 1.  **Snapshots Every Run:** Takes a consistent, timestamped LDM snapshot (database, documents and search index from one moment) with the `workspace-snapshots` skill before each test run.
 2.  **Runs the Storyboard as Scene Tests:** On the first run, the `browser-use` skill drafts one test file per storyboard scene (`liferay/tests/scene-NN.json`) and a `test-agent` completes each one in the browser. Every later run is a script (`run_tests.py`) that clicks through every step of the locked `DEMO_PLAN.md` as the personas, checks each expected outcome, runs visual and UX checks (one H1, contrast, card heights, gaps, alignment) and saves screenshots to `tests/receipts/<timestamp>/`, without spending agent tokens until a step fails.

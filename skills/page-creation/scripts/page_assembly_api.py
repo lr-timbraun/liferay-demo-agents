@@ -26,7 +26,7 @@ from pathlib import Path
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import client_extensions, page_catalog, personas, roles
+from lda import client_extensions, names, page_catalog, personas, roles
 from lda import rest as lda_rest
 
 API = "/o/headless-admin-site/v1.0"
@@ -2177,9 +2177,8 @@ class Assembler:
             }
             if "friendlyUrl" in layout:
                 body["friendlyUrlPath_i18n"] = self.i18n("friendlyUrl", layout["friendlyUrl"])
-                for url in body["friendlyUrlPath_i18n"].values():
-                    if not url.startswith("/"):
-                        self.error("friendlyUrl", f"[page-creation.friendly-url-slash] '{url}' must start with '/'")
+                self.check_friendly_urls(body["friendlyUrlPath_i18n"])
+            self.check_page_names({self.language: plain_name})
             return body
         if page_type == "DisplayPageTemplate":
             if self.display_type is None:
@@ -2204,14 +2203,30 @@ class Assembler:
             },
             "pageSpecifications": specifications,
         }
-        for url in body["friendlyUrlPath_i18n"].values():
-            if not url.startswith("/"):
-                self.error("friendlyUrl", f"[page-creation.friendly-url-slash] '{url}' must start with '/'")
+        self.check_friendly_urls(body["friendlyUrlPath_i18n"])
+        self.check_page_names(name)
         if layout.get("parentPage"):
             body["parentSitePageExternalReferenceCode"] = layout["parentPage"]
         if "priority" in layout:
             body["pageSettings"]["priority"] = layout["priority"]
         return body
+
+    def check_friendly_urls(self, urls):
+        """Liferay's friendly URL rules (lda.names); the page API answers a broken one with a bare HTTP 500."""
+        for language, url in urls.items():
+            if not url.startswith("/"):
+                self.error("friendlyUrl", f"[page-creation.friendly-url-slash] '{url}' must start with '/'")
+                continue
+            problem = names.friendly_url_problem(url)
+            if problem:
+                self.error(f"friendlyUrl[{language}]", f"[page-creation.friendly-url-rules] '{url}' {problem}")
+
+    def check_page_names(self, page_names):
+        """Liferay's page name rules (lda.names)."""
+        for language, text in page_names.items():
+            problem = names.page_name_problem(text) if text else None  # a missing name is refused above
+            if problem:
+                self.error(f"name[{language}]", f"[page-creation.page-name-rules] '{text[:80]}' {problem}")
 
     def check_permissions(self, permissions):
         """{"<role name>": ["VIEW", ...]}: each listed role gets exactly these actions; other roles keep theirs."""

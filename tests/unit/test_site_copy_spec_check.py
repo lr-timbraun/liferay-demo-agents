@@ -22,9 +22,9 @@ FOOTER = """## Demo Requirements
 ## Additional Instructions
 
 ## History
-| Revision | Date | Author | Description of Changes |
-| :--- | :--- | :--- | :--- |
-| **v1.0** | 2026-12-14T10:00:00Z | Site Copy Agent | Initial specification draft |
+
+### v1.0 (2026-12-14, site-copy-agent)
+Initial specification.
 """
 
 

@@ -43,7 +43,9 @@ Running the file again adds fields that are new in the file and updates `require
 | `file` | kind `file` | The item's file, next to the content file (`pump-x200.pdf`). Uploaded and compared like images: an unchanged file is kept, a changed one uploaded again. |
 | `values` | yes | Field name to value. Translated fields take a text value; `image` takes a file name next to the content file (`plant-opening.jpg`); `date` is `2027-03-15`; `dateTime` is `2027-03-15T09:00:00Z`; numbers and booleans are JSON values. Required fields must be present. |
 | `categories` | no | Category ERCs from vocabularies available to the item's Space (taxonomy files: `spaces`, or all Spaces). <!-- skill-rule liferay-content.categories-available-in-space --> |
-| `tags` | no | Tag names (lowercase). |
+| `tags` | no | Tag names (lowercase), with Liferay's tag rules: at most 75 characters, none of `& ' @ \ ] } : , = > / < [ { % \| + # ? " ; * ~`, the backtick or line breaks; write `and` instead of `&`. The item API answers a refused tag with a bare HTTP 500, so `--check` refuses it first (see TAXONOMY_FILE_REFERENCE.md). |
+
+Images and files keep the local file name, so it must be one Liferay accepts: none of `\ // : * ? " < > | ^` and no `../`, not ending in a space or `.`, not a reserved device name (`con`, `prn`, `aux`, `nul`, `com1` to `com9`, `lpt1` to `lpt9`, with any extension), at most 255 characters (`DLValidatorImpl`). `--check` refuses a name that breaks a rule; rename the file. <!-- skill-rule liferay-content.file-names -->
 
 Images are uploaded as CMS documents of the Space. On a re-run, the script compares each image with the stored one: the same content is kept (no copies), a changed file is uploaded again, also under the same name.
 

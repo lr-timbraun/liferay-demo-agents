@@ -54,13 +54,20 @@ To preserve context window efficiency and prevent cognitive token bloat during s
 ### 5. Mandatory Footer Sections (Additional Instructions & Changelog History)
 Every specification file created under `liferay/specs/` MUST terminate with these exact two standard H2 sections:
 *   **`## Additional Instructions`**: A dedicated section for capturing any special edge-case requirements, visual rules, or custom boundary guidelines.
-*   **`## History`**: A standard Markdown changelog table tracking the file's incremental updates:
+*   **`## History`**: one entry per version, oldest first, each a `###` heading with the version, the date, the author (`Orchestrator` or the sub-agent's name) and, for a change made from a change file, its number. The spec starts with the first entry:
     ```
     ## History
-    | Revision | Date | Author | Description of Changes |
-    | :--- | :--- | :--- | :--- |
-    | **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |
+
+    ### v1.0 (2026-12-12, Orchestrator)
+    Initial specification.
+
+    ### v1.3 (2026-12-18, fragment-agent, change 03)
+    Changed: the "Request a demo" button links to the contact page instead of the form.
+    Why: the User wants every enquiry to go through the contact page (scene 4).
+    Verified: the fragment was redeployed; the button's link on the home page points to /contact.
+    Supersedes: v1.1
     ```
+    The sub-agent that carries out a change file appends the entry after it has verified the change: the next version (a minor step for each change), past tense, so the entry reads as a record and not as an instruction. `Changed:`, `Why:` and `Verified:` in every entry; `Cause:` for a defect, with what caused it; `Supersedes:` when the entry overturns an earlier one, which stays as it is. The body of the spec always describes the current state; the History says how it got there. A spec written before this format keeps its table; new entries go below it in this format.
 
 ### 6. The Smallest Component That Fits, One Purpose Each
 Decide which kind of component each part of a page or feature is before writing its spec. Choose the smallest kind that **fully** meets every requirement the storyboard sets for that part: its content, its look, its interactions, the data it shows or changes, its languages and how it behaves on mobile. Check each requirement against what the kind can do; when you are not sure a kind can meet all of them, take the next one up. A component that meets most of the requirements is rebuilt later as a different kind, which costs more than choosing the right kind first. In order of preference:

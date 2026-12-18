@@ -82,8 +82,18 @@ def quote(value):
 
 
 def error_text(data):
+    """Liferay's reason for a failed call: the title and the detail of the problem body, both when both are present
+    and differ (the detail often carries the cause, #340), otherwise the start of the body."""
     if isinstance(data, dict):
-        return data.get("title") or data.get("detail") or data.get("status") or json.dumps(data)[:300]
+        title, detail = data.get("title"), data.get("detail")
+        parts = [str(p).strip() for p in (title, detail) if p not in (None, "") and str(p).strip()]
+        if len(parts) == 2 and parts[0] == parts[1]:
+            parts = parts[:1]
+        if parts:
+            return ": ".join(parts)
+        return json.dumps(data)[:300]
+    if data is None or data == "":
+        return "(empty response)"
     return str(data)[:300]
 
 
