@@ -1182,7 +1182,7 @@ class Assembler:
                 return None, []
             config = {}
         else:
-            self.error(
+            self.error(  # builder-only
                 where,
                 "'collection' must be {'object': '<structure or object ERC>'} or "
                 "{'collection': '<Collection ERC>'} (plus 'space' for a Collection stored in a Space)",
@@ -1240,7 +1240,7 @@ class Assembler:
         2026.Q4.3), so the Collection must exist."""
         erc, space = value.get("collection"), value.get("space")
         if not isinstance(erc, str) or not erc or (space is not None and not isinstance(space, str)):
-            self.error(where, "'collection' and 'space' must be external reference codes")
+            self.error(where, "'collection' and 'space' must be external reference codes")  # builder-only
             return None, None
         reference = {"collectionType": "Collection", "externalReferenceCode": erc}
         if space:
@@ -1250,7 +1250,7 @@ class Assembler:
         if space:
             library = self.liferay.space(space)
             if library is None:
-                self.error(where, f"Space '{space}' does not exist")
+                self.error(where, f"the Collection's Space '{space}' does not exist")  # builder-only
                 return None, None
             group_id, place = library["siteId"], f"Space '{space}'"
         else:
@@ -1261,7 +1261,7 @@ class Assembler:
             groupId=group_id,
         )
         if not isinstance(stored, dict) or not stored.get("assetListEntryId"):
-            self.error(
+            self.error(  # builder-only
                 where,
                 f"Collection '{erc}' does not exist in {place}; deploy it first (collection-creation skill)"
                 + ("" if space else ", or add 'space' if it is stored in a Space"),
@@ -1269,7 +1269,7 @@ class Assembler:
             return None, None
         definition = self.liferay.definition_by_class(stored.get("assetEntryType"))
         if definition is None:
-            self.error(
+            self.error(  # builder-only
                 where,
                 f"Collection '{erc}' lists items of type '{stored.get('assetEntryType')}', which is not a CMS content structure "
                 "or object; redeploy it with its collection file",

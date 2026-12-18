@@ -108,23 +108,27 @@ def validate(data):
     allowed.add("expect")
     for key in data:
         if key not in allowed:
-            p.append(f"file: unknown property '{key}' (allowed: {sorted(allowed)})")
+            p.append(f"file: unknown property '{key}' (allowed: {sorted(allowed)})")  # builder-only
     if not isinstance(data.get("erc"), str) or not ERC.match(data["erc"]):
         p.append(
             "erc: [collection-creation.erc-format] must be uppercase letters, digits and '_', starting with a letter"
         )
     if not isinstance(data.get("title"), str) or not data["title"].strip():
-        p.append("title: the Collection's name is required (a plain string; Liferay stores no translations for it)")
+        p.append(
+            "title: the Collection's name is required (a plain string; Liferay stores no translations for it)"
+        )  # builder-only
     if ("site" in data) == ("space" in data):
-        p.append("site/space: name exactly one: the site the Collection lives in, or the Space")
+        p.append("site/space: name exactly one: the site the Collection lives in, or the Space")  # builder-only
     if ("structure" in data) == ("object" in data):
-        p.append("structure/object: name exactly one: the CMS content structure or the object whose items it lists")
+        p.append(
+            "structure/object: name exactly one: the CMS content structure or the object whose items it lists"
+        )  # builder-only
     for key in ("site", "space", "structure", "object"):
         if key in data and (not isinstance(data[key], str) or not data[key]):
-            p.append(f"{key}: must be an external reference code")
+            p.append(f"{key}: must be an external reference code")  # builder-only
     kind = data.get("type")
     if kind not in TYPES:
-        p.append("type: 'dynamic' (items chosen by filters) or 'manual' (items listed one by one)")
+        p.append("type: 'dynamic' (items chosen by filters) or 'manual' (items listed one by one)")  # builder-only
     if "space" in data and "object" in data:
         p.append(
             "space: [collection-creation.objects-in-sites] a Collection of object entries lives in the site whose entries it lists"
@@ -133,7 +137,9 @@ def validate(data):
     if kind == "dynamic":
         for key in ("items",):
             if key in data:
-                p.append(f"{key}: only a manual Collection lists items; a dynamic one chooses them with 'filters'")
+                p.append(
+                    f"{key}: only a manual Collection lists items; a dynamic one chooses them with 'filters'"
+                )  # builder-only
         if "structure" in data and "site" in data:
             if not isinstance(spaces, list) or not spaces or not all(isinstance(s, str) and s for s in spaces):
                 p.append(
@@ -152,31 +158,33 @@ def validate(data):
             (isinstance(expect, list) and all(isinstance(e, str) and e for e in expect))
             or (isinstance(expect, dict) and set(expect) == {"count"} and isinstance(expect["count"], int))
         ):
-            p.append('expect: a list of item ERCs in the expected order, or {"count": <number of items>}')
+            p.append(
+                'expect: a list of item ERCs in the expected order, or {"count": <number of items>}'
+            )  # builder-only
     elif kind == "manual":
         for key in ("filters", "sort", "spaces", "expect"):
             if key in data:
-                p.append(f"{key}: a manual Collection lists exactly its 'items', in their order")
+                p.append(f"{key}: a manual Collection lists exactly its 'items', in their order")  # builder-only
         items = data.get("items")
         if not isinstance(items, list) or not items:
-            p.append("items: a manual Collection needs a non-empty list of items")
+            p.append("items: a manual Collection needs a non-empty list of items")  # builder-only
         else:
             seen = set()
             for i, item in enumerate(items):
                 w = f"items[{i}]"
                 if not isinstance(item, dict) or not isinstance(item.get("item"), str) or not item["item"]:
-                    p.append(f"{w}: needs 'item' (the item's or entry's ERC)")
+                    p.append(f"{w}: needs 'item' (the item's or entry's ERC)")  # builder-only
                     continue
                 unknown = set(item) - {"item", "space"}
                 if unknown:
-                    p.append(f"{w}: unknown properties {sorted(unknown)} (allowed: item, space)")
+                    p.append(f"{w}: unknown properties {sorted(unknown)} (allowed: item, space)")  # builder-only
                 if "object" in data and "space" in item:
-                    p.append(f"{w}: object entries have no Space; remove 'space'")
+                    p.append(f"{w}: object entries have no Space; remove 'space'")  # builder-only
                 if "structure" in data and "site" in data and not isinstance(item.get("space"), str):
-                    p.append(f"{w}: a CMS item needs 'space': the Space that stores it")
+                    p.append(f"{w}: a CMS item needs 'space': the Space that stores it")  # builder-only
                 key = (item.get("space"), item["item"])
                 if key in seen:
-                    p.append(f"{w}: '{item['item']}' is listed twice")
+                    p.append(f"{w}: '{item['item']}' is listed twice")  # builder-only
                 seen.add(key)
     return p
 
@@ -190,17 +198,19 @@ def filter_problems(filters):
     for i, rule in enumerate(filters):
         w = f"filters[{i}]"
         if not isinstance(rule, dict) or not isinstance(rule.get("field"), str) or not rule["field"]:
-            p.append(
+            p.append(  # builder-only
                 f"{w}: needs 'field': a field of the structure or object, or one of {sorted([*COMMON_FIELDS, *TAXONOMY_FIELDS])}"
             )
             continue
         unknown = set(rule) - {"field", "operator", "value", "match"}
         if unknown:
-            p.append(f"{w}: unknown properties {sorted(unknown)} (allowed: field, operator, value, match)")
+            p.append(
+                f"{w}: unknown properties {sorted(unknown)} (allowed: field, operator, value, match)"
+            )  # builder-only
         if "value" not in rule:
-            p.append(f"{w}: needs 'value'")
+            p.append(f"{w}: needs 'value'")  # builder-only
         if rule.get("match", "any") not in ("any", "all"):
-            p.append(f"{w}: 'match' is 'any' (one of the terms or values) or 'all'")
+            p.append(f"{w}: 'match' is 'any' (one of the terms or values) or 'all'")  # builder-only
         kind = known_type(rule["field"])
         if kind is not None:
             p += [f"{w}: {problem}" for problem in rule_problems(rule, kind)]
@@ -222,15 +232,17 @@ def rule_problems(rule, kind):
     operators = OPERATORS[kind]
     if kind == "boolean":
         if "operator" in rule:
-            p.append("a boolean field takes no 'operator', only 'value': true or false")
+            p.append("a boolean field takes no 'operator', only 'value': true or false")  # builder-only
         if not isinstance(value, bool):
-            p.append("'value' must be true or false")
+            p.append("'value' must be true or false")  # builder-only
         return p
     if operator not in operators:
         p.append(f"[collection-creation.operators] '{rule['field']}' takes the operators {operators}, got {operator!r}")
         return p
     if "match" in rule and kind not in QUANTIFIED:
-        p.append(f"'match' only applies to text, picklist, tag and category rules, not to '{rule['field']}'")
+        p.append(
+            f"'match' only applies to text, picklist, tag and category rules, not to '{rule['field']}'"
+        )  # builder-only
     if kind in ("date", "date-time"):
         pattern = DATE if kind == "date" else DATE_TIME
         example = "2027-03-15" if kind == "date" else "2027-03-15 09:00"
@@ -240,31 +252,33 @@ def rule_problems(rule, kind):
                 and len(value) == 2
                 and all(isinstance(v, str) and pattern.match(v) for v in value)
             ):
-                p.append(f'\'between\' takes two dates: ["{example}", "{example}"]')
+                p.append(f'\'between\' takes two dates: ["{example}", "{example}"]')  # builder-only
         elif not (isinstance(value, str) and (pattern.match(value) or value in RELATIVE_DATES)):
-            p.append(f"'value' must be a date like {example!r} or a relative date {RELATIVE_DATES}")
+            p.append(f"'value' must be a date like {example!r} or a relative date {RELATIVE_DATES}")  # builder-only
     elif kind in ("integer", "decimal", "numeric"):
         numbers = value if operator == "between" else [value]
         if (operator == "between" and not (isinstance(value, list) and len(value) == 2)) or not all(
             isinstance(v, (int, float)) and not isinstance(v, bool)
             for v in (numbers if isinstance(numbers, list) else [numbers])
         ):
-            p.append("'value' must be a number ('between' takes [from, to])")
+            p.append("'value' must be a number ('between' takes [from, to])")  # builder-only
     elif kind == "asset-tags":
         if not isinstance(value, list) or not value or not all(isinstance(v, str) and v for v in value):
-            p.append("'value' must be a list of tag names")
+            p.append("'value' must be a list of tag names")  # builder-only
     elif kind == "asset-categories":
         if (
             not isinstance(value, dict)
             or not value
             or not all(isinstance(v, list) and v and all(isinstance(c, str) for c in v) for v in value.values())
         ):
-            p.append('\'value\' must map Space ERCs to lists of category ERCs: {"<Space ERC>": ["<category ERC>"]}')
+            p.append(
+                '\'value\' must map Space ERCs to lists of category ERCs: {"<Space ERC>": ["<category ERC>"]}'
+            )  # builder-only
     elif kind == "picklist":
         if not isinstance(value, list) or not value or not all(isinstance(v, str) and v for v in value):
-            p.append("'value' must be a list of picklist keys")
+            p.append("'value' must be a list of picklist keys")  # builder-only
     elif not isinstance(value, str) or not value.strip():
-        p.append("'value' must be text: one or more terms, a quoted phrase counts as one term")
+        p.append("'value' must be text: one or more terms, a quoted phrase counts as one term")  # builder-only
     return p
 
 
@@ -283,10 +297,10 @@ def sort_problems(sort):
             or not isinstance(level.get("field"), str)
             or set(level) - {"field", "direction"}
         ):
-            p.append(f"{w}: needs 'field' and 'direction'")
+            p.append(f"{w}: needs 'field' and 'direction'")  # builder-only
             continue
         if level.get("direction") not in ("asc", "desc"):
-            p.append(f"{w}: 'direction' is 'asc' or 'desc'")
+            p.append(f"{w}: 'direction' is 'asc' or 'desc'")  # builder-only
         if level["field"] in NOT_SORTABLE:
             p.append(f"{w}: [collection-creation.sortable-fields] '{level['field']}' cannot sort a Collection")
     return p
@@ -308,7 +322,7 @@ class Deployer:
     def call(self, method, what, **params):
         status, data = self.liferay.jsonws(f"{SERVICE}/{method}", **params)
         if status != 200 or (isinstance(data, dict) and "exception" in data):
-            sys.exit(f"Error: {what} failed (HTTP {status}): {jsonws_problem(data)}")
+            sys.exit(f"Error: {what} failed (HTTP {status}): {jsonws_problem(data)}")  # builder-only
         return data
 
     # ---- resolving the file against Liferay ---------------------------------------------------------
@@ -319,24 +333,24 @@ class Deployer:
         if "site" in d:
             status, site = self.liferay.get(f"{SITES}/{quote(d['site'])}")
             if status != 200:
-                sys.exit(f"Error: site '{d['site']}' does not exist; deploy its site file first.")
+                sys.exit(f"Error: site '{d['site']}' does not exist; deploy its site file first.")  # builder-only
             self.group_id, self.where = site["id"], f"site '{d['site']}'"
         else:
             space = self.space(d["space"])
             if space is None:
-                sys.exit(f"Error: Space '{d['space']}' does not exist; deploy its site file first.")
+                sys.exit(f"Error: Space '{d['space']}' does not exist; deploy its site file first.")  # builder-only
             self.group_id, self.where = space["siteId"], f"Space '{d['space']}'"
 
         erc = d.get("structure") or d.get("object")
         status, definition = self.liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(erc)}")
         if status != 200:
-            sys.exit(f"Error: '{erc}' does not exist; deploy the content structure or object first.")
+            sys.exit(f"Error: '{erc}' does not exist; deploy the content structure or object first.")  # builder-only
         self.definition = definition
         scope = definition.get("scope")
         if "structure" in d and scope != "depot":
-            sys.exit(f"Error: '{erc}' is an object, not a CMS content structure; name it in 'object'.")
+            sys.exit(f"Error: '{erc}' is an object, not a CMS content structure; name it in 'object'.")  # builder-only
         if "object" in d and scope == "depot":
-            sys.exit(f"Error: '{erc}' is a CMS content structure; name it in 'structure'.")
+            sys.exit(f"Error: '{erc}' is a CMS content structure; name it in 'structure'.")  # builder-only
         if "object" in d and scope != "site":
             sys.exit(
                 f"Error: [collection-creation.objects-in-sites] '{erc}' is a company-scoped object. Liferay lists only site-scoped objects "
@@ -345,7 +359,7 @@ class Deployer:
             )
         status, name = self.liferay.jsonws("/classname/fetch-class-name", value=definition["className"])
         if status != 200 or not isinstance(name, dict) or not name.get("classNameId"):
-            sys.exit(f"Error: Liferay has no class name id for '{erc}' ({definition['className']}).")
+            sys.exit(f"Error: Liferay has no class name id for '{erc}' ({definition['className']}).")  # builder-only
         self.class_name_id = name["classNameId"]
         self.fields = {f["name"]: f for f in definition.get("objectFields") or [] if not f.get("system")}
 
@@ -389,7 +403,7 @@ class Deployer:
         for erc in d["spaces"]:
             space = self.space(erc)
             if space is None:
-                self.problems.append(f"spaces: Space '{erc}' does not exist")
+                self.problems.append(f"spaces: Space '{erc}' does not exist")  # builder-only
                 continue
             status, connected = self.liferay.get(f"{SPACES}/{quote(erc)}/connected-sites?pageSize=500")
             sites = (
@@ -410,7 +424,7 @@ class Deployer:
         if field is None:
             kind = known_type(name)
             if kind is None:
-                self.problems.append(
+                self.problems.append(  # builder-only
                     f"{where}: '{name}' is neither a field of '{self.definition['externalReferenceCode']}' "
                     f"({sorted(self.fields)}) nor a common field ({sorted([*COMMON_FIELDS, *TAXONOMY_FIELDS])})"
                 )
@@ -466,7 +480,9 @@ class Deployer:
                         f"{TAXONOMY}/sites/{quote(space)}/taxonomy-categories/by-external-reference-code/{quote(erc)}"
                     )
                     if status != 200:
-                        self.problems.append(f"{where}: category '{erc}' does not exist in Space '{space}'")
+                        self.problems.append(
+                            f"{where}: category '{erc}' does not exist in Space '{space}'"
+                        )  # builder-only
                         continue
                     found.append({"label": category.get("name", erc), "value": str(category["id"])})
             return found
@@ -474,7 +490,9 @@ class Deployer:
             keys = self.picklist_keys(field)
             missing = [v for v in value or [] if keys is not None and v not in keys]
             if missing:
-                self.problems.append(f"{where}: {missing} are not keys of the field's picklist ({sorted(keys)})")
+                self.problems.append(
+                    f"{where}: {missing} are not keys of the field's picklist ({sorted(keys)})"
+                )  # builder-only
             return [{"label": (keys or {}).get(v, v), "value": v} for v in value or []]
         if isinstance(value, list):
             return [str(v) for v in value]
@@ -528,7 +546,7 @@ class Deployer:
             where_text = f" in site '{self.data['site']}'"
         status, entry = self.liferay.get(path)
         if status != 200:
-            self.problems.append(
+            self.problems.append(  # builder-only
                 f"{where}: '{self.definition['externalReferenceCode']}' has no item '{item['item']}'{where_text}"
             )
             return None
@@ -536,7 +554,7 @@ class Deployer:
             "/assetentry/get-entry", className=self.definition["className"], classPK=entry["id"]
         )
         if status != 200 or not isinstance(asset, dict) or not asset.get("entryId"):
-            self.problems.append(f"{where}: item '{item['item']}' has no asset entry (HTTP {status})")
+            self.problems.append(f"{where}: item '{item['item']}' has no asset entry (HTTP {status})")  # builder-only
             return None
         return asset["entryId"]
 
@@ -665,7 +683,9 @@ class Deployer:
                 f"{CONTENT_SETS}/{collection_id}/content-set-elements?fields=id,title&pageSize=200&page={page}"
             )
             if status != 200:
-                sys.exit(f"Error: cannot read the items of Collection '{self.erc}' (HTTP {status}): {error_text(data)}")
+                sys.exit(
+                    f"Error: cannot read the items of Collection '{self.erc}' (HTTP {status}): {error_text(data)}"
+                )  # builder-only
             items += data.get("items") or []
             if page >= (data.get("lastPage") or 1):
                 return items
@@ -697,26 +717,28 @@ class Deployer:
         if stored is None:
             return [f"Collection '{self.erc}' cannot be read back from {self.where}"]
         if int(stored["type"]) != TYPES[d["type"]]:
-            problems.append(f"it is stored as {'manual' if int(stored['type']) else 'dynamic'}, expected {d['type']}")
-        if stored.get("assetEntryType") != self.definition["className"]:
             problems.append(
+                f"it is stored as {'manual' if int(stored['type']) else 'dynamic'}, expected {d['type']}"
+            )  # builder-only
+        if stored.get("assetEntryType") != self.definition["className"]:
+            problems.append(  # builder-only
                 f"it lists items of type {stored.get('assetEntryType')}, expected '{self.definition['externalReferenceCode']}' ({self.definition['className']})"
             )
         if stored.get("title") != d["title"]:
-            problems.append(f"its title is '{stored.get('title')}', expected '{d['title']}'")
+            problems.append(f"its title is '{stored.get('title')}', expected '{d['title']}'")  # builder-only
         items = self.read_items(stored["assetListEntryId"])
         ercs = [self.item_erc(e["id"]) for e in items]
         print(f"Collection '{self.erc}' lists {len(ercs)} item(s): {', '.join(ercs) if ercs else '(none)'}.")
         if d["type"] == "manual":
             wanted = [i["item"] for i in d["items"]]
             if ercs != wanted:
-                problems.append(f"it lists {ercs}, expected {wanted}")
+                problems.append(f"it lists {ercs}, expected {wanted}")  # builder-only
         else:
             expect = d.get("expect")
             if isinstance(expect, list) and ercs != expect:
-                problems.append(f"it lists {ercs}, expected {expect} ('expect')")
+                problems.append(f"it lists {ercs}, expected {expect} ('expect')")  # builder-only
             elif isinstance(expect, dict) and len(ercs) != expect["count"]:
-                problems.append(f"it lists {len(ercs)} item(s), expected {expect['count']} ('expect')")
+                problems.append(f"it lists {len(ercs)} item(s), expected {expect['count']} ('expect')")  # builder-only
             elif not ercs:
                 print(
                     "Warning: the Collection lists no items: check its filters, the Spaces and that the items are approved."
@@ -732,7 +754,7 @@ def main():
     try:
         data = json.loads(Path(args.file).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
-        sys.exit(f"Error: cannot read {args.file}: {error}")
+        sys.exit(f"Error: cannot read {args.file}: {error}")  # builder-only
     problems = validate(data)
     if problems:
         print(f"Error: {args.file} has {len(problems)} problem(s):")

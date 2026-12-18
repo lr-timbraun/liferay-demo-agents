@@ -32,6 +32,7 @@ GUIDE_SKILLS = {
     "COMMERCE_CATALOG_SPEC_GUIDE.md": ["catalog-management"],
     "CONTENT_STRUCTURE_SPEC_GUIDE.md": ["liferay-content"],
     "CUSTOM_ELEMENT_SPEC_GUIDE.md": ["create-custom-element", "api-usage"],
+    "COLLECTION_SPEC_GUIDE.md": ["collection-creation"],
     "DATA_SET_SPEC_GUIDE.md": ["data-set-creation"],
     "FRAGMENT_SPEC_GUIDE.md": ["create-fragment"],
     "NAVIGATION_MENU_SPEC_GUIDE.md": ["space-site-management"],
