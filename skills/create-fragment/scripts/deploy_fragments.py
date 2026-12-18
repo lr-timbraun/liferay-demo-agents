@@ -18,6 +18,11 @@ the values pages set for its editables and configuration. Never redeploy pages b
 Liferay's Fragment Management API (headless-admin-fragment) can read design libraries but cannot write into them
 (verified on 2026.Q4.1 and in the master source, 2026-12-03), so the script writes through Liferay's fragment
 services (JSON-WS) and reads back through both.
+
+Fragment agents run in parallel and often deploy into the same set. Liferay writes a set and the pages a fragment
+propagates to with an optimistic lock (mvccVersion) and rejects the second of two overlapping writes with HTTP 500
+(#440). So a deploy holds the lock file liferay/fragments/<set>/.deploy.lock while it writes (another deploy into the
+set waits), updates the set only when its name or description changed, and repeats a write once after HTTP 5xx.
 """
 
 import argparse
@@ -25,10 +30,11 @@ import json
 import re
 import shutil
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import identifiers
+from lda import identifiers, locks
 from lda.rest import Liferay, error_text, quote
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "fragment"
@@ -37,6 +43,12 @@ TEMPLATE_KEY, TEMPLATE_NAME = "fragment-key", "Fragment Name"
 LIBRARIES = "/o/headless-asset-library/v1.0/asset-libraries"
 SITES = "/o/headless-admin-site/v1.0/sites"
 FRAGMENT_API = "/o/headless-admin-fragment/v1.0"
+# The lock file in a set's folder that deploys into the set hold while they write (#440)
+DEPLOY_LOCK = ".deploy.lock"
+# How long a deploy waits for another deploy into the set, and the age after which a lock is taken over
+DEPLOY_LOCK_TIMEOUT, DEPLOY_LOCK_STALE = 600, 900
+# Seconds before a write that failed with HTTP 5xx is repeated (a concurrent write held the row)
+RETRY_DELAY = 2
 KEY = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ERC = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 FIELD_NAME = re.compile(r"^[A-Za-z0-9]+$")
@@ -336,6 +348,7 @@ def load(path):
         "name": meta.get("name", ""),
         "description": meta.get("description", ""),
         "library": library,
+        "dir": set_dir,
     }
     return fragment_set, fragments, problems
 
@@ -352,8 +365,19 @@ class Deployer:
         self.liferay, self.set, self.fragments = liferay, fragment_set, fragments
         self.warnings = []
 
-    def call(self, method, soft=False, **params):
+    def call(self, method, soft=False, retry=None, **params):
+        """Calls a fragment service. `retry`, for a write, is called once when Liferay fails with HTTP 5xx (another
+        process wrote the same row at the same moment): it reads the item back and returns the parameters to repeat
+        the write with (or a method and parameters), or None when the write is no longer needed."""
         status, data = self.liferay.jsonws(method, **params)
+        if status >= 500 and retry:
+            print(f"Liferay failed {method} (HTTP {status}), most likely a concurrent write; trying once more.")
+            time.sleep(RETRY_DELAY)
+            again = retry()
+            if again is None:
+                return None
+            method, params = again if isinstance(again, tuple) else (method, again)
+            status, data = self.liferay.jsonws(method, **params)
         if status != 200 or (isinstance(data, dict) and ("exception" in data or "error" in data)):
             if soft:
                 return None
@@ -409,14 +433,23 @@ class Deployer:
                     "Give the new fragment a new key (folder name). Nothing was changed."
                 )
         collection = collections.get(self.set["key"])
-        if collection:
-            collection = self.call(
-                "fragment.fragmentcollection/update-fragment-collection",
+        if collection and self.set_changed(collection):
+            # Only when it changed: every update takes the set's row lock, which parallel deploys contend for (#440)
+            update = dict(
                 fragmentCollectionId=collection["fragmentCollectionId"],
                 name=self.set["name"],
                 description=self.set["description"],
             )
-        else:
+
+            def reread():
+                stored = self.existing(self.group_id)[0].get(self.set["key"])
+                return update if stored is None or self.set_changed(stored) else None
+
+            collection = (
+                self.call("fragment.fragmentcollection/update-fragment-collection", retry=reread, **update)
+                or self.existing(self.group_id)[0][self.set["key"]]
+            )
+        elif not collection:
             collection = self.call(
                 "fragment.fragmentcollection/add-fragment-collection",
                 soft=True,
@@ -437,39 +470,54 @@ class Deployer:
                     )
         self.collection_id = collection["fragmentCollectionId"]
         for fragment in self.fragments:
-            entry = entries.get(fragment["key"])
-            common = dict(
-                name=fragment["name"],
-                css=fragment["css"],
-                html=fragment["html"],
-                js=fragment["js"],
-                cacheable=str(fragment["cacheable"]).lower(),
-                configuration=fragment["configuration"],
-                icon=fragment["icon"],
-                previewFileEntryId=0,
-                readOnly="false",
-                typeOptions=fragment["typeOptions"],
-                status=0,
-            )
-            if entry:
-                # status 0 publishes the new version; with propagation on, Liferay updates every page that uses it
-                self.call(
-                    "fragment.fragmententry/update-fragment-entry",
-                    fragmentEntryId=entry["fragmentEntryId"],
-                    fragmentCollectionId=self.collection_id,
-                    **common,
-                )
-            else:
-                self.call(
-                    "fragment.fragmententry/add-fragment-entry",
-                    externalReferenceCode=fragment["key"],
-                    groupId=self.group_id,
-                    fragmentCollectionId=self.collection_id,
-                    fragmentEntryKey=fragment["key"],
-                    type=fragment["type"],
-                    serviceContext="{}",
-                    **common,
-                )
+            self.write_fragment(fragment, entries.get(fragment["key"]))
+
+    def write_fragment(self, fragment, entry):
+        """Adds the fragment, or updates it in place; repeats the write once after HTTP 5xx."""
+        common = dict(
+            name=fragment["name"],
+            css=fragment["css"],
+            html=fragment["html"],
+            js=fragment["js"],
+            cacheable=str(fragment["cacheable"]).lower(),
+            configuration=fragment["configuration"],
+            icon=fragment["icon"],
+            previewFileEntryId=0,
+            readOnly="false",
+            typeOptions=fragment["typeOptions"],
+            status=0,
+        )
+        update = "fragment.fragmententry/update-fragment-entry"
+
+        def updating(stored):
+            return dict(fragmentEntryId=stored["fragmentEntryId"], fragmentCollectionId=self.collection_id, **common)
+
+        if entry:
+            # status 0 publishes the new version; with propagation on, Liferay updates every page that uses it
+            self.call(update, retry=lambda: updating(entry), **updating(entry))
+            return
+        add = "fragment.fragmententry/add-fragment-entry"
+        adding = dict(
+            externalReferenceCode=fragment["key"],
+            groupId=self.group_id,
+            fragmentCollectionId=self.collection_id,
+            fragmentEntryKey=fragment["key"],
+            type=fragment["type"],
+            serviceContext="{}",
+            **common,
+        )
+
+        def reread():
+            # Repeat as an update when the fragment exists by now, otherwise add it again
+            stored = self.existing(self.group_id)[1].get(fragment["key"])
+            return (update, updating(stored)) if stored else (add, adding)
+
+        self.call(add, retry=reread, **adding)
+
+    def set_changed(self, collection):
+        return (collection.get("name") or "") != self.set["name"] or (collection.get("description") or "") != self.set[
+            "description"
+        ]
 
     def verify(self):
         problems = []
@@ -507,6 +555,29 @@ class Deployer:
                 f"the Fragment Management API does not list fragment set '{self.set['key']}' in design library '{self.set['library']}'"
             )
         return problems
+
+
+def deploy(liferay, fragment_set, fragments, poll=2.0):
+    """Deploys the set and the fragments, holding the set's deploy lock while it writes, and verifies them. Returns
+    (deployer, problems)."""
+    deployer = Deployer(liferay, fragment_set, fragments)
+    keys = ", ".join(f["key"] for f in fragments)
+    try:
+        # Deploys into one set run one after another: Liferay rejects overlapping writes to the set (#440)
+        with locks.file_lock(
+            Path(fragment_set["dir"]) / DEPLOY_LOCK,
+            f"the deploy of {keys} into fragment set '{fragment_set['key']}'",
+            timeout=DEPLOY_LOCK_TIMEOUT,
+            stale=DEPLOY_LOCK_STALE,
+            noun="deploy lock",
+            reason="deploys into one fragment set run one at a time",
+            default="another deploy into this set",
+            poll=poll,
+        ):
+            deployer.deploy()
+    except locks.LockError as error:
+        sys.exit(f"Error: {error}")  # builder-only
+    return deployer, deployer.verify()
 
 
 def create(path, name, library=None, set_name=None):
@@ -585,9 +656,7 @@ def main():
     if args.check:
         print(f"OK: fragment set '{fragment_set['key']}' is valid ({keys}). Liferay was not contacted.")
         return
-    deployer = Deployer(Liferay(), fragment_set, fragments)
-    deployer.deploy()
-    problems = deployer.verify()
+    deployer, problems = deploy(Liferay(), fragment_set, fragments)
     for warning in deployer.warnings:
         print(f"Warning: {warning}")
     if problems:

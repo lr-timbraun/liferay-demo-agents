@@ -78,6 +78,7 @@ These rules apply to every fragment:
   python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/{collection-name}/{fragment-name}
   ```
   The script checks the files (structure, JSON, configuration field types, configuration names the template reads, editable types and ids, drop zone ids, widget aliases, `restClient` paths, links into Liferay, resources), creates or updates the set and your fragment in the design library, publishes it and reads it back. Success ends with `deployed and verified`; any other outcome is a failure: fix the files and run it again, or report the script's message.
+- **Parallel Deploys Into One Set Wait:** Fragment agents deploy into the same set at the same time, and Liferay rejects two overlapping writes to one set. The script holds the lock file `liferay/fragments/{collection-name}/.deploy.lock` while it writes: a deploy started meanwhile prints `Waiting for the deploy of <fragment> ...` and starts when the first ends. Let it wait; delete the file only when no deploy runs (the script also takes over the lock of a process that has ended). It updates the set only when its name or description changed, and repeats a write once when Liferay fails it with HTTP 500 at that moment.
 - **Rendering Errors Show Only on Pages:** Liferay saves a template that fails at render time (a missing value, a failing call) and shows "FreeMarker syntax is invalid" on the page instead. When the spec names a page that uses the fragment, open it after deploying and check that the fragment renders.
 
 ## 7. Changing a Fragment
