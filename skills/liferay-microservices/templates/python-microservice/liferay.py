@@ -92,14 +92,20 @@ def changes(values, wanted):
 
 
 def config():
+    """The values of the routes trees, by file name. Liferay deletes and rewrites the files when it registers a
+    redeployed extension: a file or folder that disappears between listing and reading is skipped (os.walk skips a
+    folder that vanishes), never an error, as this runs at import and on every call."""
     values = {}
     for variable in ROUTE_VARIABLES:
         folder = os.environ.get(variable)
         root = pathlib.Path(folder) if folder else None  # an unset variable must not read the working directory
         if root and root.is_dir():
-            for file in root.rglob("*"):
-                if file.is_file():
-                    values[file.name] = file.read_text(encoding="utf-8").strip()
+            for directory, _, files in os.walk(root):
+                for name in files:
+                    try:
+                        values[name] = (pathlib.Path(directory) / name).read_text(encoding="utf-8").strip()
+                    except (FileNotFoundError, IsADirectoryError, NotADirectoryError, PermissionError):
+                        continue
     return values
 
 
