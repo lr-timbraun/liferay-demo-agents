@@ -1,6 +1,6 @@
 ---
 name: page-creation
-description: Builds one Liferay content page, master page or display page template from a layout file (containers, grids, built-in and custom fragments, widgets, client extensions, data sets, menus, collection displays, forms, mapped fields, translations) and deploys it with the Page Management API.
+description: Builds one Liferay content page, master page, display page template or utility page (sign in, error pages) from a layout file (containers, grids, built-in and custom fragments, widgets, client extensions, data sets, menus, collection displays, forms, mapped fields, translations) and deploys it with the Page Management API.
 ---
 
 # Skill: Page Creation
@@ -8,7 +8,7 @@ description: Builds one Liferay content page, master page or display page templa
 ## Description
 A page is described in a **layout file** (`liferay/specs/pages/<page>.layout.json`) and deployed by `scripts/page_assembly_api.py`. The layout file holds the design decisions: structure, building blocks, texts, styles. The script handles everything Liferay's Page Management API requires on top of that, resolves every reference against Liferay, and verifies the published result.
 
-One run deploys one page. Master pages are separate pages, deployed before the content pages that use them. A display page template is a page design for one content type (an object, a CMS content structure, or commerce products with `L_COMMERCE_PRODUCT`): Liferay renders it whenever an item of that type is opened, filling its mapped editables with the item's fields. It is deployed like a content page, after its master page and its content type.
+One run deploys one page. Master pages are separate pages, deployed before the content pages that use them. A display page template is a page design for one content type (an object, a CMS content structure, or commerce products with `L_COMMERCE_PRODUCT`): Liferay renders it whenever an item of that type is opened, filling its mapped editables with the item's fields. It is deployed like a content page, after its master page and its content type. A utility page (`"type": "UtilityPage"`) is a branded sign-in, account, error, cookie policy or terms page that becomes the site's default page of its kind; it is deployed like a content page, after its master page.
 
 ## STRICT EXECUTION PROTOCOL (MANDATORY READS)
 

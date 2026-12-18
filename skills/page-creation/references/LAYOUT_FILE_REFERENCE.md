@@ -8,14 +8,15 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 
 | Property | Required | Description |
 | --- | --- | --- |
-| `type` | no | `ContentPage` (default), `MasterPage` or `DisplayPageTemplate`. |
+| `type` | no | `ContentPage` (default), `MasterPage`, `DisplayPageTemplate` or `UtilityPage` (see [Utility pages](#utility-pages)). |
+| `utilityType` | utility pages | `Login`, `CreateAccount`, `ForgotPassword`, `Error`, `ErrorCode404`, `ErrorCode500`, `ErrorCode503`, `CookiePolicy` or `TermsOfUse`. |
 | `site` | yes | External reference code of the site (e.g. `L_GUEST`). |
 | `page` | yes | External reference code of the page: letters, digits, `-`, `_`. Deploying the same code again replaces the page's layout. | <!-- skill-rule page-creation.page-erc-format -->
 | `name` | yes | Page name. Text value (see [Text values](#text-values)). |
-| `friendlyUrl` | content pages | URL path starting with `/`. Text value, so it can differ per language. | <!-- skill-rule page-creation.friendly-url-slash -->
+| `friendlyUrl` | content pages (optional on utility pages) | URL path starting with `/`. Text value, so it can differ per language. | <!-- skill-rule page-creation.friendly-url-slash -->
 | `displays` | display page templates | ERC of the object or CMS content structure the template displays, or `L_COMMERCE_PRODUCT` for commerce products (see [Product display page templates](#product-display-page-templates)). Editables show the displayed item's fields with `{"field": ...}` (see [Mapped values](#mapped-values)). Items open at `/web/<site>/<separator>/<space friendly URL>/<item URL title>` for CMS content and `/web/<site>/<separator>/<entry URL title>` for objects (site- or company-scoped); the separator is each definition's own `friendlyURLSeparator` (e.g. `c_acmenews` for a custom structure or object `AcmeNews`, `cmsbasicwebcontent` for Basic Web Content), and the script prints the resulting pattern after deploying. Visitors need view permission on the item (Guest has none on CMS items by default), otherwise the URL returns 404. | <!-- skill-rule page-creation.display-page-view-permission -->
-| `default` | no | Display page templates: `true` makes this template the default for its content type, used whenever an item of that type is opened. Master pages: `true` makes it the site's default master, which new pages created in the page editor start with. Default `false`. |
-| `masterPage` | content pages and display page templates | Code of the site's master page. It must already be deployed; the script refuses the page otherwise. The script also refuses a page without it: Liferay's blank master has none of the site's header, footer, global CSS and JS. | <!-- skill-rule page-creation.master-page-required -->
+| `default` | no | Utility pages: `true` makes this page the site's page of its `utilityType` (its sign-in page, its 404 page). Display page templates: `true` makes this template the default for its content type, used whenever an item of that type is opened. Master pages: `true` makes it the site's default master, which new pages created in the page editor start with. Default `false`. |
+| `masterPage` | content pages, display page templates and utility pages | Code of the site's master page. It must already be deployed; the script refuses the page otherwise. The script also refuses a page without it: Liferay's blank master has none of the site's header, footer, global CSS and JS. | <!-- skill-rule page-creation.master-page-required -->
 | `styleBook` | no | Key of a Style Book in a design library connected to the site (the folder name in `liferay/stylebooks/`). A changed Style Book reaches the page without a redeploy. |
 | `globalCSS` | no | Master pages only: global CSS client extensions every page using this master loads, `["acme-global-css"]`, by id (see [Global CSS and JS](#global-css-and-js)). |
 | `globalJS` | no | Master pages only: global JS client extensions every page using this master loads, `["acme-global-js"]`, or `{"id": ..., "scriptLocation": ..., "loadType": ...}` per script (see [Global CSS and JS](#global-css-and-js)). |
@@ -24,7 +25,7 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 | `hiddenFromNavigation` | no | `true` keeps the page out of navigation menus. Default `false`. |
 | `priority` | no | Content pages: position among the pages with the same parent, from `0` (first). A top-level page with `0` is the site's home page. Without it, a redeploy keeps the page's current position, and a new page is added at the end. |
 | `permissions` | no | `{"<role name>": ["VIEW", ...]}`: each listed role gets exactly these actions on the page, `[]` removes all; roles not listed keep their grants on this page. E.g. a members-only page: `{"Guest": [], "Site Member": ["VIEW"]}`. Role names must match existing roles exactly. The script reads the permissions back, and a redeploy keeps them. See [Restricting a page](#restricting-a-page). |
-| `checkAs` | no | Who must and must not see the page (content pages), checked after the deploy: `[{"user": "<email>", "sees": true}, {"user": "guest", "sees": false}]`. A user is a demo user from `liferay/users/*/users.json` (the script reads the password there); `guest` is a visitor who is not signed in. The deploy fails when someone sees a page they must not see, or cannot open one they must. A user is checked through the site pages API; a guest opens the page URL, and a sign-in redirect or 404 counts as not seeing it. |
+| `checkAs` | no | Who must and must not see the page (content pages), checked after the deploy: `[{"user": "<email>", "sees": true}, {"user": "guest", "sees": false}]`. A user is a demo user from `liferay/users/*/users.json` (the script reads the password there); `guest` is a visitor who is not signed in. The deploy fails when someone sees a page they must not see, or cannot open one they must. A user is checked through the site pages API; a guest opens the page URL, and a sign-in redirect or 404 counts as not seeing it. When Liferay answers a check with a server error (5xx), the deploy fails with "cannot check as", Liferay's status and detail: that is a Liferay error, not a permission problem, so do not change permissions for it. |
 | `documentSpace` | no | ERC of the Space that stores this page's images and files (see [Images](#images)). Needed when an image or download uses `file` or `document` without its own `space`. |
 | `elements` | yes | The page's elements, top to bottom. |
 
@@ -39,6 +40,24 @@ The page's `permissions` change only grants on this page. A role can also see or
 - **Liferay's own roles**, such as the Design Library roles, which hold `UPDATE` on pages at company scope.
 
 Liferay lists these roles in the page's permissions with their actions, although no grant on the page exists. The script leaves them out when it writes the page's grants, so a later change of the role file still takes effect, and prints the roles that see every page when guests cannot see this one. When the layout file lists such a role with fewer actions than it holds, the read-back fails and names the role and its scope: change the role file or list the role with the actions it holds. Liferay keeps a role that loses all its actions on the page with an empty list; such a row grants nothing and the script ignores it.
+
+## Utility pages
+
+A utility page is a page Liferay shows in a special situation: the sign-in page (`Login`), account creation and password reset, error pages (`Error` for any error, `ErrorCode404`, `ErrorCode500`, `ErrorCode503`), and the cookie policy and terms of use. Build it like a content page, with `masterPage`, `styleBook` and `elements`, and set `utilityType` and `"default": true` to make it the site's page of that type:
+
+```json
+{
+  "type": "UtilityPage", "utilityType": "Login", "default": true,
+  "site": "ACME_SITE", "page": "acme-sign-in", "name": "Sign In", "friendlyUrl": "/sign-in",
+  "masterPage": "acme-master", "styleBook": "acme-style",
+  "elements": [
+    {"id": "title", "fragment": "BASIC_COMPONENT-heading", "editables": {"element-text": "Welcome back"}},
+    {"id": "login", "widget": "com_liferay_login_web_portlet_LoginPortlet", "decoration": "barebone"}
+  ]
+}
+```
+
+A sign-in page needs the Sign In widget (`com_liferay_login_web_portlet_LoginPortlet`). Every sign-in that starts on a page of the site (the header's sign-in link) opens the site's default sign-in page; `/c/portal/login` without a page of the site opens the default site's. A guest who opens a restricted page of a private site gets the 404 page, not the sign-in page (verified on 2026.Q4.3). `name` is one plain string and is also the browser title. Without `friendlyUrl`, Liferay derives the URL from the name. The script creates or updates the page by its code, also one first created in the page editor, marks it default and reads it back. `permissions` and `checkAs` do not apply.
 
 ## Global CSS and JS
 
@@ -116,7 +135,13 @@ A built-in widget from the catalog, e.g. `com_liferay_site_navigation_language_w
 
 `config` sets the widget's portlet preferences (`{"<preference>": "<string value>"}`, multi values comma separated; numbers and booleans are sent as strings). The verified keys for each widget are in the *Config keys* column of [BUILTIN_CATALOG.md](BUILTIN_CATALOG.md); the script warns on any other key, because Liferay stores a misspelled key without an error and it has no effect. Liferay applies `config` only to a new widget instance (a redeploy with the same instance id leaves the widget with empty preferences), so the script gives a configured widget a new instance id on every deploy, and after deploying reads every configured widget back and fails if its configuration was not stored. Value formats: Search Bar `searchScope` is `everything` or `this-site`, and `destination` is `{"page": "<page ERC>"}` (the script writes that page's current friendly URL, because the widget only stores a URL; redeploy this page if the search page's URL changes); Type Facet `assetTypes` takes class names; Category Facet `groupVocabularyExternalReferenceCodes` takes `<Space ERC>&&<vocabulary ERC>` (vocabularies live in Spaces; the taxonomy script prints the value; for commerce product categories, which live in the Global site, `L_GLOBAL&&<vocabulary ERC>`; `vocabularyIds` is ignored; the facet shows each visitor only the categories they may view, and the taxonomy script makes a `public` vocabulary visible to guests); Blueprint Options `sxpBlueprintExternalReferenceCode` takes the ERC of an existing Search Blueprint.
 
-`decoration` sets the widget's frame: `barebone` (no title or border, the usual choice inside designed pages), `borderless` or `decorate`. Config values may also be `{"page": "<page ERC>"}` wherever a widget preference takes a page's friendly URL. The Sign-In widget has no setting for where users go after signing in; Liferay returns them to the page they came from.
+`decoration` sets the widget's frame: `barebone` (no title or border, the usual choice inside designed pages), `borderless` or `decorate`. Widgets marked *one per page* in the catalog (Sign In, Language Selector, the commerce cart and checkout widgets, ...) are not instanceable: Liferay shows each of them once per page, so the script refuses a second one; their `decoration` and `config` work like any other widget's, wherever they are placed. Config values may also be `{"page": "<page ERC>"}` wherever a widget preference takes a page's friendly URL. The Sign-In widget has no setting for where users go after signing in; Liferay returns them to the page they came from.
+
+### Object widget (`"objectWidget": "<object ERC>"`)
+
+Liferay's own widget of a custom object: a table of its entries with search, an add button and actions. The object's definition must show the widget in the page builder (`portlet: true`); the script refuses the element otherwise. Its widget name is resolved from the live definition (it differs per environment). `decoration`, `style` and `cssClasses` apply, as for widgets. <!-- skill-rule page-creation.object-widget-enabled -->
+
+Use it only when the spec asks for Liferay's object widget by name: its look is not demo quality. A list or table of entries is a Data Set or a Collection Display, an entry form a Form Container (see their sections), anything else a custom element; `--check` prints a notice for every object widget. <!-- skill-rule page-creation.object-widget-on-request -->
 
 ### Client extension widget (`"clientExtension": "<id>"`)
 
@@ -232,9 +257,11 @@ Everything inside this Liferay is linked by reference, never by URL. A reference
 | Target | Value |
 | --- | --- |
 | A content page of this site | `"page": "<page ERC>"`. Pages can link to each other in any order: until the linked page is deployed, the link points to `#` (the script warns). |
+| A content page of another site | `"page": "<page ERC>", "site": "<site ERC>"`, e.g. a group site linking to its division sites. The site must exist; the page may be deployed later, as above. The link follows a change of the page's friendly URL. Also for a Container's `link` and for URL configuration fields (`{"page": ..., "site": ...}`). |
 | A CMS content item or object entry (opens its display page) | `"content": {"object": "<ERC>", "space": "<Space ERC>", "entry": "<item ERC>"}` (leave out `space` for an object entry). Inside a Collection Display `item`, or on a display page template, `"content": "current"` links to the current entry. A display page template for the structure or object must exist on the site, otherwise the link is empty. | <!-- skill-rule page-creation.content-link-needs-display-page -->
 | A file to download | `"file": "files/brochure.pdf"` (uploaded like [image files](#images)) or `"document": "<document ERC>"`, with an optional `"space"` (default: the page's `documentSpace`). |
 | The file of an image or file field (a download) | `"field": "<field>"` for the current entry, plus `object`, `space`, `entry` for one specific item. Works for any file type (PDF, Word, images), e.g. `"field": "file"` for the file of a CMS file type. Visitors need the right to download it: for a CMS file type, the content file's `guestView` grants it to guests. |
+| The URL a text field holds (e.g. a partner's website) | `"urlField": "<field>"` for the current entry (inside a Collection Display `item` or on a display page template), plus `object`, `space`, `entry` for one specific item. The field must be a `text` field (CMS content) or a Text field (objects) holding a full external URL (`https://...`); the link opens that URL, not the item's display page. Liferay renders an empty field as an empty link. | <!-- skill-rule page-creation.url-field-text -->
 | Anything outside Liferay | `"href": "https://..."`, `"mailto:..."`, `"tel:..."` or `"#anchor"` (a section of the same page). |
 
 ## Images
@@ -245,6 +272,8 @@ Images are documents in a Space, referenced by ERC, never by URL. <!-- skill-rul
 - `{"document": "<document ERC>", "space": "<Space ERC>"}`: an existing document of a Space. The script lets guests see it too.
 - `{"field": "heroImage"}`: the image field of the current entry (inside a Collection Display `item` or on a display page template); add `object`, `space` and `entry` for one specific item (see [Mapped values](#mapped-values)).
 - `"https://..."` or `{"url": "https://..."}`: only for images hosted outside Liferay.
+
+Alt text (`"alt"`) goes with one of these images. A fragment's default image cannot get alt text: Liferay keeps no alt text without an image of the page, so an image value with only `alt` is refused; set the image too (verified on 2026.Q4.3). <!-- skill-rule page-creation.alt-needs-image -->
 
 Look at every image before you use it (see the generate-images skill).
 

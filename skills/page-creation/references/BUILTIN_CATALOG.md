@@ -69,35 +69,35 @@ Use the name in a layout element's `widget` property. Widgets marked *needs setu
 
 | Widget | Name | Config keys | Notes |
 | --- | --- | --- | --- |
-| Accounts Management | `com_liferay_account_admin_web_internal_portlet_AccountEntriesAdminPortlet` | - | - |
+| Accounts Management | `com_liferay_account_admin_web_internal_portlet_AccountEntriesAdminPortlet` | - | one per page |
 | Asset Publisher | `com_liferay_asset_publisher_web_portlet_AssetPublisherPortlet` | - | needs setup |
-| Blogs | `com_liferay_blogs_web_portlet_BlogsPortlet` | - | - |
+| Blogs | `com_liferay_blogs_web_portlet_BlogsPortlet` | - | one per page |
 | Blueprint Options | `com_liferay_search_experiences_web_internal_blueprint_options_portlet_SXPBlueprintOptionsPortlet` | `sxpBlueprintExternalReferenceCode` | applies a Search Blueprint (by ERC) to the page's search widgets; the blueprint must exist first |
 | Breadcrumb | `com_liferay_site_navigation_breadcrumb_web_portlet_SiteNavigationBreadcrumbPortlet` | - | - |
 | Calendar | `com_liferay_calendar_web_portlet_CalendarPortlet` | - | - |
 | Cart | `com_liferay_commerce_cart_content_web_internal_portlet_CommerceCartContentPortlet` | - | site must belong to a commerce channel |
 | Category Facet | `com_liferay_portal_search_web_category_facet_portlet_CategoryFacetPortlet` | `groupVocabularyExternalReferenceCodes` | empty until a search runs |
-| Checkout | `com_liferay_commerce_checkout_web_internal_portlet_CommerceCheckoutPortlet` | - | site must belong to a commerce channel |
-| Commerce Account Selector | `com_liferay_commerce_account_web_internal_portlet_CommerceAccountPortlet` | - | site must belong to a commerce channel |
+| Checkout | `com_liferay_commerce_checkout_web_internal_portlet_CommerceCheckoutPortlet` | - | one per page; site must belong to a commerce channel |
+| Commerce Account Selector | `com_liferay_commerce_account_web_internal_portlet_CommerceAccountPortlet` | - | one per page; site must belong to a commerce channel |
 | Documents and Media | `com_liferay_document_library_web_portlet_DLPortlet` | - | - |
 | Form | `com_liferay_dynamic_data_mapping_form_web_portlet_DDMFormPortlet` | - | needs setup |
 | IFrame | `com_liferay_iframe_web_portlet_IFramePortlet` | - | needs setup |
-| Language Selector | `com_liferay_site_navigation_language_web_portlet_SiteNavigationLanguagePortlet` | - | - |
-| Message Boards | `com_liferay_message_boards_web_portlet_MBPortlet` | - | - |
-| Mini Cart | `com_liferay_commerce_cart_content_web_internal_portlet_CommerceCartContentMiniPortlet` | - | site must belong to a commerce channel |
+| Language Selector | `com_liferay_site_navigation_language_web_portlet_SiteNavigationLanguagePortlet` | - | one per page |
+| Message Boards | `com_liferay_message_boards_web_portlet_MBPortlet` | - | one per page |
+| Mini Cart | `com_liferay_commerce_cart_content_web_internal_portlet_CommerceCartContentMiniPortlet` | - | one per page; site must belong to a commerce channel |
 | My Account | `com_liferay_my_account_web_portlet_MyAccountPortlet` | - | signed-in users only |
 | Navigation Menu | `com_liferay_site_navigation_menu_web_portlet_SiteNavigationMenuPortlet` | - | - |
-| Notifications | `com_liferay_notifications_web_portlet_NotificationsPortlet` | - | signed-in users only |
-| Open Carts | `com_liferay_commerce_order_content_web_internal_portlet_CommerceOpenOrderContentPortlet` | - | site must belong to a commerce channel |
-| Placed Orders | `com_liferay_commerce_order_content_web_internal_portlet_CommerceOrderContentPortlet` | - | site must belong to a commerce channel |
-| Product Details | `com_liferay_commerce_product_content_web_internal_portlet_CPContentPortlet` | - | site must belong to a commerce channel |
+| Notifications | `com_liferay_notifications_web_portlet_NotificationsPortlet` | - | one per page; signed-in users only |
+| Open Carts | `com_liferay_commerce_order_content_web_internal_portlet_CommerceOpenOrderContentPortlet` | - | one per page; site must belong to a commerce channel |
+| Placed Orders | `com_liferay_commerce_order_content_web_internal_portlet_CommerceOrderContentPortlet` | - | one per page; site must belong to a commerce channel |
+| Product Details | `com_liferay_commerce_product_content_web_internal_portlet_CPContentPortlet` | - | one per page; site must belong to a commerce channel |
 | Product Search Results | `com_liferay_commerce_product_content_search_web_internal_portlet_CPSearchResultsPortlet` | - | site must belong to a commerce channel; empty until a search runs: add Search Options with allowEmptySearches 'true' to list the catalog |
 | Product Sort | `com_liferay_commerce_product_content_search_web_internal_portlet_CPSortPortlet` | - | site must belong to a commerce channel |
 | RSS Publisher | `com_liferay_rss_web_portlet_RSSPortlet` | - | needs setup |
 | Search Bar | `com_liferay_portal_search_web_search_bar_portlet_SearchBarPortlet` | `searchScope`, `destination` | renders nothing for guests when destination points to a page that does not exist |
 | Search Options | `com_liferay_portal_search_web_search_options_portlet_SearchOptionsPortlet` | `allowEmptySearches` | shows nothing; allowEmptySearches 'true' makes the page's search widgets show results before anyone searches (verified on 2026.q4.3) |
 | Search Results | `com_liferay_portal_search_web_search_results_portlet_SearchResultsPortlet` | `highlightEnabled`, `paginationDelta`, `viewInContext` | empty until a search runs |
-| Sign In | `com_liferay_login_web_portlet_LoginPortlet` | - | - |
+| Sign In | `com_liferay_login_web_portlet_LoginPortlet` | - | one per page |
 | Type Facet | `com_liferay_portal_search_web_type_facet_portlet_TypeFacetPortlet` | `assetTypes`, `order`, `frequenciesVisible` | empty until a search runs |
 | Web Content Display | `com_liferay_journal_content_web_portlet_JournalContentPortlet` | - | needs setup |
-| Wiki | `com_liferay_wiki_web_portlet_WikiPortlet` | - | - |
+| Wiki | `com_liferay_wiki_web_portlet_WikiPortlet` | - | one per page |
