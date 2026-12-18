@@ -355,7 +355,6 @@
     "'decoration' must be one of {}",
     "'displayStyle' must be 'horizontal' or 'stacked'",
     "'entry' must be the entry's external reference code",
-    "'filter' must be an object with 'fields', 'categories' and/or 'tags'",
     "'link' must be an object with one target ('page', 'content', 'document', 'file' or 'href')",
     "'listStyle' must be 'Grid', 'FlexColumn' or 'FlexRow'",
     "'menu' must be the navigation menu's external reference code",

@@ -1,5 +1,5 @@
 """Unit tests for taxonomy in the CMS group (#291): deploy_taxonomy.py, the category check of deploy_content.py and
-the category filter of Collection Displays.
+the category filters of Collection Displays and Collections.
 
 The CMS editor offers a Space only vocabularies of the CMS group (ERC L_CMS) that are made available to the Space
 through assetLibraries: [] for all Spaces (read back as [{"id": -1}]), or the listed Spaces. Editors who are Space
@@ -234,6 +234,17 @@ def test_verify_finds_a_vocabulary_offered_in_an_unlisted_space():
     assert "offers ['ACME_TOPIC_SOLAR'] in space 'ACME_B', which is not listed" in problems
 
 
+def test_the_space_lookup_filters_by_the_stored_type_ids():
+    # Liferay stores a structure's class name id as typeId, not the definition id; the editor filters by it.
+    liferay, deployer = deployed(data())
+    liferay.vocabulary["assetTypes"] = [{"type": "News", "typeId": 40155}]
+    deployer.expected_types = {"News"}
+    liferay.sent.clear()
+    assert deployer.verify() == []
+    lookups = [p for _, p, _ in liferay.sent if "/taxonomy-categories?filter=" in p]
+    assert lookups and all("%2740155%27" in p for p in lookups)
+
+
 def test_a_missing_space_stops_before_anything_is_saved():
     with pytest.raises(SystemExit, match="space 'ACME_X' does not exist"):
         deployed(data(spaces=["ACME_X"]))
@@ -271,24 +282,11 @@ def test_an_item_may_use_categories_of_vocabularies_available_to_its_space(libra
     assert deployer.available_here("ACME_TOPIC_SOLAR") is available
 
 
-class PageLiferay:
-    def request(self, method, path, body=None):
-        assert path.startswith(f"{T}/sites/L_CMS/taxonomy-categories/by-external-reference-code/")
-        return 200, {"id": 51, "taxonomyVocabularyId": 7}
-
-
-def assembler():
+def test_a_collection_display_refuses_category_filters():
+    # Liferay ignores a provider filter on CMS-group categories (2026.Q4.3): a Collection must filter them.
     layout = {"site": "S", "page": "p", "masterPage": "m", "name": "N", "friendlyUrl": "/p", "elements": []}
-    return pages.Assembler(layout, PageLiferay())
-
-
-def test_a_collection_display_filters_by_category_ercs_of_the_cms():
-    a = assembler()
-    assert a.collection_filter("list", {"categories": ["ACME_TOPIC_SOLAR"]}, {}) == {"7": ["51"]}
-    assert a.errors == []
-
-
-def test_the_old_per_space_category_map_is_refused():
-    a = assembler()
-    a.collection_filter("list", {"categories": {"ACME_A": ["ACME_TOPIC_SOLAR"]}}, {})
-    assert "list of category ERCs" in "\n".join(a.errors)
+    for categories in (["ACME_TOPIC_SOLAR"], {"ACME_A": ["ACME_TOPIC_SOLAR"]}):
+        a = pages.Assembler(layout, None)
+        assert a.collection_filter("list", {"categories": categories}, {}) == {}
+        assert "[page-creation.collection-display-limits]" in "\n".join(a.errors)
+        assert "Collection with a 'categories' rule" in "\n".join(a.errors)

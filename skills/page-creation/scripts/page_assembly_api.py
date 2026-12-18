@@ -1279,11 +1279,11 @@ class Assembler:
 
     def collection_filter(self, where, value, definition):
         """The provider's filter (verified against Liferay's source and on 2026.Q4): boolean and picklist fields
-        by value, categories by vocabulary, tags by name. Sorting and limiting to one Space are not possible."""
+        by value, tags by name. Categories, sorting and limiting to one Space are not possible."""
         if not value:
             return {}
         if not isinstance(value, dict):
-            self.error(where, "'filter' must be an object with 'fields', 'categories' and/or 'tags'")
+            self.error(where, "'filter' must be an object with 'fields' and/or 'tags'")  # builder-only
             return {}
         self.check_keys(where, value, {"fields", "categories", "tags"})
         config = {}
@@ -1300,25 +1300,15 @@ class Assembler:
                 )
                 continue
             config[name] = str(wanted).lower() if isinstance(wanted, bool) else str(wanted)
-        categories = value.get("categories")
-        if categories is not None and (
-            not isinstance(categories, list) or not all(isinstance(c, str) and c for c in categories)
-        ):
-            # Taxonomy lives in the CMS group, not in Spaces (#291), so categories are no longer grouped by Space.
-            self.error(where, "'categories' must be a list of category ERCs: [\"<category ERC>\", ...]")  # builder-only
-            categories = []
-        for category in categories or []:
-            if not self.liferay:
-                continue
-            status, data = self.liferay.request(
-                "GET",
-                "/o/headless-admin-taxonomy/v1.0/sites/L_CMS"
-                f"/taxonomy-categories/by-external-reference-code/{urllib.parse.quote(category)}",
+        if "categories" in value:
+            # Liferay stores a category filter for vocabularies of the CMS group, where all CMS taxonomy lives (#291),
+            # but does not apply it: the Collection Display keeps listing every item (verified on 2026.Q4.3; a
+            # Collection's categories rule does filter them).
+            self.error(
+                where,
+                "[page-creation.collection-display-limits] a Collection Display cannot filter by categories: "
+                "show a Collection with a 'categories' rule instead (collection-creation)",
             )
-            if status != 200:
-                self.error(where, f"category '{category}' does not exist in the CMS")  # builder-only
-                continue
-            config.setdefault(str(data["taxonomyVocabularyId"]), []).append(str(data["id"]))
         tags = value.get("tags")
         if tags is not None:
             if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):

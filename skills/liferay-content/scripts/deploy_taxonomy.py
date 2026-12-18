@@ -266,8 +266,6 @@ class Deployer:
             )
         if not definition.get("enableCategorization", False):
             sys.exit(f"Error: '{entry['type']}' does not allow categories (enableCategorization is off).")
-        # The editor's category lookup filters by the definition's id (assetTypes in ('0', '<id>')).
-        self.type_ids.append(str(definition["id"]))
         label = definition["label"].get(definition.get("defaultLanguageId", "en_US")) or next(
             iter(definition["label"].values())
         )
@@ -382,6 +380,9 @@ class Deployer:
             if status != 200:
                 return ["the vocabulary cannot be read back"]
             stored_types = {t.get("type") for t in vocabulary.get("assetTypes") or []}
+            # The editor's category lookup filters by these ids (assetTypes in ('0', '<typeId>')): Liferay stores
+            # the class name id of the structure, not the definition id (verified on 2026.Q4.3).
+            self.type_ids = [str(t["typeId"]) for t in vocabulary.get("assetTypes") or [] if t.get("typeId")]
             if stored_types != self.expected_types:
                 problems.append(
                     f"vocabulary content types are {sorted(stored_types)}, expected {sorted(self.expected_types)}"
