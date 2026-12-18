@@ -96,6 +96,12 @@ python <skill_dir>/scripts/set_status.py <task> <status> ["<message>"]
 - `<status>` is `Planned`, `In Progress`, `Completed`, `Blocked` or `Failed`.
 - `<message>` is one short line for the log: "deployed and verified", the missing dependency, the error.
 
+Several changes with different statuses or messages are one call, with `--set` repeated:
+```
+python <skill_dir>/scripts/set_status.py --set 3 Completed "deployed and verified" --set 5 Failed "<error>" --set 6,7 "In Progress"
+```
+All changes are checked first; one invalid change (an unknown task or status, a task named twice) changes nothing. Run the command in the same response as the next action (the delegation it belongs to), as a parallel tool call: a turn that only records a status re-reads the whole context for nothing. A report that arrives while other sub-agents are still running and starts nothing new gets no call of its own: its change becomes one more `--set` in the next call. When none is running any more, run it in the response that tells the User.
+
 It sets the status, ticks the checkbox of completed tasks, appends to the Execution Log, recomputes the HUD and prints the new state. A wrong task or status changes nothing and names the problem.
 
 The same script keeps the plan's **Project State** section, which `/lda:resume` reads to propose the next step: the phase, the next action and handoff notes (decisions and user requests that are in neither a spec nor a task). Progress is not written there; it comes from the tasks.

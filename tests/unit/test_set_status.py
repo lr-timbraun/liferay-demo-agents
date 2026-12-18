@@ -277,3 +277,78 @@ def test_script_state_names_the_decisions_brief(workspace):
     result = run(root, "--state")
     assert result.returncode == 0, result.stderr
     assert "Decisions brief: liferay/specs/DECISIONS.md" in result.stdout
+
+
+def _status(text, task):
+    block = text.split(f"**Task {task}:**", 1)[1]
+    return block.split("*Status:* ", 1)[1].split("\n", 1)[0]
+
+
+def test_script_several_changes_in_one_call(workspace):
+    root, plan = workspace
+    result = run(
+        root,
+        "--set", "1", "Completed", "deployed and verified",
+        "--set", "SPEC-FRAGMENT-HERO", "Failed", "deploy script: key exists",
+        "--set", "3", "In Progress",
+    )  # fmt: skip
+    assert result.returncode == 0, result.stderr
+    text = plan.read_text(encoding="utf-8")
+    assert (_status(text, 1), _status(text, 2), _status(text, 3)) == ("Completed", "Failed", "In Progress")
+    assert "- [x] **Task 1:**" in text and "- [ ] **Task 2:**" in text
+    log = text.split("## Execution Log", 1)[1]
+    assert "Task 1 (SPEC-SITE-ACME): Planned -> Completed" in log and "deployed and verified" in log
+    assert "Task 2 (SPEC-FRAGMENT-HERO): Planned -> Failed" in log and "deploy script: key exists" in log
+    assert "Task 3 (SPEC-PAGE-HOME): Planned -> In Progress" in log
+    assert "Progress: 1 / 3 Completed, 1 In Progress, 1 Failed" in result.stdout
+
+
+def test_script_set_with_comma_list_and_positional(workspace):
+    root, plan = workspace
+    result = run(root, "3", "In Progress", "--set", "1,2", "Completed", "built")
+    assert result.returncode == 0, result.stderr
+    text = plan.read_text(encoding="utf-8")
+    assert (_status(text, 1), _status(text, 2), _status(text, 3)) == ("Completed", "Completed", "In Progress")
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [("7", "Completed"), ("2", "Finished"), ("1,9", "Completed")],
+)
+def test_script_one_invalid_change_changes_nothing(workspace, bad):
+    root, plan = workspace
+    result = run(root, "--set", "1", "Completed", "ok", "--set", *bad, "--set", "3", "In Progress")
+    assert result.returncode != 0
+    assert "unchanged" in result.stderr
+    assert plan.read_text(encoding="utf-8") == PLAN
+    assert list(plan.parent.iterdir()) == [plan]
+
+
+def test_script_refuses_a_task_changed_twice(workspace):
+    root, plan = workspace
+    result = run(root, "--set", "1", "Completed", "--set", "Task 1", "Failed")
+    assert result.returncode != 0
+    assert "changed twice" in result.stderr
+    assert plan.read_text(encoding="utf-8") == PLAN
+
+
+@pytest.mark.parametrize("values", [("1",), ("1", "Completed", "msg", "extra")])
+def test_script_set_needs_two_or_three_values(workspace, values):
+    root, plan = workspace
+    result = run(root, "--set", *values)
+    assert result.returncode != 0
+    assert "--set takes <task> <status> [message]" in result.stderr
+    assert plan.read_text(encoding="utf-8") == PLAN
+
+
+def test_script_set_and_state_together(workspace):
+    root, plan = workspace
+    result = run(
+        root,
+        "--set", "1", "Completed", "--set", "2", "Completed",
+        "--phase", "Phase 2 complete: built", "--next", "Start Phase 3: testing",
+    )  # fmt: skip
+    assert result.returncode == 0, result.stderr
+    text = plan.read_text(encoding="utf-8")
+    assert "**Phase:** Phase 2 complete: built" in text
+    assert (_status(text, 1), _status(text, 2)) == ("Completed", "Completed")
