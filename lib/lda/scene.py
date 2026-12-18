@@ -432,7 +432,7 @@ class Runner:
         except Exception as error:
             problems.append(f"no screenshot: {error}")
         status = "failed" if problems else "passed"
-        self._record(data, step, status, seconds, problems, shot.as_posix())
+        self._record(data, step, status, seconds, problems, shot.as_posix(), session.api_calls(mark))
         if problems:
             self.out(f"FAIL scene {data['scene']} step {step['step']} ({seconds} s): " + " | ".join(problems))
             self.out(f"     screenshot {shot.as_posix()}, URL {session.page.url}")
@@ -442,7 +442,7 @@ class Runner:
             self.out(f"PASS scene {data['scene']} step {step['step']} ({seconds} s) {step['receipt']}")
         return not problems
 
-    def _record(self, data, step, status, seconds, problems, shot):
+    def _record(self, data, step, status, seconds, problems, shot, api_calls=()):
         self.results.append(
             {
                 "scene": data["scene"],
@@ -454,6 +454,7 @@ class Runner:
                 "problems": problems,
                 "screenshot": shot,
                 "allowed": step.get("allow", {}),
+                "api_calls": list(api_calls),
             }
         )
 
@@ -502,6 +503,13 @@ def report(results, receipts, started, host):
         for r in failures:
             lines.append(f"- **Step {r['step']}** (scene {r['scene']}, {r['as']}):")
             lines += [f"  - {p}" for p in r["problems"]]
+            lines += [f"  - API call: {lb.describe_call(c)}" for c in failed_calls(r)]
+    quiet = [(r["step"], c) for r in results if r["status"] == "passed" for c in failed_calls(r)]
+    if quiet:
+        lines += ["", "## Failed API Calls in Passed Steps", ""]
+        lines.append("Calls that answered 4xx or 5xx, or failed, while the step's expectations still passed:")
+        lines.append("")
+        lines += [f"- Step {step}: {lb.describe_call(c)}" for step, c in quiet]
     slow = [r for r in results if r["status"] == "passed" and r["seconds"] >= SLOW]
     lines += ["", "## Wait Times", ""]
     if slow:
@@ -515,6 +523,11 @@ def report(results, receipts, started, host):
         lines += ["", "## Accepted Deviations", ""]
         lines += [f"- Step {step}: check `{check}` skipped: {why}" for step, check, why in allowed]
     return "\n".join(lines) + "\n"
+
+
+def failed_calls(result):
+    """A step result's API calls that answered 4xx or 5xx, or failed without an answer."""
+    return [c for c in result.get("api_calls", []) if lb.failed_call(c)]
 
 
 def _relative(path):

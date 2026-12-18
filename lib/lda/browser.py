@@ -243,7 +243,8 @@ class Session:
         self.timeout = browser.timeout
         self.context = None
         self.page = None
-        self.events = []  # (kind, detail): console, pageerror, response, token
+        self.events = []  # (kind, detail): console, pageerror, response, token, call
+        self._calls = {}  # id(request) -> (request, its "call" detail), until the answer arrives
         self._signed_in_origins = set()
 
     # --- lifecycle -----------------------------------------------------------------------------------------
@@ -289,17 +290,74 @@ class Session:
     def _listen(self, page):
         page.on("console", lambda m: m.type == "error" and self.events.append(("console", m.text[:300])))
         page.on("pageerror", lambda e: self.events.append(("pageerror", str(e)[:300])))
+        page.on("request", self._request)
         page.on("response", self._response)
+        page.on("requestfailed", self._request_failed)
+
+    def _request(self, request):
+        """An API call is recorded when its request starts, so it belongs to the step that made it even when its
+        answer arrives during the next one."""
+        try:
+            path = urllib.parse.urlsplit(request.url).path
+            if "/o/" not in path or is_static(path, request.resource_type):
+                return
+            body = request.post_data_buffer
+            detail = {"method": request.method, "url": request.url, "status": None, "ms": None}
+            detail["bytes"] = len(body) if body else 0
+            self._calls[id(request)] = (request, detail)  # the request is kept, so its id is not reused
+            self.events.append(("call", detail))
+        except Exception:
+            pass  # a request of a closed page
 
     def _response(self, response):
         try:
             request = response.request
             path = urllib.parse.urlsplit(response.url).path
+            self._answer(request, path, response)
             if "/o/" not in path and request.resource_type != "document":
                 return
             self.events.append(("response", {"method": request.method, "url": response.url, "status": response.status}))
         except Exception:
             pass  # a response of a closed page
+
+    def _answer(self, request, path, response):
+        request, detail = self._calls.pop(id(request), (request, None))
+        if detail is None:
+            return
+        detail["status"] = response.status
+        start = (request.timing or {}).get("responseStart", -1)
+        detail["ms"] = round(start) if start is not None and start >= 0 else None
+        if response.status >= 400 and not is_token_endpoint(path):
+            # Kept for api_calls(): a response's body can't be read inside an event handler
+            detail["request_body"] = request.post_data_buffer
+            detail["_response"] = response
+
+    def _request_failed(self, request):
+        _, detail = self._calls.pop(id(request), (request, None))
+        if detail is not None:
+            detail["error"] = str(request.failure or "failed")[:200]
+
+    def api_calls(self, mark=0):
+        """The Liferay API calls a step made (#282), in the order their requests started: method, path (query
+        values that may carry secrets replaced), status (None while no answer has arrived), ms until the response
+        arrived and the request body's size. Static assets and pages are left out. A failed call (4xx/5xx) also
+        gets the start of its request and response bodies, redacted; an OAuth2 endpoint never does. Headers are
+        never recorded."""
+        calls = []
+        for detail in self.events_since(mark, "call"):
+            call = api_call(detail)
+            if call is None:
+                continue
+            if "error" in detail:
+                call["error"] = detail["error"]
+            if "_response" in detail:
+                call["request_body"] = excerpt(detail.get("request_body"))
+                try:
+                    call["response_body"] = excerpt(detail["_response"].body())
+                except Exception:
+                    call["response_body"] = ""  # gone after the page navigated away
+            calls.append(call)
+        return calls
 
     def mark(self):
         """A position in the event record; events_since(mark) is what happened after it."""
@@ -870,6 +928,104 @@ def _expect_request(session, e, since, timeout):
     return f'request to "{part}" answered {statuses}, expected {want}{hint}'
 
 
+# --- API calls of a step (#282) -----------------------------------------------------------------------------------
+
+# Liferay's own JS and CSS module loading under /o/ (one page load makes about 80 such requests)
+STATIC_PREFIXES = ("/o/frontend-", "/o/js/", "/o/js_")
+STATIC_SUFFIXES = (
+    ".js", ".mjs", ".css", ".map", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico",
+    ".woff", ".woff2", ".ttf", ".eot",
+)  # fmt: skip
+STATIC_RESOURCES = {"script", "stylesheet", "image", "font", "media", "manifest"}
+# Names of parameters and fields whose values are secrets (tokens, passwords, Liferay's p_auth)
+SECRET_NAME = (
+    r"[\w.-]*(?:token|passw|secret|p_auth|authorization|cookie|session|csrf|api[_-]?key|passcode|credential)[\w.-]*"
+)
+SECRET_PARAMS = {"code", "state", "key", "code_verifier"}  # OAuth2 and API key parameters with short names
+SECRET_JSON = re.compile(r'("' + SECRET_NAME + r'"\s*:\s*)("(?:[^"\\]|\\.)*"|[^\s,}\]]+)', re.I)
+SECRET_FORM = re.compile(r"(?<![\w.-])(" + SECRET_NAME + r"|code|state|code_verifier)=[^&\s\"']*", re.I)
+SECRET_AUTH = re.compile(r"\b(Bearer|Basic)\s+[\w.~+/=-]+", re.I)
+JWT = re.compile(r"\beyJ[\w-]+\.[\w-]+\.[\w-]*")
+EXCERPT = 300  # characters of a failed call's request and response bodies
+
+
+def is_token_endpoint(path):
+    """OAuth2 endpoints: their bodies carry tokens and client secrets, so nothing but method, path and status is
+    recorded."""
+    return "/o/oauth2/" in path
+
+
+def is_static(path, resource_type=None):
+    """A JS, CSS, image or font file, or Liferay's module loader: no API call."""
+    lower = path.lower()
+    return resource_type in STATIC_RESOURCES or lower.startswith(STATIC_PREFIXES) or lower.endswith(STATIC_SUFFIXES)
+
+
+def api_path(address):
+    """A URL's path and query, with the values of parameters that may carry secrets replaced by ***."""
+    parts = urllib.parse.urlsplit(address)
+    if not parts.query:
+        return parts.path
+    query = []
+    for name, value in urllib.parse.parse_qsl(parts.query, keep_blank_values=True):
+        secret = name.lower() in SECRET_PARAMS or re.fullmatch(SECRET_NAME, name, re.I)
+        query.append(f"{name}={'***' if secret and value else urllib.parse.quote(value, safe='/,:')}")
+    return parts.path + "?" + "&".join(query)
+
+
+def redact(text):
+    """A body with token, password and secret values, bearer and basic credentials and JWTs replaced by ***."""
+    text = SECRET_JSON.sub(lambda m: m.group(1) + '"***"', text)
+    text = SECRET_FORM.sub(lambda m: m.group(1) + "=***", text)
+    text = SECRET_AUTH.sub(lambda m: m.group(1) + " ***", text)
+    return JWT.sub("***", text)
+
+
+def excerpt(body, limit=EXCERPT):
+    """The redacted start of a request or response body (bytes or text)."""
+    if not body:
+        return ""
+    if isinstance(body, bytes):
+        body = body[: limit * 4].decode("utf-8", errors="replace")
+    text = redact(" ".join(body.split()))
+    return text if len(text) <= limit else text[:limit] + "..."
+
+
+def api_call(detail):
+    """One recorded response as an API call of a step's result, or None for a page or a static asset."""
+    path = urllib.parse.urlsplit(detail["url"]).path
+    if "/o/" not in path or is_static(path, detail.get("resource")):
+        return None
+    return {
+        "method": detail["method"],
+        "path": api_path(detail["url"]),
+        "status": detail["status"],
+        "ms": detail.get("ms"),
+        "bytes": detail.get("bytes", 0),
+    }
+
+
+def failed_call(call):
+    """A call that answered 4xx or 5xx or got no answer because the request failed."""
+    return bool(call.get("error")) or (call["status"] or 0) >= 400
+
+
+def describe_call(call):
+    """One line for a report: POST /o/c/claims answered 400 in 52 ms."""
+    if call.get("error"):
+        line = f"{call['method']} {call['path']} failed: {call['error']}"
+    elif call["status"] is None:
+        line = f"{call['method']} {call['path']} had no answer when the step ended"
+    else:
+        line = f"{call['method']} {call['path']} answered {call['status']}"
+    if call.get("ms") is not None:
+        line += f" in {call['ms']} ms"
+    for key, label in (("request_body", "sent"), ("response_body", "response")):
+        if call.get(key):
+            line += f"; {label}: {call[key]}"
+    return line
+
+
 def errors_on_page(session, since=0, ignore=()):
     """Errors a viewer would notice or that break the page: visible error messages, portlets that failed,
     uncaught script errors, Liferay API calls that failed (4xx/5xx) and refused OAuth2 tokens."""
@@ -891,7 +1047,7 @@ def errors_on_page(session, since=0, ignore=()):
         found.append(f"script error: {error}")
     for response in session.events_since(since, "response"):
         if response["status"] >= 400 and "/o/" in response["url"] and not any(i in response["url"] for i in ignore):
-            found.append(f"{response['method']} {response['url']} answered {response['status']}")
+            found.append(f"{response['method']} {api_path(response['url'])} answered {response['status']}")
     found.extend(session.token_hints(since))
     unique = []
     for item in found:
