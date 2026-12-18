@@ -18,7 +18,7 @@ Text values are a plain string in the default language or a map per language.
 | Property | Required | Description |
 | --- | --- | --- |
 | `erc` | yes | Vocabulary ERC, e.g. `ACME_REGION`. Vocabulary and category ERCs use only uppercase letters, digits and `_`; a vocabulary ERC never starts with `L_` (Liferay's own prefix). | <!-- skill-rule liferay-content.taxonomy-erc-format -->
-| `name` | yes | Text value. |
+| `name` | yes | Text value, at most 75 characters in every language (Liferay answers a longer vocabulary name with a bare HTTP 500). | <!-- skill-rule liferay-content.taxonomy-names -->
 | `description` | no | Text value. |
 | `visibility` | no | `public` (default; visitors see the categories, e.g. in facets) or `internal` (editors only). A `public` vocabulary is visible to guests (`guestView`, above): a Category Facet shows visitors only the categories they may view. |
 | `multiValued` | no | `true` (default): an item can carry several categories of this vocabulary. |
@@ -30,9 +30,13 @@ The script prints the vocabulary's Category Facet reference, `L_CMS&&<vocabulary
 
 Parents before children: `erc`, `parent` (ERC of a category listed earlier, or none for top level), `name`, `description`. Items refer to categories by their ERC; an item may use a category only when its vocabulary is available to the item's Space. <!-- skill-rule liferay-content.categories-parents-first -->
 
+A category name has at most 255 characters (Liferay cuts a longer one without notice) and differs from the names of the other categories under the same parent (Liferay refuses a second one with HTTP 409). Any character is allowed. `--check` refuses a vocabulary or category name that breaks these rules.
+
 ## `tags`
 
 A list of lowercase tag names: `["solar", "grid storage"]`, available to the file's `spaces` (or all Spaces). Items can also use tags that are not listed: Liferay then creates them in the CMS. Listing a tag creates it up front, or takes over a tag of that name an item created earlier. List each tag in one file only: the last file deployed sets its Spaces. <!-- skill-rule liferay-content.tags-lowercase -->
+
+Tag names have at most 75 characters and none of these characters: `& ' @ \ ] } : , = > / < [ { % | + # ? " ; * ~`, the backtick or line breaks (Liferay's `AssetTagLocalServiceImpl`). Write `and` instead of `&`: `food and beverage`, not `food & beverage`. `--check` refuses a tag that breaks a rule and names the character; Liferay would refuse it, and the object entry API reports that only as HTTP 500. <!-- skill-rule liferay-content.tag-names -->
 
 ## Behavior
 

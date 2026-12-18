@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import access_policies, guest, personas
+from lda import access_policies, guest, names, personas
 from lda.rest import Liferay, error_text, quote
 
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
@@ -114,6 +114,13 @@ def text_map(value, languages, default, where, problems):
     if default not in value:
         problems.add(where, f"needs a value in the default language '{default}'")
     return value
+
+
+def file_name_rule(path, where, problems):
+    """The uploaded file keeps the local file's name, so it must be one Liferay accepts (lda.names)."""
+    problem = names.file_name_problem(Path(path).name)
+    if problem:
+        problems.add(where, f"[liferay-content.file-names] '{Path(path).name}' {problem}; rename the file")
 
 
 def validate(data, base_dir):
@@ -239,6 +246,8 @@ def validate(data, base_dir):
                 problems.add(f"{where}.file", f"file {path} not found next to the content file")
             elif extensions and Path(path).suffix.lower().lstrip(".") not in extensions:
                 problems.add(f"{where}.file", f"{path} is not one of the structure's fileExtensions {extensions}")
+            if isinstance(path, str) and path:
+                file_name_rule(path, f"{where}.file", problems)
         elif "file" in item:
             problems.add(
                 f"{where}.file",
@@ -285,6 +294,8 @@ def validate(data, base_dir):
                     )
                 elif not (base_dir / path).is_file():
                     problems.add(v_where, f"file {path} not found next to the content file")
+                if isinstance(path, str) and path:
+                    file_name_rule(path, v_where, problems)
             elif kind == "date" and not (isinstance(value, str) and re.match(r"^\d{4}-\d{2}-\d{2}$", value)):
                 problems.add(v_where, "must be a date like '2027-03-15'")
             elif kind == "dateTime" and not (
@@ -304,6 +315,10 @@ def validate(data, base_dir):
             entries = item.get(key, [])
             if not isinstance(entries, list) or not all(isinstance(e, str) and e for e in entries):
                 problems.add(f"{where}.{key}", "must be a list of strings")
+        for position, tag in enumerate(item.get("tags") if isinstance(item.get("tags"), list) else []):
+            problem = names.tag_problem(tag) if isinstance(tag, str) and tag else None
+            if problem:
+                problems.add(f"{where}.tags[{position}]", f"[liferay-content.tag-names] '{tag}' {problem}")
         for category in item.get("categories") or []:
             if not ERC.match(category):
                 problems.add(f"{where}.categories", f"'{category}' must be a category ERC")
