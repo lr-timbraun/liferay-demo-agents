@@ -1,5 +1,5 @@
 {
-  "description": "LDA: phase-aware compaction of the orchestrator's context (#404) and the LDA version check at session start (#405). Claude Code only.",
+  "description": "LDA: phase-aware compaction of the orchestrator's context (#404), the LDA version check at session start (#405) and the orchestrator's ad-hoc code warning (#407). Claude Code only.",
   "hooks": {
     "PreCompact": [
       {
@@ -30,6 +30,18 @@
             "type": "command",
             "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/compaction.py\" session-open",
             "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.py\"",
+            "timeout": 15
           }
         ]
       }

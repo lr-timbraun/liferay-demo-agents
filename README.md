@@ -173,6 +173,8 @@ LDA creates `lda-settings.properties` once and the global file only when you set
 
 When the session compacts, automatically or because you type `/compact`, the plugin's hooks tell Claude Code what to keep in the current phase: your decisions and the running sub-agents with their IDs always, plus the open specs while specs are written, the open tasks during the build, the current test run during testing. After the summary they add the project state from `liferay/specs/IMPLEMENTATION_PLAN.md`, so the orchestrator continues from the plan instead of from memory. Sub-agents compact at about 140k tokens with builder instructions. The hooks do nothing in projects that are not LDA workspaces, and Gemini CLI has no equivalent.
 
+The orchestrator answers questions about what is in Liferay (is a task's page deployed, which fragments a page holds, how many items a Space has, which specs mention an ERC) with a read-only inspect script, `scripts/inspect_state.py`, instead of writing its own queries. In Claude Code a plugin hook reminds it of that, and that fixes belong to the component's sub-agent, when it starts inline Python or a direct API call; the hook never blocks and leaves sub-agents alone.
+
 Demo images come from one of four sources. `/lda:init` checks which ones work and asks you to choose when none or several image generators work, and whether the choice applies to every workspace; a source chosen for every workspace is used without asking. `/lda:resume` asks again when none is chosen or its key is missing, and `/lda:settings` checks whether the keys still work.
 
 | Source | What it does | API key (`.env`, `~/.lda/settings.properties` or environment variable) |
