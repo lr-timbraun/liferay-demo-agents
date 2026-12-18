@@ -26,7 +26,7 @@ start (the preflight reports which projects need it).
 
 The deploy hands the built zip to `ldm deploy`, which writes the service's addresses into it; an extension with a
 payment integration is wired and placed by the script itself, because LDM gives its OAuth application the public host
-(#402). Either way the script reads the deployed zip's addresses back.
+(LDM bug, LDA #410). Either way the script reads the deployed zip's addresses back.
 
 Workarounds for LDM bugs, each tracked in an LDA issue until LDM fixes it: deploy and --verify strip Liferay's
 container port from routes/default/dxp (#158). The docker-compose.override.yml older LDA versions wrote for an LDM
@@ -676,7 +676,7 @@ def main():
         payment = bool(internal_applications(json.loads(archive.read(f"{name}.client-extension-config.json"))))
     if payment:
         # LDM gives every user agent application the public host over https, where Liferay can't call a payment
-        # integration: LDA wires such an extension itself and deploys it past `ldm deploy` (#402)
+        # integration: LDA wires such an extension itself and deploys it past `ldm deploy` (LDM bug, #410)
         client_extensions.rewrite_config(built, lambda config: wire_addresses(config, public_host, address))
     # --verify and the preflight compare it with the project's source (#300)
     add_source_hash(built, current)

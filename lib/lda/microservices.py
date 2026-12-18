@@ -13,7 +13,7 @@ It also records which source a deployment was built from (source_hash, code_prob
 older than the project's source is reported, with the plain deploy as the fix (#300).
 
 It also checks the addresses LDM wrote into a deployed extension (address_problems), wires them itself for an
-extension with a payment integration, which LDM does not cover (wire_addresses, #402), and holds the workarounds for
+extension with a payment integration, which LDM does not cover (wire_addresses, LDM bug, #410), and holds the workarounds for
 LDM bugs that deploy_microservice.py applies (repair_dxp_routes), each tracked in its own LDA issue.
 """
 
@@ -89,7 +89,7 @@ def wire_addresses(config, public_host, internal_address):
     """
     Sets a built extension's addresses, in its parsed *.client-extension-config.json, for an extension with a payment
     integration (HOME_PAGE_TYPES). LDM writes the addresses of every other extension on `ldm deploy`, but gives every
-    user agent application the public host over https, where Liferay can't call a payment integration (#402):
+    user agent application the public host over https, where Liferay can't call a payment integration (LDM bug, #410):
 
     - each OAuth application's address is the service's public host over https (`<LCP id>.<LDM host>`, LDM's
       route). Browsers call it there: OAuth2Client sends requests only under the application's home page URL.

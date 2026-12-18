@@ -4,7 +4,7 @@ upgrade skill.
 `ldm snapshot` makes a snapshot consistent itself (LDM 2.27.5 and newer, LDA's minimum is newer): it stops a running
 Liferay while it copies the database, the document library and the search index, and starts it again. Of a stopped
 project it starts the database for the dump, but not LDM's shared search container: without it, the snapshot has no
-search index and LDM doesn't say so. take_snapshot() therefore needs a running project, and reads the snapshot's meta
+search index and LDM doesn't say so (LDM bug, #186). take_snapshot() therefore needs a running project, and reads the snapshot's meta
 back: it refuses one without the database, or without the search index of a project on shared search. `ldm restore` waits for the restored search shards before it checks them, so restore() needs its exit
 code only. `ldm run` reports Liferay ready before LDM's proxy routes to it; wait_reachable() waits for the proxy.
 Checked live with LDM 2.27.6 (#57, #81, #402).
