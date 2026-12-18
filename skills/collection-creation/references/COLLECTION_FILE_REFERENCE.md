@@ -28,7 +28,7 @@ Collections use the filter and sort model of Liferay 2026.Q4 ([Collection filter
   {"field": "eventDate", "operator": "between", "value": ["2027-03-01", "2027-03-31"]},
   {"field": "region", "operator": "contains", "value": ["north", "east"], "match": "any"},
   {"field": "tags", "operator": "not-contains", "value": ["internal"], "match": "any"},
-  {"field": "categories", "operator": "contains", "value": {"ACME_NEWSROOM": ["ACME_INDUSTRY_SOLAR"]}, "match": "any"},
+  {"field": "categories", "operator": "contains", "value": ["ACME_INDUSTRY_SOLAR"], "match": "any"},
   {"field": "title", "operator": "contains", "value": "\"solar plant\" battery", "match": "all"}
 ]
 ```
@@ -44,7 +44,7 @@ An item must match every rule; there is no "or" between rules. `field` is a fiel
 | Text indexed as keyword | `eq`, `not-eq` | The whole value, ignoring case. |
 | Picklist, multiselect picklist | `contains`, `not-contains` with `match` | A list of picklist keys. |
 | `tags` | `contains`, `not-contains` with `match` | A list of tag names. |
-| `categories` | `contains`, `not-contains` with `match` | `{"<Space ERC>": ["<category ERC>", ...]}`: categories of the Spaces' vocabularies. |
+| `categories` | `contains`, `not-contains` with `match` | `["<category ERC>", ...]`: categories from the CMS (taxonomy files). |
 | `keywords` | `contains`, `not-contains` with `match` | Terms matched against the item's title, content, tags and categories. |
 | Common fields | | `title` and `userName` (author) like text; `createDate`, `modified`, `displayDate`, `publishDate`, `expirationDate`, `reviewDate` like dates; `priority` and `viewCount` like numbers; `externalReferenceCode` with `eq` or `not-eq`. CMS items have no publish date and a priority of 0, so these two filter nothing useful there. |
 

@@ -42,7 +42,7 @@ Running the file again adds fields that are new in the file and updates `require
 | `urlTitle` | no | The item's readable URL title, the last part of its URL (`new-plant-opens`): lowercase letters and digits joined by `-`, unique among the file's items. A text value, so it can differ per language. Without it, Liferay derives the URL title from the title field (`Acme opens its plant!` gives `acme-opens-its-plant-`). Changing it later keeps the old URL working: Liferay redirects it to the new one. <!-- skill-rule liferay-content.url-title-format --> |
 | `file` | kind `file` | The item's file, next to the content file (`pump-x200.pdf`). Uploaded and compared like images: an unchanged file is kept, a changed one uploaded again. |
 | `values` | yes | Field name to value. Translated fields take a text value; `image` takes a file name next to the content file (`plant-opening.jpg`); `date` is `2027-03-15`; `dateTime` is `2027-03-15T09:00:00Z`; numbers and booleans are JSON values. Required fields must be present. |
-| `categories` | no | Category ERCs from a vocabulary of the same Space (taxonomy lives only in Spaces). <!-- skill-rule liferay-content.categories-same-space --> |
+| `categories` | no | Category ERCs from vocabularies available to the item's Space (taxonomy files: `spaces`, or all Spaces). <!-- skill-rule liferay-content.categories-available-in-space --> |
 | `tags` | no | Tag names (lowercase). |
 
 Images are uploaded as CMS documents of the Space. On a re-run, the script compares each image with the stored one: the same content is kept (no copies), a changed file is uploaded again, also under the same name.
@@ -50,7 +50,7 @@ Images are uploaded as CMS documents of the Space. On a re-run, the script compa
 ## Behavior
 
 - Running the same file again updates the structure and items in place; nothing is duplicated.
-- Categories are checked before any item is saved. If one is missing, the script stops after deploying the structure: deploy the Space's taxonomy (a vocabulary limited to this structure can only be created once the structure exists), then run the file again.
+- Categories are checked before any item is saved. If one is missing, or its vocabulary is not available to the Space, the script stops after deploying the structure: deploy the taxonomy file (a vocabulary limited to this structure can only be created once the structure exists), then run the file again.
 - Every structure is offered in the CMS "New" menu of its section (Contents or Files), so editors can add items in the CMS. Items the script saves are published at once.
 - Guests can read an item by its id and list the Space's approved items, `/o/c/<plural>/scopes/<Space ERC>/approved` (custom elements use this path for public lists); each guest sees only the items they may view. The plain list, `/o/c/<plural>/scopes/<Space ERC>`, stays closed to guests (403), because it would also show them drafts. Data sets over CMS content read the approved list, so they work on public pages too.
 
