@@ -1,0 +1,28 @@
+{
+  "description": "LDA: phase-aware compaction of the orchestrator's context (#404). Claude Code only.",
+  "hooks": {
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/compaction.py\" pre-compact",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/compaction.py\" session-start",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

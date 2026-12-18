@@ -2,6 +2,7 @@
 name: test-agent
 description: Liferay demo tester that completes and verifies exactly one storyboard scene's test file per task - finding the click targets, fields and waits that make each drafted step run in the browser as the storyboard says - so that later test runs need no agent, and reports every place where the built demo does not match the storyboard.
 omitClaudeMd: true
+autoCompactWindow: 200000
 tools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill]
 model: sonnet
 ---

@@ -2,6 +2,7 @@
 name: fragment-agent
 description: 'Specialized Liferay UI/UX Developer that builds one "Boardroom Ready" page fragment per task with Clay, editables and restClient, and deploys and verifies it into the design library of the site with the deploy script of the create-fragment skill.'
 omitClaudeMd: true
+autoCompactWindow: 200000
 tools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill, ToolSearch, "mcp__plugin_lda_liferay-api-proxy__*"]
 model: inherit
 ---

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import ldm
+from lda import claude_settings, ldm
 from lda import settings as lda_settings
 from lda.requirements import OSGI_CONFIGS, REQUIRED_FLAGS
 
@@ -162,6 +162,24 @@ def create_workspace_context_files(extension_dir):
         print(f"Wrote workspace context file {context_path}")
 
 
+def apply_compact_window():
+    """Writes orchestrator.compact_window as autoCompactWindow into .claude/settings.local.json (Claude Code
+    compacts the orchestrator's session there). The file belongs to the user: only that key changes, and a file
+    that is not valid JSON is left alone with a warning instead of failing the scaffold."""
+    target = claude_settings.LOCAL_SETTINGS.as_posix()
+    try:
+        value, origin, result = lda_settings.sync_compact_window()
+    except (ValueError, claude_settings.SettingsFileError) as error:
+        print(f"WARNING: compaction threshold not written: {error}")
+        return
+    if result == "unchanged":
+        print(f"Compaction threshold in {target} is up to date ({lda_settings.COMPACT_WINDOW}={value}, {origin})")
+    elif result == "removed":
+        print(f"Removed autoCompactWindow from {target} ({lda_settings.COMPACT_WINDOW}=auto)")
+    else:
+        print(f"Wrote autoCompactWindow={value} into {target} ({lda_settings.COMPACT_WINDOW}, {origin})")
+
+
 def main():
     parser = argparse.ArgumentParser(description="LDA Workspace Scaffolding and Environment Config Orchestrator.")
     parser.add_argument("--mode", choices=["init", "activate"], required=True, help="Orchestration mode")
@@ -206,6 +224,7 @@ def main():
     # Workspace settings (image provider, ...): owned by the user, created once, never overwritten (/lda:settings)
     if lda_settings.ensure_workspace_file():
         print(f"Created ./{lda_settings.WORKSPACE_FILE} for workspace settings (/lda:settings changes them)")
+    apply_compact_window()
 
     # 5. Git Exclusions Setup
     ai_exclusions = [

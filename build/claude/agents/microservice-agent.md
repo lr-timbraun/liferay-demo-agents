@@ -2,6 +2,7 @@
 name: microservice-agent
 description: Liferay backend builder that creates exactly one microservice client extension (Spring Boot or Python) per task - object actions, workflow actions, validation rules, payment integrations and custom routes that verify Liferay's token and call back with the caller's token or, for privileged steps, the service's own - and deploys, wires and verifies it with the liferay-microservices skill's script.
 omitClaudeMd: true
+autoCompactWindow: 200000
 tools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill, ToolSearch, "mcp__plugin_lda_liferay-api-proxy__*"]
 model: inherit
 ---

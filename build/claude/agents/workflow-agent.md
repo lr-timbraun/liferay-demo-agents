@@ -2,6 +2,7 @@
 name: workflow-agent
 description: Liferay process architect that builds exactly one Kaleo workflow per task - review tasks, role or creator assignments, notifications, task timers, parallel review, backend actions, links to CMS content structures - by writing a workflow folder and deploying it with the liferay-workflows skill's script.
 omitClaudeMd: true
+autoCompactWindow: 200000
 tools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill]
 model: sonnet
 ---

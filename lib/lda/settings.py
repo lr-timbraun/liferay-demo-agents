@@ -7,6 +7,8 @@ Four homes, each with its own owner:
                               user: the scaffold creates it once and never overwrites it.
   ~/.lda/settings.properties  the user's choices and image API keys for every workspace on this machine ($LDA_HOME
                               moves the folder). Owned by the user: only `settings.py set --global` creates it.
+  .claude/settings.local.json Claude Code's local settings of the workspace, owned by the user. LDA owns one key in
+                              it, autoCompactWindow, which it writes from orchestrator.compact_window (lda.claude_settings).
 
 Choices and image API keys cascade, highest first: the workspace (lda-settings.properties, .env), the global file,
 then the system environment (keys only) or the built-in default (choices). The Liferay connection comes only from .env.
@@ -54,7 +56,7 @@ IMAGE_PROVIDERS = ["gemini", "openai", "pixabay", "openverse"]
 @dataclass
 class Setting:
     key: str
-    group: str  # connection | liferay | images
+    group: str  # connection | liferay | images | orchestrator
     label: str
     home: str  # env | workspace | liferay
     variable: str = ""  # the .env variable, for home "env"
@@ -165,9 +167,44 @@ REGISTRY = [
         machine_wide=True,
         help="free with a Pixabay account; enables the pixabay provider (openverse needs no key)",
     ),
+    Setting(
+        "orchestrator.compact_window",
+        "orchestrator",
+        "Compaction threshold",
+        "workspace",
+        default="250000",
+        help="tokens of context at which Claude Code compacts the orchestrator's session (at least 150000), or "
+        "auto for Claude Code's default; written into .claude/settings.local.json as autoCompactWindow",
+    ),
 ]
 
-GROUPS = ["connection", "liferay", "images"]
+GROUPS = ["connection", "liferay", "images", "orchestrator"]
+
+# orchestrator.compact_window: Claude Code compacts the orchestrator's session at this many tokens of context
+COMPACT_WINDOW = "orchestrator.compact_window"
+COMPACT_WINDOW_MIN = 150000  # #403: at 100k Claude Code stops with "Autocompact is thrashing" after one large read
+COMPACT_WINDOW_MAX = 1000000  # the largest context window of a Claude model
+
+
+def compact_window_value(value):
+    """The autoCompactWindow an orchestrator.compact_window value stands for: an int, or None for `auto` (Claude
+    Code's own default applies). Raises ValueError with the reason for any other value."""
+    text = str(value).strip().lower().replace("_", "")
+    if text == "auto":
+        return None
+    if not text.isdigit():
+        raise ValueError(f"'{value}' is not a number of tokens or 'auto'")  # builder-only
+    number = int(text)
+    if number < COMPACT_WINDOW_MIN:
+        raise ValueError(  # builder-only
+            f'{number} is below {COMPACT_WINDOW_MIN}: lower values make Claude Code stop with "Autocompact is '
+            'thrashing" as soon as one large read refills the context'
+        )
+    if number > COMPACT_WINDOW_MAX:
+        raise ValueError(  # builder-only
+            f"{number} is above {COMPACT_WINDOW_MAX}, the largest context window of a Claude model"
+        )
+    return number
 
 
 def find(key):
@@ -297,6 +334,19 @@ def secret_value(setting):
     return "", ""
 
 
+def sync_compact_window(path=WORKSPACE_FILE, target=None):
+    """Writes the resolved orchestrator.compact_window into the workspace's .claude/settings.local.json (the key is
+    removed for `auto`). Returns (setting value, origin, result) with result as claude_settings.apply_compact_window
+    returns it. Raises ValueError for a value that is not valid (set by hand in a settings file) and
+    claude_settings.SettingsFileError when the JSON file cannot be read; the file is then unchanged."""
+    from lda import claude_settings
+
+    value, origin = choice(COMPACT_WINDOW, path)
+    window = compact_window_value(value)
+    result = claude_settings.apply_compact_window(window, target or claude_settings.LOCAL_SETTINGS)
+    return value, origin, result
+
+
 # --- Liferay settings the scaffold writes ------------------------------------------------------------------------
 
 
@@ -389,4 +439,9 @@ def validate_set(key, value):
         return "the value must be one non-empty line"
     if setting.choices and value not in setting.choices:
         return f"'{value}' is not one of: {', '.join(setting.choices)}"
+    if key == COMPACT_WINDOW:
+        try:
+            compact_window_value(value)
+        except ValueError as error:
+            return str(error)
     return ""

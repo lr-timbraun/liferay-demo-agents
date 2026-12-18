@@ -278,3 +278,14 @@ def set_state(text, phase=None, next_action=None, add_notes=(), drop_notes=(), n
         cut = hud.start() if hud else len(text)
         text = text[:cut] + section + "---\n\n" + text[cut:]
     return (append_log(text, entries) if entries else text), entries
+
+
+def format_state(text):
+    """The project state and progress as `set_status.py --state` prints them (also used by the compaction hooks)."""
+    state = read_state(text) or {"phase": "(not recorded)", "next": "(not recorded)", "notes": []}
+    lines = [f"Phase: {state['phase']}", f"Next action: {state['next']}"]
+    lines.append("Handoff notes:" + ("" if state["notes"] else " none"))
+    lines += [f"  {number}. {note}" for number, note in enumerate(state["notes"], 1)]
+    tasks = parse(text)
+    lines.append(f"Progress: {summary(tasks) if tasks else 'no tasks yet'}")
+    return "\n".join(lines)
