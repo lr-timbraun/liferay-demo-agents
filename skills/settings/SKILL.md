@@ -15,8 +15,11 @@ LDA keeps every setting a workspace needs in one registry (`lib/lda/settings.py`
 | `lda-settings.properties` (workspace root) | choices for this workspace, such as the image provider | the user, through this command; LDA never overwrites the file |
 | `~/.lda/settings.properties` (the user's home folder) | choices and image API keys for every workspace on this machine | the user, through this command (`set --global`) or by hand; LDA never overwrites the file |
 | system environment variables | image API keys | the user, outside LDA |
+| `.claude/settings.local.json` (workspace) | Claude Code's local settings; LDA owns only `autoCompactWindow`, written from `orchestrator.compact_window` | the user (Claude Code writes approved permissions there); LDA merges its one key on every scaffold and on `set` |
 
 Choices and image API keys cascade, highest first: the workspace (`lda-settings.properties` for choices, `.env` for keys), the global file, then the system environment (keys) or the built-in default (choices). `show` names the layer each value comes from. The Liferay connection is kept only in the workspace's `.env`; the scripts read it through `lda.env`.
+
+**Compaction threshold (Claude Code):** `orchestrator.compact_window` (default `250000`, at least `150000`, or `auto` for Claude Code's own default) is the context size at which Claude Code compacts the orchestrator's session. It cascades like the other choices, and LDA writes the resolved value into the workspace's `.claude/settings.local.json` as `autoCompactWindow` (removes the key for `auto`): the one exception to LDA's rule that it never writes into a file the user owns. It changes only that key, keeps every other entry and never touches permissions; when the file is not valid JSON it changes nothing and says so. `check orchestrator` reports when the file differs from the setting. Claude Code reads the value when a session starts: a change applies from the next session on, not to a session that is already running (checked with Claude Code 2.1.352). Compaction sets in somewhat below the number (at about 125-130k for `150000`).
 
 LDA does not change LDM's machine-wide `common` folder: a project's own `files/portal-ext.properties` overrides it, and that is where the scaffold writes the flags.
 

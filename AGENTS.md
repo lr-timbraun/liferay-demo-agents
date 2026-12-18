@@ -13,6 +13,7 @@ This file is for assistants that change this repository. It summarizes [CONTRIBU
 | `lib/lda/` | The shared Python library every script imports (`lda.env` reads credentials, `lda.rest` calls Liferay). |
 | `scripts/` | Repo and workspace tooling: scaffold, preflight, generators. |
 | `commands/`, `index.js` | Slash commands; the Liferay API proxy (MCP server). |
+| `hooks/` | Claude Code hooks the plugin ships (`hooks.json`); the phase-aware compaction hook. |
 | `tests/dry_run_audit.py`, `tests/unit/` | Structural audit; pytest unit tests. |
 | `test-projects/` | Git-ignored test workspaces for live checks. |
 
@@ -50,7 +51,7 @@ python -m pytest tests/unit
 - For anything users notice, add a file `changelog.d/<issue>-<slug>.md` with a Keep a Changelog section and its line ([changelog.d/README.md](changelog.d/README.md)); don't edit `CHANGELOG.md`. Never change the version in the manifests.
 - Update the skill's `SKILL.md` and `references/`, and the README, in the same pull request as the behavior.
 - **Verify live** in a test workspace on a supported Liferay version ([COMPATIBILITY.md](COMPATIBILITY.md)): run the changed script or agent, read the result back through the API, and check visible results in the browser. Don't trust a claim that something works; check it.
-- **No pull request that changes the implementation is merged without a live test.** Implementation is `skills/` (scripts, `SKILL.md`, references, templates), `lib/lda/`, `agents-src/`, `profiles/`, `templates/`, `scripts/`, `commands/` and `index.js`; documentation, tests and CI are exempt. For a script, run it; for an agent or instruction change, run the agent in Claude Code. Fill in the *Live test* section of the pull request (box ticked, What I ran, Result, Liferay version); the `live-test` check fails without it. Keep the pull request a draft until then ([CONTRIBUTING.md, Live verification](CONTRIBUTING.md#live-verification)).
+- **No pull request that changes the implementation is merged without a live test.** Implementation is `skills/` (scripts, `SKILL.md`, references, templates), `lib/lda/`, `agents-src/`, `profiles/`, `templates/`, `scripts/`, `commands/`, `hooks/` and `index.js`; documentation, tests and CI are exempt. For a script, run it; for an agent or instruction change, run the agent in Claude Code. Fill in the *Live test* section of the pull request (box ticked, What I ran, Result, Liferay version); the `live-test` check fails without it. Keep the pull request a draft until then ([CONTRIBUTING.md, Live verification](CONTRIBUTING.md#live-verification)).
 - Testing in Claude Code is required; Gemini CLI is tested when available and never blocks: add each Gemini check you could not run as a checklist item to [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166), and the issue closes on its Claude Code result.
 - A script bug fix comes with a unit test that fails without the fix, where that is possible without Liferay.
 

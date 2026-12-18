@@ -21,6 +21,7 @@ IMPLEMENTATION_DIRS = (
     "templates/",
     "scripts/",
     "commands/",
+    "hooks/",
 )
 IMPLEMENTATION_FILES = ("index.js",)
 EXEMPT_HEADS = re.compile(r"^(develop|release/.+)$")

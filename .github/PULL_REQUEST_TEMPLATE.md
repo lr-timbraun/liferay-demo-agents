@@ -16,7 +16,7 @@ Closes #
 ## Live test
 
 <!-- Required, and checked by the live-test check, when the pull request changes the implementation: skills/, lib/lda/,
-agents-src/, profiles/, templates/, scripts/, commands/ or index.js. Pure documentation, tests and CI are exempt.
+agents-src/, profiles/, templates/, scripts/, commands/, hooks/ or index.js. Pure documentation, tests and CI are exempt.
 Run the changed script, or the agent with the changed skill or instructions, in Claude Code in a test workspace
 (CONTRIBUTING.md, "Live verification"). Keep the pull request a draft until this section is filled in.
 Gemini CLI checks you could not run go into #166. -->
