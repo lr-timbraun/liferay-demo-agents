@@ -477,6 +477,7 @@ class Assembler:
         self.inherits_locales = False
         self.site = None
         self.widget_configs = {}  # widget instance id -> (where, expected widgetConfig)
+        self.single_widgets = {}  # name of a widget that is not instanceable -> where it is on this page
         self.global_bindings = {}  # settings.global*ClientExtensions sent with the page
         self.display_type = None  # object definition a DisplayPageTemplate displays
         self.form = None  # while building a FormContainer's elements: its object and the fields mapped so far
@@ -1760,10 +1761,21 @@ class Assembler:
         instance_id = hashlib.sha1(f"{erc}{salt}".encode()).hexdigest()[:12]
         if config:
             self.widget_configs[erc] = (where, config)
-        definition = {
-            "type": "Widget",
-            "widgetInstance": {"widgetName": name, "widgetInstanceId": instance_id, "widgetConfig": config},
-        }
+        widget_instance = {"widgetName": name, "widgetInstanceId": instance_id, "widgetConfig": config}
+        if (self.builtin_widgets.get(item.get("widget")) or {}).get("instanceable") is False:
+            # Liferay renders a widget that is not instanceable (Sign In, Language Selector, ...) under its bare
+            # name and reads its preferences there; with an instance id the configuration and decoration were
+            # stored under the instance and never shown (verified on 2026.Q4.3, #307). Sent without one, they
+            # are stored under the bare name, also on a redeploy. One such widget per page.
+            del widget_instance["widgetInstanceId"]
+            if name in self.single_widgets:
+                self.error(  # builder-only
+                    where,
+                    f"widget '{name}' is already on this page ({self.single_widgets[name]}); Liferay shows it once "
+                    "per page",
+                )
+            self.single_widgets[name] = where
+        definition = {"type": "Widget", "widgetInstance": widget_instance}
         viewports = self.style(where, item.get("style"))
         if viewports:
             definition["fragmentViewports"] = viewports
