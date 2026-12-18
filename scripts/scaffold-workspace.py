@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import claude_settings, ldm
+from lda import claude_settings, compaction, ldm, version
 from lda import settings as lda_settings
 from lda.requirements import OSGI_CONFIGS, REQUIRED_FLAGS
 
@@ -220,6 +220,10 @@ def main():
     # Resolve global extension root directory
     extension_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     create_workspace_context_files(extension_dir)
+    # The LDA version that wrote these files: the plugin's hook asks for /lda:resume when a session starts with
+    # another version (an update since this run)
+    if compaction.write_version_stamp(version.label()):
+        print(f"Recorded LDA {version.label()} in ./{compaction.VERSION_STAMP}")
 
     # Workspace settings (image provider, ...): owned by the user, created once, never overwritten (/lda:settings)
     if lda_settings.ensure_workspace_file():

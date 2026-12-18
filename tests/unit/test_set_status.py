@@ -268,3 +268,12 @@ def test_script_state_without_section(workspace):
     assert result.returncode == 0, result.stderr
     assert "Phase: (not recorded)" in result.stdout
     assert "Progress: 0 / 3 Completed, 3 Planned" in result.stdout
+
+
+def test_script_state_names_the_decisions_brief(workspace):
+    root, plan = workspace
+    assert "Decisions brief" not in run(root, "--state").stdout
+    (plan.parent / "DECISIONS.md").write_text("# Decisions\n", encoding="utf-8")
+    result = run(root, "--state")
+    assert result.returncode == 0, result.stderr
+    assert "Decisions brief: liferay/specs/DECISIONS.md" in result.stdout

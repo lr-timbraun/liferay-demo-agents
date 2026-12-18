@@ -212,3 +212,62 @@ def test_hook_is_silent_outside_a_workspace_and_on_bad_input(tmp_path):
         [sys.executable, str(HOOK), "pre-compact"], input="{not json", capture_output=True, text=True
     )
     assert result.returncode == 0 and result.stdout == ""
+
+
+# --- phase transitions and the version stamp (#405) ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "phase,expected",
+    [
+        ("Phase 1 complete: 12 specs written", "the preflight (scripts/preflight.py"),
+        ("Phase 2 complete: built", "draft_tests.py --check"),
+    ],
+)
+def test_entry_steps_when_a_transition_is_pending(tmp_path, phase, expected):
+    text = compaction.session_context(workspace(tmp_path, phase))
+    assert "run its entry steps first" in text
+    assert expected in text
+    assert "confirm the next action with the User" in text
+
+
+@pytest.mark.parametrize(
+    "phase", ["Phase 1 in progress: writing specs", "Phase 2 in progress: build", "Phase 3 complete: tested"]
+)
+def test_no_entry_steps_during_a_phase(tmp_path, phase):
+    assert "entry steps" not in compaction.session_context(workspace(tmp_path, phase))
+
+
+def test_specs_phase_points_to_the_spec_step(tmp_path):
+    text = compaction.session_context(workspace(tmp_path, "Phase 1 in progress: writing specs"))
+    assert "(step 5, the specs)" in text
+
+
+def test_version_stamp_is_written_once(tmp_path):
+    assert compaction.write_version_stamp("1.2.3", tmp_path) is True
+    assert (tmp_path / ".lda-version").read_text(encoding="utf-8") == "1.2.3\n"
+    assert compaction.write_version_stamp("1.2.3", tmp_path) is False
+    assert compaction.write_version_stamp("1.2.4", tmp_path) is True
+
+
+def test_version_note(tmp_path):
+    root = workspace(tmp_path, "Phase 2 in progress: build")
+    assert "an older LDA version" in compaction.version_note(root, "1.2.3")
+    compaction.write_version_stamp("1.2.3", root)
+    assert compaction.version_note(root, "1.2.3") == ""
+    note = compaction.version_note(root, "1.3.0")
+    assert "1.3.0" in note and "LDA 1.2.3" in note and "/lda:resume" in note
+    assert compaction.version_note(root, "1.3.0", agent_type="object-agent") == ""
+    assert compaction.version_note(root, "unknown") == ""
+
+
+def test_version_note_outside_a_workspace(tmp_path):
+    assert compaction.version_note(tmp_path, "1.2.3") == ""
+
+
+def test_hook_session_open(tmp_path):
+    root = workspace(tmp_path, "Phase 2 in progress: build")
+    (root / ".lda-version").write_text("0.0.1\n", encoding="utf-8")
+    result = run_hook("session-open", {"cwd": str(root), "source": "startup"}, project_dir=root)
+    assert result.returncode == 0
+    assert "LDA 0.0.1" in json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]

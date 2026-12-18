@@ -7,7 +7,8 @@ Sets the status of tasks in the implementation plan and logs the change.
   python <skill_dir>/scripts/set_status.py --phase "<text>" --next "<text>" Set the project state (with or without a
                                                                            task update).
   python <skill_dir>/scripts/set_status.py --note "<text>" | --drop-note <n>   Add or remove a handoff note.
-  python <skill_dir>/scripts/set_status.py --state                         Print the project state and progress.
+  python <skill_dir>/scripts/set_status.py --state                         Print the project state and progress (and
+                                                                           the decisions brief, once it exists).
 
 Run it from the workspace root. It changes liferay/specs/IMPLEMENTATION_PLAN.md (structure:
 templates/IMPLEMENTATION_PLAN.template.md):
@@ -84,7 +85,7 @@ def main():
         return
 
     if args.state:
-        print_state(text)
+        print_state(text, plan)
         return
 
     state_change = args.phase is not None or args.next_action is not None or args.note or args.drop_note
@@ -106,13 +107,16 @@ def main():
         spec = f" ({task['spec']})" if task["spec"] else ""
         print(f"Task {task['id']}{spec}: {old} -> {task['status']}")
     if state_change:
-        print_state(new_text)
+        print_state(new_text, plan)
     else:
         print(f"Progress: {ps.summary(ps.parse(new_text))}")
 
 
-def print_state(text):
+def print_state(text, plan):
     print(ps.format_state(text))
+    brief = plan.parent / "DECISIONS.md"
+    if brief.is_file():
+        print(f"Decisions brief: {brief.as_posix()} (specs take their decisions from it)")
 
 
 if __name__ == "__main__":
