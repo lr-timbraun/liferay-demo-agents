@@ -96,7 +96,7 @@ def server_error(status, data, path):
         detail = ""
         if isinstance(data, dict):
             detail = data.get("detail") or data.get("title") or ""
-        raise PersonaError(
+        raise PersonaError(  # builder-only
             f"Liferay answered HTTP {status} for {path}{': ' + str(detail) if detail else ''}; "
             "this is a Liferay error, not a permission problem"
         )
