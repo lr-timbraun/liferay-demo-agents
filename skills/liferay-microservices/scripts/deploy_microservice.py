@@ -246,6 +246,7 @@ def ensure_healthy(service, after=""):
         docker("restart", service)
         health = wait_healthy(service)
     if health != "healthy":
+        # builder-only: the container's state, not a spec choice
         fail(
             f"container {service} is '{health or 'missing'}'{after}. Its log:\n{docker('logs', '--tail', '40', service)}"
         )
