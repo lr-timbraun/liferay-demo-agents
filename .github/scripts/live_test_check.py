@@ -6,6 +6,8 @@ the changed file paths (one per line) from standard input, the source branch fro
 A pull request changes the implementation when one of its files is under IMPLEMENTATION_DIRS or is one of
 IMPLEMENTATION_FILES (CONTRIBUTING.md, "Live verification"). It then needs, in the "Live test" section of the
 pull request template, the ticked box and the fields "What I ran", "Result" and "Liferay version" filled in.
+"Liferay version" names a version number, or, for a change whose test never calls Liferay (#453), reads
+"not applicable: <reason>"; "not applicable" without a reason fails.
 Pull requests from develop or release/* only carry changes that were tested in their own pull requests.
 """
 
@@ -36,6 +38,8 @@ BULLET = re.compile(r"^[-*+]\s+")
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 SECTION = re.compile(r"^##\s+live test\s*$", re.IGNORECASE)
 VERSION = re.compile(r"\d")
+NOT_APPLICABLE = re.compile(r"^not applicable\b(?:\s*:\s*(?P<reason>.*))?", re.IGNORECASE)
+MIN_REASON = 10  # characters: enough for a short reason, not for a placeholder such as "-" or "n/a"
 
 # Pull request descriptions and paths may hold any characters; a Windows console would fail on them.
 for _stream in (sys.stdin, sys.stdout, sys.stderr):
@@ -96,6 +100,24 @@ def parse_live_test(body):
     return ticked, values
 
 
+def _version_problems(value):
+    """Messages for a "Liferay version" value: a version number, or "not applicable: <reason>"."""
+    not_applicable = NOT_APPLICABLE.match(value)
+    if not_applicable:
+        if len((not_applicable.group("reason") or "").strip()) >= MIN_REASON:
+            return []
+        return [
+            f'"Liferay version" is "{value}": say why no Liferay was involved, as "not applicable: <reason>" '
+            "(for example: not applicable: dev-setup.py never calls Liferay)."
+        ]
+    if not VERSION.search(value):
+        return [
+            f'"Liferay version" names no version number: "{value}". If the test never called Liferay, write '
+            '"not applicable: <reason>".'
+        ]
+    return []
+
+
 def problems(body, paths, head_ref=""):
     """What is missing, as messages; empty when the pull request may be merged as far as this check goes."""
     if EXEMPT_HEADS.match(head_ref or ""):
@@ -110,8 +132,8 @@ def problems(body, paths, head_ref=""):
         value = values.get(name, "")
         if not value:
             found.append(f'"{name}" is empty.')
-        elif name == "Liferay version" and not VERSION.search(value):
-            found.append(f'"Liferay version" names no version number: "{value}".')
+        elif name == "Liferay version":
+            found.extend(_version_problems(value))
     return found
 
 
