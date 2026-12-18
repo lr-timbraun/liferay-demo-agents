@@ -59,3 +59,21 @@ def test_object_and_workflow_scripts_match_chinese_names():
     for script in (objects_script, workflow_script):
         assert script._covers(stored, {"en_US": "High", "zh_CN": "高"})
         assert not script._covers(stored, {"zh_CN": "低"})
+
+
+class _PageApi:
+    """Answers a site page GET the way 2026.Q4.3 does: friendlyUrlPath_i18n keyed by BCP 47 tags."""
+
+    def request(self, method, path, body=None):
+        return 200, {"friendlyUrlPath_i18n": {"en-US": "/belt", "zh-Hans-CN": "/chuansongdai"}}
+
+
+def test_page_url_finds_the_chinese_url_of_a_chinese_site():
+    api = _load("page_assembly_api_435", "skills/page-creation/scripts/page_assembly_api.py")
+    layout = {"site": "ACME", "page": "acme-home", "name": "Home", "friendlyUrl": "/home", "elements": []}
+    assembler = api.Assembler(layout, None)
+    assembler.liferay = _PageApi()
+    assembler.language = "zh-CN"
+    assert assembler.page_url("x", "acme-belt") == "/chuansongdai"
+    assembler.language = "en-US"
+    assert assembler.page_url("x", "acme-belt") == "/belt"

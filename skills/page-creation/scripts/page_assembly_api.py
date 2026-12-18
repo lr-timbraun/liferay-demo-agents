@@ -28,6 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import client_extensions, names, page_catalog, personas, roles
 from lda import rest as lda_rest
+from lda.languages import by_language_id, language_id
 
 API = "/o/headless-admin-site/v1.0"
 VIEWPORTS = ["Desktop", "Tablet", "LandscapeMobile", "PortraitMobile"]
@@ -848,8 +849,8 @@ class Assembler:
         if status != 200:
             self.error(where, f"page '{page}' does not exist in site '{site}'; this setting needs it deployed first")
             return ""
-        urls = data.get("friendlyUrlPath_i18n") or {}
-        return urls.get(self.language) or next(iter(urls.values()), "")
+        urls = by_language_id(data.get("friendlyUrlPath_i18n"))
+        return urls.get(language_id(self.language)) or next(iter(urls.values()), "")
 
     def image_value(self, where, value, allow_alt, context=None):
         """An ImageValue: a document of a Space ('document' ERC, or a local 'file' the script uploads) or an external URL."""
@@ -2762,8 +2763,8 @@ def main():
         report_form_access(assembler.forms)
     elif page_type == "UtilityPage":
         status, stored = liferay.request("GET", path)
-        urls = (stored.get("friendlyUrlPath_i18n") or {}) if status == 200 else {}
-        url = urls.get(assembler.language) or next(iter(urls.values()), "")
+        urls = by_language_id(stored.get("friendlyUrlPath_i18n")) if status == 200 else {}
+        url = urls.get(language_id(assembler.language)) or next(iter(urls.values()), "")
         if url:
             print(f"URL: {site_url}{url}")
         if layout.get("default"):
