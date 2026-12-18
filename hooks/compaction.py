@@ -6,6 +6,9 @@ Claude Code hook for phase-aware compaction (#404), registered in hooks/hooks.js
                                                                     in the current LDA phase.
   python "${CLAUDE_PLUGIN_ROOT}/hooks/compaction.py" session-start   SessionStart (matcher compact): adds the project
                                                                     state read from the workspace to the context.
+  python "${CLAUDE_PLUGIN_ROOT}/hooks/compaction.py" session-open    SessionStart (matcher startup|resume): asks for
+                                                                    /lda:resume when the workspace's files come from
+                                                                    another LDA version than the running plugin.
 
 Claude Code passes the hook input as JSON on stdin; the workspace is $CLAUDE_PROJECT_DIR (else the input's `cwd`). The logic is in lib/lda/compaction.py.
 The hook never fails a compaction: on any error it prints nothing and exits 0. Outside an LDA workspace it prints
@@ -35,6 +38,12 @@ def main():
             text = compaction.instructions(root, agent_type)
             if text:
                 print(text)
+        elif event == "session-open":
+            from lda import version
+
+            text = compaction.version_note(root, version.label(), agent_type)
+            if text:
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}))
         elif event == "session-start":
             text = compaction.session_context(root, agent_type)
             if text:

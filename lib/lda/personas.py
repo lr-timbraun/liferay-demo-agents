@@ -10,6 +10,9 @@ liferay/users/<slug>/users.json) or "guest" for a visitor who is not signed in. 
 must see the deployed thing. Each script supplies the probe that decides what "sees" means for it; run() calls it
 as every listed person and returns one problem per mismatch. A probe is probe(client, user) -> (seen, detail).
 
+A probe raises PersonaError when Liferay answers with a server error (5xx): the check could not run, which is
+never reported as "does not see", since no permission fixes a Liferay error.
+
 Calls go through the headless APIs with Basic auth. Portal pages and /documents downloads ignore Basic auth, so
 a probe that needs them works as a guest only (no credentials needed).
 """
@@ -87,6 +90,18 @@ def run(liferay, check_as, probe, what, root="."):
     return problems
 
 
+def server_error(status, data, path):
+    """Raises PersonaError for a server error (5xx), with Liferay's problem detail: the check could not run."""
+    if isinstance(status, int) and status >= 500:
+        detail = ""
+        if isinstance(data, dict):
+            detail = data.get("detail") or data.get("title") or ""
+        raise PersonaError(  # builder-only
+            f"Liferay answered HTTP {status} for {path}{': ' + str(detail) if detail else ''}; "
+            "this is a Liferay error, not a permission problem"
+        )
+
+
 def report(check_as):
     """One line naming who the checks ran as, for the script's success message."""
     names = ["guest" if e["user"] == GUEST else e["user"] for e in check_as or []]
@@ -98,6 +113,7 @@ def rows(path):
 
     def probe(client, user):
         status, data = client.get(path + ("&" if "?" in path else "?") + "pageSize=1")
+        server_error(status, data, path)
         if status != 200:
             return False, f"HTTP {status}"
         count = data.get("totalCount", 0) if isinstance(data, dict) else 0
@@ -114,11 +130,17 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 def page(api_path, page_path):
     """A probe for a content page. A persona reads it through the site pages API (api_path); a guest opens the
     page itself (page_path, e.g. /web/acme/partners), since the API refuses guests even on public pages. A guest
-    who may not see a page is redirected to sign in, so only a 200 without a redirect counts."""
+    who may not see a page is redirected to sign in, so only a 200 without a redirect counts.
+
+    The persona read leaves out the page definition (restrictFields=pageDefinition): converting it fails with
+    HTTP 500 for every page whose Style Book is in a design library (Liferay bug, #303; seen on 2026.Q4.3), while
+    the read without it still answers 404 to a user without VIEW (verified live, #304)."""
 
     def probe(client, user):
         if user != GUEST:
-            status, _ = client.get(api_path)
+            path = api_path + ("&" if "?" in api_path else "?") + "restrictFields=pageDefinition"
+            status, data = client.get(path)
+            server_error(status, data, api_path)
             return status == 200, f"HTTP {status} from {api_path}"
         opener = urllib.request.build_opener(
             _NoRedirect, urllib.request.HTTPSHandler(context=ssl._create_unverified_context())
@@ -128,6 +150,7 @@ def page(api_path, page_path):
                 status = response.status
         except urllib.error.HTTPError as error:
             status = error.code
+        server_error(status, None, page_path)
         return status == 200, f"HTTP {status} for {page_path}" + (
             " (redirected to sign in)" if 300 <= status < 400 else ""
         )

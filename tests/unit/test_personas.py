@@ -145,3 +145,77 @@ def test_grant_sends_only_missing_actions_and_keeps_the_role():
             "primaryKey": "77",
         }
     ]
+
+
+class PathClient(FakeClient):
+    """Answers per user and records the paths it was asked for."""
+
+    paths = []
+
+    def as_user(self, email, password):
+        return PathClient(email, self.answers)
+
+    def get(self, path):
+        PathClient.paths.append(path)
+        return self.answers[self.user]
+
+
+def _users(tmp_path, *emails):
+    folder = tmp_path / "liferay" / "users" / "staff"
+    folder.mkdir(parents=True)
+    (folder / "users.json").write_text(
+        json.dumps({"password": "pw", "users": [{"email": e} for e in emails]}), encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "sees", "problem"),
+    [
+        (200, True, None),
+        (403, False, None),
+        (404, False, None),
+        (200, False, "anna@acme.com sees the page"),
+        (404, True, "anna@acme.com does not see the page"),
+    ],
+)
+def test_page_probe_reads_without_the_page_definition(tmp_path, status, sees, problem):
+    _users(tmp_path, "anna@acme.com")
+    PathClient.paths = []
+    probe = personas.page("/o/headless-delivery/v1.0/sites/1/site-pages/members", "/web/acme/members")
+    problems = personas.run(
+        PathClient("admin", {"anna@acme.com": (status, {})}),
+        [{"user": "anna@acme.com", "sees": sees}],
+        probe,
+        "the page",
+        tmp_path,
+    )
+    assert PathClient.paths == ["/o/headless-delivery/v1.0/sites/1/site-pages/members?restrictFields=pageDefinition"]
+    assert problems[0].startswith(problem) if problem else problems == []
+
+
+@pytest.mark.parametrize("sees", [True, False])
+def test_a_server_error_is_never_a_permission_result(tmp_path, sees):
+    _users(tmp_path, "anna@acme.com")
+    answers = {"anna@acme.com": (500, {"status": "INTERNAL_SERVER_ERROR", "title": "Internal Server Error"})}
+    probe = personas.page("/o/headless-delivery/v1.0/sites/1/site-pages/members", "/web/acme/members")
+    problems = personas.run(
+        PathClient("admin", answers), [{"user": "anna@acme.com", "sees": sees}], probe, "x", tmp_path
+    )
+    assert problems == [
+        "cannot check as anna@acme.com: Liferay answered HTTP 500 for "
+        "/o/headless-delivery/v1.0/sites/1/site-pages/members: Internal Server Error; "
+        "this is a Liferay error, not a permission problem"
+    ]
+
+
+def test_rows_probe_reports_a_server_error(tmp_path):
+    _users(tmp_path, "anna@acme.com")
+    answers = {"anna@acme.com": (502, {"detail": "proxy down"})}
+    problems = personas.run(
+        PathClient("admin", answers),
+        [{"user": "anna@acme.com", "sees": False}],
+        personas.rows("/o/c/x"),
+        "rows",
+        tmp_path,
+    )
+    assert problems and "HTTP 502 for /o/c/x: proxy down" in problems[0]

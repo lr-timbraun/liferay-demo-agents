@@ -6,6 +6,8 @@ hooks/compaction.py) call this module:
 
   PreCompact               instructions(): what the summary keeps and drops in the current phase. Claude Code adds
                            the hook's output to the summary instructions.
+  SessionStart (startup,   version_note(): when the workspace's plugin-owned files come from another LDA version
+   resume)                 than the running plugin (the scaffold records it in .lda-version), asks for /lda:resume.
   SessionStart (compact)   session_context(): facts read from the workspace (the project state as `set_status.py
                            --state` prints it, the open tasks, the files to read), added to the context after the
                            summary, so the orchestrator continues from facts it can check.
@@ -75,11 +77,21 @@ output that worked, and file contents you can read again."""
 
 SECTION = {
     "planning": "Phase 1: Demo Planning & Technical Preparation",
-    "specs": "Phase 1: Demo Planning & Technical Preparation (step 4, the specs)",
+    "specs": "Phase 1: Demo Planning & Technical Preparation (step 5, the specs)",
     "build": "Phase 2: Implementation",
     "testing": "Phase 3: Testing",
     "done": "Phase 3: Testing (step 7)",
 }
+
+# Phase Entry Steps of ORCHESTRATOR.md, named after a compaction when the previous phase is complete and this one has
+# not started yet (a transition in the same session, #405)
+ENTRY = {
+    "build": "the preflight (scripts/preflight.py in the LDA plugin's folder) must pass before the first delegation",
+    "testing": "the preflight, then draft_tests.py --check (browser-use skill), then Phase 3 step 1 (the snapshot)",
+}
+
+# The LDA version that last refreshed the workspace's plugin-owned files (written by the scaffold, #405)
+VERSION_STAMP = Path(".lda-version")
 
 
 def is_workspace(root):
@@ -109,6 +121,12 @@ def phase_from_text(phase_text, has_plan):
     if number == 2:
         return "testing" if complete else "build"
     return "done" if complete else "testing"
+
+
+def transition_pending(root):
+    """True when the recorded phase is "Phase N complete": the next phase has not started yet."""
+    state = plan_status.read_state(_read(Path(root) / PLAN)) or {}
+    return bool(re.search(r"phase\s*[12]\b.*complete", state.get("phase", ""), re.I))
 
 
 def phase(root):
@@ -181,8 +199,40 @@ def session_context(root, agent_type=None):
             lines.append(f"Newest test run receipts: {receipts.relative_to(root).as_posix()}/")
         if report:
             lines.append(f"Newest test report: {report.relative_to(root).as_posix()}")
+    if current in ENTRY and transition_pending(root):
+        lines.append(
+            f"The previous phase is complete and the next one has not started: run its entry steps first (Phase "
+            f"Entry Steps in ORCHESTRATOR.md: {ENTRY[current]}), then confirm the next action with the User."
+        )
     lines.append(
         f'Phase: {current}. Continue with the section "{SECTION[current]}" of ORCHESTRATOR.md; the agent IDs of '
         "running sub-agents are in the summary above."
     )
     return "\n".join(lines)
+
+
+def write_version_stamp(version, root="."):
+    """Records the LDA version that refreshed the workspace's plugin-owned files. True when it changed."""
+    path = Path(root) / VERSION_STAMP
+    if _read(path).strip() == version:
+        return False
+    path.write_text(version + "\n", encoding="utf-8")
+    return True
+
+
+def version_note(root, plugin_version, agent_type=None):
+    """The SessionStart note when a session opens in a workspace whose plugin-owned files come from another LDA
+    version than the running plugin (an update since the last /lda:init, /lda:activate or /lda:resume). "" when they
+    match, for sub-agents, outside an LDA workspace and when either version is unknown."""
+    root = Path(root)
+    if agent_type or not is_workspace(root) or not plugin_version or plugin_version == "unknown":
+        return ""
+    stamp = _read(root / VERSION_STAMP).strip()
+    if stamp == plugin_version:
+        return ""
+    written = f"LDA {stamp}" if stamp else "an older LDA version that did not record it"
+    return (
+        f"The LDA plugin running now is {plugin_version}, but this workspace's orchestrator files were written by "
+        f"{written}. Before anything else, tell the User and ask them to run /lda:resume: it refreshes those files "
+        "and checks the instance. Until then the rules you loaded may not match the plugin's scripts."
+    )

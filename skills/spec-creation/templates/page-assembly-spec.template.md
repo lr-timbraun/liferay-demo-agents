@@ -13,7 +13,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Depends on:** [Master page / fragment set / client extension / Style Book / content structure / object that must be deployed first, by identifier]
 
 ## 1. Page Identity
-*   **Page Type:** [Master Page | Content Page | Display Page Template]
+*   **Page Type:** [Master Page | Content Page | Display Page Template | Utility Page: kind (Login, ErrorCode404, ...), default yes/no]
 *   **Site ERC:** [Site ERC]
 *   **Page ERC:** [Page ERC]
 *   **Page Name:** [Name, per language if needed]

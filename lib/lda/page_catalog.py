@@ -196,7 +196,17 @@ def render_markdown():
     ]
     for name, widget in sorted(widgets.items(), key=lambda item: item[1]["label"]):
         notes = (
-            "; ".join(filter(None, ["needs setup" if widget.get("needsSetup") else "", widget.get("notes", "")])) or "-"
+            "; ".join(
+                filter(
+                    None,
+                    [
+                        "needs setup" if widget.get("needsSetup") else "",
+                        "one per page" if widget.get("instanceable") is False else "",
+                        widget.get("notes", ""),
+                    ],
+                )
+            )
+            or "-"
         )
         config_keys = ", ".join(f"`{key}`" for key in widget.get("configKeys", [])) or "-"
         lines.append(f"| {widget['label']} | `{name}` | {config_keys} | {notes} |")
