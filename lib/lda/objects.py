@@ -93,6 +93,8 @@ DELETION_TYPES = {"cascade", "disassociate", "prevent"}
 SCOPES = {"company", "site"}
 TEXT_LIMIT = 280
 INT_RANGE = (-(2**31), 2**31 - 1)
+# The expression builder's regex function is match(field, "regex"); matches( is a syntax error (2026.Q4.3, #288).
+DDM_MATCHES = re.compile(r"\bmatches\s*\(")
 
 # Root properties of Liferay's payload that a definition file may set, and LDA's own keys.
 DEFINITION_KEYS = {
@@ -141,6 +143,16 @@ RELATIONSHIP_KEYS = {
 }
 # Definition properties the scripts change on an existing object and compare when verifying.
 UPDATABLE = ("label", "pluralLabel", "titleObjectFieldName", "panelCategoryKey")
+# Feature switches the scripts set after creating the object and compare when verifying: Liferay's create call drops
+# some of them (enableObjectEntryHistory read back false on 2026.Q4.3, #288). Each maps to the value a file that
+# leaves it out gets, or None when the script then keeps Liferay's value. The object's widget ("Show widget in page
+# builder") is off unless the file asks for it: its UI is not good enough for a demo (#308, #342).
+FLAGS = {
+    "enableCategorization": None,
+    "enableComments": None,
+    "enableObjectEntryHistory": None,
+    "portlet": False,
+}
 
 
 class Problems(list):
@@ -151,6 +163,18 @@ class Problems(list):
 def settings(field):
     """A field's objectFieldSettings as a dict of name -> value (as Liferay or the file gives them)."""
     return {s.get("name"): s.get("value") for s in field.get("objectFieldSettings") or [] if isinstance(s, dict)}
+
+
+def wanted_flags(data):
+    """flag -> the value the object must have: the file's, or the default of a flag the file leaves out."""
+    wanted = {flag: data[flag] for flag in FLAGS if flag in data}
+    wanted.update({flag: default for flag, default in FLAGS.items() if flag not in data and default is not None})
+    return wanted
+
+
+def flag_differences(data, stored):
+    """flag -> wanted value, for each feature switch the stored definition does not have as the file wants."""
+    return {flag: want for flag, want in wanted_flags(data).items() if bool(stored.get(flag)) != want}
 
 
 def same_setting(expected, stored):
@@ -212,7 +236,7 @@ def validate_definition(data):
             "friendlyURLSeparator",
             "[liferay-objects.url-separator-format] must be lowercase letters, digits and '-' (Liferay lowercases it)",
         )
-    for key in ("guestView", "guestAdd"):
+    for key in ("guestView", "guestAdd", "enableLocalization", "enableObjectEntryDraft", *FLAGS):
         if not isinstance(data.get(key, False), bool):
             problems.add(key, "must be true or false")
     if data.get("active", True) is not True:
@@ -263,6 +287,11 @@ def validate_definition(data):
             problems.add(f"{where}.engine", "must be 'ddm' (expression builder; Groovy needs the script console)")
         if not isinstance(rule.get("script"), str) or not rule["script"].strip():
             problems.add(f"{where}.script", "must be the condition entries must meet, e.g. 'amount <= 10000'")
+        elif rule.get("engine") == "ddm" and DDM_MATCHES.search(rule["script"]):
+            problems.add(
+                f"{where}.script",
+                "[liferay-objects.ddm-regex-match] write match(field, \"regex\"): Liferay answers 'Syntax Error' to matches(",
+            )
 
     workflow = data.get("workflow")
     if workflow is not None and (not isinstance(workflow, str) or not workflow.strip()):

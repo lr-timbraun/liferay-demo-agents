@@ -82,9 +82,13 @@ Conditions every entry must meet, written in Liferay's expression language (engi
   {"name": {"en_US": "Amount limit"}, "engine": "ddm", "script": "amount <= 10000", "active": true,
    "outputType": "fullValidation", "errorLabel": {"en_US": "Amounts above 10,000 need a purchase order."}},
   {"name": {"en_US": "Title length"}, "engine": "ddm", "script": "length(title) >= 5", "active": true,
-   "outputType": "fullValidation", "errorLabel": {"en_US": "Describe the request in at least five characters."}}
+   "outputType": "fullValidation", "errorLabel": {"en_US": "Describe the request in at least five characters."}},
+  {"name": {"en_US": "Order number format"}, "engine": "ddm", "script": "match(orderNumber, \"^PO-[0-9]{6}$\")",
+   "active": true, "outputType": "fullValidation", "errorLabel": {"en_US": "Enter the order number as PO-123456."}}
 ]
 ```
+
+A regular expression is checked with `match(field, "regex")`; Liferay answers "Syntax Error" to `matches(...)`, and `--check` refuses it. In JSON, a backslash in the expression is written twice (`"match(code, \"^\\d{4}$\")"`). <!-- skill-rule liferay-objects.ddm-regex-match -->
 
 The script adds rules that are new in the file on a re-run (matched by name); it does not change existing ones. Checks that call other systems belong in a backend action (liferay-microservices skill). <!-- skill-rule liferay-objects.validation-rules-no-external-calls -->
 

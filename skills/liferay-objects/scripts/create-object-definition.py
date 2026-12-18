@@ -125,7 +125,7 @@ class Deployer:
         if (stored.get("status") or {}).get("label") != "approved":
             self.call("POST", f"{DEFINITIONS}/{stored['id']}/publish", what=f"publishing '{self.erc}'")
             print(f"Object '{self.erc}' published.")
-        stored = self.definition()
+        stored = self.deploy_flags(self.definition())
         self.deploy_validation_rules(stored)
         if self.data.get("workflow"):
             self.deploy_workflow(stored)
@@ -134,6 +134,20 @@ class Deployer:
         if self.guest_picklists():
             self.open_picklists_to_guests()
         return stored
+
+    def deploy_flags(self, stored):
+        """Sets the feature switches that differ from the file. The create call drops enableObjectEntryHistory
+        (2026.Q4.3, #288) and a PATCH with only the switches sets them and keeps everything else; the stored settings
+        go along, because a PATCH without them may clear them. Returns the definition as stored afterwards."""
+        changes = objects.flag_differences(self.data, stored)
+        if not changes:
+            return stored
+        body = dict(changes)
+        if stored.get("objectDefinitionSettings"):
+            body["objectDefinitionSettings"] = stored["objectDefinitionSettings"]
+        self.call("PATCH", f"{DEFINITIONS}/{stored['id']}", body, f"setting the features of '{self.erc}'")
+        print(f"Object '{self.erc}': " + ", ".join(f"{k} {str(v).lower()}" for k, v in sorted(changes.items())) + ".")
+        return self.definition()
 
     def guest_rules(self, stored):
         """The Guest permissions the file asks for, as (resource, action, what): each one a company-scope rule.
@@ -256,6 +270,7 @@ class Deployer:
         body.pop("accountEntryRestrictedObjectFieldName", None)
         body.setdefault("active", True)
         body.setdefault("scope", "company")
+        body.update({k: v for k, v in objects.wanted_flags(self.data).items() if k not in body})  # portlet: false
         return body
 
     def deploy_definition(self):
@@ -313,7 +328,10 @@ class Deployer:
             k: self.data[k] for k in objects.UPDATABLE if k in self.data and not _same(self.data[k], stored.get(k))
         }
         if changes:
+            if stored.get("objectDefinitionSettings"):  # a PATCH without them may clear them (#288)
+                changes["objectDefinitionSettings"] = stored["objectDefinitionSettings"]
             self.call("PATCH", f"{DEFINITIONS}/{stored['id']}", changes, f"updating '{self.erc}'")
+            changes.pop("objectDefinitionSettings", None)
             print(f"Object '{self.erc}': {', '.join(sorted(changes))} updated.")
         print(f"Object '{self.erc}' up to date.")
         return self.definition()
@@ -457,6 +475,10 @@ class Deployer:
         for key in objects.UPDATABLE + ("friendlyURLSeparator",):
             if key in self.data and not _same(self.data[key], stored.get(key)):
                 problems.append(f"object '{self.erc}': {key} is {stored.get(key)!r}, expected {self.data[key]!r}")
+        for key, want in sorted(objects.flag_differences(self.data, stored).items()):
+            problems.append(
+                f"object '{self.erc}': {key} is {bool(stored.get(key))!r}, expected {want!r}"
+            )  # builder-only
         held = {f["name"]: f for f in stored.get("objectFields") or []}
         for field in self.data["objectFields"]:
             problems += _field_differences(field, held.get(field["name"]))

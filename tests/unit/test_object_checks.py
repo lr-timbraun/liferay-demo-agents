@@ -349,6 +349,83 @@ def test_validation_rules_use_the_expression_builder():
     assert problems_for(objectValidationRules=[dict(rule, engine="ddm", script="amount <= 10000")]) == ""
 
 
+def test_regex_rules_use_match_not_matches():
+    """Liferay answers 'Syntax Error' to matches( in a ddm rule; match( works (#288)."""
+    rule = {"name": {"en_US": "Code"}, "errorLabel": {"en_US": "Bad code"}, "engine": "ddm"}
+    refused = problems_for(objectValidationRules=[dict(rule, script='matches(code, "^[A-Z]{3}$")')])
+    assert "[liferay-objects.ddm-regex-match]" in refused
+    assert problems_for(objectValidationRules=[dict(rule, script='match(code, "^[A-Z]{3}$")')]) == ""
+
+
+@pytest.mark.parametrize("flag", ["portlet", "enableObjectEntryHistory", "enableComments", "enableCategorization"])
+def test_feature_switches_must_be_booleans(flag):
+    assert f"{flag}: must be true or false" in problems_for(**{flag: "yes"})
+
+
+# ---- feature switches (#288, #342) ------------------------------------------------------------------------------
+
+
+class Recorder(ReadOnly):
+    """Answers GETs from a table and records writes."""
+
+    def __init__(self, answers):
+        super().__init__(answers)
+        self.writes = []
+
+    def request(self, method, path, body=None):
+        if method == "GET":
+            return self.get(path)
+        self.writes.append((method, path, body))
+        return 200, {}
+
+
+def test_the_widget_is_off_unless_the_file_asks_for_it():
+    deployer = definition_script.Deployer(ReadOnly({}), TEMPLATE)
+    assert deployer.payload()["portlet"] is False
+    assert "enableObjectEntryHistory" not in deployer.payload()
+    assert definition_script.Deployer(ReadOnly({}), dict(TEMPLATE, portlet=True)).payload()["portlet"] is True
+
+
+def test_verify_reports_a_widget_the_file_does_not_ask_for():
+    stored = dict(STORED_DEFINITION, portlet=True)
+    deployer = definition_script.Deployer(ReadOnly({DEFINITION_PATH: (200, stored)}), TEMPLATE)
+    assert deployer.verify() == ["object 'ACME_TICKET': portlet is True, expected False"]
+
+
+def test_verify_reports_history_that_liferay_dropped():
+    data = dict(TEMPLATE, enableObjectEntryHistory=True)
+    stored = dict(STORED_DEFINITION, enableObjectEntryHistory=False)
+    deployer = definition_script.Deployer(ReadOnly({DEFINITION_PATH: (200, stored)}), data)
+    assert deployer.verify() == ["object 'ACME_TICKET': enableObjectEntryHistory is False, expected True"]
+
+
+def test_switches_the_file_leaves_out_keep_liferays_value():
+    stored = dict(STORED_DEFINITION, enableComments=True, enableCategorization=False)
+    deployer = definition_script.Deployer(ReadOnly({DEFINITION_PATH: (200, stored)}), TEMPLATE)
+    assert deployer.verify() == []
+
+
+def test_deploy_flags_patches_only_the_differing_switches_with_the_settings():
+    settings = [{"name": "visible", "value": "true"}]
+    stored = dict(STORED_DEFINITION, portlet=True, enableComments=True, objectDefinitionSettings=settings)
+    client = Recorder({DEFINITION_PATH: (200, stored)})
+    data = dict(TEMPLATE, enableObjectEntryHistory=True, enableComments=True)
+    definition_script.Deployer(client, data).deploy_flags(stored)
+    assert client.writes == [
+        (
+            "PATCH",
+            f"{objects.DEFINITIONS}/7",
+            {"enableObjectEntryHistory": True, "portlet": False, "objectDefinitionSettings": settings},
+        )
+    ]
+
+
+def test_deploy_flags_writes_nothing_when_the_switches_match():
+    client = Recorder({DEFINITION_PATH: (200, STORED_DEFINITION)})
+    definition_script.Deployer(client, TEMPLATE).deploy_flags(STORED_DEFINITION)
+    assert client.writes == []
+
+
 class FakeWorkflow:
     """Answers the task search and next-transitions like Liferay does for an entry in a parallel review."""
 
