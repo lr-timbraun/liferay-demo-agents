@@ -88,7 +88,7 @@ DECORATION_KEY = "portletSetupPortletDecoratorId"
 THEME_HEADER = "lfr-theme:regular:show-header"
 THEME_FOOTER = "lfr-theme:regular:show-footer"
 DECORATIONS = ["barebone", "borderless", "decorate"]
-LINK_KEYS = {"page", "content", "document", "file", "space", "field", "object", "entry", "href", "target"}
+LINK_KEYS = {"page", "site", "content", "document", "file", "space", "field", "object", "entry", "href", "target"}
 HTML_TAGS = ["Article", "Aside", "Div", "Footer", "Header", "Nav", "Section"]
 LAYOUT_OPTIONS = {
     "contentDisplay": ["Block", "FlexColumn", "FlexRow"],
@@ -638,12 +638,14 @@ class Assembler:
             )
             return None
         self.check_keys(where, value, LINK_KEYS)
+        if "site" in value and "page" not in value:
+            self.error(where, "'site' only goes with 'page': the site of a page in another site")  # builder-only
         target = value.get("target", "Self")
         if target not in ("Self", "Blank"):
             self.error(where, "link 'target' must be 'Self' or 'Blank'")
         if "page" in value:
             # Mapped to the page itself: the link follows the page when its friendly URL changes
-            reference = self.page_reference(where, value["page"])
+            reference = self.page_reference(where, value["page"], value.get("site"))
             link_value = {"type": "FragmentMappedValue", "mapping": {"itemReference": reference}} if reference else None
         elif "content" in value:
             link_value = self.content_link(where, value["content"], context)
@@ -722,12 +724,21 @@ class Assembler:
             return False
         return True
 
-    def page_reference(self, where, page):
-        """A content page of this layout's site, by ERC."""
+    def page_reference(self, where, page, site=None):
+        """A content page by ERC: of this layout's site, or of another site when 'site' names it. The reference
+        carries the page's site as its scope; verified on 2026.Q4.3 that a link to a page of another site renders
+        its URL and follows a change of its friendly URL."""
         if not isinstance(page, str) or not ID_PATTERN.match(page):
             self.error(where, "'page' must be the external reference code of a content page")
             return None
-        site = self.layout.get("site", "")
+        if site is None:
+            site = self.layout.get("site", "")
+        elif not isinstance(site, str) or not ID_PATTERN.match(site):
+            self.error(where, "'site' must be the external reference code of a site")  # builder-only
+            return None
+        elif self.liferay and self.liferay.site(site) is None:
+            self.error(where, f"site '{site}' does not exist")  # builder-only
+            return None
         if self.liferay and not self.liferay.exists(
             f"{API}/sites/{urllib.parse.quote(site)}/site-pages/{urllib.parse.quote(page)}"
         ):
@@ -849,6 +860,15 @@ class Assembler:
             }
             return {"type": "Link", "fragmentLinkTextValue": text_value}
         if editable_type == "image":
+            if isinstance(value, dict) and set(value) == {"alt"}:
+                # Verified on 2026.Q4.3: an image editable with only description_i18n is dropped from the page
+                # (nothing stored, the default image renders with alt=""), so alt text needs an image of the page
+                self.error(
+                    where,
+                    "[page-creation.alt-needs-image] alt text needs an image: Liferay keeps no alt text for the "
+                    "fragment's default image; set 'file', 'document', 'field' or 'url' together with 'alt'",
+                )
+                return None
             image_value = self.image_value(where, value, allow_alt=True, context=context)
             if image_value is None:
                 return None
@@ -904,8 +924,8 @@ class Assembler:
             if api_type == "Checkbox":
                 entry["value"] = bool(value)
             elif api_type == "URL":
-                if isinstance(value, dict) and set(value) == {"page"}:
-                    reference = self.page_reference(f"{where} > {name}", value["page"])
+                if isinstance(value, dict) and "page" in value and set(value) <= {"page", "site"}:
+                    reference = self.page_reference(f"{where} > {name}", value["page"], value.get("site"))
                     if reference:
                         entry["value"] = {
                             "urlType": "SitePage",

@@ -232,6 +232,7 @@ Everything inside this Liferay is linked by reference, never by URL. A reference
 | Target | Value |
 | --- | --- |
 | A content page of this site | `"page": "<page ERC>"`. Pages can link to each other in any order: until the linked page is deployed, the link points to `#` (the script warns). |
+| A content page of another site | `"page": "<page ERC>", "site": "<site ERC>"`, e.g. a group site linking to its division sites. The site must exist; the page may be deployed later, as above. The link follows a change of the page's friendly URL. Also for a Container's `link` and for URL configuration fields (`{"page": ..., "site": ...}`). |
 | A CMS content item or object entry (opens its display page) | `"content": {"object": "<ERC>", "space": "<Space ERC>", "entry": "<item ERC>"}` (leave out `space` for an object entry). Inside a Collection Display `item`, or on a display page template, `"content": "current"` links to the current entry. A display page template for the structure or object must exist on the site, otherwise the link is empty. | <!-- skill-rule page-creation.content-link-needs-display-page -->
 | A file to download | `"file": "files/brochure.pdf"` (uploaded like [image files](#images)) or `"document": "<document ERC>"`, with an optional `"space"` (default: the page's `documentSpace`). |
 | The file of an image or file field (a download) | `"field": "<field>"` for the current entry, plus `object`, `space`, `entry` for one specific item. Works for any file type (PDF, Word, images), e.g. `"field": "file"` for the file of a CMS file type. Visitors need the right to download it: for a CMS file type, the content file's `guestView` grants it to guests. |
@@ -245,6 +246,8 @@ Images are documents in a Space, referenced by ERC, never by URL. <!-- skill-rul
 - `{"document": "<document ERC>", "space": "<Space ERC>"}`: an existing document of a Space. The script lets guests see it too.
 - `{"field": "heroImage"}`: the image field of the current entry (inside a Collection Display `item` or on a display page template); add `object`, `space` and `entry` for one specific item (see [Mapped values](#mapped-values)).
 - `"https://..."` or `{"url": "https://..."}`: only for images hosted outside Liferay.
+
+Alt text (`"alt"`) goes with one of these images. A fragment's default image cannot get alt text: Liferay keeps no alt text without an image of the page, so an image value with only `alt` is refused; set the image too (verified on 2026.Q4.3). <!-- skill-rule page-creation.alt-needs-image -->
 
 Look at every image before you use it (see the generate-images skill).
 
