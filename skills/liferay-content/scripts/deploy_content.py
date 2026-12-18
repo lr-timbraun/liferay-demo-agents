@@ -24,6 +24,7 @@ from lda.rest import Liferay, error_text, quote
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
 SPACES = "/o/headless-asset-library/v1.0/asset-libraries"
 TAXONOMY = "/o/headless-admin-taxonomy/v1.0"
+CMS = "L_CMS"  # ERC of the CMS group, which holds all vocabularies, categories and tags of Spaces (#291)
 ERC = re.compile(r"^[A-Z][A-Z0-9_]*$")
 FIELD_NAME = re.compile(r"^[a-z][A-Za-z0-9]*$")
 LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
@@ -401,6 +402,8 @@ class Deployer:
         self.fields = {f["name"]: f for f in self.structure["fields"]}
         self.kind = self.structure.get("kind", "content")
         self.category_ids = {}
+        self.category_vocabularies = {}
+        self.vocabulary_spaces = {}
 
     def i18n(self, value):
         if isinstance(value, str):
@@ -549,14 +552,32 @@ class Deployer:
     # ---- items -----------------------------------------------------------------------------------
 
     def find_category(self, erc):
-        """Looks a category up by ERC in the items' Space: taxonomy lives only in Spaces."""
+        """Looks a category up by ERC in the CMS group, where taxonomy lives (#291)."""
         if erc not in self.category_ids:
             status, data = self.liferay.get(
-                f"{TAXONOMY}/sites/{quote(self.data['space'])}/taxonomy-categories/by-external-reference-code/{quote(erc)}"
+                f"{TAXONOMY}/sites/{CMS}/taxonomy-categories/by-external-reference-code/{quote(erc)}"
             )
             if status == 200:
                 self.category_ids[erc] = data["id"]
+                self.category_vocabularies[erc] = data["taxonomyVocabularyId"]
         return self.category_ids.get(erc)
+
+    def available_here(self, erc):
+        """Whether the category's vocabulary is available to the items' Space (its assetLibraries list the Space,
+        or hold the entry with id -1 for all Spaces). The CMS editor only offers such categories."""
+        vocabulary = self.category_vocabularies[erc]
+        if vocabulary not in self.vocabulary_spaces:
+            status, data = self.liferay.get(f"{TAXONOMY}/taxonomy-vocabularies/{vocabulary}?fields=assetLibraries")
+            if status != 200:
+                sys.exit(
+                    f"Error: cannot read vocabulary {vocabulary} of category '{erc}' (HTTP {status})."
+                )  # builder-only
+            entries = data.get("assetLibraries") or []
+            self.vocabulary_spaces[vocabulary] = (
+                None if any(e.get("id") == -1 for e in entries) else {e.get("externalReferenceCode") for e in entries}
+            )
+        spaces = self.vocabulary_spaces[vocabulary]
+        return spaces is None or self.data["space"] in spaces
 
     def category_id(self, erc):
         return self.category_ids[erc]
@@ -569,16 +590,18 @@ class Deployer:
         self.space_group = stored_space["siteId"]
         # Resolve every category before saving anything, so a missing vocabulary stops cleanly after the
         # structure exists (a vocabulary limited to this structure can only be created once it does).
-        missing = [
-            c
-            for item in self.data.get("items") or []
-            for c in item.get("categories") or []
-            if not self.find_category(c)
-        ]
+        wanted = sorted({c for item in self.data.get("items") or [] for c in item.get("categories") or []})
+        missing = [c for c in wanted if not self.find_category(c)]
         if missing:
             sys.exit(
-                f"Error: [liferay-content.categories-same-space] structure '{self.structure['erc']}' is deployed, but categories {sorted(set(missing))} do not exist in space '{space}'. "
-                "Deploy the Space's taxonomy, then run this file again to save the items."
+                f"Error: [liferay-content.categories-available-in-space] structure '{self.structure['erc']}' is deployed, but categories {missing} do not exist in the CMS. "
+                "Deploy their taxonomy file, then run this file again to save the items."
+            )
+        elsewhere = [c for c in wanted if not self.available_here(c)]
+        if elsewhere:
+            sys.exit(
+                f"Error: [liferay-content.categories-available-in-space] structure '{self.structure['erc']}' is deployed, but the vocabularies of categories {elsewhere} are not available to space '{space}'. "
+                "Add the Space to the 'spaces' of their taxonomy file (or leave 'spaces' out for all Spaces), deploy it, then run this file again."
             )
         for item in self.data.get("items") or []:
             path = f"{self.rest}/scopes/{quote(space)}/by-external-reference-code/{quote(item['erc'])}"

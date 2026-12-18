@@ -266,14 +266,9 @@ def rule_problems(rule, kind):
         if not isinstance(value, list) or not value or not all(isinstance(v, str) and v for v in value):
             p.append("'value' must be a list of tag names")  # builder-only
     elif kind == "asset-categories":
-        if (
-            not isinstance(value, dict)
-            or not value
-            or not all(isinstance(v, list) and v and all(isinstance(c, str) for c in v) for v in value.values())
-        ):
-            p.append(
-                '\'value\' must map Space ERCs to lists of category ERCs: {"<Space ERC>": ["<category ERC>"]}'
-            )  # builder-only
+        # Taxonomy lives in the CMS group, not in Spaces (#291), so categories are no longer grouped by Space.
+        if not isinstance(value, list) or not value or not all(isinstance(c, str) and c for c in value):
+            p.append("'value' must be a list of category ERCs: [\"<category ERC>\", ...]")  # builder-only
     elif kind == "picklist":
         if not isinstance(value, list) or not value or not all(isinstance(v, str) and v for v in value):
             p.append("'value' must be a list of picklist keys")  # builder-only
@@ -474,17 +469,14 @@ class Deployer:
             return [{"label": tag, "value": tag} for tag in value or []]
         if kind == "asset-categories":
             found = []
-            for space, categories in (value or {}).items():
-                for erc in categories:
-                    status, category = self.liferay.get(
-                        f"{TAXONOMY}/sites/{quote(space)}/taxonomy-categories/by-external-reference-code/{quote(erc)}"
-                    )
-                    if status != 200:
-                        self.problems.append(
-                            f"{where}: category '{erc}' does not exist in Space '{space}'"
-                        )  # builder-only
-                        continue
-                    found.append({"label": category.get("name", erc), "value": str(category["id"])})
+            for erc in value or []:
+                status, category = self.liferay.get(
+                    f"{TAXONOMY}/sites/L_CMS/taxonomy-categories/by-external-reference-code/{quote(erc)}"
+                )
+                if status != 200:
+                    self.problems.append(f"{where}: category '{erc}' does not exist in the CMS")  # builder-only
+                    continue
+                found.append({"label": category.get("name", erc), "value": str(category["id"])})
             return found
         if kind == "picklist":
             keys = self.picklist_keys(field)

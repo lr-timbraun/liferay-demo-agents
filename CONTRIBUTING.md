@@ -253,7 +253,7 @@ These rules keep LDA's agents reliable. The audit enforces some of them; reviews
 - Use the headless REST APIs. Use JSON-WS only where no headless API can do the job, and say why in a comment.
 - Verify Liferay behavior on a live instance. Don't rely on remembered or outdated documentation; record what you verified in the skill's references.
 - Version 1.0.0 covers generally available core features only: no deprecated features and no add-ons. Features that need a feature flag are listed in `lib/lda/requirements.py`.
-- Taxonomy (vocabularies, categories, tags) lives in Spaces. Fragments, style books, master pages and display page templates go into design libraries, not into sites.
+- Taxonomy (vocabularies, categories, tags) lives in the CMS group, outside any Space, and is made available to all Spaces or to chosen ones: only then does the CMS editor offer it (#291). Commerce product categories are the exception: they live in the Global site, where the storefront opens their category pages (#392). Fragments, style books, master pages and display page templates go into design libraries, not into sites.
 - Demo content goes into CMS content structures in Spaces; objects are for business records.
 
 ### Decisions
@@ -262,7 +262,7 @@ Ideas that come up again and again, and what was decided. Don't propose them aga
 
 - **One component per sub-agent, no cap on parallel sub-agents.** The orchestrator delegates each component to its own sub-agent and runs independent ones in parallel without a limit. It never fixes a component itself: fixes go back to a sub-agent, because a fresh sub-agent with only its spec costs fewer tokens than the orchestrator's large context.
 - **One page per page-assembly task.** Master pages are built beforehand by their own task; the page script deploys one page per run.
-- **Best practices, not option checklists.** Where LDA has a rule (CMS content in Spaces, taxonomy in Spaces, design libraries, no deprecated features), agents apply it. Users are asked about the demo's content (story, personas, industry), never about how to build it.
+- **Best practices, not option checklists.** Where LDA has a rule (CMS content in Spaces, taxonomy in the CMS, design libraries, no deprecated features), agents apply it. Users are asked about the demo's content (story, personas, industry), never about how to build it.
 - **No seed engine, no reset or redeploy-everything tooling.** Each agent generates the data of its component; LDM snapshots reset a demo.
 - **Restore after every test run.** Phase 3 restores the snapshot after each test run, passed or failed, and fixes are deployed onto the restored system from their source files ([#56](https://github.com/lr-timbraun/liferay-demo-agents/issues/56)). When the restore is incomplete, the restore gets fixed ([#57](https://github.com/lr-timbraun/liferay-demo-agents/issues/57)); no cleanup scripts as a workaround.
 - **Supported Liferay versions** are the latest two quarterly releases plus the latest LTS, each on its newest patch ([COMPATIBILITY.md](COMPATIBILITY.md)). Other versions get a warning, never a block.

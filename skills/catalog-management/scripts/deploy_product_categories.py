@@ -12,8 +12,8 @@ reference code, so running the file again updates in place.
 
 Why Global: a storefront category page (/web/<site>/g/<category>) opens only for categories of the Global site.
 Commerce looks the category's friendly URL up in the company group (AssetCategoryAssetDisplayPageFriendlyURLResolver);
-categories of a Space or of the CMS group answer 404 there (verified on 2026.Q4.3, #392). All other taxonomy stays
-in Spaces (liferay-content).
+categories of a Space or of the CMS group answer 404 there (verified on 2026.Q4.3, #392). All other taxonomy lives
+in the CMS group (liferay-content).
 
 Visibility: Global categories are not visible to guests and buyers by default, and their category page answers 404
 for them. guestView (default true) gives Guest and User VIEW on this vocabulary and its categories only, not on
@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda.guest import viewers, with_view, without_view
 from lda.rest import Liferay, error_text, quote
 
 TAXONOMY = "/o/headless-admin-taxonomy/v1.0"
@@ -119,42 +120,6 @@ def global_site(liferay):
     if status != 200 or not isinstance(site, dict):
         sys.exit(f"Error: the Global site cannot be read (HTTP {status}): {error_text(site)}")  # builder-only
     return site
-
-
-def with_view(permissions, roles):
-    """The permission list of an item with VIEW added for the roles, for a PUT (which replaces the whole list), or
-    None when every role already holds VIEW."""
-    items = [
-        {"roleName": p["roleName"], "actionIds": sorted(set(p.get("actionIds") or []))}
-        for p in (permissions or {}).get("items") or []
-    ]
-    changed = False
-    for role in roles:
-        held = next((p for p in items if p["roleName"] == role), None)
-        if held is None:
-            items.append({"roleName": role, "actionIds": ["VIEW"]})
-            changed = True
-        elif "VIEW" not in held["actionIds"]:
-            held["actionIds"] = sorted(held["actionIds"] + ["VIEW"])
-            changed = True
-    return items if changed else None
-
-
-def without_view(permissions, roles):
-    """The permission list without VIEW for the roles, or None when none of them holds it."""
-    items = []
-    changed = False
-    for p in (permissions or {}).get("items") or []:
-        actions = set(p.get("actionIds") or [])
-        if p["roleName"] in roles and "VIEW" in actions:
-            actions.discard("VIEW")
-            changed = True
-        items.append({"roleName": p["roleName"], "actionIds": sorted(actions)})
-    return items if changed else None
-
-
-def viewers(permissions):
-    return {p["roleName"] for p in (permissions or {}).get("items") or [] if "VIEW" in (p.get("actionIds") or [])}
 
 
 class Deployer:

@@ -161,7 +161,7 @@ def test_friendly_urls_liferay_refuses(url, expected):
 
 def taxonomy(**extra):
     data = {
-        "space": "ACME_NEWSROOM",
+        "spaces": ["ACME_NEWSROOM"],
         "vocabulary": {"erc": "ACME_TOPIC", "name": "Topic"},
         "categories": [{"erc": "ACME_TOPIC_SOLAR", "name": "Solar"}],
     }

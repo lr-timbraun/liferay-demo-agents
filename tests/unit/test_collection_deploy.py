@@ -101,7 +101,8 @@ def test_object_collections_live_in_sites():
         ({"field": "createDate", "operator": "between", "value": ["2027-01-01"]}, "two dates"),
         ({"field": "viewCount", "operator": "gt", "value": "ten"}, "a number"),
         ({"field": "tags", "operator": "contains", "value": "solar"}, "list of tag names"),
-        ({"field": "categories", "operator": "contains", "value": ["CAT"]}, "map Space ERCs"),
+        # Taxonomy lives in the CMS group (#291): categories are a plain list, the old per-Space map is refused.
+        ({"field": "categories", "operator": "contains", "value": {"ACME_NEWSROOM": ["CAT"]}}, "list of category ERCs"),
         ({"field": "externalReferenceCode", "operator": "eq", "value": "A", "match": "any"}, "'match' only applies"),
         ({"field": "title", "operator": "contains", "value": "x", "match": "some"}, "'any'"),
         ({"field": "title", "value": "x"}, "operators"),
@@ -178,7 +179,7 @@ class FakeLiferay:
             return 200, self.definition
         if "list-type-definitions" in path:
             return 200, {"listTypeEntries": [{"key": "north", "name": "North"}, {"key": "south", "name": "South"}]}
-        if "/taxonomy-categories/by-external-reference-code/" in path:
+        if "/sites/L_CMS/taxonomy-categories/by-external-reference-code/" in path:
             return 200, {"id": 55, "name": "Solar"}
         if "/content-set-elements" in path:
             collection = int(path.split("/content-sets/")[1].split("/")[0])
@@ -217,7 +218,7 @@ def test_rules_are_sent_in_liferays_2026q4_format():
             {"field": "code", "operator": "eq", "value": "A-1"},
             {"field": "region", "operator": "contains", "value": ["north"]},
             {"field": "tags", "operator": "not-contains", "value": ["internal"]},
-            {"field": "categories", "operator": "contains", "value": {"ACME_NEWSROOM": ["ACME_SOLAR"]}},
+            {"field": "categories", "operator": "contains", "value": ["ACME_SOLAR"]},
             {"field": "title", "operator": "contains", "value": "plant"},
         ],
         sort=[{"field": "eventDate", "direction": "desc"}, {"field": "title", "direction": "asc"}],

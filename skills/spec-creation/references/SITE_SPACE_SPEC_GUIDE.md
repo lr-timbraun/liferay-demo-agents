@@ -31,7 +31,7 @@ Always state both. The builder sets them on the site explicitly instead of inher
 ### 3. Spaces
 One block per Space the site uses.
 *   **Space Name:** per language, e.g. `Acme Newsroom`. Editors see it in the CMS.
-*   **Space ERC:** stable External Reference Code, written like the Site ERC (uppercase letters, digits, `_`, never the `L_` prefix), e.g. `ACME_NEWSROOM`. Content structures, items, files, vocabularies and tags refer to the Space by this code.
+*   **Space ERC:** stable External Reference Code, written like the Site ERC (uppercase letters, digits, `_`, never the `L_` prefix), e.g. `ACME_NEWSROOM`. Content structures, items and files refer to the Space by this code, and taxonomy specs name it when their vocabulary or tags are limited to some Spaces.
 *   **Type:** always `Space`. <!-- covers space-site-management.space-type -->
 *   **Friendly URL:** e.g. `/acme-newsroom`. It becomes part of every CMS item's URL: `/web/<site>/<structure URL separator>/<space friendly URL>/<item URL title>`, e.g. `/web/acme/news/acme-newsroom/new-plant-opens`. Name it readably in the demo's language (lowercase letters, digits, `-`) and set it at creation: changing it later breaks every existing item URL. It must differ from the site's friendly URL and from every other Space's.
 *   **Description:** one sentence, per language.

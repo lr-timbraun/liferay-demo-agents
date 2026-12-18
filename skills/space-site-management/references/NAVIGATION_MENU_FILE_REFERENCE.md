@@ -30,7 +30,7 @@ Every item may have an `erc` (otherwise it is derived from its target or label) 
 
 **Product items need a product display page template.** Liferay links a product item only when the menu's site has a default display page template for products: a page-creation layout file with `"displays": "L_COMMERCE_PRODUCT"` and `"default": true`, deployed before the menu. The channel's product display page setting does not count. Without the template, the item has no link and Liferay hides it from menus. The script then warns; the menu is still saved, and the links appear as soon as the template exists. <!-- skill-rule space-site-management.menu-product-display-page -->
 
-Category and vocabulary items of Space taxonomy are not supported. Liferay saves them, but their links lead nowhere: the category page URL answers 404, because Liferay looks the category up in the site or the company, never in a Space (verified on 2026.Q4.3). The script refuses `category` and `vocabulary` items. For a shop category entry ("Shop > Valves"), use a `productCategory` item; for content, link a page that lists the category's content (a `page` item). <!-- skill-rule space-site-management.menu-no-vocabulary-items -->
+Category and vocabulary items of CMS taxonomy are not supported. Liferay saves them, but their links lead nowhere: the category page URL answers 404, because Liferay looks the category up in the site or the company, never in the CMS or a Space (verified on 2026.Q4.3). The script refuses `category` and `vocabulary` items. For a shop category entry ("Shop > Valves"), use a `productCategory` item; for content, link a page that lists the category's content (a `page` item). <!-- skill-rule space-site-management.menu-no-vocabulary-items -->
 
 ## Behavior
 
