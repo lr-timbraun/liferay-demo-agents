@@ -2448,7 +2448,12 @@ def main():
                 print(f"Error: {kind} '{layout['page']}' is deployed, but not as the demo needs it:")
                 for problem in problems:
                     print(f"  - {problem}")
-                print("  Fix the page's 'permissions' (or the roles), deploy again and check again.")
+                if any(not p.startswith("cannot check as ") for p in problems):
+                    print("  Fix the page's 'permissions' (or the roles), deploy again and check again.")
+                else:
+                    print(
+                        "  The check could not run; the page itself is deployed. Run the deploy again to check again."
+                    )
                 sys.exit(1)
             print(f"Visibility {personas.report(layout['checkAs'])}.")
         report_form_access(assembler.forms)
