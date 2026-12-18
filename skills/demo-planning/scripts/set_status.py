@@ -112,14 +112,7 @@ def main():
 
 
 def print_state(text):
-    state = ps.read_state(text) or {"phase": "(not recorded)", "next": "(not recorded)", "notes": []}
-    print(f"Phase: {state['phase']}")
-    print(f"Next action: {state['next']}")
-    print("Handoff notes:" + ("" if state["notes"] else " none"))
-    for number, note in enumerate(state["notes"], 1):
-        print(f"  {number}. {note}")
-    tasks = ps.parse(text)
-    print(f"Progress: {ps.summary(tasks) if tasks else 'no tasks yet'}")
+    print(ps.format_state(text))
 
 
 if __name__ == "__main__":

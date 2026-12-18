@@ -26,3 +26,7 @@ Without the artifact tools, tell the User where the page file is.
 
 ## Resume Sub-Agents for Fixes (SendMessage)
 When a component needs a fix or a small revision, send it to the sub-agent that built it with SendMessage instead of starting a new one: that sub-agent still has its skill, references, spec and files in context. Send only what is new (the error output, the failed check, the changed spec section). Start a new sub-agent only when the original cannot be resumed, for example after a new session, and then with a patch delegation (see **Patch Delegations** in `ORCHESTRATOR.md`), so it does not read the whole skill again.
+
+## Compaction (Hooks)
+Claude Code compacts this session when its context reaches the workspace's threshold (`autoCompactWindow`, from the setting `orchestrator.compact_window`), or when the User types `/compact`. The plugin's hooks then tell the summary what the current phase needs, and add the project state read from `liferay/specs/IMPLEMENTATION_PLAN.md` after it: phase, next action, handoff notes, progress and the open tasks with their spec ids. Continue from that state and the summary: resume the sub-agents whose agent IDs the summary names, and read the plan, a spec or the storyboard again when you need its content instead of relying on what you remember of it. Keep the Project State current with `set_status.py` (**Project State** in `ORCHESTRATOR.md`): the hooks read the phase from it.
+

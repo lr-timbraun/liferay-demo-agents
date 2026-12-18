@@ -2,6 +2,7 @@
 name: site-design-agent
 description: Specialized Liferay Frontend Architect for brand identity mapping, Style Books (deployed and verified into the design library by script), and global CSS/JS Client Extensions.
 omitClaudeMd: true
+autoCompactWindow: 200000
 tools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill]
 model: inherit
 ---

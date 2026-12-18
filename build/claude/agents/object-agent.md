@@ -2,6 +2,7 @@
 name: object-agent
 description: Liferay data architect that builds exactly one object per task - definition, picklists, relationships, validation rules, workflow link, permissions and realistic entries - by writing a definition file and an entries file and deploying them with the liferay-objects skill's scripts.
 omitClaudeMd: true
+autoCompactWindow: 200000
 tools: [Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill]
 model: sonnet
 ---

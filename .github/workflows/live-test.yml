@@ -1,7 +1,7 @@
 name: Live test
 
 # A pull request that changes the implementation (skills/, lib/lda/, agents-src/, profiles/, templates/, scripts/,
-# commands/, index.js) needs a filled-in "Live test" section in its description before it is merged (#322,
+# commands/, hooks/, index.js) needs a filled-in "Live test" section in its description before it is merged (#322,
 # CONTRIBUTING.md, "Live verification"). The check runs again when the description is edited.
 
 on:

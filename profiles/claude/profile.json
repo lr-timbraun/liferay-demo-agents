@@ -5,6 +5,7 @@
   "frontmatter": {
     "defaults": {
       "omitClaudeMd": true,
+      "autoCompactWindow": 200000,
       "tools": [
         "Read",
         "Write",

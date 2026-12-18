@@ -165,6 +165,14 @@ Choices and API keys can be set for one workspace or for every workspace on your
 
 LDA creates `lda-settings.properties` once and the global file only when you set a choice for every workspace, and never overwrites either. The Liferay login is always per workspace.
 
+**Context size (Claude Code).** The orchestrator's context is the largest cost of a demo. Claude Code compacts a session (replaces the conversation with a summary) only when its context gets large: on 1M-token models near 367k tokens by default. LDA lowers that to 250k with the setting `orchestrator.compact_window`, which `/lda:init`, `/lda:activate`, `/lda:resume` and `/lda:settings` write as `autoCompactWindow` into the workspace's `.claude/settings.local.json`. That file is yours: LDA changes only this one key and never your permissions there. Set at least `150000`, or `auto` for Claude Code's own default. A change applies from the next session on:
+
+```bash
+/lda:settings orchestrator.compact_window 300000
+```
+
+When the session compacts, automatically or because you type `/compact`, the plugin's hooks tell Claude Code what to keep in the current phase: your decisions and the running sub-agents with their IDs always, plus the open specs while specs are written, the open tasks during the build, the current test run during testing. After the summary they add the project state from `liferay/specs/IMPLEMENTATION_PLAN.md`, so the orchestrator continues from the plan instead of from memory. Sub-agents compact at about 140k tokens with builder instructions. The hooks do nothing in projects that are not LDA workspaces, and Gemini CLI has no equivalent.
+
 Demo images come from one of four sources. `/lda:init` checks which ones work and asks you to choose when none or several image generators work, and whether the choice applies to every workspace; a source chosen for every workspace is used without asking. `/lda:resume` asks again when none is chosen or its key is missing, and `/lda:settings` checks whether the keys still work.
 
 | Source | What it does | API key (`.env`, `~/.lda/settings.properties` or environment variable) |

@@ -48,6 +48,7 @@ def in_template(section):
         "templates/ORCHESTRATOR.template.md",
         "scripts/scaffold-workspace.py",
         "commands/init.md",
+        "hooks/compaction.py",
         "index.js",
     ],
 )

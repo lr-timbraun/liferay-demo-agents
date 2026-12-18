@@ -4,7 +4,7 @@ Shows, checks and changes the settings of an LDA workspace (/lda:settings). Run 
 
   python "<extension_root>/scripts/settings.py" show                  Every setting, its value and where it lives.
   python "<extension_root>/scripts/settings.py" check [group]         Check all settings, or one group:
-                                                                      connection, liferay or images.
+                                                                      connection, liferay, images or orchestrator.
   python "<extension_root>/scripts/settings.py" set <key> <value>     Change one workspace setting and read it back.
   python "<extension_root>/scripts/settings.py" set --global <key> <value>
                                                                       The same for every workspace on this machine
@@ -16,14 +16,18 @@ overrides system environment variables (keys) or the default (choices). `show` n
 Secret values (passwords, API keys) are only ever shown as set / not set, and `set` refuses them: the user adds them
 to .env in the workspace root (or to the global file), so they never pass through the chat. `check images` lists the image providers that
 work (it generates nothing, so it costs nothing). Exit code 1 when a check fails or a value cannot be set.
+
+orchestrator.compact_window is also written into the workspace's .claude/settings.local.json as autoCompactWindow
+(removed for `auto`), the one key LDA owns in that user-owned file; `check orchestrator` compares the two.
 """
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import env, images, settings
+from lda import claude_settings, env, images, settings
 from lda.requirements import REQUIRED_FLAGS
 
 
@@ -112,10 +116,43 @@ def check_images():
     return problems
 
 
+def check_orchestrator():
+    problems = []
+    value, origin = settings.choice(settings.COMPACT_WINDOW)
+    try:
+        window = settings.compact_window_value(value)
+    except ValueError as error:
+        return [f"{settings.COMPACT_WINDOW}={value} ({origin}): {error}; change it with `settings.py set`"]
+    try:
+        written = claude_settings.read_compact_window()
+    except claude_settings.SettingsFileError as error:
+        return [str(error)]
+    target = claude_settings.LOCAL_SETTINGS.as_posix()
+    if written != window:
+        now = f"autoCompactWindow={written}" if written is not None else "no autoCompactWindow"
+        wanted = f"autoCompactWindow={window}" if window is not None else "no autoCompactWindow (auto)"
+        problems.append(
+            f"{target} has {now}, but {settings.COMPACT_WINDOW} is {value} ({origin}), which needs {wanted}: run "
+            f"`settings.py set {settings.COMPACT_WINDOW} {value}` or /lda:resume"
+        )
+    else:
+        shown = f"autoCompactWindow={window}" if window is not None else "no autoCompactWindow (Claude Code's default)"
+        print(f"  ok    {target} has {shown}, as {settings.COMPACT_WINDOW}={value} ({origin}) needs")
+    override = os.environ.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "").strip()
+    if override:
+        print(f"  info  the environment variable CLAUDE_CODE_AUTO_COMPACT_WINDOW={override} overrides the file")
+    return problems
+
+
 # Model settings are checked against their provider before they are kept (when the provider has a key).
 MODEL_SETTINGS = {"images.gemini-model": "gemini", "images.openai-model": "openai"}
 
-CHECKS = {"connection": check_connection, "liferay": check_liferay, "images": check_images}
+CHECKS = {
+    "connection": check_connection,
+    "liferay": check_liferay,
+    "images": check_images,
+    "orchestrator": check_orchestrator,
+}
 
 
 def check(group):
@@ -139,6 +176,17 @@ def set_value(key, value, globally=False):
         return 1
     path = settings.global_file() if globally else settings.WORKSPACE_FILE
     header = settings.GLOBAL_HEADER if globally else settings.WORKSPACE_HEADER
+    compact = key == settings.COMPACT_WINDOW
+    if compact:
+        window = settings.compact_window_value(value)
+        value = "auto" if window is None else str(window)
+        # The workspace's Claude Code settings file must be readable before anything is changed
+        if not globally or settings.WORKSPACE_FILE.exists():
+            try:
+                claude_settings.load()
+            except claude_settings.SettingsFileError as error:
+                print(f"Error: {error}; nothing changed")
+                return 1
     if key == "images.provider":
         state, message = images.PROVIDERS[value].check()
         if state != "ok":
@@ -166,7 +214,36 @@ def set_value(key, value, globally=False):
         current, origin = settings.choice(key)
         if origin == "workspace":
             print(f"Note: this workspace overrides it with {key}={current} in {settings.WORKSPACE_FILE}")
+    if compact and (not globally or settings.WORKSPACE_FILE.exists()):
+        return write_compact_window()
     return 0
+
+
+def write_compact_window():
+    """Writes the resolved orchestrator.compact_window into .claude/settings.local.json and reads it back."""
+    target = claude_settings.LOCAL_SETTINGS.as_posix()
+    try:
+        value, origin, result = settings.sync_compact_window()
+        written = claude_settings.read_compact_window()
+    except (ValueError, claude_settings.SettingsFileError) as error:
+        print(f"Error: {error}")
+        return 1
+    window = settings.compact_window_value(value)
+    if written != window:
+        print(f"Error: {target} holds autoCompactWindow={written!r} after writing {window!r}")
+        return 1
+    if result == "unchanged":
+        print(f"{target} already matches ({settings.COMPACT_WINDOW}={value}, {origin})")
+    elif window is None:
+        print(f"Removed autoCompactWindow from {target}: Claude Code's default threshold applies")
+    else:
+        print(f"Wrote autoCompactWindow={window} into {target}")
+    print(f"  {COMPACT_WINDOW_NOTE}")
+    return 0
+
+
+# Whether a running session picks up a changed threshold (checked live, #404)
+COMPACT_WINDOW_NOTE = "Claude Code reads it when a session starts: it applies from the next session on."
 
 
 def main():
