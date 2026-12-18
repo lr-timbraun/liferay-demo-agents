@@ -179,11 +179,11 @@ A change is ready for review when it passes all of these.
 python tests/dry_run_audit.py
 ```
 
-The audit runs on every push and pull request. It checks manifests, skills, agents, generated files, file references, Markdown hygiene, CLI neutrality, credential handling and that every script compiles and imports. Run it with `--strict` to also fail on warnings; new code must not add warnings.
+The audit runs on every pull request and on every push to `develop` and `master`. It checks manifests, skills, agents, generated files, file references, Markdown hygiene, CLI neutrality, credential handling and that every script compiles and imports. Run it with `--strict` to also fail on warnings; new code must not add warnings.
 
 ### Lint and unit tests
 
-Ruff lints and formats LDA's Python code. Its settings are in `pyproject.toml`, its version is pinned in `requirements-dev.txt`, and the `lint` check runs it on every push and pull request. Install it and run it before you push:
+Ruff lints and formats LDA's Python code. Its settings are in `pyproject.toml`, its version is pinned in `requirements-dev.txt`, and the `lint` check runs it on every pull request and on every push to `develop` and `master`. Install it and run it before you push:
 
 ```bash
 python -m pip install -r requirements-dev.txt
