@@ -112,7 +112,7 @@ def _elements(elements, depth=0):
 
 
 def page(client, site_erc, ref):
-    """A content page, master page or display page template by ERC, or a content page by friendly URL."""
+    """A content page, master page, display page template or utility page by ERC, or a content page by friendly URL."""
     erc = ref
     if ref.startswith("/") or client.get(f"{SITES}/{quote(site_erc)}/site-pages/{quote(ref)}")[0] != 200:
         # A friendly URL; given without its leading slash too, which Git Bash would rewrite into a file path
@@ -130,6 +130,7 @@ def page(client, site_erc, ref):
         ("site-pages", "content page"),
         ("master-pages", "master page"),
         ("display-page-templates", "display page template"),
+        ("utility-pages", "utility page"),
     ):
         status, data = client.get(
             f"{SITES}/{quote(site_erc)}/{collection}/{quote(erc)}?nestedFields=pageSpecifications"
@@ -138,8 +139,12 @@ def page(client, site_erc, ref):
             found = label
             break
     if not found:
-        return [f"page {erc} in site {site_erc}: not found as content page, master page or display page template"]
+        return [
+            f"page {erc} in site {site_erc}: not found as content page, master page, display page template or utility page"
+        ]
     head = f"{found} {erc} in site {site_erc}: '{_name(data)}'"
+    if found == "utility page":
+        head += f" ({data.get('type')}{', the default' if data.get('markedAsDefault') else ''})"
     if _url(data):
         head += f", {_url(data)}"
     lines = [head + f", modified {data.get('dateModified', '?')}"]

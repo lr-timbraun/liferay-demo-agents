@@ -170,6 +170,13 @@ def test_page_by_erc_or_friendly_url(ref):
     assert "Container" not in text  # layout elements are not listed
 
 
+def test_utility_page():
+    login = {"name": "Sign In", "type": "Login", "markedAsDefault": True, "pageSpecifications": []}
+    responses = {**RESPONSES, f"{SITES}/ACME/utility-pages/acme-login?nestedFields=pageSpecifications": login}
+    line = inspection.page(FakeLiferay(responses), "ACME", "acme-login")[0]
+    assert line.startswith("utility page acme-login in site ACME: 'Sign In' (Login, the default)")
+
+
 def test_unknown_page():
     assert "not found" in inspection.page(FakeLiferay(), "ACME", "/nowhere")[0]
 
