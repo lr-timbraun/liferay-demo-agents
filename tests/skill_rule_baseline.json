@@ -622,9 +622,7 @@
     "user '{}' cannot log in with the demo password (HTTP {})",
     "user '{}' has birth date {}, expected {}",
     "user '{}' has no address '{}'",
-    "user '{}' may download {} attachments but gets no download link (entry {})",
     "user '{}' may use {} entries but cannot read its picklist '{}' (HTTP {}): a regular role of the user needs VIEW on com.liferay.list.type.model.ListTypeDefinition at company scope",
-    "user '{}' may view {} entries through its roles but reads {}",
     "user group '{}' cannot be read back",
     "user group '{}' lacks {} in space '{}'",
     "{} '{}' is defined twice (also at {})"
