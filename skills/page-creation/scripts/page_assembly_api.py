@@ -1300,19 +1300,25 @@ class Assembler:
                 )
                 continue
             config[name] = str(wanted).lower() if isinstance(wanted, bool) else str(wanted)
-        for space, categories in (value.get("categories") or {}).items():
-            for category in categories if isinstance(categories, list) else []:
-                if not self.liferay:
-                    continue
-                status, data = self.liferay.request(
-                    "GET",
-                    f"/o/headless-admin-taxonomy/v1.0/sites/{urllib.parse.quote(space)}"
-                    f"/taxonomy-categories/by-external-reference-code/{urllib.parse.quote(category)}",
-                )
-                if status != 200:
-                    self.error(where, f"category '{category}' does not exist in Space '{space}'")
-                    continue
-                config.setdefault(str(data["taxonomyVocabularyId"]), []).append(str(data["id"]))
+        categories = value.get("categories")
+        if categories is not None and (
+            not isinstance(categories, list) or not all(isinstance(c, str) and c for c in categories)
+        ):
+            # Taxonomy lives in the CMS group, not in Spaces (#291), so categories are no longer grouped by Space.
+            self.error(where, "'categories' must be a list of category ERCs: [\"<category ERC>\", ...]")  # builder-only
+            categories = []
+        for category in categories or []:
+            if not self.liferay:
+                continue
+            status, data = self.liferay.request(
+                "GET",
+                "/o/headless-admin-taxonomy/v1.0/sites/L_CMS"
+                f"/taxonomy-categories/by-external-reference-code/{urllib.parse.quote(category)}",
+            )
+            if status != 200:
+                self.error(where, f"category '{category}' does not exist in the CMS")  # builder-only
+                continue
+            config.setdefault(str(data["taxonomyVocabularyId"]), []).append(str(data["id"]))
         tags = value.get("tags")
         if tags is not None:
             if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
