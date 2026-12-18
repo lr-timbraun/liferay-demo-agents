@@ -117,6 +117,8 @@ Add each new property to `ATTRIBUTES`. Attribute values are strings: convert num
 
 `src/i18n.js` holds the texts per language, keyed by `Liferay.ThemeDisplay.getLanguageId()` (`en_US`, `de_DE`, ...), with English as the fallback. Put every visible text from the spec there. Texts that differ per page come from properties instead, such as the template's `heading`.
 
+Names that Liferay stores per language come from headless APIs as `_i18n` maps, such as a picklist entry's `name_i18n` (headless-admin-list-type). Their keys are BCP 47 tags (`en-US`, `de-DE`, `zh-Hans-CN`), not language IDs: `languageId.replace('_', '-')` finds `de-DE` but misses `zh-Hans-CN` for `zh_CN`. Show them with the template's `localized(item.name_i18n, item.name)` from `src/i18n.js`: it matches `Liferay.ThemeDisplay.getBCP47LanguageId()`, then language and country, then the language alone, and falls back to `en-US` and then to the plain value.
+
 ## Styling
 
 - Prefix every rule with the element name (`acme-claim-tracker .card { ... }`) so nothing leaks into the page.
