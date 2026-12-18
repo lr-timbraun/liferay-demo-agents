@@ -380,7 +380,6 @@
     "'success' must be an object: {'message': ...}, {'page': ...}, {'url': ...} or {'embeddedMessage': ...}",
     "'tag' must be one of {}",
     "'tags' must be a list of tag names",
-    "'type' must be 'ContentPage', 'MasterPage' or 'DisplayPageTemplate'",
     "'width' must be 'Fixed' or 'Fluid'",
     "'{}' cannot fill the {} field '{}'; use one of {}",
     "'{}' is CMS content stored in a Space; add 'space' with the Space's external reference code",

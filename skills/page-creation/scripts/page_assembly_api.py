@@ -88,6 +88,18 @@ DECORATION_KEY = "portletSetupPortletDecoratorId"
 THEME_HEADER = "lfr-theme:regular:show-header"
 THEME_FOOTER = "lfr-theme:regular:show-footer"
 DECORATIONS = ["barebone", "borderless", "decorate"]
+# Utility page types of the Page Management API (2026.Q4.3)
+UTILITY_TYPES = (
+    "Login",
+    "CreateAccount",
+    "ForgotPassword",
+    "Error",
+    "ErrorCode404",
+    "ErrorCode500",
+    "ErrorCode503",
+    "CookiePolicy",
+    "TermsOfUse",
+)
 # Prefix of an object's widget; the code after '#' in the definition's className follows it
 OBJECT_WIDGET = "com_liferay_object_web_internal_object_definitions_portlet_ObjectDefinitionsPortlet"
 LINK_KEYS = {
@@ -1955,7 +1967,7 @@ class Assembler:
                         "[page-creation.global-css-js-master-only] belongs on the site's master page: set it once in the MasterPage layout file, and every "
                         "page that uses that master gets it",
                     )
-        if page_type in ("ContentPage", "DisplayPageTemplate") and not layout.get("masterPage"):
+        if page_type in ("ContentPage", "DisplayPageTemplate", "UtilityPage") and not layout.get("masterPage"):
             # Liferay's blank master has no header, footer or the site's global CSS and JS
             self.error(
                 "masterPage",
@@ -1975,8 +1987,16 @@ class Assembler:
                 )
         elif page_type == "MasterPage":
             allowed |= {"default"}
+        elif page_type == "UtilityPage":
+            allowed |= {"utilityType", "default", "masterPage", "friendlyUrl"}
+            if layout.get("utilityType") not in UTILITY_TYPES:
+                self.error(  # builder-only
+                    "utilityType", f"a UtilityPage needs 'utilityType', one of {list(UTILITY_TYPES)}"
+                )
         else:
-            self.error("layout", "'type' must be 'ContentPage', 'MasterPage' or 'DisplayPageTemplate'")
+            self.error(
+                "layout", "'type' must be 'ContentPage', 'MasterPage', 'DisplayPageTemplate' or 'UtilityPage'"
+            )  # builder-only
         self.check_keys("layout", layout, allowed)
         for key in ("themeHeader", "themeFooter"):
             if key in layout and not isinstance(layout[key], bool):
@@ -2070,6 +2090,22 @@ class Assembler:
                 "markedAsDefault": bool(layout.get("default", False)),
                 "pageSpecifications": specifications,
             }
+        if page_type == "UtilityPage":
+            # Verified on 2026.Q4.3: a POST with both specifications creates the page with this script's
+            # specification ERCs, published, and can mark it default; a PUT updates it.
+            body = {
+                "externalReferenceCode": page,
+                "name": plain_name,
+                "type": layout.get("utilityType"),
+                "markedAsDefault": bool(layout.get("default", False)),
+                "pageSpecifications": specifications,
+            }
+            if "friendlyUrl" in layout:
+                body["friendlyUrlPath_i18n"] = self.i18n("friendlyUrl", layout["friendlyUrl"])
+                for url in body["friendlyUrlPath_i18n"].values():
+                    if not url.startswith("/"):
+                        self.error("friendlyUrl", f"[page-creation.friendly-url-slash] '{url}' must start with '/'")
+            return body
         if page_type == "DisplayPageTemplate":
             if self.display_type is None:
                 return None
@@ -2158,6 +2194,40 @@ def specifications_for(page, elements, settings, languages):
     return [specification(page, f"{page}-draft"), specification(f"{page}-draft")]
 
 
+def send_utility_page(liferay, path, layout, body):
+    """Creates or updates a utility page (PUT by ERC) and marks it default when the layout says so. Returns
+    (status, response, ERC of its published specification when it is not the page's). Verified on 2026.Q4.3:
+    a PUT creates the page with this script's specification ERCs and marks it default. A page created elsewhere
+    (the page editor, a POST without specifications) has generated specification ERCs, and a PUT with others is
+    refused ('The published page specification's external reference code does not match'), so it reuses them."""
+    spec_erc = None
+    status, stored = liferay.request("GET", f"{path}/page-specifications")
+    if status == 200:
+        ercs = [s.get("externalReferenceCode", "") for s in stored.get("items") or []]
+        published = next((e for e in ercs if not e.endswith("-draft")), None)
+        if published and published != layout["page"]:
+            spec_erc = published
+            body = dict(body, pageSpecifications=rename_specifications(body["pageSpecifications"], published))
+    status, data = liferay.request("PUT", path, body)
+    if status in (200, 201) and layout.get("default") and not (data or {}).get("markedAsDefault"):
+        # Liferay marks a page default only once it is published: a PATCH after the PUT covers a page that was not
+        liferay.request("PATCH", path, {"markedAsDefault": True})
+    return status, data, spec_erc
+
+
+def rename_specifications(specifications, base):
+    """The published and draft specification with the ERCs '<base>' and '<base>-draft' (a page created outside
+    this script has generated ones, and Liferay refuses a PUT with others)."""
+    published, draft = json.loads(json.dumps(specifications))
+    published["externalReferenceCode"] = base
+    published["draftContentPageSpecificationExternalReferenceCode"] = f"{base}-draft"
+    draft["externalReferenceCode"] = f"{base}-draft"
+    for spec in (published, draft):
+        for experience in spec.get("pageExperiences") or []:
+            experience["externalReferenceCode"] = f"{spec['externalReferenceCode']}-default"
+    return [published, draft]
+
+
 # --------------------------------------------------------------------------------------------------
 # Verification
 # --------------------------------------------------------------------------------------------------
@@ -2208,13 +2278,22 @@ def theme_problems(where, layout, stored):
     return [] if kept == wanted else [f"{where} has theme settings {kept}, expected {wanted}"]
 
 
-def verify(liferay, path, layout, expected, widget_configs, global_bindings=None, site_id=None):
+def verify(liferay, path, layout, expected, widget_configs, global_bindings=None, site_id=None, spec_erc=None):
     status, data = liferay.request("GET", f"{path}?nestedFields=pageSpecifications")
     if status != 200:
         return [f"could not read the page back (HTTP {status})"]
     problems = []
+    if layout.get("type") == "UtilityPage":
+        if data.get("type") != layout.get("utilityType"):
+            problems.append(
+                f"the utility page has type {data.get('type')}, expected {layout.get('utilityType')}"
+            )  # builder-only
+        if layout.get("default") and not data.get("markedAsDefault"):
+            problems.append(
+                f"the utility page is not the site's default {layout.get('utilityType')} page"
+            )  # builder-only
     specs = {s.get("externalReferenceCode"): s for s in data.get("pageSpecifications") or []}
-    page = layout["page"]
+    page = spec_erc or layout["page"]
     for erc in (page, f"{page}-draft"):
         spec = specs.get(erc)
         if spec is None:
@@ -2484,15 +2563,21 @@ def main():
         sys.exit(1)
 
     page_type = layout.get("type", "ContentPage")
-    kind = {"MasterPage": "Master page", "DisplayPageTemplate": "Display page template"}.get(page_type, "Page")
+    kind = {
+        "MasterPage": "Master page",
+        "DisplayPageTemplate": "Display page template",
+        "UtilityPage": "Utility page",
+    }.get(page_type, "Page")
     if args.check:
         print(
             f"OK: {args.layout} is a valid {page_type} layout ({assembler.element_count} elements). References to Liferay were not checked."
         )
         return
-    endpoint = {"MasterPage": "master-pages", "DisplayPageTemplate": "display-page-templates"}.get(
-        page_type, "site-pages"
-    )
+    endpoint = {
+        "MasterPage": "master-pages",
+        "DisplayPageTemplate": "display-page-templates",
+        "UtilityPage": "utility-pages",
+    }.get(page_type, "site-pages")
     path = f"{API}/sites/{urllib.parse.quote(layout['site'])}/{endpoint}/{urllib.parse.quote(layout['page'])}"
     if args.dry_run:
         print(json.dumps(body, indent=2, ensure_ascii=False))
@@ -2516,7 +2601,11 @@ def main():
         status, current = liferay.request("GET", path)
         if status == 200 and isinstance((current.get("pageSettings") or {}).get("priority"), int):
             body["pageSettings"]["priority"] = current["pageSettings"]["priority"]
-    status, data = liferay.request("PUT", path, body)
+    spec_erc = None
+    if page_type == "UtilityPage":
+        status, data, spec_erc = send_utility_page(liferay, path, layout, body)
+    else:
+        status, data = liferay.request("PUT", path, body)
     if status not in (200, 201):
         detail = data.get("title") if isinstance(data, dict) else str(data)[:500]
         sys.exit(f"Error: Liferay rejected the page (HTTP {status}): {detail}")
@@ -2530,6 +2619,7 @@ def main():
         assembler.widget_configs,
         assembler.global_bindings,
         assembler.site["id"],
+        spec_erc,
     )
     if problems:
         # A first deploy sometimes reads back a specification still in Draft for a moment (P8): look again once
@@ -2542,6 +2632,7 @@ def main():
             assembler.widget_configs,
             assembler.global_bindings,
             assembler.site["id"],
+            spec_erc,
         )
     if problems:
         print(f"Error: {kind} '{layout['page']}' was sent but does not match the layout:")

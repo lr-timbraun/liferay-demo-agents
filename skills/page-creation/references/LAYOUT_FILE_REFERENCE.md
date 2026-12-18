@@ -8,14 +8,15 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 
 | Property | Required | Description |
 | --- | --- | --- |
-| `type` | no | `ContentPage` (default), `MasterPage` or `DisplayPageTemplate`. |
+| `type` | no | `ContentPage` (default), `MasterPage`, `DisplayPageTemplate` or `UtilityPage` (see [Utility pages](#utility-pages)). |
+| `utilityType` | utility pages | `Login`, `CreateAccount`, `ForgotPassword`, `Error`, `ErrorCode404`, `ErrorCode500`, `ErrorCode503`, `CookiePolicy` or `TermsOfUse`. |
 | `site` | yes | External reference code of the site (e.g. `L_GUEST`). |
 | `page` | yes | External reference code of the page: letters, digits, `-`, `_`. Deploying the same code again replaces the page's layout. | <!-- skill-rule page-creation.page-erc-format -->
 | `name` | yes | Page name. Text value (see [Text values](#text-values)). |
-| `friendlyUrl` | content pages | URL path starting with `/`. Text value, so it can differ per language. | <!-- skill-rule page-creation.friendly-url-slash -->
+| `friendlyUrl` | content pages (optional on utility pages) | URL path starting with `/`. Text value, so it can differ per language. | <!-- skill-rule page-creation.friendly-url-slash -->
 | `displays` | display page templates | ERC of the object or CMS content structure the template displays, or `L_COMMERCE_PRODUCT` for commerce products (see [Product display page templates](#product-display-page-templates)). Editables show the displayed item's fields with `{"field": ...}` (see [Mapped values](#mapped-values)). Items open at `/web/<site>/<separator>/<space friendly URL>/<item URL title>` for CMS content and `/web/<site>/<separator>/<entry URL title>` for objects (site- or company-scoped); the separator is each definition's own `friendlyURLSeparator` (e.g. `c_acmenews` for a custom structure or object `AcmeNews`, `cmsbasicwebcontent` for Basic Web Content), and the script prints the resulting pattern after deploying. Visitors need view permission on the item (Guest has none on CMS items by default), otherwise the URL returns 404. | <!-- skill-rule page-creation.display-page-view-permission -->
-| `default` | no | Display page templates: `true` makes this template the default for its content type, used whenever an item of that type is opened. Master pages: `true` makes it the site's default master, which new pages created in the page editor start with. Default `false`. |
-| `masterPage` | content pages and display page templates | Code of the site's master page. It must already be deployed; the script refuses the page otherwise. The script also refuses a page without it: Liferay's blank master has none of the site's header, footer, global CSS and JS. | <!-- skill-rule page-creation.master-page-required -->
+| `default` | no | Utility pages: `true` makes this page the site's page of its `utilityType` (its sign-in page, its 404 page). Display page templates: `true` makes this template the default for its content type, used whenever an item of that type is opened. Master pages: `true` makes it the site's default master, which new pages created in the page editor start with. Default `false`. |
+| `masterPage` | content pages, display page templates and utility pages | Code of the site's master page. It must already be deployed; the script refuses the page otherwise. The script also refuses a page without it: Liferay's blank master has none of the site's header, footer, global CSS and JS. | <!-- skill-rule page-creation.master-page-required -->
 | `styleBook` | no | Key of a Style Book in a design library connected to the site (the folder name in `liferay/stylebooks/`). A changed Style Book reaches the page without a redeploy. |
 | `globalCSS` | no | Master pages only: global CSS client extensions every page using this master loads, `["acme-global-css"]`, by id (see [Global CSS and JS](#global-css-and-js)). |
 | `globalJS` | no | Master pages only: global JS client extensions every page using this master loads, `["acme-global-js"]`, or `{"id": ..., "scriptLocation": ..., "loadType": ...}` per script (see [Global CSS and JS](#global-css-and-js)). |
@@ -39,6 +40,24 @@ The page's `permissions` change only grants on this page. A role can also see or
 - **Liferay's own roles**, such as the Design Library roles, which hold `UPDATE` on pages at company scope.
 
 Liferay lists these roles in the page's permissions with their actions, although no grant on the page exists. The script leaves them out when it writes the page's grants, so a later change of the role file still takes effect, and prints the roles that see every page when guests cannot see this one. When the layout file lists such a role with fewer actions than it holds, the read-back fails and names the role and its scope: change the role file or list the role with the actions it holds. Liferay keeps a role that loses all its actions on the page with an empty list; such a row grants nothing and the script ignores it.
+
+## Utility pages
+
+A utility page is a page Liferay shows in a special situation: the sign-in page (`Login`), account creation and password reset, error pages (`Error` for any error, `ErrorCode404`, `ErrorCode500`, `ErrorCode503`), and the cookie policy and terms of use. Build it like a content page, with `masterPage`, `styleBook` and `elements`, and set `utilityType` and `"default": true` to make it the site's page of that type:
+
+```json
+{
+  "type": "UtilityPage", "utilityType": "Login", "default": true,
+  "site": "ACME_SITE", "page": "acme-sign-in", "name": "Sign In", "friendlyUrl": "/sign-in",
+  "masterPage": "acme-master", "styleBook": "acme-style",
+  "elements": [
+    {"id": "title", "fragment": "BASIC_COMPONENT-heading", "editables": {"element-text": "Welcome back"}},
+    {"id": "login", "widget": "com_liferay_login_web_portlet_LoginPortlet", "decoration": "barebone"}
+  ]
+}
+```
+
+A sign-in page needs the Sign In widget (`com_liferay_login_web_portlet_LoginPortlet`); visitors who open a page they may not see are sent there. `name` is one plain string and is also the browser title. Without `friendlyUrl`, Liferay derives the URL from the name. The script creates or updates the page by its code, also one first created in the page editor, marks it default and reads it back. `permissions` and `checkAs` do not apply.
 
 ## Global CSS and JS
 
