@@ -24,7 +24,9 @@ python <skill_dir>/scripts/browse.py /web/acme/claims --as anna.berger@acme-indu
 python <skill_dir>/scripts/browse.py / --as admin --do '{"menu": ["Control Panel", "Roles"]}'
 ```
 
-`--as` takes a persona's email address, `admin` or `guest` (the default). When an action fails, the script says which target it did not find and still prints the outline, so you see what the page offers instead. Exit code 0 when every action ran and every expectation held.
+`--as` takes a persona's email address, `admin` or `guest` (the default). When an action fails, the script says which target it did not find and still prints the outline, so you see what the page offers instead. Exit code 0 when every action ran and every expectation held. `--in <css>` outlines only the part a CSS selector matches (such as `#main-content`), not a role from the outline: `--in main` matches nothing on a Liferay page.
+
+In Git Bash on Windows, `export MSYS_NO_PATHCONV=1` first, or pass a full URL: Git Bash rewrites an argument that starts with `/` into a path under its install folder. The scripts recover the page path and print a note.
 
 ## 2. Check a Page
 `check_page.py <url> --as <user>` runs the visual and UX checks (one H1, no repeated heading, WCAG AA contrast, equal card heights, gaps, alignment) and reports the page's errors (error messages, failed API calls, script errors, refused OAuth2 tokens). Its screenshot outlines every element found. `--allow h1,contrast` skips checks for a deviation the User accepted.

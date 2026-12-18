@@ -102,8 +102,21 @@ def main():
             print(f"Screenshot: {session.screenshot(shot, full_page=args.full_page)}")
             if not args.no_outline:
                 if args.within:
-                    print(f"URL: {session.page.url}\n## {args.within}")
-                    print(session.page.locator(args.within).first.aria_snapshot())
+                    part = session.page.locator(args.within)
+                    try:
+                        matches = part.count()
+                    except Exception:  # Playwright's Error for a selector it can't parse: same message as no match
+                        matches = 0
+                    if matches:
+                        print(f"URL: {session.page.url}\n## {args.within}")
+                        print(part.first.aria_snapshot())
+                    else:
+                        # The outline prints ARIA roles (- main:), but --in takes CSS: Liferay's main region is no <main>
+                        print(
+                            f"FAILED: --in '{args.within}' matches nothing on {session.page.url} "
+                            "(--in takes a CSS selector such as '#main-content', not a role from the outline)"
+                        )
+                        failed = True
                 else:
                     print(session.outline(full=args.full_outline, urls=args.urls))
             session.close()
