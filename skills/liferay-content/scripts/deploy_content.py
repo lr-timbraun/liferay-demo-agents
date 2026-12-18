@@ -61,6 +61,10 @@ FIELD_TYPES = {
     "decimal": ("Decimal", "Double"),
 }
 TRANSLATABLE = {"text", "longText", "richText"}
+# Fields a Collection can filter or sort by (collection-creation skill), once they are indexed. Text and boolean fields
+# are always indexed (search, Collection Display filters); other fields only with "searchable": true, so the index
+# holds only what a Collection uses.
+SEARCHABLE = {"text", "longText", "richText", "date", "dateTime", "boolean", "integer", "decimal"}
 IMAGE_SETTINGS = {
     "acceptedFileExtensions": "jpeg, jpg, png, webp, gif, svg",
     "maximumFileSize": 20,
@@ -179,8 +183,13 @@ def validate(data, base_dir):
             problems.add(where, "must be an object")
             continue
         for key in field:
-            if key not in {"name", "label", "type", "required", "translated"}:
+            if key not in {"name", "label", "type", "required", "translated", "searchable"}:
                 problems.add(where, f"unknown property '{key}'")
+        if "searchable" in field and field.get("type") not in SEARCHABLE:
+            problems.add(
+                f"{where}.searchable",
+                f"[liferay-content.searchable-fields] only {sorted(SEARCHABLE)} fields can filter or sort a Collection",
+            )
         name = field.get("name")
         if not isinstance(name, str) or not FIELD_NAME.match(name) or name in RESERVED_FIELDS:
             problems.add(
@@ -300,6 +309,11 @@ def validate(data, base_dir):
     return problems
 
 
+def indexed(field):
+    """Whether Liferay indexes a field: text and boolean fields always, others when the file marks them searchable."""
+    return field["type"] in TRANSLATABLE or field["type"] == "boolean" or bool(field.get("searchable"))
+
+
 def plan_field_updates(erc, fields, stored_fields, approved):
     """Compares the file's fields with the stored ones. Returns (problems, updates): problems stop the deploy
     before anything is written; updates are {field id: changes} to PATCH. Liferay lets a field of a published
@@ -327,9 +341,9 @@ def plan_field_updates(erc, fields, stored_fields, approved):
                 )
             else:
                 changes["required"] = required
-        if field["type"] == "boolean" and not stored.get("indexed"):
-            # Collection displays can filter only by indexed boolean fields; the items are re-saved (and
-            # reindexed) after the structure
+        if indexed(field) and not stored.get("indexed"):
+            # Collection Displays filter by indexed boolean fields, and Collections filter and sort by indexed
+            # fields only; the items are re-saved (and so reindexed) after the structure
             changes["indexed"] = True
         if changes:
             updates[stored["id"]] = (field["name"], changes)
@@ -387,7 +401,7 @@ class Deployer:
             "DBType": db_type,
             "required": bool(field.get("required")),
             "localized": bool(field.get("translated")),
-            "indexed": field["type"] in TRANSLATABLE or field["type"] == "boolean",
+            "indexed": indexed(field),
             "indexedAsKeyword": False,
         }
         if field["type"] == "image":
