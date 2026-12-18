@@ -17,16 +17,15 @@ from lda.rest import error_text, quote
 ROLES = "/o/headless-admin-user/v1.0/roles"
 GUEST = "L_GUEST"
 GUEST_NAME = "Guest"
+USER_NAME = "User"
 COMPANY_SCOPE = 1
 GROUP_SCOPE = 2
 DEFAULT_PERMISSIONS = "/o/cms/default-permissions"
 SPACE_CLASS = "com.liferay.depot.model.DepotEntry"
 
 
-def space_is_public(liferay, space_erc):
-    """Whether the Space's CMS default permissions give Guest VIEW on new contents (L_CONTENTS). Only the site file
-    sets that (spaces[].guestView, #325); then every item of the Space is meant for guests, and a content file must
-    not take guest access away from one structure."""
+def space_defaults(liferay, space_erc):
+    """The Space's CMS default permissions (parsed), or None when Liferay has none for it (no such Space)."""
     path = f"{DEFAULT_PERMISSIONS}?pageSize=20&filter=" + quote(f"classExternalReferenceCode eq '{space_erc}'")
     status, data = liferay.get(path)
     if status != 200:
@@ -34,11 +33,26 @@ def space_is_public(liferay, space_erc):
     for entry in data.get("items") or []:
         if entry.get("className") == SPACE_CLASS and entry.get("classExternalReferenceCode") == space_erc:
             try:
-                defaults = json.loads(entry.get("defaultPermissions") or "{}")
+                return json.loads(entry.get("defaultPermissions") or "{}")
             except ValueError:
-                return False
-            return "VIEW" in ((defaults.get("L_CONTENTS") or {}).get(GUEST_NAME) or [])
-    return False
+                return {}
+    return None
+
+
+def space_is_public(liferay, space_erc):
+    """Whether the Space's CMS default permissions give Guest VIEW on new contents (L_CONTENTS). Only the site file
+    sets that (spaces[].guestView, #325); then every item of the Space is meant for guests, and a content file must
+    not take guest access away from one structure."""
+    defaults = space_defaults(liferay, space_erc) or {}
+    return "VIEW" in ((defaults.get("L_CONTENTS") or {}).get(GUEST_NAME) or [])
+
+
+def space_is_closed(liferay, space_erc):
+    """Whether the Space is closed to signed-in users without a role: its CMS default permissions give the User role
+    no VIEW on new contents. Only the site file sets that (spaces[].signedInView false, #447). Liferay gives signed-in
+    users every Guest permission, so a Guest grant on a structure would open the closed Space's items to all of them."""
+    defaults = space_defaults(liferay, space_erc)
+    return defaults is not None and "VIEW" not in ((defaults.get("L_CONTENTS") or {}).get(USER_NAME) or [])
 
 
 def plan(guest_view, held, managed, space_public):

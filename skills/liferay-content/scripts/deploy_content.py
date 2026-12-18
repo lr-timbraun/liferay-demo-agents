@@ -864,6 +864,13 @@ def main():
         )
         return
     deployer = Deployer(Liferay(), data, path.parent)
+    if data.get("guestView") is True and guest.space_is_closed(deployer.liferay, data["space"]):
+        sys.exit(
+            f"Error: [liferay-content.no-guest-view-in-closed-space] space '{data['space']}' is closed to signed-in "
+            "users without a role (signedInView false in its site file), and Liferay gives signed-in users every Guest "
+            "permission: guestView true would show this structure's items to all of them. Remove guestView, or open "
+            "the Space in its site file."
+        )
     deployer.deploy_structure()
     deployer.deploy_items()
     deployer.deploy_guest_rule()

@@ -40,6 +40,12 @@ FILE_TYPES = "L_CMS_FILE_TYPES"
 # What the CMS's own "Edit Default Permissions" screen of a Space writes when Guest gets View in its three tabs
 # (and Download File for files), checked on 2026.Q4.3. Liferay copies these onto every item created in the Space.
 GUEST_DEFAULTS = {"OBJECT_ENTRY_FOLDERS": ["VIEW"], "L_CONTENTS": ["VIEW"], "L_FILES": ["VIEW", "DOWNLOAD_FILE"]}
+# signedInView: Liferay gives its User role (every signed-in user) these defaults in each new Space, checked on
+# 2026.Q4.3, and copies them onto every item created there: without a role or membership, any signed-in user views
+# all of a Space's items. signedInView false takes User out of the defaults and off the items already in the Space,
+# so only roles (role files, Space scope) and Space membership decide who sees its content; true writes them back.
+USER_NAME = "User"
+USER_DEFAULTS = {"OBJECT_ENTRY_FOLDERS": ["VIEW", "SUBSCRIBE"], "L_CONTENTS": ["VIEW"], "L_FILES": ["VIEW"]}
 
 
 class Problems(list):
@@ -174,7 +180,7 @@ def validate(data):
             continue
         allowed = {"erc", "create", "name", "description", "connectedSites"}
         if not library:
-            allowed |= {"friendlyUrl", "defaultLanguage", "languages", "guestView"}
+            allowed |= {"friendlyUrl", "defaultLanguage", "languages", "guestView", "signedInView"}
         unknown_keys(space, allowed, where, problems)
         check_erc(space.get("erc"), f"{where}.erc", problems)
         create = space.get("create", True)
@@ -188,6 +194,22 @@ def validate(data):
                 problems.add(
                     f"{where}.guestView",
                     "[space-site-management.guest-view-creator-only] belongs in the site file that creates the Space ('create' is false here)",
+                )
+        signed_in_view = space.get("signedInView") if not library else None
+        if signed_in_view is not None:
+            if not isinstance(signed_in_view, bool):
+                problems.add(f"{where}.signedInView", "must be true or false")  # builder-only
+            elif create is False:
+                problems.add(
+                    f"{where}.signedInView",
+                    "[space-site-management.signed-in-view-creator-only] belongs in the site file that creates the Space ('create' is false here)",
+                )
+            elif signed_in_view is False and guest_view is True:
+                problems.add(
+                    f"{where}.signedInView",
+                    "[space-site-management.closed-space-not-public] false closes the Space to signed-in users without "
+                    "a role, but guestView true makes it public, and Liferay gives signed-in users every Guest "
+                    "permission: choose one",
                 )
         body = None
         if create and library:
@@ -248,6 +270,7 @@ def validate(data):
                 "body": body,
                 "connected": connected,
                 "guestView": guest_view,
+                "signedInView": signed_in_view,
                 "type": kind,
                 "label": "design library" if library else "space",
             }
@@ -302,13 +325,14 @@ def set_virtual_host(liferay, site, host):
     )
 
 
-def merge_guest_defaults(defaults, role_name, guest_view):
-    """The Space's default permissions (the parsed JSON of a CMSDefaultPermission) with the Guest role added
-    (guest_view true) or taken out (false). Every other role's entries stay exactly as they are; Guest actions that
-    someone added in the CMS stay too. Returns a new dict; the input is not changed."""
+def merge_role_defaults(defaults, role_name, wanted, on):
+    """The Space's default permissions (the parsed JSON of a CMSDefaultPermission) with one role given the actions
+    in wanted (section -> actions; on true) or taken out of every section (false). Every other role's entries stay
+    exactly as they are; actions of the role that someone added in the CMS stay too. Returns a new dict; the input is
+    not changed."""
     merged = {section: dict(roles or {}) for section, roles in (defaults or {}).items()}
-    if guest_view:
-        for section, actions in GUEST_DEFAULTS.items():
+    if on:
+        for section, actions in wanted.items():
             roles = merged.setdefault(section, {})
             current = list(roles.get(role_name) or [])
             roles[role_name] = current + [a for a in actions if a not in current]
@@ -316,6 +340,22 @@ def merge_guest_defaults(defaults, role_name, guest_view):
         for roles in merged.values():
             roles.pop(role_name, None)
     return merged
+
+
+def role_defaults_match(defaults, role_name, wanted, on):
+    """Whether the Space's defaults hold what merge_role_defaults(..., on) writes."""
+    if on:
+        return all(
+            set(actions) <= set(((defaults or {}).get(section) or {}).get(role_name) or [])
+            for section, actions in wanted.items()
+        )
+    return not any(role_name in (roles or {}) for roles in (defaults or {}).values())
+
+
+def merge_guest_defaults(defaults, role_name, guest_view):
+    """The Space's default permissions with the Guest role added as the CMS screen does (guest_view true) or taken
+    out (false)."""
+    return merge_role_defaults(defaults, role_name, GUEST_DEFAULTS, guest_view)
 
 
 def space_is_public(defaults, role_name):
@@ -326,12 +366,31 @@ def space_is_public(defaults, role_name):
 
 def guest_defaults_match(defaults, role_name, guest_view):
     """Whether the Space's defaults hold what guest_view asks for."""
-    if guest_view:
-        return all(
-            set(actions) <= set(((defaults or {}).get(section) or {}).get(role_name) or [])
-            for section, actions in GUEST_DEFAULTS.items()
-        )
-    return not any(role_name in (roles or {}) for roles in (defaults or {}).values())
+    return role_defaults_match(defaults, role_name, GUEST_DEFAULTS, guest_view)
+
+
+def item_permissions_with_user(permissions, signed_in_view):
+    """An item's permissions (its /permissions items: roleName, actionIds) changed for signedInView: true gives the
+    User role VIEW, false takes the User role off. Returns the full list to PUT (Liferay replaces the item's
+    permissions with it), or None when nothing changes."""
+    current = [{"roleName": p["roleName"], "actionIds": list(p.get("actionIds") or [])} for p in permissions or []]
+    user = next((p for p in current if p["roleName"] == USER_NAME), None)
+    if signed_in_view:
+        if user and "VIEW" in user["actionIds"]:
+            return None
+        if user:
+            user["actionIds"].append("VIEW")
+        else:
+            current.append({"roleName": USER_NAME, "actionIds": ["VIEW"]})
+        return current
+    if user is None:
+        return None
+    return [p for p in current if p["roleName"] != USER_NAME]
+
+
+def user_views(permissions):
+    """Whether an item's permissions give the User role VIEW."""
+    return any(p.get("roleName") == USER_NAME and "VIEW" in (p.get("actionIds") or []) for p in permissions or [])
 
 
 def structure_actions(definition):
@@ -386,7 +445,8 @@ def cms_structures(liferay):
     while True:
         status, data = liferay.get(
             f"{OBJECT_DEFINITIONS}?pageSize=200&page={page}"
-            "&fields=externalReferenceCode,className,scope,objectFolderExternalReferenceCode,objectFields.name"
+            "&fields=externalReferenceCode,className,scope,restContextPath,objectFolderExternalReferenceCode,"
+            "objectFields.name"
         )
         if status != 200:
             sys.exit(f"Error: cannot list the object definitions (HTTP {status}): {error_text(data)}")
@@ -461,7 +521,7 @@ def set_guest_view(liferay, erc, guest_view, company_id, guest, definitions):
             "PATCH", f"{DEFAULT_PERMISSIONS}/{entry['id']}", {"defaultPermissions": json.dumps(merged)}
         )
         if status != 200:
-            sys.exit(
+            sys.exit(  # builder-only
                 f"Error: Liferay rejected the default permissions of space '{erc}' (HTTP {status}): {error_text(result)}"
             )
         print(f"Space '{erc}': Guest {'added to' if guest_view else 'removed from'} the default permissions.")
@@ -482,6 +542,96 @@ def check_guest_view(liferay, erc, guest_view, group_id, guest, definitions):
         problems.append(f"space '{erc}': the default permissions {'lack' if guest_view else 'still list'} Guest")
     if space_is_public(defaults, guest["name"]) != guest_view:
         problems.append(f"space '{erc}' is {'not ' if guest_view else ''}public by its default permissions")
+    return problems
+
+
+def space_items(liferay, erc, definitions):
+    """(path of the item, label) for every item of every CMS structure in the Space, drafts included."""
+    items = []
+    for definition in definitions:
+        rest = definition.get("restContextPath")
+        if not rest:
+            continue
+        page = 1
+        while True:
+            status, data = liferay.get(
+                f"{rest}/scopes/{quote(erc)}?pageSize=200&page={page}&fields=id,externalReferenceCode"
+            )
+            if status != 200:
+                sys.exit(  # builder-only
+                    f"Error: cannot list the items of {definition.get('externalReferenceCode')} in space '{erc}' "
+                    f"(HTTP {status}): {error_text(data)}"
+                )
+            items += [
+                (
+                    f"{rest}/{item['id']}",
+                    f"{definition.get('externalReferenceCode')} {item.get('externalReferenceCode')}",
+                )
+                for item in data.get("items") or []
+            ]
+            if page >= (data.get("lastPage") or 1):
+                break
+            page += 1
+    return items
+
+
+def item_permissions(liferay, path, erc):
+    status, data = liferay.get(f"{path}/permissions")
+    if status != 200:
+        sys.exit(f"Error: cannot read the permissions of item {path} in space '{erc}' (HTTP {status}).")  # builder-only
+    return data.get("items") or []
+
+
+def set_signed_in_view(liferay, erc, signed_in_view, definitions):
+    """Opens a Space to every signed-in user (true, Liferay's default) or closes it to those without a role or
+    membership (false): the User role in the Space's default permissions and on each item already in it. Prints what
+    it changed."""
+    entry, defaults = space_defaults(liferay, erc)
+    merged = merge_role_defaults(defaults, USER_NAME, USER_DEFAULTS, signed_in_view)
+    if merged != defaults:
+        status, result = liferay.request(
+            "PATCH", f"{DEFAULT_PERMISSIONS}/{entry['id']}", {"defaultPermissions": json.dumps(merged)}
+        )
+        if status != 200:
+            sys.exit(
+                f"Error: Liferay rejected the default permissions of space '{erc}' (HTTP {status}): {error_text(result)}"
+            )
+        print(f"Space '{erc}': User {'added to' if signed_in_view else 'removed from'} the default permissions.")
+    # Liferay copied the old defaults onto the items made before: each carries its own User grant.
+    changed = 0
+    for path, label in space_items(liferay, erc, definitions):
+        update = item_permissions_with_user(item_permissions(liferay, path, erc), signed_in_view)
+        if update is None:
+            continue
+        status, result = liferay.request("PUT", f"{path}/permissions", update)
+        if status != 200:
+            sys.exit(  # builder-only
+                f"Error: could not {'give' if signed_in_view else 'take'} User VIEW {'to' if signed_in_view else 'from'} "
+                f"item {label} in space '{erc}' (HTTP {status}): {error_text(result)}"
+            )
+        changed += 1
+    if changed:
+        print(f"Space '{erc}': User VIEW {'given to' if signed_in_view else 'taken from'} {changed} existing item(s).")
+
+
+def check_signed_in_view(liferay, erc, signed_in_view, definitions):
+    """Reads the Space's User defaults and the User grant of each of its items back; returns the problems."""
+    problems = []
+    _, defaults = space_defaults(liferay, erc)
+    if not role_defaults_match(defaults, USER_NAME, USER_DEFAULTS, signed_in_view):
+        problems.append(
+            f"space '{erc}': the default permissions {'lack' if signed_in_view else 'still list'} User"
+        )  # builder-only
+    wrong = [
+        label
+        for path, label in space_items(liferay, erc, definitions)
+        if user_views(item_permissions(liferay, path, erc)) != signed_in_view
+    ]
+    if wrong:
+        problems.append(  # builder-only
+            f"space '{erc}': {len(wrong)} item(s) {'lack' if signed_in_view else 'still give'} User VIEW "
+            f"({', '.join(wrong[:5])}{', ...' if len(wrong) > 5 else ''})"
+        )
     return problems
 
 
@@ -513,9 +663,10 @@ def deploy(liferay, site_body, spaces):
                 )
             print(f"{label.capitalize()} '{erc}' connected to site '{site_erc}'.")
     guest_spaces = [space for space in spaces if space.get("guestView") is not None]
+    user_spaces = [space for space in spaces if space.get("signedInView") is not None]
+    definitions = cms_structures(liferay) if guest_spaces or user_spaces else []
     if guest_spaces:
         company_id = company_id_of(liferay)
-        definitions = cms_structures(liferay)
         status, guest = liferay.get(f"{ROLES}/by-external-reference-code/{GUEST}")
         if status != 200:
             sys.exit(f"Error: the Guest role cannot be read (HTTP {status}).")
@@ -523,6 +674,8 @@ def deploy(liferay, site_body, spaces):
             s["erc"]: set_guest_view(liferay, s["erc"], s["guestView"], company_id, guest, definitions)
             for s in guest_spaces
         }
+    for space in user_spaces:
+        set_signed_in_view(liferay, space["erc"], space["signedInView"], definitions)
 
     # Verify: read everything back.
     status, site = liferay.get(f"{SITES}/{quote(site_body['externalReferenceCode'])}")
@@ -579,6 +732,8 @@ def deploy(liferay, site_body, spaces):
             for space in guest_spaces:
                 erc = space["erc"]
                 problems += check_guest_view(liferay, erc, space["guestView"], groups[erc], guest, definitions)
+    for space in user_spaces:
+        problems += check_signed_in_view(liferay, space["erc"], space["signedInView"], definitions)
     return problems
 
 

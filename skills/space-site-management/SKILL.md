@@ -22,7 +22,7 @@ Never create sites, Spaces or menus with hand-written API calls: the script hand
 
 ## Workflow
 
-1. **Write the site file** from the Site & Space specification: every name, ERC, friendly URL and language as the spec states.
+1. **Write the site file** from the Site & Space specification: every name, ERC, friendly URL and language as the spec states. A Space's Public setting becomes `guestView`, its Signed-in Users `roles only` becomes `signedInView: false` (references/SITE_FILE_REFERENCE.md).
 2. **Validate offline:**
    ```
    python <skill_dir>/scripts/deploy_site.py liferay/sites/<site-slug>/site.json --check

@@ -30,6 +30,7 @@ One entry per Space the site uses.
 | `defaultLanguage`, `languages` | created Spaces | The Space's content languages. |
 | `connectedSites` | no | `[{"site": "<site ERC>", "searchable": true}]`: the sites whose pages show the Space's content. Default: only this file's site, searchable. A site's pages can only show items from Spaces connected to it. |
 | `guestView` | no | `true`: the whole Space is public, including content created later (see below). `false`: takes that away again. Leave it out to change nothing. Only in the file that creates the Space. | <!-- skill-rule space-site-management.guest-view-creator-only -->
+| `signedInView` | no | `false`: the Space is closed to signed-in users without a role: only Space members and roles with the Space's scope see its content (see below). `true`: every signed-in user sees it again (Liferay's default). Leave it out to change nothing. Only in the file that creates the Space, and never `false` with `guestView: true`. | <!-- skill-rule space-site-management.signed-in-view-creator-only --> <!-- skill-rule space-site-management.closed-space-not-public -->
 
 Space members and roles are not part of the site file: they are set in the users file, after the users exist. <!-- skill-rule space-site-management.space-members-in-users-file -->
 
@@ -50,9 +51,23 @@ Good to know:
 - For a guest, an image field's `link.href` stays empty; use the image's `fileURL`, which opens.
 - Guests still can't list a Space's items through `/o/c/<plural>/scopes/<Space ERC>` (Liferay answers 403); public pages show lists with a Collection Display.
 
+### `signedInView`: a Space only some signed-in users see
+
+Liferay gives its User role, which every signed-in user holds, `VIEW` in the default permissions of each new Space (folders also `SUBSCRIBE`), and copies the defaults onto every item created in the Space. So without any role or membership, every signed-in user views all of a Space's items, drafts included. Use `signedInView: false` for a Space whose content only some personas may see: an internal newsroom, drafts under review, partner documents. The script then: <!-- skill-rule space-site-management.closed-space-roles-decide -->
+
+1. takes User out of the Space's default permissions (folders, contents and files), so items created later, by a script or an editor, carry no User grant;
+2. takes User off every item already in the Space (each CMS structure's items, drafts included): Liferay copied the old defaults onto them;
+3. reads both back and fails on a mismatch.
+
+Who sees the Space's content is then decided by role files (permissions with the Space's scope, or company scope) and Space membership (users file; Space members hold `VIEW` through the Space's own roles). Images and files of the Space's items follow their item. Deploy the site file before the content files, so no item is created before the Space is closed.
+
+`signedInView: true` writes Liferay's User defaults back and gives every item in the Space User `VIEW` again. Folders that already exist keep their User grant either way; they show only their names.
+
+Liferay gives signed-in users every permission of the Guest role, so a Guest grant opens a closed Space's content to all of them: `guestView: true` and `signedInView: false` on the same Space are refused, and a content file refuses its own `guestView: true` in a closed Space.
+
 ### Space default permissions and roles
 
-The site file never adds demo roles to a Space's default permissions. Liferay turns default permissions into grants on each single item when it is created: no file owns these grants, they don't change when the role changes, and they can't be taken away in one place. A role's access to a Space's content comes from its role file, as permissions with the Space's scope (or company scope), which Liferay checks when an item is read and which cover items created later. <!-- skill-rule space-site-management.no-role-default-permissions -->
+The site file never adds demo roles to a Space's default permissions (it only adds or removes Liferay's Guest and User roles, through `guestView` and `signedInView`). Liferay turns default permissions into grants on each single item when it is created: no file owns these grants, they don't change when the role changes, and they can't be taken away in one place. A role's access to a Space's content comes from its role file, as permissions with the Space's scope (or company scope), which Liferay checks when an item is read and which cover items created later. <!-- skill-rule space-site-management.no-role-default-permissions -->
 
 ## `designLibraries`
 
@@ -67,6 +82,6 @@ One entry per design library the site uses. A design library holds the custom fr
 
 ## Behavior
 
-- Running the same file again updates the site and its Spaces in place; nothing is duplicated. With `guestView`, a second run grants nothing and leaves the default permissions as they are.
+- Running the same file again updates the site and its Spaces in place; nothing is duplicated. With `guestView` or `signedInView`, a second run grants nothing and leaves the default permissions as they are; with `signedInView: false` it takes User off items that were created in the meantime with an older default.
 - A Space's type is always `Space`; a design library's is `DesignLibrary`. <!-- skill-rule space-site-management.space-type -->
 - Success ends with `deployed and verified` and the site URL. Any other outcome is a failure: report the script's message.
