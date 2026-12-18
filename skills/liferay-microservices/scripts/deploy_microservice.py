@@ -191,6 +191,19 @@ def docker(*args):
     ).stdout.strip()
 
 
+def container_log(service, lines):
+    """The container's last log lines. `docker logs` writes the container's stderr (Python tracebacks, uvicorn's
+    messages) to its own stderr, so both streams are read."""
+    return subprocess.run(
+        ["docker", "logs", "--tail", str(lines), service],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    ).stdout.strip()
+
+
 def local_certificate_authority():
     """The public certificate of the local mkcert CA that signs LDM's https certificates (never the key)."""
     try:
@@ -241,15 +254,13 @@ def ensure_healthy(service, after=""):
     if health in ("exited", "dead"):
         print(
             f"Container {service} has stopped ({health}){after}; restarting it once, since Liferay may have rewritten "
-            f"its routes while it started. Its log before the restart:\n{docker('logs', '--tail', '20', service)}"
+            f"its routes while it started. Its log before the restart:\n{container_log(service, 20)}"
         )
         docker("restart", service)
         health = wait_healthy(service)
     if health != "healthy":
         # builder-only: the container's state, not a spec choice
-        fail(
-            f"container {service} is '{health or 'missing'}'{after}. Its log:\n{docker('logs', '--tail', '40', service)}"
-        )
+        fail(f"container {service} is '{health or 'missing'}'{after}. Its log:\n{container_log(service, 40)}")
 
 
 def repair_routes(workspace):

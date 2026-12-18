@@ -40,10 +40,15 @@ def fake_container(script, monkeypatch, before, after_restart=None):
         commands.append(args[0])
         if args[0] == "restart" and after_restart:
             healths[:] = list(after_restart)
-        return "FileNotFoundError: /etc/liferay/lxc/routes/x" if args[0] == "logs" else ""
+        return ""
+
+    def container_log(service, lines):
+        commands.append("logs")
+        return "FileNotFoundError: /etc/liferay/lxc/routes/x"
 
     monkeypatch.setattr(script, "container_health", container_health)
     monkeypatch.setattr(script, "docker", docker)
+    monkeypatch.setattr(script, "container_log", container_log)
     return commands
 
 
@@ -51,6 +56,21 @@ def test_a_healthy_container_is_not_restarted(script, monkeypatch):
     commands = fake_container(script, monkeypatch, ["starting", "starting", "healthy"])
     script.ensure_healthy(SERVICE)
     assert commands == []
+
+
+def test_the_log_includes_the_containers_stderr(script, monkeypatch):
+    """`docker logs` replays the container's stderr, where Python writes its tracebacks, on its own stderr."""
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append((command, kwargs))
+        return type("Result", (), {"stdout": "Traceback ...\nFileNotFoundError: x\n"})()
+
+    monkeypatch.setattr(script.subprocess, "run", run)
+    assert script.container_log(SERVICE, 40).endswith("FileNotFoundError: x")
+    command, kwargs = calls[0]
+    assert command == ["docker", "logs", "--tail", "40", SERVICE]
+    assert kwargs["stderr"] is script.subprocess.STDOUT
 
 
 def test_a_container_that_exited_is_restarted_once(script, monkeypatch, capsys):
