@@ -26,7 +26,7 @@ Without the artifact tools, tell the User where the page file is.
 
 ## Who Carries Out a Change File
 A change file (**Amending a Built Component** in `ORCHESTRATOR.md`) goes to one of two sub-agents, and the delegation is exactly `CHANGE <path of the change file>` either way:
-- **Resume the sub-agent that built the component** with SendMessage only when its report arrived just now: in this turn or the one before, with nothing else in between. Its prompt cache is still warm then, and it still has its skill, spec and files in context.
+- **Resume the sub-agent that built or last changed the component** with SendMessage (the `agentId` its report ends with) when its report arrived in this turn or the one before, for example when the User asks for a change in the message right after that report. Recording the project state and your reply to the User do not count against this; a turn with other delegations does. Its prompt cache is still warm then, and it still has its skill, spec and files in context.
 - **Otherwise start a new sub-agent of the same type.** After a pause, resuming costs more than a new agent: the old agent writes its whole context into the cache again (in one project a resume after a pause over five minutes cost $0.49 to $2.57, a new agent with a change file about $0.31). A second round on the same problem (`Attempt:` 2 or more) always goes to a new sub-agent.
 
 ## Compaction (Hooks)
