@@ -124,7 +124,7 @@ The scaffolding writes the orchestrator instructions into the project root: `ORC
 
 The scaffolding also sets the feature flags LDA needs in the project's own `files/portal-ext.properties` and enables automatic fragment propagation, so you don't need to add flags to LDM's `common` folder; the project's settings take precedence over it. After Liferay has booted, and on every `/lda:resume`, a read-only preflight confirms that every flag, setting and API is active and names the fix (usually a restart) when one is not.
 
-Planning and building run in separate sessions. Once all specs are written, the orchestrator records the project state (phase, next action, handoff notes) at the top of `liferay/specs/IMPLEMENTATION_PLAN.md` and asks you to start a new session and run `/lda:resume`. Resume reads it, says what it will continue with, and starts the build after you confirm.
+At the end of every phase, the orchestrator records the project state (phase, next action, handoff notes) at the top of `liferay/specs/IMPLEMENTATION_PLAN.md`. In Claude Code, the whole project runs in one session: before the specs are written the orchestrator asks you to type `/compact`, and the plugin's hooks keep what the next phase needs (see *Context size* below); each later phase starts in the same session with its entry steps (the preflight before the build; the preflight and the scene test check before testing) and your confirmation of the next action. In Gemini CLI, each phase after planning starts in a new session with `/lda:resume`. You need `/lda:resume` in Claude Code too when you come back after a break or after updating LDA: the plugin notices at the start of a session that the workspace's files come from another LDA version and asks you to run it. Resume refreshes the files, checks the instance, reads the state and continues after you confirm.
 
 ### 3. Continuing your work (Experimental)
 > ⚠️ **EXPERIMENTAL:** This feature is currently experimental and in active development.
@@ -206,7 +206,8 @@ Driven by the `demo-planning` and `spec-creation` skills:
 3.  **Co-Creates the Storyboard (`liferay/specs/DEMO_PLAN.md`):** A click-by-click presenter storyboard with talking points, expected outcomes, and screenshot checkpoints. You iterate on it together until you approve it, after which it is locked.
     Once it is locked, a presenter page (`liferay/specs/DEMO_STORYBOARD.html`) is built from it: one card per step, copy buttons for every input, the current step remembered. In Claude Code it is also published as a private Claude artifact (without passwords) that you can share with colleagues. It is rebuilt after testing with wait times and accepted deviations.
 4.  **Builds the Implementation Plan (`liferay/specs/IMPLEMENTATION_PLAN.md`):** Autonomously converts the approved storyboard into a dependency-ordered task list.
-5.  **Writes Technical Specs (`liferay/specs/`):** One specification per component for the sub-agents, after checking `REUSABLE_ASSETS.md` for existing components that can be reused.
+5.  **Writes the Decisions Brief (`liferay/specs/DECISIONS.md`):** Everything you decided in the conversation that the storyboard and the plan don't hold (architecture, naming, brand, personas, your preferences and what to avoid). You confirm it; every spec takes its decisions from it.
+6.  **Writes Technical Specs (`liferay/specs/`):** One specification per component for the sub-agents, after checking `REUSABLE_ASSETS.md` for existing components that can be reused.
 
 ### Phase 2: Implementation (Delegation & Deployment)
 The Orchestrator works through `IMPLEMENTATION_PLAN.md` as a dependency graph, delegating each component to one sub-agent instance and running independent components in parallel:

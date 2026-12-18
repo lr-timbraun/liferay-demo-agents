@@ -11,7 +11,11 @@ To keep specialized sub-agents fast, focused, and well within their turn budgets
 7. **Look at Every Image Before Using It (MANDATORY):** Open and view every image you generate, download or copy (stock photos, portraits, logos, images from websites) with your file-reading tool before it goes into a file, a page or Liferay. Use it only when it is safe for work and business-appropriate (people fully and professionally dressed, no suggestive poses, no violence), fits its purpose, shows no readable text or watermarks, and, when the demo's place or company is fictional, shows no real landmarks, real people or real brands. Never choose an image by its title, file name or search snippet alone. Replace every image that fails, and state when you report back that you looked at each image.
 
 ## Writing Specs
-Write each spec yourself, following the spec guide for its type. Specs are written in the planning session; the build starts in a new session (see the handoff at the end of Phase 1).
+Write each spec yourself, following the spec guide for its type and taking every decision that concerns the item from the decisions brief (`liferay/specs/DECISIONS.md`).
 
 ## Fixes and Revisions
 Sub-agents cannot be resumed once they have reported: send every fix or small revision of a built component as a patch delegation (see **Patch Delegations** in `ORCHESTRATOR.md`).
+
+## Phase Transitions (New Session)
+The specs are written in the planning session, right after the decisions brief. Phases 2 and 3 each start in a new session: at the end of Phase 1 and Phase 2, record the project state (`set_status.py --phase/--next/--note`, **Project State** in `ORCHESTRATOR.md`), then tell the User: "This phase is complete. Start a new session and run `/lda:resume`: it checks the instance, runs the next phase's entry steps and proposes the next action." Do not start the next phase in this session: everything it needs is in the plan, the specs and the decisions brief.
+

@@ -38,12 +38,16 @@ PLAN = """# Implementation Plan
   * *Status:* In Progress
 """
 
-# What each event's output must show for a workspace in the build phase
+
+# What each command's output must show for a workspace in the build phase without a version stamp, by event and matcher
+def _context(out):
+    return json.loads(out)["hookSpecificOutput"]["additionalContext"]
+
+
 EXPECTED = {
-    "PreCompact": lambda out: "Phase 2, the build" in out,
-    "SessionStart": lambda out: (
-        "Task 1 (SPEC-FRAGMENT-HERO)" in json.loads(out)["hookSpecificOutput"]["additionalContext"]
-    ),
+    ("PreCompact", ""): lambda out: "Phase 2, the build" in out,
+    ("SessionStart", "compact"): lambda out: "Task 1 (SPEC-FRAGMENT-HERO)" in _context(out),
+    ("SessionStart", "startup|resume"): lambda out: "/lda:resume" in _context(out),
 }
 
 
@@ -106,21 +110,21 @@ def run(command, workspace, event):
     )
 
 
-def test_hooks_json_has_the_compaction_hooks():
-    events = {event for event, _, _ in commands()}
-    assert events == set(EXPECTED), "a new hook event needs an expectation in EXPECTED"
+def test_every_hook_command_has_an_expectation():
+    found = {(event, matcher) for event, matcher, _ in commands()}
+    assert found == set(EXPECTED), "a new hook command needs an expectation in EXPECTED"
 
 
 @pytest.mark.parametrize("event,matcher,command", commands())
 def test_hook_command_runs_through_the_shell(workspace, event, matcher, command):
     result = run(command, workspace, event)
     assert result.returncode == 0, result.stderr
-    assert EXPECTED[event](result.stdout), f"{event} printed: {result.stdout!r} {result.stderr!r}"
+    assert EXPECTED[event, matcher](result.stdout), f"{event} printed: {result.stdout!r} {result.stderr!r}"
 
 
 def test_a_broken_command_fails(workspace):
-    event, _, command = commands()[0]
+    event, matcher, command = commands()[0]
     broken = command.replace("hooks/compaction.py", "hooks/missing.py")
     assert broken != command
     result = run(broken, workspace, event)
-    assert result.returncode != 0 or not EXPECTED[event](result.stdout)
+    assert result.returncode != 0 or not EXPECTED[event, matcher](result.stdout)

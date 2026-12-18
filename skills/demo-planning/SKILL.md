@@ -84,6 +84,9 @@ It writes `liferay/specs/DEMO_STORYBOARD.html` (for the presenter, with the pers
 - **Data Seeding & Content Population:** The implementation DAG MUST explicitly schedule dedicated tasks for data seeding and baseline population where applicable to the use case. Ensure specialized sub-agents (`object-agent` for historical object entries, `commerce-agent` for catalogs and past orders, `content-agent` for CMS content such as news, articles, offers and events, `administration-agent` for B2B accounts and user directories) are assigned to pre-populate substantial volumes before Phase 3 verification begins.
 - **Fragment Modularity Mandate (CRITICAL):** Custom Page Fragments MUST be designed as highly modular, single elements of a page (such as a Hero Banner, a specific Product Card, a Testimonial, or a dynamic Feature block). You are strictly forbidden from planning or creating "full page fragments" or bundling an entire page layout into a single monolithic fragment. A proper Liferay page is constructed by dragging and dropping multiple small, reusable modular fragments onto the layout canvas, not by rendering a single full-page fragment.
 
+### Step 3b: Decisions Brief
+Right after the plan, write `liferay/specs/DECISIONS.md` from `templates/DECISIONS.template.md`: every decision of the planning conversation that neither the storyboard nor the plan holds (architecture and components, naming and languages, brand, personas and data, the User's preferences and what to avoid, settled questions), one line each, in the User's words where the words matter. Its **Shared Identifiers** section fixes the ERC, key, friendly URL or anchor of every item that more than one spec refers to: the specs are written in parallel and copy them exactly, so two specs never name the same site, Space, menu or fragment differently. Show it to the User and change it until they confirm it. The specs take their decisions from it, so a decision missing here is missing in the build. `set_status.py --state` names the file once it exists.
+
 ### Step 4: Task Status Updates (Phase 2)
 During the build, the Orchestrator records every status change with one command from the workspace root, never by editing `IMPLEMENTATION_PLAN.md` by hand:
 ```
@@ -112,4 +115,5 @@ State options can go with a task update in the same command.
 - Demo Plan Template: `templates/DEMO_PLAN.template.md`
 - Presenter page: `scripts/build_storyboard_page.py` (template `templates/DEMO_STORYBOARD.template.html`)
 - Implementation Plan Template: `templates/IMPLEMENTATION_PLAN.template.md`
+- Decisions Brief Template: `templates/DECISIONS.template.md` (see Step 3b)
 - Task status and project state updates: `scripts/set_status.py` (see Step 4)
