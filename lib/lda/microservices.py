@@ -13,7 +13,8 @@ It also records which source a deployment was built from (source_hash, code_prob
 older than the project's source is reported, with the plain deploy as the fix (#300).
 
 It also checks the addresses LDM wrote into a deployed extension (address_problems), wires them itself for an
-extension with a payment integration, which LDM does not cover (wire_addresses, LDM bug, #410), and holds the workarounds for
+extension with a payment integration, which LDM does not cover (wire_addresses, LDM bug, #410), checks the home page URL
+Liferay holds for such an extension (home_page_problems, #398), and holds the workarounds for
 LDM bugs that deploy_microservice.py applies (repair_dxp_routes), each tracked in its own LDA issue.
 """
 
@@ -82,6 +83,37 @@ def address_problems(config, public_host, internal_address):
         elif path.startswith("http") and "://localhost" in path:
             # builder-only: the deployment's state, not a spec choice
             problems.append(f"{pid.split('~', 1)[-1]} still calls {path}")
+    return problems
+
+
+def home_page_url(routes_dir, application):
+    """The home page URL Liferay published for an OAuth application (routes/default/<project>), or None."""
+    path = Path(routes_dir) / f"{application}.oauth2.home.page.uri"
+    try:
+        return path.read_text(encoding="utf-8").strip().rstrip("/")
+    except OSError:
+        return None
+
+
+def home_page_problems(routes_dir, config, internal_address):
+    """
+    Where the home page URLs Liferay holds for the applications a payment integration uses (internal_applications)
+    are not the service's container over http (empty when they are). Liferay calls a payment integration at that URL:
+    with https, every payment fails with an SSLException (#398). Liferay publishes the URL it holds in the extension's
+    routes (`<erc>.oauth2.home.page.uri`), not the zip, so a zip built by older code shows up here.
+    """
+    problems = []
+    want = f"http://{internal_address}"
+    for application in sorted(internal_applications(config)):
+        found = home_page_url(routes_dir, application)
+        if found is None:
+            # builder-only: the deployment's state, not a spec choice
+            problems.append(f"Liferay has published no home page URL for OAuth application {application}")
+        elif found != want:
+            # builder-only: the deployment's state, not a spec choice
+            problems.append(
+                f"Liferay calls the payment integration of OAuth application {application} at {found}, not {want}"
+            )
     return problems
 
 

@@ -3,11 +3,14 @@ Unit tests for deploy_microservice.py --verify (#217): a redeploy for missing sc
 extension's routes again, so routes are repaired and the container restarted after it, before "verified". The
 redeploy also deletes a payment integration's channel payment methods (#393), so they are restored after it too.
 #298: grants a redeploy can't repair are not redeployed for, and a redeploy that didn't help says so. #300: a deployed
-build older than the source fails the check.
+build older than the source fails the check. #398: a payment integration's home page URL must be the container over
+http; a zip that carries https is rewired and redeployed.
 """
 
 import importlib.util
+import json
 import pathlib
+import zipfile
 
 import pytest
 
@@ -24,15 +27,53 @@ def script():
     return module
 
 
-def run_verify(script, monkeypatch, workspace, grants, repairable=True, stale=()):
-    """Runs verify() with the stack faked; `grants` are the successive results of the grant check."""
+PID = "com.liferay.client.extension.type.configuration.CETConfiguration"
+ADDRESS = "demo-acmeclaims:8000"
+
+
+def payment_zip(path, scheme):
+    """A deployed zip of an extension with a payment integration whose application has `scheme`."""
+    config = {
+        f"{PID}~acme-claims-oaua": {
+            "type": "oAuthApplicationUserAgent",
+            ".serviceAddress": ADDRESS,
+            ".serviceScheme": scheme,
+        },
+        f"{PID}~acme-claims-pay": {
+            "type": "commercePaymentIntegration",
+            "oAuth2ApplicationExternalReferenceCode": "acme-claims-oaua",
+        },
+    }
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(f"{NAME}.client-extension-config.json", json.dumps(config))
+
+
+def liferay_registers(workspace):
+    """What Liferay does after a redeploy: publishes the deployed zip's home page URL in the routes."""
+    with zipfile.ZipFile(workspace / "osgi" / "client-extensions" / f"{NAME}.zip") as archive:
+        app = json.loads(archive.read(f"{NAME}.client-extension-config.json"))[f"{PID}~acme-claims-oaua"]
+    home_page = workspace / "routes" / "default" / NAME / "acme-claims-oaua.oauth2.home.page.uri"
+    home_page.write_text(f"{app['.serviceScheme']}://{app['.serviceAddress']}", encoding="utf-8")
+
+
+def run_verify(script, monkeypatch, workspace, grants, repairable=True, stale=(), scheme=None, registers=True):
+    """
+    Runs verify() with the stack faked; `grants` are the successive results of the grant check. With `scheme`, the
+    deployed zip (and the home page Liferay holds) is a payment integration's with that scheme; `registers` says
+    whether Liferay publishes the redeployed zip's home page.
+    """
     events = []
     project = workspace / "liferay" / "client-extensions" / NAME
     project.mkdir(parents=True)
     (workspace / "osgi" / "client-extensions").mkdir(parents=True)
-    (workspace / "osgi" / "client-extensions" / f"{NAME}.zip").write_bytes(b"zip")
+    deployed = workspace / "osgi" / "client-extensions" / f"{NAME}.zip"
     routes = workspace / "routes" / "default" / NAME
     routes.mkdir(parents=True)
+    if scheme:
+        payment_zip(deployed, scheme)
+        liferay_registers(workspace)
+    else:
+        deployed.write_bytes(b"zip")
     results = iter(grants)
 
     def grant_report(meta, project, notices=True):
@@ -40,7 +81,10 @@ def run_verify(script, monkeypatch, workspace, grants, repairable=True, stale=()
         missing = next(results)
         if not missing:
             # Liferay registers the application again and writes its routes.
-            (routes / "acme-claims-oaua.oauth2.home.page.uri").write_text("https://acmeclaims.demo")
+            if scheme:
+                liferay_registers(workspace)
+            else:
+                (routes / "acme-claims-oaua.oauth2.home.page.uri").write_text("https://acmeclaims.demo")
         return {"problems": missing, "notices": [], "repairable": repairable}
 
     monkeypatch.chdir(workspace)
@@ -56,7 +100,8 @@ def run_verify(script, monkeypatch, workspace, grants, repairable=True, stale=()
     monkeypatch.setattr(
         script, "restore_payment_methods", lambda workspace, keys: (events.append(f"restore {sorted(keys)}"), [])[1]
     )
-    monkeypatch.setattr(script.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(script.ldm, "get_host", lambda meta: "https://demo.demo")
+    monkeypatch.setattr(script.time, "sleep", lambda seconds: registers and scheme and liferay_registers(workspace))
     script.verify(project, LCP)
     return events
 
@@ -112,6 +157,39 @@ def test_a_build_older_than_the_source_fails_verify(script, monkeypatch, tmp_pat
     output = capsys.readouterr().out
     assert "FAIL  the running container holds code older" in output
     assert "--verify builds nothing; run this script without --verify" in output
+    assert "verified:" not in output
+
+
+def test_a_payment_zip_with_https_is_rewired_and_redeployed(script, monkeypatch, tmp_path, capsys):
+    # A zip built before #394: Liferay calls https://<container>, and every payment fails with an SSLException.
+    events = run_verify(script, monkeypatch, tmp_path, [[]], scheme="https")
+    output = capsys.readouterr().out
+    assert "FAIL  OAuth application acme-claims-oaua uses https; its container answers http" in output
+    assert "FAIL  Liferay calls the payment integration of OAuth application acme-claims-oaua at https://" in output
+    assert "Rewired osgi/client-extensions/acme-claims.zip" in output
+    assert f"ok    Liferay calls the payment integration at http://{ADDRESS} (repaired)" in output
+    assert "verified" in output
+    home_page = tmp_path / "routes" / "default" / NAME / "acme-claims-oaua.oauth2.home.page.uri"
+    assert home_page.read_text(encoding="utf-8") == f"http://{ADDRESS}"
+    assert events[-1] == "reachable"
+
+
+def test_a_payment_zip_with_http_needs_no_redeploy(script, monkeypatch, tmp_path, capsys):
+    run_verify(script, monkeypatch, tmp_path, [[]], scheme="http")
+    output = capsys.readouterr().out
+    assert "Redeployed" not in output
+    assert f"ok    Liferay calls the payment integration at http://{ADDRESS}" in output
+    assert "verified" in output
+
+
+def test_a_home_page_the_redeploy_does_not_repair_fails_verify(script, monkeypatch, tmp_path, capsys):
+    # A real start time: zipfile stamps the test's zip with it
+    monkeypatch.setattr(script.time, "time", iter(range(1_700_000_000, 1_700_010_000, 100)).__next__)
+    with pytest.raises(SystemExit):
+        run_verify(script, monkeypatch, tmp_path, [[]], scheme="https", registers=False)
+    output = capsys.readouterr().out
+    assert "Redeployed" in output
+    assert "run this script without --verify to rebuild and deploy it" in output
     assert "verified:" not in output
 
 
