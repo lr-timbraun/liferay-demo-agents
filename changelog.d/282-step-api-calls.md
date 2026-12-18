@@ -1,0 +1,2 @@
+### Added
+- **API calls in test results** (`browser-use`): `run_tests.py` writes each step's Liferay API calls into `results.json` (method, path, status, time, request size), without JS, CSS and other static files and without credentials: secret query values and token fields are replaced, headers are never kept and OAuth2 calls never get bodies. A failed call shows in the test report with the start of its request and response bodies, also in a step that passed.

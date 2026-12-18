@@ -80,5 +80,13 @@ What the drafter guesses, and what to check:
 - `run_tests.py --check` validates every scene file without a browser.
 - `run_tests.py --receipts tests/receipts/<timestamp>` prints one line per step: `PASS scene 1 step 3 (0.7 s) step_03_form.png`, or `FAIL ...` with the problems, the screenshot and the URL. After a failed step, the rest of that scene is skipped; the next scene starts from its own start state.
 - It writes the screenshots and `results.json` into the receipts folder, and `tests/TEST_REPORT_<timestamp>.md`: every step with its result, time and screenshot, the failures in detail, the steps that took 5 s or more (wait times for the presenter notes) and the accepted deviations.
+- Each step in `results.json` lists `api_calls`: the Liferay API calls (under `/o/`) the step made, as evidence of what a custom element or form sent:
+
+  ```json
+  {"method": "POST", "path": "/o/c/claims/", "status": 400, "ms": 52, "bytes": 187,
+   "request_body": "{\"assetId\": \"PUMP-704B\", ...}", "response_body": "{\"title\": \"Asset ID is invalid\"}"}
+  ```
+
+  `ms` is the time until the response arrived, `bytes` the request body's size. Pages and static files (`/o/frontend-*`, `/o/js/...`, `/o/js_...`, `.js`, `.css`, images, fonts) are left out. No credentials are kept: headers never, query values of `p_auth`, token, password, secret, key and OAuth2 parameters as `***`. Only a failed call (4xx or 5xx) gets `request_body` and `response_body`, the first 300 characters with tokens, passwords, secrets, bearer credentials and JWTs replaced by `***`; an OAuth2 call (`/o/oauth2/...`) never does. The report lists each failed call under its failing step, and in *Failed API Calls in Passed Steps* the ones of steps that passed anyway.
 - Exit code 0 when every step passed.
 - A failing step is a defect of a component, or a test step that no longer fits the demo (for example after a fix renamed a button). The test-agent that completed the scene tells which: give it the failing lines.
