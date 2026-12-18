@@ -15,7 +15,11 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 1. Identity
 *   **Workflow Name:** [workflow-name]
 *   **Title and Description:** [en-US: Title; de-DE: Titel]. [One description sentence.]
-*   **Applies To:** [Objects: object ERC (linked by the object spec) | CMS: structure ERC in Space ERC]
+*   **Applies To:** [Objects: object ERC (linked by the object spec) | CMS: one row per structure and Space; for all content of a Space, one row for every structure used in it]
+
+| Structure ERC | Space ERC |
+| :--- | :--- |
+| [ACME_NEWS] | [ACME_NEWSROOM] |
 
 ## 2. Nodes
 | Node Name | Type | Label (per language, tasks) | Purpose |

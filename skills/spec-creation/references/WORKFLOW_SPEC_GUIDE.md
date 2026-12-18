@@ -20,6 +20,13 @@ What a workflow can do in LDA: review tasks assigned to a role, a named user or 
 *   **Applies To:** what goes through it:
     *   **Objects** (by ERC): the object spec names the workflow under **Workflow**, and the object-agent links it. <!-- covers liferay-workflows.objects-link-themselves -->
     *   **CMS content structures in Spaces** (structure ERC, Space ERC): the workflow-agent links them. A structure has one workflow per Space. <!-- covers liferay-workflows.one-workflow-per-structure -->
+    *   **All content of a Space** (a review the Space spec or storyboard asks for): Liferay links a workflow to one structure in one Space, never to a Space as a whole. List one row per structure whose items editors create in that Space, Liferay's own ones it uses included (e.g. `L_CMS_BLOG`, `L_CMS_BASIC_WEB_CONTENT`), all with the same Space ERC, and name each structure's content spec under **Depends on**. A structure added to the Space later has no review until a row for it is added here and the workflow is deployed again.
+
+    | Structure ERC | Space ERC |
+    | :--- | :--- |
+    | `ACME_NEWS` | `ACME_NEWSROOM` |
+    | `ACME_EVENT` | `ACME_NEWSROOM` |
+    | `L_CMS_BLOG` | `ACME_NEWSROOM` |
 
 ### 2. Nodes
 One row per node in process order: node name (lowercase, `-`), type (`state`, `task`, `fork`, `join`, `join-xor`), label per language (tasks only: reviewers see it as the task name) and its role in the process. The process has exactly one initial state and at least one end state (e.g. `approved`, `rejected`). No transition may lead back to the initial state: a send-back goes to a task assigned to the item's creator. Every fork has a join (all branches must finish) or join-xor (the first one decides). <!-- covers liferay-workflows.initial-and-end-states --> <!-- covers liferay-workflows.no-return-to-initial --> <!-- covers liferay-workflows.fork-needs-join --> <!-- covers liferay-workflows.task-labels -->

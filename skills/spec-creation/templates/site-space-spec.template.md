@@ -39,6 +39,8 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 | :--- | :--- |
 | [ACME_SITE] | [yes] |
 
+[Content review for the Space: not here. Plan it in a workflow spec whose Applies To lists the Space's structures with this Space ERC.]
+
 ## 4. Design Libraries
 ### [DESIGN_LIBRARY_ERC]: [Design Library Name]
 *   **Design Library Name:** [en-US: Acme Design; de-DE: ...]

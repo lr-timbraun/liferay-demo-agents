@@ -33,6 +33,8 @@ One entry per Space the site uses.
 
 Space members and roles are not part of the site file: they are set in the users file, after the users exist. <!-- skill-rule space-site-management.space-members-in-users-file -->
 
+A Space has no workflow property either. Review of a Space's content is a workflow linked to each of its structures in that Space: the liferay-workflows skill builds it (`links` in `workflow.json`, from a workflow spec). When a site spec asks for it, build the site without it and tell the orchestrator that it needs a workflow spec.
+
 ### `guestView`: a public Space
 
 Use `guestView: true` for a Space whose content a visitor who is not signed in must see: every item, image and file in it, including those an editor, a custom element or an import creates during the demo. The script then: <!-- skill-rule space-site-management.public-space-whole -->
