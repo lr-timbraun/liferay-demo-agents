@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import objects, personas
+from lda import languages, objects, personas
 from lda.objects import DEFINITIONS
 from lda.rest import Liferay, error_text, quote
 
@@ -100,8 +100,8 @@ class Entries:
                 if not self.same_file(stored.get(name), value):
                     changed.append((name, value, (stored.get(name) or {}).get("name")))
             elif field.get("localized") and isinstance(value, dict):
-                held = {k.replace("-", "_"): v for k, v in (stored.get(f"{name}_i18n") or {}).items()}
-                if any(held.get(k) != v for k, v in value.items()):
+                held = languages.by_language_id(stored.get(f"{name}_i18n"))
+                if not languages.covers(held, value):
                     changed.append((name, value, held))
             elif not objects.stored_matches(field, value, stored.get(name)):
                 changed.append((name, value, stored.get(name)))

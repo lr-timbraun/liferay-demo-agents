@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import access_policies, guest, names, personas
+from lda import access_policies, guest, languages, names, personas
 from lda.rest import Liferay, error_text, quote
 
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
@@ -771,14 +771,14 @@ class Deployer:
                         problems.append(f"item '{item['erc']}' has no {name} image")
                 elif field["type"] in TRANSLATABLE and field.get("translated"):
                     expected = self.i18n(value)
-                    got = stored.get(f"{name}_i18n") or {}
+                    got = languages.by_language_id(stored.get(f"{name}_i18n"))
                     for language, text in expected.items():
                         if field["type"] == "text" and got.get(language) != text:
                             problems.append(f"item '{item['erc']}' {name} [{language}] is {got.get(language)!r}")
                 elif field["type"] in ("text", "boolean", "integer") and stored.get(name) != value:
                     problems.append(f"item '{item['erc']}' {name} is {stored.get(name)!r}, expected {value!r}")
             if "urlTitle" in item:
-                got = stored.get("friendlyUrlPath_i18n") or {}
+                got = languages.by_language_id(stored.get("friendlyUrlPath_i18n"))
                 for language, url_title in self.i18n(item["urlTitle"]).items():
                     if got.get(language) != url_title:
                         problems.append(

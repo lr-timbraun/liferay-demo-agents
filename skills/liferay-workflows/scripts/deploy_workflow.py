@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import microservices, workflows
+from lda import languages, microservices, workflows
 from lda.rest import Liferay, error_text, quote
 from lda.workflows import WORKFLOW
 
@@ -334,8 +334,7 @@ class Deployer:
 
 def _covers(stored, wanted):
     """Whether a stored translation map holds every translation the file gives."""
-    stored = {k.replace("-", "_"): v for k, v in (stored or {}).items()}
-    return all(stored.get(k) == v for k, v in (wanted or {}).items())
+    return languages.covers(stored, wanted)
 
 
 def new_folder(name, root=Path("liferay/workflows")):
