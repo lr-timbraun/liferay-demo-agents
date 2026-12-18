@@ -75,5 +75,9 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install -r requirements-dev.txt
 
+      # The browser tests (test_browser_pages.py) open local pages in Chromium; without it they skip
+      - name: Install Chromium for Playwright
+        run: python -m playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+
       - name: Run unit tests
         run: python -m pytest tests/unit -q -rs
