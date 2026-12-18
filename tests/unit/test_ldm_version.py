@@ -93,7 +93,7 @@ def test_compatibility_names_a_different_version():
 
 def test_compatibility_without_section_or_row():
     assert lv.compatibility_problems("# Title\n") == ["no '## Supported LDM versions' section"]
-    text = "## Supported LDM versions\n\n| LDM | Version |\n| --- | --- |\n| Tested | 2.27.4 |\n"
+    text = f"## Supported LDM versions\n\n| LDM | Version |\n| --- | --- |\n| Tested | {TESTED_LDM_VERSION} |\n"
     assert lv.compatibility_problems(text) == ["'Supported LDM versions' has no 'Minimum' row"]
 
 

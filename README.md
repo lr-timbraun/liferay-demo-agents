@@ -96,7 +96,7 @@ gemini extensions link .
 ### 1. Verification
 Before starting, ensure you have the following installed and configured locally:
 *   **Blade CLI (8.0.1+):** Liferay Workspace tooling.
-*   **Liferay Docker Manager (LDM) (2.27.4+):** Local container orchestrator. [COMPATIBILITY.md](COMPATIBILITY.md#supported-ldm-versions) names the minimum and the version LDA was tested with.
+*   **Liferay Docker Manager (LDM) (2.27.6+):** Local container orchestrator. [COMPATIBILITY.md](COMPATIBILITY.md#supported-ldm-versions) names the minimum and the version LDA was tested with.
 *   **Python (3.10+):** Available in your shell PATH (`python --version`).
 *   **GitHub CLI (`Optional, only required if you plan to use a github repository`):** Logged in (`gh auth status`) and configured for Git operations.
 *   **Playwright, pypdf and Pillow:** Python libraries for the browser tests, for reading PDFs and for preparing demo images (`python -m pip install playwright pypdf Pillow`, then `python -m playwright install chromium`).

@@ -53,8 +53,8 @@ LDA runs every workspace with [Liferay Docker Manager (LDM)](https://github.com/
 
 | LDM | Version | Meaning |
 | --- | --- | --- |
-| Minimum | 2.27.4 | The oldest release LDA works with. The preflight fails on an older one and names the update command. |
-| Tested | 2.27.4 | The newest release a test run passed on. Newer releases should work; the preflight and `/lda:init` say when yours is newer. |
+| Minimum | 2.27.6 | The oldest release LDA works with. The preflight fails on an older one and names the update command. |
+| Tested | 2.27.6 | The newest release a test run passed on. Newer releases should work; the preflight and `/lda:init` say when yours is newer. |
 
 - An LDM release is **supported once a test run passes on it**; then it becomes the tested version. Releases between the minimum and the tested version are expected to work but aren't tested again.
 - When an LDM release fixes a bug LDA works around, the minimum moves up to that release and the workaround is removed.
