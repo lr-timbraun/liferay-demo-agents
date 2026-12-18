@@ -88,6 +88,8 @@ DECORATION_KEY = "portletSetupPortletDecoratorId"
 THEME_HEADER = "lfr-theme:regular:show-header"
 THEME_FOOTER = "lfr-theme:regular:show-footer"
 DECORATIONS = ["barebone", "borderless", "decorate"]
+# Prefix of an object's widget; the code after '#' in the definition's className follows it
+OBJECT_WIDGET = "com_liferay_object_web_internal_object_definitions_portlet_ObjectDefinitionsPortlet"
 LINK_KEYS = {
     "page",
     "site",
@@ -1018,6 +1020,32 @@ class Assembler:
             self.error(where, f"object definition '{erc}' does not exist")
         return definition
 
+    def object_widget(self, where, erc):
+        """The widget of an object with "Show widget in page builder" (portlet: true). Liferay registers it per
+        object definition: its name ends with the code after '#' in the definition's className
+        (ObjectDefinition#Y2V5 -> ..._ObjectDefinitionsPortlet_Y2V5), which differs per environment, so it can only
+        be resolved from the live definition (verified on 2026.Q4.3; a name with the numeric id renders nothing)."""
+        self.warnings.append(
+            f"{where}: the object widget is only for specs that ask for it explicitly; lists, tables and forms of "
+            "entries use a data set, a Form Container, a Collection Display or a custom element"
+        )
+        definition = self.object(where, erc)
+        if definition is None:
+            return None
+        if self.liferay is None:
+            return f"{OBJECT_WIDGET}_CHECK"
+        if not definition["className"].startswith(OBJECT_CLASS_PREFIX):
+            self.error(where, f"'{erc}' is a system object; only custom objects have an object widget")  # builder-only
+            return None
+        if not definition.get("portlet"):
+            self.error(
+                where,
+                f"[page-creation.object-widget-enabled] object '{erc}' has no widget: its definition does not show "
+                "the widget in the page builder (portlet: false)",
+            )
+            return None
+        return f"{OBJECT_WIDGET}_{definition['className'].split('#', 1)[1]}"
+
     def check_field(self, where, definition, field):
         fields = definition.get("objectFields")
         if fields is not None and field not in {f["name"] for f in fields}:
@@ -1060,7 +1088,7 @@ class Assembler:
 
         if "fragment" in item:
             definition, children = self.fragment(item, erc, context, where)
-        elif "widget" in item or "clientExtension" in item:
+        elif "widget" in item or "clientExtension" in item or "objectWidget" in item:
             definition, children = self.widget(item, erc, where), []
         elif "dataSet" in item:
             definition, children = self.data_set(item, where), []
@@ -1647,9 +1675,23 @@ class Assembler:
         self.check_keys(
             where,
             item,
-            {"id", "widget", "clientExtension", "config", "decoration", "properties", "style", "cssClasses"},
+            {
+                "id",
+                "widget",
+                "clientExtension",
+                "objectWidget",
+                "config",
+                "decoration",
+                "properties",
+                "style",
+                "cssClasses",
+            },
         )
-        if "widget" in item:
+        if "objectWidget" in item:
+            name = self.object_widget(where, item["objectWidget"])
+            if name is None:
+                return None
+        elif "widget" in item:
             name = item["widget"]
             if name not in self.builtin_widgets:
                 self.error(where, f"unknown widget '{name}' (see BUILTIN_CATALOG.md)")

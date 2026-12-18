@@ -118,6 +118,12 @@ A built-in widget from the catalog, e.g. `com_liferay_site_navigation_language_w
 
 `decoration` sets the widget's frame: `barebone` (no title or border, the usual choice inside designed pages), `borderless` or `decorate`. Config values may also be `{"page": "<page ERC>"}` wherever a widget preference takes a page's friendly URL. The Sign-In widget has no setting for where users go after signing in; Liferay returns them to the page they came from.
 
+### Object widget (`"objectWidget": "<object ERC>"`)
+
+Liferay's own widget of a custom object: a table of its entries with search, an add button and actions. The object's definition must show the widget in the page builder (`portlet: true`); the script refuses the element otherwise. Its widget name is resolved from the live definition (it differs per environment). `decoration`, `style` and `cssClasses` apply, as for widgets. <!-- skill-rule page-creation.object-widget-enabled -->
+
+Use it only when the spec asks for Liferay's object widget by name: its look is not demo quality. A list or table of entries is a Data Set or a Collection Display, an entry form a Form Container (see their sections), anything else a custom element; `--check` prints a notice for every object widget. <!-- skill-rule page-creation.object-widget-on-request -->
+
 ### Client extension widget (`"clientExtension": "<id>"`)
 
 A custom element client extension from `liferay/client-extensions/<project>/client-extension.yaml`, by its id (the top-level key of the extension in that file). It must be deployed before the page. `properties` sets this instance's properties (`{"apiBase": "/o/c/tickets", "theme": "dark"}`): Liferay merges them over the extension's default properties and passes them to the element as attributes (verified in the browser on 2026.Q4.2: the same element on two pages shows each page's values), so one extension can serve several pages with different settings. `decoration`, `style` and `cssClasses` apply.
