@@ -341,7 +341,7 @@ def plan_field_updates(erc, fields, stored_fields, approved):
                 )
             else:
                 changes["required"] = required
-        if indexed(field) and not stored.get("indexed"):
+        if (field["type"] == "boolean" or field.get("searchable")) and not stored.get("indexed"):
             # Collection Displays filter by indexed boolean fields, and Collections filter and sort by indexed
             # fields only; the items are re-saved (and so reindexed) after the structure
             changes["indexed"] = True
