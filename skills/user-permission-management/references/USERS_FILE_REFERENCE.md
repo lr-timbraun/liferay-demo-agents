@@ -8,7 +8,7 @@ Items are created in the order organizations, accounts, user groups, users, memb
 
 | Property | Required | Description |
 | --- | --- | --- |
-| `password` | yes | The shared demo password of every user (at least 8 characters, letters and digits). | <!-- skill-rule user-permission-management.demo-password -->
+| `password` | yes | The shared demo password of every user: at least 8 characters with letters and digits (the script refuses less; Liferay's own password policy checks nothing). | <!-- skill-rule user-permission-management.demo-password -->
 | `defaultLanguage` | no | Language of users without their own, e.g. `en-US` (default). | <!-- skill-rule user-permission-management.bcp47-languages -->
 | `organizations`, `accounts`, `userGroups`, `users`, `memberships` | no | Lists, described below. |
 
@@ -33,7 +33,7 @@ Parents before children. <!-- skill-rule user-permission-management.org-parent-o
 | --- | --- | --- |
 | `erc` | yes | Account ERC. |
 | `name` | yes | Company or person name. |
-| `type` | no | `business` (default) or `person`. A person account's user who buys gets the account roles `L_ACCOUNT_ADMINISTRATOR` and `L_BUYER` in its `account` membership: Liferay creates an order for a person account only for a user who may update that account, and Buyer alone answers every add to cart with 403 (verified on 2026.Q4.3). A new person account is created by that user (the member with `L_ACCOUNT_ADMINISTRATOR`), because Liferay's order lists name a person account after the user who created it. | <!-- skill-rule user-permission-management.account-type --> <!-- skill-rule user-permission-management.person-account-buyer -->
+| `type` | no | `business` (default) or `person`. A person account's user who buys gets the account roles `L_ACCOUNT_ADMINISTRATOR` and `L_BUYER` in its `account` membership: Liferay creates an order for a person account only for a user who may update that account, and Buyer alone answers every add to cart with 403 (verified on 2026.Q4.3). A new person account is created by that user (the member with `L_ACCOUNT_ADMINISTRATOR`), because Liferay's order lists name a person account after the user who created it. A person account has exactly one user, in its `account` memberships: Liferay refuses a second one (HTTP 500), and without one the account would be created by the administrator (verified on 2026.Q4.3). | <!-- skill-rule user-permission-management.account-type --> <!-- skill-rule user-permission-management.person-account-buyer --> <!-- skill-rule user-permission-management.person-account-one-user -->
 | `description`, `taxId` | no | Text. |
 | `domains` | no | Email domains, e.g. `["alpine-logistics.com"]`. Regular domains only: Liferay rejects reserved endings such as `.example`. | <!-- skill-rule user-permission-management.account-domains -->
 | `parent` | no | ERC of an account listed earlier. |
@@ -72,7 +72,7 @@ One row per user (or user group) and container. `roles` are role ERCs, built-in 
 | `site` | Site ERC | Site roles; empty means plain membership (`L_SITE_MEMBER`). Any site role also makes the user a member. |
 | `space` | Space ERC | Space roles; default `L_ASSET_LIBRARY_MEMBER`. Also allowed for a `userGroup` instead of a `user`. |
 | `organization` | Organization ERC from this file | Organization roles (optional), e.g. `L_ORGANIZATION_ADMINISTRATOR`. |
-| `account` | Account ERC from this file | Account roles (optional), e.g. `L_ACCOUNT_ADMINISTRATOR`, `L_BUYER`. |
+| `account` | Account ERC from this file | Account roles (optional), e.g. `L_ACCOUNT_ADMINISTRATOR`, `L_BUYER`. Without roles the user reads the account and its users like `L_ACCOUNT_MEMBER`, whose only permission that is; buying needs `L_BUYER`. |
 | `userGroup` | User group ERC from this file | None. | <!-- skill-rule user-permission-management.user-group-no-roles -->
 
 Each row names `user` (an email from `users`) or, for Space memberships only, `userGroup` (an ERC from `userGroups`). <!-- skill-rule user-permission-management.user-group-space-only -->

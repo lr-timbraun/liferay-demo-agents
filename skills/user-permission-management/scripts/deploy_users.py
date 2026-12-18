@@ -139,7 +139,7 @@ def validate(data):
         org_ercs.append(org.get("erc"))
 
     account_ercs = []
-    person_accounts = set()
+    person_accounts = {}
     for i, account in enumerate(data.get("accounts", []) or []):
         where = f"accounts[{i}]"
         if not keys(
@@ -217,7 +217,7 @@ def validate(data):
                 problems.add(where, f"only one address can be {flag}")
         account_ercs.append(account.get("erc"))
         if account.get("type") == "person":
-            person_accounts.add(account.get("erc"))
+            person_accounts[account.get("erc")] = where
 
     for i, group in enumerate(data.get("accountGroups", []) or []):
         where = f"accountGroups[{i}]"
@@ -318,6 +318,7 @@ def validate(data):
             )
         emails.append(email)
 
+    person_users = {}
     for i, membership in enumerate(data.get("memberships", []) or []):
         where = f"memberships[{i}]"
         if not keys(membership, {"user", "userGroup", "type", "container", "roles"}, where, problems):
@@ -371,6 +372,8 @@ def validate(data):
                     f"{where}.container",
                     f"[user-permission-management.same-file-references] '{container}' is not a user group in this file",
                 )
+        if kind == "account" and container in person_accounts and "user" in membership:
+            person_users.setdefault(container, set()).add(membership["user"])
         roles = membership.get("roles", [])
         if not isinstance(roles, list) or not all(isinstance(r, str) and ERC.match(r) for r in roles):
             problems.add(f"{where}.roles", "must be a list of role ERCs")
@@ -394,6 +397,16 @@ def validate(data):
             problems.add(
                 f"{where}.roles",
                 "[user-permission-management.user-group-no-roles] user groups have no roles; leave it out",
+            )
+    for account_erc, where in person_accounts.items():
+        count = len(person_users.get(account_erc, ()))
+        if count != 1:
+            # Liferay refuses a second user on a person account (HTTP 500, 2026.Q4.3). Without one, the
+            # account is created by the admin, so order lists name it after the admin (see create_as_person).
+            problems.add(
+                where,
+                f"[user-permission-management.person-account-one-user] a person account has exactly one user in its "
+                f"'account' memberships; '{account_erc}' has {count}. Use a business account for several users.",
             )
     return problems
 

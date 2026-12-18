@@ -52,3 +52,41 @@ def test_a_business_account_buyer_needs_only_buyer():
         if membership["type"] == "account":
             membership["roles"] = ["L_BUYER"]
     assert [p for p in users.validate(data) if "person-account-buyer" in p] == []
+
+
+def rule_problems(data, rule):
+    return [p for p in users.validate(data) if f"[user-permission-management.{rule}]" in p]
+
+
+def with_person_account(members):
+    data = copy.deepcopy(TEMPLATE)
+    data["accounts"].append({"erc": "ACME_ACC_JONAS", "name": "Jonas Weber", "type": "person"})
+    for user in data["users"][:members]:
+        data["memberships"].append(
+            {
+                "user": user["email"],
+                "type": "account",
+                "container": "ACME_ACC_JONAS",
+                "roles": ["L_ACCOUNT_ADMINISTRATOR", "L_BUYER"],
+            }
+        )
+    return data
+
+
+def test_a_person_account_has_exactly_one_user():
+    assert rule_problems(with_person_account(1), "person-account-one-user") == []
+    assert len(rule_problems(with_person_account(0), "person-account-one-user")) == 1
+    assert len(rule_problems(with_person_account(2), "person-account-one-user")) == 1
+
+
+def test_a_second_row_for_the_same_person_counts_once():
+    data = with_person_account(1)
+    data["memberships"].append(dict(data["memberships"][-1], roles=["L_ACCOUNT_MEMBER"]))
+    assert rule_problems(data, "person-account-one-user") == []
+
+
+def test_an_account_membership_may_have_no_roles():
+    # A member without roles reads the account like L_ACCOUNT_MEMBER (2026.Q4.3, #373): no rule asks for a role.
+    data = copy.deepcopy(TEMPLATE)
+    next(m for m in data["memberships"] if m["type"] == "account").pop("roles")
+    assert list(users.validate(data)) == []
