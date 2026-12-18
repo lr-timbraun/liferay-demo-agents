@@ -34,6 +34,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Languages:** [default en-US; available en-US, de-DE]
 *   **Created Here:** [yes | connect only]
 *   **Public:** [yes: guests see all its content, including content created during the demo | no | - for a connect only Space]
+*   **Signed-in Users:** [all: every signed-in user sees its content | roles only: only Space members and roles with the Space's scope | - for a connect only Space]
 
 | Connected Site ERC | Searchable |
 | :--- | :--- |

@@ -43,7 +43,7 @@ Example: a role that edits the news of one Space, and nothing in other Spaces.
 }
 ```
 
-Verified on 2026.Q4.3: its holder (no Space membership) viewed and updated the Space's existing items and an item created after the deploy, and got 403 (update) and, without the User role's default `VIEW` on that item, 404 (view) on an item of the same structure in another Space. The role held no grant on any item. Items still carry the Space's default grants for built-in roles; a new Space gives the role User `VIEW` on each item, so every signed-in user views them unless the Space's defaults change.
+Verified on 2026.Q4.3: its holder (no Space membership) viewed and updated the Space's existing items and an item created after the deploy, and got 403 (update) and, without the User role's default `VIEW` on that item, 404 (view) on an item of the same structure in another Space. The role held no grant on any item. Items still carry the Space's default grants for built-in roles; a new Space gives the role User `VIEW` on each item, so every signed-in user views them unless the site file closes the Space (`signedInView: false`, space-site-management): then only Space members and roles like this one see its items.
 
 ## Permissions demo users often need
 
