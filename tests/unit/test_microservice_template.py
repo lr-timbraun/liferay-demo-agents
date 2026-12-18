@@ -1,4 +1,4 @@
-"""Unit tests for the Python microservice template's same-origin rule (liferay.resolve, #130).
+"""Unit tests for the Python microservice template: same-origin rule (liferay.resolve, #130), routes reading (#299).
 
 The template imports FastAPI, PyJWT and requests; they are stubbed so the test needs no packages.
 """
@@ -6,6 +6,7 @@ The template imports FastAPI, PyJWT and requests; they are stubbed so the test n
 import importlib.util
 import os
 import pathlib
+import shutil
 import sys
 import types
 
@@ -180,3 +181,42 @@ def test_run_later_logs_failures_and_keeps_running(caplog, monkeypatch):
 
 def test_calls_back_wait_longer_than_thirty_seconds():
     assert liferay.READ_TIMEOUT >= 120
+
+
+def _routes(tmp_path, monkeypatch):
+    root = tmp_path / "routes"
+    (root / "app").mkdir(parents=True)
+    (root / "com.liferay.lxc.dxp.mainDomain").write_text("demo.example\n", encoding="utf-8")
+    (root / "app" / "test-app.oauth2.user.agent.client.id").write_text("id-1", encoding="utf-8")
+    (root / "app" / "test-app.oauth2.user.agent.scopes").write_text("everything", encoding="utf-8")
+    monkeypatch.setenv("LIFERAY_ROUTES_CLIENT_EXTENSION", str(root))
+    monkeypatch.delenv("LIFERAY_ROUTES_DXP", raising=False)
+    return root
+
+
+def test_config_skips_a_route_file_removed_between_listing_and_reading(tmp_path, monkeypatch):
+    """Liferay deletes and rewrites the routes while it registers a redeployed extension (#299)."""
+    _routes(tmp_path, monkeypatch)
+    read_text = pathlib.Path.read_text
+
+    def vanishing(path, *args, **kwargs):
+        if path.name.endswith(".scopes"):
+            path.unlink()  # Liferay removed it after the scan listed it
+        return read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(pathlib.Path, "read_text", vanishing)
+    values = liferay.config()
+    assert values == {"com.liferay.lxc.dxp.mainDomain": "demo.example", "test-app.oauth2.user.agent.client.id": "id-1"}
+    assert liferay.route_problem(values) is None
+
+
+def test_config_skips_a_route_folder_removed_during_the_scan(tmp_path, monkeypatch):
+    root = _routes(tmp_path, monkeypatch)
+    read_text = pathlib.Path.read_text
+
+    def removing_folder(path, *args, **kwargs):
+        shutil.rmtree(root / "app", ignore_errors=True)  # gone before the walk reaches it
+        return read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(pathlib.Path, "read_text", removing_folder)
+    assert liferay.config() == {"com.liferay.lxc.dxp.mainDomain": "demo.example"}

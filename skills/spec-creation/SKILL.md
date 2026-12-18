@@ -1,6 +1,6 @@
 ---
 name: spec-creation
-description: Standardized, self-contained Markdown spec formats (guides and templates) for every buildable demo item - fragments, objects, CMS content, custom elements, pages, workflows, site design, sites and Spaces, taxonomy, users and accounts, roles, commerce catalogs, backend actions, data sets and navigation menus.
+description: Standardized, self-contained Markdown spec formats (guides and templates) for every buildable demo item - fragments, objects, CMS content, custom elements, pages, workflows, site design, sites and Spaces, taxonomy, users and accounts, roles, commerce catalogs, backend actions, data sets, Collections and navigation menus.
 ---
 
 # Skill: Specification Creation (Sub-Agent Implementation)
@@ -20,7 +20,7 @@ Every spec file MUST start with this exact Front Matter header containing a uniq
 ---
 id: SPEC-[TYPE]-[SLUG]
 title: [Descriptive Specification Title]
-type: [fragment | object | content-structure | custom-element | site-copy | site-design | page-assembly | workflow | site-space | taxonomy | users-accounts | roles-permissions | commerce-catalog | backend-action | data-set | navigation-menu]
+type: [fragment | object | content-structure | custom-element | site-copy | site-design | page-assembly | workflow | site-space | taxonomy | users-accounts | roles-permissions | commerce-catalog | backend-action | data-set | collection | navigation-menu]
 status: [Planned | Drafted | User-Approved | Completed]
 last_updated: YYYY-MM-DDTHH:MM:SSZ
 ---
@@ -108,6 +108,7 @@ Every identifier a spec defines must work on every redeploy and every time the d
 | **Commerce Catalog** | `liferay/specs/commerce/` | **`references/COMMERCE_CATALOG_SPEC_GUIDE.md`** |
 | **Backend Action** | `liferay/specs/backend-actions/` | **`references/BACKEND_ACTION_SPEC_GUIDE.md`** |
 | **Data Set** | `liferay/specs/data-sets/` | **`references/DATA_SET_SPEC_GUIDE.md`** |
+| **Collection** | `liferay/specs/collections/` | **`references/COLLECTION_SPEC_GUIDE.md`** |
 | **Navigation Menu** | `liferay/specs/navigation/` | **`references/NAVIGATION_MENU_SPEC_GUIDE.md`** |
 
 ---
@@ -139,4 +140,5 @@ Run it from the workspace root; it does not contact Liferay. Each problem names 
 - Commerce Catalog Template: `templates/commerce-catalog-spec.template.md`
 - Backend Action Template: `templates/backend-action-spec.template.md`
 - Data Set Template: `templates/data-set-spec.template.md`
+- Collection Template: `templates/collection-spec.template.md`
 - Navigation Menu Template: `templates/navigation-menu-spec.template.md`

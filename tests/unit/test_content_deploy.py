@@ -243,3 +243,34 @@ def test_guests_of_a_file_type_may_download(tmp_path):
     # Without DOWNLOAD_FILE, guests see a file type's item but get an empty download link (2026.Q4.3).
     assert deploy_content.Deployer(None, file_type(tmp_path), tmp_path).guest_actions() == {"VIEW", "DOWNLOAD_FILE"}
     assert deploy_content.Deployer(None, TEMPLATE, SKILL / "templates").guest_actions() == {"VIEW"}
+
+
+# ---- searchable fields: indexed only when a Collection filters or sorts by them (#235) ----------
+
+
+def with_field(**extra):
+    data = copy.deepcopy(TEMPLATE)
+    data["structure"]["fields"].append({"name": "eventOn", "label": "Event", "type": "date", **extra})
+    return data
+
+
+def test_a_searchable_field_is_indexed_and_others_only_by_type():
+    assert deploy_content.indexed({"type": "date", "searchable": True})
+    assert not deploy_content.indexed({"type": "date"})
+    assert deploy_content.indexed({"type": "boolean"}) and deploy_content.indexed({"type": "text"})
+
+
+def test_searchable_is_refused_for_fields_a_collection_cannot_use():
+    assert "searchable-fields" not in problems_for(with_field(searchable=True))
+    image = copy.deepcopy(TEMPLATE)
+    image["structure"]["fields"].append({"name": "logo", "label": "Logo", "type": "image", "searchable": True})
+    assert "searchable-fields" in problems_for(image)
+
+
+def test_an_existing_field_becomes_indexed_when_the_file_makes_it_searchable():
+    stored = {"eventOn": {"id": 9, "businessType": "Date", "required": False, "indexed": False}}
+    field = {"name": "eventOn", "type": "date", "searchable": True}
+    problems, updates = deploy_content.plan_field_updates("ACME_NEWS_ARTICLE", [field], stored, True)
+    assert problems == [] and updates == {9: ("eventOn", {"indexed": True})}
+    _, updates = deploy_content.plan_field_updates("ACME_NEWS_ARTICLE", [dict(field, searchable=False)], stored, True)
+    assert updates == {}

@@ -157,13 +157,13 @@ A site navigation menu, by the ERC of the menu built by the administration-agent
 
 ### Collection Display (`"type": "CollectionDisplay"`)
 
-Repeats elements for every item of a CMS content structure or every entry of an object. Use it for any list (news, offers, partners) instead of repeating fragments by hand.
+Repeats elements for every item of a CMS content structure or every entry of an object, or for every item of a saved Collection. Use it for any list (news, offers, partners) instead of repeating fragments by hand.
 
 | Property | Description |
 | --- | --- |
-| `collection` | `{"object": "<ERC>"}`: a CMS content structure (shows its items from every Space connected to the site), a custom object, or a system object (e.g. `L_USER`). |
+| `collection` | Either `{"object": "<ERC>"}`: a CMS content structure (shows its items from every Space connected to the site), a custom object, or a system object (e.g. `L_USER`); or `{"collection": "<Collection ERC>"}`: a Collection deployed by the collection-creation skill, with its own filters, sort order, Spaces or hand-picked items (add `"space": "<Space ERC>"` when the Collection lives in a Space). The Collection must be deployed before the page; the script refuses the page otherwise. |
 | `item` | The elements repeated per entry. Inside them, editables can use `{"field": "<field name>"}`, images `{"field": "<image field>"}`, links `"content": "current"`. |
-| `filter` | Which entries to show: `{"fields": {"<field>": value}, "categories": {"<Space ERC>": ["<category ERC>", ...]}, "tags": ["<tag>", ...]}`. `fields` takes boolean fields (`true`/`false`) and picklist fields (a picklist key); the content script indexes boolean fields so they can filter. Entries are always sorted newest first, from every Space connected to the site: a Collection Display over a structure or object has no other order and no limit to one Space. Order the content by its publish dates, and narrow the list with `filter`. | <!-- skill-rule page-creation.collection-display-limits -->
+| `filter` | Only with `{"object": ...}`: which entries to show: `{"fields": {"<field>": value}, "categories": {"<Space ERC>": ["<category ERC>", ...]}, "tags": ["<tag>", ...]}`. `fields` takes boolean fields (`true`/`false`) and picklist fields (a picklist key); the content script indexes boolean fields so they can filter. Over a structure or object, entries are always sorted newest first, from every Space connected to the site. A list that needs another order, only some Spaces, other filters (dates, numbers, text) or hand-picked items shows a Collection instead. A Collection brings its own filters: `filter` next to `{"collection": ...}` is refused; put the rules into the collection file. | <!-- skill-rule page-creation.collection-display-limits --> <!-- skill-rule page-creation.collection-filters-in-collection -->
 | `listStyle` | `Grid` (default), `FlexColumn` or `FlexRow`. |
 | `columns` | Columns of the grid, a number or per viewport. |
 | `gutters` | Default `true`. |

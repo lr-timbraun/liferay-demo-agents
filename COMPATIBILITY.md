@@ -30,6 +30,7 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 | --- | --- | --- | --- | --- |
 | `browser-use` | Not run yet | Not run yet | Not run yet | |
 | `catalog-management` | Not run yet | Not run yet | Not run yet | |
+| `collection-creation` | Not run yet | Not run yet | Not run yet | |
 | `create-custom-element` | Not run yet | Not run yet | Not run yet | |
 | `create-fragment` | Not run yet | Not run yet | Not run yet | |
 | `data-set-creation` | Not run yet | Not run yet | Not run yet | |
