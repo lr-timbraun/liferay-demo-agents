@@ -16,7 +16,7 @@ SEARCH_BAR = "com_liferay_portal_search_web_search_bar_portlet_SearchBarPortlet"
 
 
 def build(elements):
-    layout = {"site": "S", "page": "p", "name": "P", "friendlyUrl": "/p", "masterPage": "m", "elements": elements}
+    layout = {"site": "S", "page": "p", "name": "P", "friendlyUrl": "/demo", "masterPage": "m", "elements": elements}
     assembler = api.Assembler(layout, None)
     return assembler, assembler.build() or {}
 
