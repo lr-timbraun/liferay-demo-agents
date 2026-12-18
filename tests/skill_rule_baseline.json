@@ -414,7 +414,6 @@
     "a document needs 'space' (or the page's 'documentSpace'): the ERC of the Space that stores it",
     "a form needs a submit button: add an element with fragment 'INPUTS-submit-button'",
     "a link editable needs {'text': ..., a target ('page', 'content', 'document' or 'href'), 'target': 'Self'|'Blank'}",
-    "a link needs exactly one target: 'page' (page ERC), 'content' (a CMS item or object entry), 'document'/'file' (a download) or 'href' (external URL)",
     "a mapped value needs a 'field'",
     "an element needs 'fragment', 'widget', 'clientExtension', 'dataSet', 'menu' or a 'type' of Container, Grid, DropZone, CollectionDisplay or FormContainer",
     "an image needs exactly one of 'file' (a local image), 'document' (a document ERC), 'field' (an image field) or 'url' (external only)",

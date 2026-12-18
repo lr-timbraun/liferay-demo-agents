@@ -88,7 +88,20 @@ DECORATION_KEY = "portletSetupPortletDecoratorId"
 THEME_HEADER = "lfr-theme:regular:show-header"
 THEME_FOOTER = "lfr-theme:regular:show-footer"
 DECORATIONS = ["barebone", "borderless", "decorate"]
-LINK_KEYS = {"page", "site", "content", "document", "file", "space", "field", "object", "entry", "href", "target"}
+LINK_KEYS = {
+    "page",
+    "site",
+    "content",
+    "document",
+    "file",
+    "space",
+    "field",
+    "urlField",
+    "object",
+    "entry",
+    "href",
+    "target",
+}
 HTML_TAGS = ["Article", "Aside", "Div", "Footer", "Header", "Nav", "Section"]
 LAYOUT_OPTIONS = {
     "contentDisplay": ["Block", "FlexColumn", "FlexRow"],
@@ -629,12 +642,13 @@ class Assembler:
 
     def link(self, where, value, context):
         """A FragmentLink from exactly one target: 'page', 'content', 'document' (download) or 'href' (external)."""
-        targets = [k for k in ("page", "content", "document", "file", "field", "href") if k in value]
+        targets = [k for k in ("page", "content", "document", "file", "field", "urlField", "href") if k in value]
         if len(targets) != 1:
-            self.error(
+            self.error(  # builder-only
                 where,
                 "a link needs exactly one target: 'page' (page ERC), 'content' (a CMS item or object entry), "
-                "'document'/'file' (a download) or 'href' (external URL)",
+                "'document'/'file' (a download), 'field' (the file of a file field), 'urlField' (a text field "
+                "that holds a URL) or 'href' (external URL)",
             )
             return None
         self.check_keys(where, value, LINK_KEYS)
@@ -661,6 +675,8 @@ class Assembler:
                 "downloadURL",
             )
             link_value = dict(mapped, type="FragmentMappedValue") if mapped else None
+        elif "urlField" in value:
+            link_value = self.url_field_link(where, value, context)
         elif "document" in value or "file" in value:
             link_value = self.download_link(where, value)
         else:
@@ -670,6 +686,38 @@ class Assembler:
         if link_value is None:
             return None
         return {"target": target, "value": link_value}
+
+    def url_field_link(self, where, value, context):
+        """A link to the URL a text field of a CMS item or object entry holds. The page editor maps such a link
+        to the bare field name, like a text editable; verified on 2026.Q4.3 for object entries and CMS items
+        that the rendered href is the field's value."""
+        field = value["urlField"]
+        if "object" in value or "entry" in value or "space" in value:
+            reference, definition = self.entry_reference(where, value)
+        else:
+            reference, definition = self.context_reference(context)
+            if reference is None:
+                self.error(  # builder-only
+                    where,
+                    "{'urlField': ...} only works inside a CollectionDisplay 'item' or on a DisplayPageTemplate; "
+                    "elsewhere, add 'object' and 'entry'",
+                )
+        if reference is None:
+            return None
+        fields = definition.get("objectFields")
+        if fields is not None:
+            match = next((f for f in fields if f["name"] == field), None)
+            if match is None:
+                self.check_field(where, definition, field)
+                return None
+            if match.get("businessType") != "Text":
+                self.error(
+                    where,
+                    f"[page-creation.url-field-text] 'urlField' needs a Text field that holds a full URL; "
+                    f"'{field}' is a {match.get('businessType')} field",
+                )
+                return None
+        return {"type": "FragmentMappedValue", "mapping": {"fieldKey": field, "itemReference": reference}}
 
     def download_link(self, where, value):
         """A link that downloads a document of a Space: an existing 'document' ERC or a local 'file' the script uploads."""

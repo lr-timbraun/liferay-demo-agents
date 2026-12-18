@@ -90,3 +90,37 @@ def test_alt_text_without_an_image_is_refused():
     )
     assert any("[page-creation.alt-needs-image]" in e for e in assembler.errors)
     assert "description_i18n" not in json.dumps(built)
+
+
+def url_field_assembler(fields, link):
+    """Builds a link inside a Collection Display over an object definition with these fields."""
+    definition = {
+        "name": "Partner",
+        "objectFields": [{"name": n, "businessType": t, "id": i} for i, (n, t) in enumerate(fields.items())],
+    }
+    assembler, _ = build([])
+    return assembler, assembler.link("here", link, definition)
+
+
+def test_url_field_maps_the_text_field_of_the_current_item():
+    assembler, value = url_field_assembler({"website": "Text"}, {"urlField": "website"})
+    assert assembler.errors == []
+    assert value["value"] == {
+        "type": "FragmentMappedValue",
+        "mapping": {
+            "fieldKey": "website",
+            "itemReference": {"type": "ContextReference", "contextSource": "CollectionItem"},
+        },
+    }
+
+
+def test_url_field_refuses_a_field_that_is_not_text():
+    assembler, value = url_field_assembler({"notes": "LongText"}, {"urlField": "notes"})
+    assert value is None
+    assert any("[page-creation.url-field-text]" in e for e in assembler.errors)
+
+
+def test_url_field_outside_a_collection_needs_an_entry():
+    assembler, _ = build([])
+    assert assembler.link("here", {"urlField": "website"}, None) is None
+    assert any("only works inside a CollectionDisplay" in e for e in assembler.errors)
