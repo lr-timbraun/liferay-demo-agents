@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """
 Takes and restores consistent LDM snapshots of the workspace (the database, the document library and the search index
-from one moment), working around LDM's snapshot and restore bugs (#186, #187; details in lib/lda/snapshots.py).
+from one moment), with the preflight around them.
 
-  python <skill_dir>/scripts/snapshot.py take [--name <name>]   Preflight, snapshot, start Liferay again, preflight.
+  python <skill_dir>/scripts/snapshot.py take [--name <name>]   Preflight, snapshot, wait until Liferay answers, preflight.
   python <skill_dir>/scripts/snapshot.py restore <name>         Restore, boot, wait until Liferay answers, preflight.
   python <skill_dir>/scripts/snapshot.py list                   The workspace's snapshots.
 
 Run it from the workspace root (the folder with LDM's meta). `take` first runs the preflight and takes no snapshot of a
-stack that fails it (every restore would bring the problem back); it stops Liferay while the snapshot is written (the
-database keeps running), refuses a snapshot without the database, and runs the preflight again after the restart; its
-name defaults to pre_testing_state_<date>_<time> and is printed at the end. `restore` refuses a snapshot without the database.
+stack that fails it (every restore would bring the problem back). LDM stops Liferay while the snapshot is written (the
+database keeps running) and starts it again; `take` refuses a snapshot without the database and runs the preflight
+again after the restart. Its name defaults to pre_testing_state_<date>_<time> and is printed at the end. `restore`
+refuses a snapshot without the database.
 Exit code 0 when every step passed, 1 otherwise.
 """
 
@@ -25,8 +26,6 @@ sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents 
 from lda.snapshots import (
     BOOT_TIMEOUT,
     Report,
-    ldm_services,
-    read_meta,
     restore,
     run,
     section,
@@ -51,7 +50,6 @@ def take(name):
     if snapshot_meta(name) is not None:
         print(f"A snapshot named {name} exists already; choose another name.")
         return 1
-    project, liferay, _ = ldm_services(read_meta())
     report = Report()
     section("Preflight")
     if not report.add(run([sys.executable, PREFLIGHT], timeout=600), "preflight before the snapshot"):
@@ -60,10 +58,8 @@ def take(name):
     section(f"Snapshot {name}")
     taken = take_snapshot(report, name)
     section("Liferay")
-    # Started again even when the snapshot failed: take_snapshot() stopped it
-    if report.add(
-        run(["ldm", "start", project, liferay, "-y"], timeout=BOOT_TIMEOUT), "Liferay started"
-    ) and wait_reachable(report):
+    # LDM stopped Liferay for the snapshot and started it again, also when the snapshot failed
+    if wait_reachable(report):
         # The restart is where Liferay can come up before search or drop OAuth scope grants
         section("Preflight")
         if not report.add(run([sys.executable, PREFLIGHT], timeout=600), "preflight after the restart") and taken:
