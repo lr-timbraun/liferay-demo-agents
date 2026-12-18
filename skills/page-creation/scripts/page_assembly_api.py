@@ -1388,11 +1388,11 @@ class Assembler:
 
     def collection_filter(self, where, value, definition):
         """The provider's filter (verified against Liferay's source and on 2026.Q4): boolean and picklist fields
-        by value, categories by vocabulary, tags by name. Sorting and limiting to one Space are not possible."""
+        by value, tags by name. Categories, sorting and limiting to one Space are not possible."""
         if not value:
             return {}
         if not isinstance(value, dict):
-            self.error(where, "'filter' must be an object with 'fields', 'categories' and/or 'tags'")
+            self.error(where, "'filter' must be an object with 'fields' and/or 'tags'")  # builder-only
             return {}
         self.check_keys(where, value, {"fields", "categories", "tags"})
         config = {}
@@ -1409,19 +1409,15 @@ class Assembler:
                 )
                 continue
             config[name] = str(wanted).lower() if isinstance(wanted, bool) else str(wanted)
-        for space, categories in (value.get("categories") or {}).items():
-            for category in categories if isinstance(categories, list) else []:
-                if not self.liferay:
-                    continue
-                status, data = self.liferay.request(
-                    "GET",
-                    f"/o/headless-admin-taxonomy/v1.0/sites/{urllib.parse.quote(space)}"
-                    f"/taxonomy-categories/by-external-reference-code/{urllib.parse.quote(category)}",
-                )
-                if status != 200:
-                    self.error(where, f"category '{category}' does not exist in Space '{space}'")
-                    continue
-                config.setdefault(str(data["taxonomyVocabularyId"]), []).append(str(data["id"]))
+        if "categories" in value:
+            # Liferay stores a category filter for vocabularies of the CMS group, where all CMS taxonomy lives (#291),
+            # but does not apply it: the Collection Display keeps listing every item (verified on 2026.Q4.3; a
+            # Collection's categories rule does filter them).
+            self.error(
+                where,
+                "[page-creation.collection-display-limits] a Collection Display cannot filter by categories: "
+                "show a Collection with a 'categories' rule instead (collection-creation)",
+            )
         tags = value.get("tags")
         if tags is not None:
             if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):

@@ -1,5 +1,7 @@
 {
-  "space": "ACME_NEWSROOM",
+  "spaces": [
+    "ACME_NEWSROOM"
+  ],
   "defaultLanguage": "en-US",
   "vocabulary": {
     "erc": "ACME_INDUSTRY",

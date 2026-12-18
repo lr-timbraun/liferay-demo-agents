@@ -75,6 +75,43 @@ def guest_actions(permissions):
     return {a for p in (permissions or {}).get("items") or [] if is_guest(p) for a in p.get("actionIds") or []}
 
 
+def with_view(permissions, roles):
+    """The permission list of an item with VIEW added for the roles (role names), for a PUT, or None when every
+    role already holds VIEW. The PUT replaces the whole list, so every other role is sent back as it was read."""
+    items = [
+        {"roleName": p["roleName"], "actionIds": sorted(set(p.get("actionIds") or []))}
+        for p in (permissions or {}).get("items") or []
+    ]
+    changed = False
+    for role in roles:
+        held = next((p for p in items if p["roleName"] == role), None)
+        if held is None:
+            items.append({"roleName": role, "actionIds": ["VIEW"]})
+            changed = True
+        elif "VIEW" not in held["actionIds"]:
+            held["actionIds"] = sorted(held["actionIds"] + ["VIEW"])
+            changed = True
+    return items if changed else None
+
+
+def without_view(permissions, roles):
+    """The permission list without VIEW for the roles, or None when none of them holds it."""
+    items = []
+    changed = False
+    for p in (permissions or {}).get("items") or []:
+        actions = set(p.get("actionIds") or [])
+        if p["roleName"] in roles and "VIEW" in actions:
+            actions.discard("VIEW")
+            changed = True
+        items.append({"roleName": p["roleName"], "actionIds": sorted(actions)})
+    return items if changed else None
+
+
+def viewers(permissions):
+    """The names of the roles that hold VIEW in an item's permission list."""
+    return {p["roleName"] for p in (permissions or {}).get("items") or [] if "VIEW" in (p.get("actionIds") or [])}
+
+
 def remove_item_grants(liferay, path, what):
     """Removes Guest from one item's permissions (path is the item's REST path); returns the actions removed."""
     status, permissions = liferay.get(f"{path}/permissions")

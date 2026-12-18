@@ -1,6 +1,6 @@
 ---
 name: liferay-content
-description: Creates or updates CMS content in Spaces - one content structure with its items (translations, images, categories, tags, guest visibility) - and the taxonomy of a Space (vocabulary, category tree, tags), from content and taxonomy files deployed and verified by scripts.
+description: Creates or updates CMS content in Spaces - one content structure with its items (translations, images, categories, tags, guest visibility) - and taxonomy in the CMS for all or chosen Spaces (vocabulary, category tree, tags), from content and taxonomy files deployed and verified by scripts.
 ---
 
 # Skill: CMS Content and Taxonomy
@@ -8,7 +8,7 @@ description: Creates or updates CMS content in Spaces - one content structure wi
 ## Description
 Content editors publish lives in **Spaces** as items of **CMS content structures** (Liferay's object-based CMS). Two file types, each deployed and verified by a script:
 - A **content file** (`liferay/content/<structure-erc>/content.json`) describes one structure and its items. A structure is of kind `content` (items are texts, which may carry images) or `file` (each item *is* a file with its metadata: it appears in the CMS Files section); `scripts/deploy_content.py` creates or extends the structure, publishes it and saves the items.
-- A **taxonomy file** (`liferay/taxonomy/<slug>/taxonomy.json`) describes the taxonomy of one Space (a vocabulary with its categories, and/or the Space's tags; taxonomy lives only in Spaces); `scripts/deploy_taxonomy.py` saves them. <!-- skill-rule liferay-content.taxonomy-in-spaces -->
+- A **taxonomy file** (`liferay/taxonomy/<slug>/taxonomy.json`) describes a vocabulary with its categories, and/or tags. Taxonomy lives in the CMS, outside any Space, and is made available to all Spaces or to the Spaces the file lists: only then does the CMS editor offer it; `scripts/deploy_taxonomy.py` saves it. <!-- skill-rule liferay-content.taxonomy-in-cms -->
 
 Both match everything by external reference code, so running a file again updates in place. Presentation is not part of this skill: items appear on pages through display page templates and Collection Displays (page-creation skill).
 
@@ -18,7 +18,7 @@ Read the reference and example for the file you write:
 - CMS Content spec: **[references/CONTENT_FILE_REFERENCE.md](references/CONTENT_FILE_REFERENCE.md)**, examples **[templates/content.json](templates/content.json)** and, for a file type, **[templates/file-type.json](templates/file-type.json)**.
 - Taxonomy spec: **[references/TAXONOMY_FILE_REFERENCE.md](references/TAXONOMY_FILE_REFERENCE.md)**, examples **[templates/taxonomy.json](templates/taxonomy.json)** and **[templates/tags.json](templates/tags.json)**.
 
-Never create structures, items, vocabularies or categories with hand-written API calls: the scripts handle Liferay's pitfalls (Space settings of a structure, translations, image uploads, guest visibility as a Space rule, category trees, content types by label).
+Never create structures, items, vocabularies or categories with hand-written API calls: the scripts handle Liferay's pitfalls (Space settings of a structure, translations, image uploads, guest visibility as a Space rule, taxonomy in the CMS with its Spaces and visibility, category trees, content types by label).
 
 ## Workflow
 
@@ -36,7 +36,7 @@ Never create structures, items, vocabularies or categories with hand-written API
 
 **Item pages:** an item opens at its own URL only on a site that is connected to the Space and has a display page template for the structure, marked as the default for it (`"default": true`, page-creation skill). When the spec says items need their own page (a "read more" link, a detail page, a link in a menu or email), make sure that display page template is planned as its own page task; the content file alone gives items no page. Items shown only in Collection Displays or mapped fields need no display page template. <!-- skill-rule liferay-content.item-pages-need-display-page -->
 
-The Space must exist before a content file is deployed, and the categories its items use must exist before the items are saved: if they do not, the script deploys the structure and stops, so the taxonomy can be deployed and the content file run again.
+The Space must exist before a content file is deployed, and the categories its items use must exist, in vocabularies available to the items' Space, before the items are saved: if they do not, the script deploys the structure and stops, so the taxonomy can be deployed and the content file run again.
 
 ## Available Resources
 - Scripts: `scripts/deploy_content.py`, `scripts/deploy_taxonomy.py`
