@@ -5,22 +5,21 @@ whether it changed anything, so running it again is safe.
 
   python scripts/dev-setup.py                      Check the tools, enable the Git hooks, install the dev tools.
   python scripts/dev-setup.py --workspace <name>   Also create test-projects/<name>/ with the clone as its plugin.
-  python scripts/dev-setup.py --sync-plugin        Copy the clone's current files over Claude Code's installed copy.
   python scripts/dev-setup.py --skip-install       Don't run pip (for example without network access).
 
-Why --sync-plugin: Claude Code installs a copy of the clone into its plugin cache and refreshes it only when the
-version in .claude-plugin/plugin.json changes. Issue branches never change the version, so a branch's changes never
-reach that copy. `claude --plugin-dir <clone>` loads the clone in place, but the VS Code extension has no such option.
---sync-plugin replaces each installed copy of lda@liferay-demo-agents whose marketplace is this clone with the clone's
-current files (tracked, plus untracked files Git doesn't ignore). Reload the window or restart Claude Code afterwards.
-`claude plugin update lda@liferay-demo-agents` brings back the published copy. It relies on Claude Code's cache layout
-(~/.claude/plugins/installed_plugins.json) and stops with an explanation when that isn't found.
+Which files Claude Code runs (#419, verified on Claude Code 2.1.352 on Windows): it loads a plugin from a `directory`
+marketplace in place, from the folder registered for the marketplace on this machine, not from the copy in its plugin
+cache. That holds in every workspace, inside the clone or outside it, with or without a project-scope install entry.
+So every LDA session on the machine runs whatever that folder has checked out, and an edit there needs no copy step,
+only a new session. A workspace setting can't point the marketplace at another folder: the machine's registration of
+the name in .claude-plugin/marketplace.json wins. To test another checkout (an issue worktree) without switching the
+registered clone, start a session with `claude --plugin-dir <checkout>`: it loads that checkout for this session only.
+The script reports which folder Claude Code loads and prints that command when it isn't this checkout.
 """
 
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -33,7 +32,6 @@ ROOT = Path(__file__).resolve().parents[1]
 MARKETPLACE = "liferay-demo-agents"
 PLUGIN = f"lda@{MARKETPLACE}"
 CLAUDE_PLUGINS = Path.home() / ".claude" / "plugins"
-CACHE = CLAUDE_PLUGINS / "cache" / MARKETPLACE / "lda"
 
 
 def run(*command, cwd=ROOT):
@@ -126,84 +124,43 @@ def create_workspace(name):
     print(f"  Next: open {folder} in Claude Code, trust the marketplace and run /lda:init there.")
 
 
-def installed_copies(installed):
-    """Install paths of lda@liferay-demo-agents from installed_plugins.json, only inside the plugin cache."""
-    entries = installed.get("plugins", installed).get(PLUGIN, [])
-    paths = []
-    for entry in entries if isinstance(entries, list) else [entries]:
-        path = Path(entry.get("installPath", ""))
-        if path.parent.resolve() == CACHE.resolve() and path not in paths:
-            paths.append(path)
-    return paths
-
-
-def marketplace_is_clone(known):
+def registered_marketplace(known):
+    """The folder registered for the marketplace in known_marketplaces.json, or None when it isn't a directory."""
     source = known.get(MARKETPLACE, {}).get("source", {})
     path = source.get("path")
-    return source.get("source") == "directory" and bool(path) and Path(path).resolve() == ROOT.resolve()
+    return Path(path) if source.get("source") == "directory" and path else None
 
 
-def clone_files():
-    result = run("git", "ls-files", "--cached", "--others", "--exclude-standard", "-z")
-    if result is None or result.returncode != 0:
-        sys.exit("dev-setup: git ls-files failed")
-    return [name for name in result.stdout.split("\0") if name and (ROOT / name).is_file()]
+def plugin_source_lines(registered, checkout):
+    """What Claude Code loads for lda@liferay-demo-agents, and how to test `checkout` when that isn't it."""
+    if registered is not None and registered.resolve() == checkout.resolve():
+        return [
+            f"Claude Code: sessions load {PLUGIN} from this checkout in place; a new session sees its current files.",
+            "  Every LDA session on this machine runs the branch checked out here.",
+        ]
+    hint = f'  To test this checkout, start Claude Code in the test workspace with: claude --plugin-dir "{checkout}"'
+    if registered is None:
+        return [
+            f"Claude Code: no local folder is registered for the marketplace '{MARKETPLACE}' yet; trusting it in a "
+            "test workspace registers the folder that workspace names.",
+            hint,
+        ]
+    return [f"Claude Code: sessions load {PLUGIN} from {registered}, not from this checkout.", hint]
 
 
-def _long(path):
-    """The path with Windows' long-path prefix, so deep files in a long cache path don't hit the 260-character limit."""
-    path = os.path.abspath(path)
-    return "\\\\?\\" + path if os.name == "nt" and not path.startswith("\\\\?\\") else path
-
-
-def copy_clone(files, path):
-    """Replaces the folder `path` with the clone's `files`. The copy is built next to it and swapped in only when it
-    is complete, so a failure leaves the installed copy as it was."""
-    staging = path.with_name(path.name + ".lda-sync")
-    if os.path.exists(_long(staging)):
-        shutil.rmtree(_long(staging))
-    try:
-        for name in files:
-            target = staging / name
-            os.makedirs(_long(target.parent), exist_ok=True)
-            shutil.copy2(_long(ROOT / name), _long(target))
-    except OSError as error:
-        shutil.rmtree(_long(staging), ignore_errors=True)
-        sys.exit(f"dev-setup: copying the clone failed, {path} is unchanged: {error}")
-    if os.path.exists(_long(path)):
-        shutil.rmtree(_long(path))
-    os.rename(_long(staging), _long(path))
-
-
-def sync_plugin():
-    installed_file = CLAUDE_PLUGINS / "installed_plugins.json"
+def report_plugin_source():
     known_file = CLAUDE_PLUGINS / "known_marketplaces.json"
-    if not installed_file.is_file() or not known_file.is_file():
-        sys.exit(
-            f"dev-setup: no Claude Code plugin data in {CLAUDE_PLUGINS}. Install the plugin from this clone first "
-            "(README, Installation), or start Claude Code with --plugin-dir."
-        )
-    known = json.loads(known_file.read_text(encoding="utf-8"))
-    if not marketplace_is_clone(known):
-        sys.exit(
-            f"dev-setup: the marketplace '{MARKETPLACE}' doesn't point to this clone ({ROOT}); --sync-plugin only "
-            "replaces copies installed from it."
-        )
-    paths = installed_copies(json.loads(installed_file.read_text(encoding="utf-8")))
-    if not paths:
-        sys.exit(f"dev-setup: {PLUGIN} is not installed from this clone; nothing to sync.")
-    files = clone_files()
-    for path in paths:
-        copy_clone(files, path)
-        print(f"Plugin copy: replaced {path} with the clone's {len(files)} files")
-    branch = first_line(run("git", "branch", "--show-current")) or "a detached HEAD"
-    print(f"  It now holds {branch}. Reload the VS Code window or restart Claude Code to load it.")
+    try:
+        known = json.loads(known_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        known = {}
+    for line in plugin_source_lines(registered_marketplace(known), ROOT):
+        print(line)
 
 
 def main(argv):
     parser = argparse.ArgumentParser(description="Set up a clone of LDA for development.")
     parser.add_argument("--workspace", metavar="NAME", help="create test-projects/NAME with the clone as its plugin")
-    parser.add_argument("--sync-plugin", action="store_true", help="copy the clone over Claude Code's installed copy")
     parser.add_argument("--skip-install", action="store_true", help="don't install the dev tools with pip")
     args = parser.parse_args(argv)
 
@@ -215,8 +172,7 @@ def main(argv):
         install_dev_tools()
     if args.workspace:
         create_workspace(args.workspace)
-    if args.sync_plugin:
-        sync_plugin()
+    report_plugin_source()
     print(
         "Done. Before a pull request: python tests/dry_run_audit.py --strict, ruff check ., python -m pytest tests/unit"
     )
