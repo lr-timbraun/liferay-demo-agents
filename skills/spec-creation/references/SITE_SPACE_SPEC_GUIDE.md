@@ -42,6 +42,8 @@ One block per Space the site uses.
 
 Who works in a Space (Space members and roles) belongs to the Users & Accounts specification, because the users are built after the site. What a role may do with a Space's content belongs to the Roles & Permissions specification, as permissions with the Space's scope, never to the Space's default permissions: those become grants on single items that no file controls. <!-- covers space-site-management.space-members-in-users-file --> <!-- covers space-site-management.no-role-default-permissions -->
 
+A Space's content review (all items in the Space go through approval) is not part of this specification: the administration-agent cannot build it. Plan it in a Workflow specification (`WORKFLOW_SPEC_GUIDE.md`) whose **Applies To** lists the Space's structures with the Space's ERC, and leave it out of the Space block here.
+
 ### 4. Design Libraries
 The design library holds the custom fragments and Style Books the site's pages use (and, later, master pages and display page templates). Normally one per demo, created by the main site spec and connected to every site that uses its fragments.
 *   **Design Library Name:** per language, e.g. `Acme Design`.
