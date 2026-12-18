@@ -1,4 +1,4 @@
-"""Unit tests for lib/lda/snapshots.py: consistent snapshots and restores (#57, #81, #186, #187)."""
+"""Unit tests for lib/lda/snapshots.py: consistent snapshots and restores (#57, #81, #402)."""
 
 import json
 import sys
@@ -34,59 +34,58 @@ def test_snapshot_without_database_is_refused(meta, ok):
     assert (sn.snapshot_problem(meta) is None) is ok
 
 
-def test_ldm_services():
-    assert sn.ldm_services({"project_name": "acme", "db_container_name": "acme-db"}) == ("acme", "liferay", "acme-db")
+def test_take_snapshot_reads_the_meta_back(workspace, monkeypatch):
+    calls = []
 
+    def fake_run(command, timeout=600):
+        calls.append(command)
+        (workspace / "snapshots" / "20261218_120000").mkdir(parents=True)
+        meta = {"name": "fresh", "includes_database": "false"}
+        (workspace / "snapshots" / "20261218_120000" / "meta").write_text(json.dumps(meta), encoding="utf-8")
+        return True
 
-RESTORE_OUTPUT = (
-    "\x1b[0;32m\u2705  + Database restored successfully.\x1b[0m\n"
-    "\u26a0\ufe0f  Search restore finished, but 2 index(es) cannot answer a search: ldm-acme-1-commerce-ml-forecast, "
-    "ldm-acme-0.\n"
-    "\x1b[1;31m\u274c  Restore finished, but 2 search index(es) cannot answer a search, so the project would boot "
-    "with empty search-backed lists.\x1b[0m\n"
-)
-
-
-def test_probed_indexes_from_ldm_output():
-    assert sn.probed_indexes(RESTORE_OUTPUT) == ["ldm-acme-1-commerce-ml-forecast", "ldm-acme-0"]
+    monkeypatch.setattr(sn, "run", fake_run)
+    report = sn.Report()
+    assert sn.take_snapshot(report, "fresh") is False
+    assert calls == [["ldm", "snapshot", "-y", "--name", "fresh"]]
+    assert "does not include the database" in report.failed[0][2]
 
 
 @pytest.mark.parametrize(
-    "output",
+    "meta, project, ok",
     [
-        RESTORE_OUTPUT.replace("Database restored successfully", "Database restore failed"),
-        RESTORE_OUTPUT + "\u274c  Could not restore the document library.\n",
-        "\u274c  Snapshot not found.\n",
+        ({"search_snapshot": "acme_20261218_120000"}, {"use_shared_search": "true"}, True),
+        ({"search_snapshot": None}, {"use_shared_search": "true"}, False),
+        (None, {"use_shared_search": "true"}, False),
+        ({"search_snapshot": None}, {}, True),
     ],
 )
-def test_other_restore_failures_are_not_accepted(output):
-    assert sn.probed_indexes(output) is None
+def test_search_problem(meta, project, ok):
+    assert (sn.search_problem(meta, project) is None) is ok
 
 
-def test_restore_accepts_the_false_probe_when_indexes_answer(monkeypatch):
-    monkeypatch.setattr(sn, "capture", lambda command, timeout=600: (3, RESTORE_OUTPUT))
-    monkeypatch.setattr(sn, "search_container", lambda meta: "search")
-    monkeypatch.setattr(sn, "index_answers", lambda container, index: True)
+def test_take_snapshot_refuses_a_snapshot_without_search(workspace, monkeypatch):
+    (workspace / "meta").write_text(json.dumps({"use_shared_search": "true"}), encoding="utf-8")
+
+    def fake_run(command, timeout=600):
+        (workspace / "snapshots" / "20261218_120000").mkdir(parents=True)
+        meta = {"name": "fresh", "includes_database": "true", "search_snapshot": None}
+        (workspace / "snapshots" / "20261218_120000" / "meta").write_text(json.dumps(meta), encoding="utf-8")
+        return True
+
+    monkeypatch.setattr(sn, "run", fake_run)
     report = sn.Report()
-    assert sn.restore(report, "pre_upgrade_2026_q4_1_20261210_213250") is True
-    assert not report.failed
+    assert sn.take_snapshot(report, "fresh") is False
+    assert "no search index" in report.failed[0][2]
 
 
-def test_restore_fails_when_an_index_does_not_answer(monkeypatch):
-    monkeypatch.setattr(sn, "capture", lambda command, timeout=600: (3, RESTORE_OUTPUT))
-    monkeypatch.setattr(sn, "search_container", lambda meta: "search")
-    monkeypatch.setattr(sn, "index_answers", lambda container, index: index != "ldm-acme-0")
-    monkeypatch.setattr(sn.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(sn.time, "time", iter(range(0, 10000, 50)).__next__)
+@pytest.mark.parametrize("ok", [True, False])
+def test_restore_is_ldm_restore(monkeypatch, ok):
+    calls = []
+    monkeypatch.setattr(sn, "run", lambda command, timeout=600: calls.append(command) or ok)
     report = sn.Report()
-    assert sn.restore(report, "pre_upgrade_2026_q4_1_20261210_213250") is False
-    assert "ldm-acme-0" in report.failed[0][2]
-
-
-def test_restore_fails_on_other_errors(monkeypatch):
-    monkeypatch.setattr(sn, "capture", lambda command, timeout=600: (1, "\u274c  Snapshot not found.\n"))
-    report = sn.Report()
-    assert sn.restore(report, "missing") is False
+    assert sn.restore(report, "snap") is ok
+    assert calls == [["ldm", "restore", "-y", "--name", "snap"]]
 
 
 def test_wait_reachable_waits_for_the_proxy(monkeypatch):

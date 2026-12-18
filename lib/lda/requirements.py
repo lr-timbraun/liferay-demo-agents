@@ -17,8 +17,8 @@ SUPPORTED_VERSIONS = [
 # the audit checks it). MIN_LDM_VERSION is the oldest release whose behavior LDA relies on: the preflight fails below
 # it. TESTED_LDM_VERSION is the newest release a test run passed on: the preflight warns above it, and the weekly
 # check (scripts/check-ldm-releases.py) opens an issue when LDM releases a newer one (lib/lda/ldm_version.py).
-MIN_LDM_VERSION = "2.27.4"  # uppercase project names get lowercase image names (#159)
-TESTED_LDM_VERSION = "2.27.4"
+MIN_LDM_VERSION = "2.27.6"  # `ldm deploy` writes OAuth addresses, `ldm undeploy`, consistent snapshots (#402)
+TESTED_LDM_VERSION = "2.27.6"
 
 # Feature flags every LDA workspace needs. The scaffold adds them to files/portal-ext.properties; the preflight
 # reads their state from the page's Liferay.FeatureFlags.

@@ -1,4 +1,5 @@
-"""Unit tests for lib/lda/microservices.py's wire_addresses (#142): public address for browsers, internal for Liferay."""
+"""Unit tests for lib/lda/microservices.py's wire_addresses and address_problems (#142, #402): public address for
+browsers, internal for Liferay."""
 
 import pathlib
 import sys
@@ -6,7 +7,7 @@ import sys
 import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "lib"))
-from lda.microservices import wire_addresses  # noqa: E402
+from lda.microservices import address_problems, wire_addresses  # noqa: E402
 
 PID = "com.liferay.client.extension.type.configuration.CETConfiguration"
 
@@ -70,6 +71,64 @@ def test_wire_addresses_gives_a_payment_integration_the_container_address():
     app = wired[f"{PID}~pay-oaua"]
     assert (app[".serviceAddress"], app[".serviceScheme"]) == ("demo-pay:8000", "http")
     assert "resourcePath" not in wired[f"{PID}~pay-provider"]
+
+
+def ldm_deployed():
+    """A zip as `ldm deploy` writes it (LDM 2.27.6): public host for the user agent application, container for the
+    headless server application and for the user agent application's actions."""
+    wired = config()
+    wired[f"{PID}~acme-oaua"].update({".serviceAddress": "acme.test.demo", ".serviceScheme": "https"})
+    wired[f"{PID}~acme-triage"]["resourcePath"] = "http://demo-acme:8000/claims/triage"
+    wired[f"{PID}~acme-oahs"] = {
+        "type": "oAuthApplicationHeadlessServer",
+        ".serviceAddress": "demo-acme:8000",
+        ".serviceScheme": "http",
+    }
+    wired[f"{PID}~acme-validate"] = {
+        "type": "objectValidationRule",
+        "oAuth2ApplicationExternalReferenceCode": "acme-oahs",
+        "resourcePath": "/claims/validate",
+    }
+    return wired
+
+
+def test_address_problems_accepts_what_ldm_writes():
+    assert address_problems(ldm_deployed(), "acme.test.demo", "demo-acme:8000") == []
+
+
+def test_address_problems_accepts_what_wire_addresses_writes():
+    wired = config()
+    wire_addresses(wired, "acme.test.demo", "demo-acme:8000")
+    assert address_problems(wired, "acme.test.demo", "demo-acme:8000") == []
+
+
+def test_address_problems_finds_an_unwired_zip():
+    problems = address_problems(config(), "acme.test.demo", "demo-acme:8000")
+    assert any("acme-oaua has the address localhost:8000" in p for p in problems)
+    assert any("acme-triage has the relative resourcePath /claims/triage" in p for p in problems)
+
+
+def test_address_problems_finds_a_payment_application_on_the_public_host():
+    deployed = {
+        f"{PID}~pay-oaua": {"type": "oAuthApplicationUserAgent", ".serviceAddress": "pay.test.demo"},
+        f"{PID}~pay-provider": {
+            "type": "commercePaymentIntegration",
+            "oAuth2ApplicationExternalReferenceCode": "pay-oaua",
+        },
+    }
+    assert address_problems(deployed, "pay.test.demo", "demo-pay:8000") == [
+        "OAuth application pay-oaua has the address pay.test.demo, not demo-pay:8000"
+    ]
+    deployed[f"{PID}~pay-oaua"].update({".serviceAddress": "demo-pay:8000", ".serviceScheme": "https"})
+    assert "uses https" in address_problems(deployed, "pay.test.demo", "demo-pay:8000")[0]
+
+
+def test_wire_addresses_gives_a_headless_server_application_the_container_address():
+    wired = ldm_deployed()
+    wired[f"{PID}~acme-oahs"].update({".serviceAddress": "localhost:8000", ".serviceScheme": "http"})
+    wire_addresses(wired, "acme.test.demo", "demo-acme:8000")
+    app = wired[f"{PID}~acme-oahs"]
+    assert (app[".serviceAddress"], app[".serviceScheme"]) == ("demo-acme:8000", "http")
 
 
 DESCRIPTOR = """acme-oaua:

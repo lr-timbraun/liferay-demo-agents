@@ -318,7 +318,7 @@ def upgrade(args):
     snapshot = snapshot_name(current)
     if args.check:
         print("The upgrade can run. It will:")
-        print(f"  1. stop Liferay and take the LDM snapshot {snapshot} (with the database)")
+        print(f"  1. take the LDM snapshot {snapshot} (with the database and the search index)")
         print(f"  2. refresh the scaffold's settings and set {PRODUCT_KEY}={target.blade}")
         print(f"  3. run ldm run --tag {target.tag} --upgrade-db (Liferay's database upgrade)")
         print("  4. run the preflight and check the client extensions, every page and the storyboard's start URL")
@@ -326,6 +326,7 @@ def upgrade(args):
 
     report = Report()
     section(f"1. Snapshot of Liferay {current.label}")
+    # Of the running project: LDM stops Liferay for the copy, and search must run (lib/lda/snapshots.py)
     if not take_snapshot(report, snapshot):
         report.summary("Upgrade stopped before any change (start Liferay again with `ldm run`)")
         return 1

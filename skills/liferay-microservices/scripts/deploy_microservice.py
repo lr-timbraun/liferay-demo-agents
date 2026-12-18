@@ -24,10 +24,13 @@ start, and if that runs before an object's or a REST application is up, the appl
 (writes then fail with 403). Those grants are repaired by redeploying the extension's zip. Run it after every Liferay
 start (the preflight reports which projects need it).
 
+The deploy hands the built zip to `ldm deploy`, which writes the service's addresses into it; an extension with a
+payment integration is wired and placed by the script itself, because LDM gives its OAuth application the public host
+(LDM bug, LDA #410). Either way the script reads the deployed zip's addresses back.
+
 Workarounds for LDM bugs, each tracked in an LDA issue until LDM fixes it: deploy and --verify strip Liferay's
-container port from routes/default/dxp (#158). --remove does what LDM has no command for (#160). An LDM project
-with an uppercase name needs LDM 2.27.4 or newer (#159); the docker-compose.override.yml older LDA versions wrote for
-it is deleted.
+container port from routes/default/dxp (#158). The docker-compose.override.yml older LDA versions wrote for an LDM
+project with an uppercase name (#159) is deleted.
 
 Run it from the LDM project root (the folder with `meta`). The project layout is documented in
 references/MICROSERVICE_GUIDE.md.
@@ -49,6 +52,7 @@ from lda import client_extensions, commerce, ldm
 from lda.microservices import (
     STACKS,
     add_source_hash,
+    address_problems,
     code_problems,
     consistency_problems,
     container_source_hash,
@@ -350,12 +354,9 @@ def verify(project, lcp):
     elif missing:
         print_missing(missing)
         deployed = workspace / "osgi" / "client-extensions" / f"{name}.zip"
+        # Not dist/<name>.zip: `ldm deploy` writes the service's addresses only into the zip it deploys
         source = next(
-            (
-                z
-                for z in (workspace / "client-extensions" / f"{name}.zip", project / "dist" / f"{name}.zip", deployed)
-                if z.is_file()
-            ),
+            (z for z in (workspace / "client-extensions" / f"{name}.zip", deployed) if z.is_file()),
             None,
         )
         if source is None:
@@ -485,8 +486,9 @@ def restore_payment_methods(workspace, keys):
 
 def remove(project, lcp):
     """
-    --remove (LDM has no command for it, #160): unwires a deployed microservice in Liferay, undeploys it, and removes
-    LDM's copy, container and image, in the order that keeps its objects working.
+    --remove: unwires a deployed microservice in Liferay, then removes it with `ldm undeploy` (the deployed zip, LDM's
+    copy, the container and its image), in the order that keeps its objects working. LDM doesn't check what in
+    Liferay still uses the extension.
     """
     workspace = Path.cwd()
     meta = ldm.read_meta()
@@ -539,40 +541,35 @@ def remove(project, lcp):
     if not removed:
         print("No object actions or validation rules use it.")
 
-    # 3. Undeploy: Liferay stops the extension and removes its OAuth application.
+    # 3. `ldm undeploy` deletes the deployed zip (Liferay stops the extension and removes its OAuth application), LDM's
+    # build folder and zip, the container, its image and its docker-compose.yml entry.
     deployed = workspace / "osgi" / "client-extensions" / f"{name}.zip"
-    if deployed.is_file():
-        deployed.unlink()
-        print(f"Undeployed {name}.zip; waiting for Liferay to remove its OAuth application ...")
-        deadline = time.time() + 180
-        remaining = applications
-        while remaining and time.time() < deadline:
-            time.sleep(5)
-            remaining = [
-                erc
-                for erc in applications
-                if (data := liferay.get(f"/o/oauth2/application?externalReferenceCode={quote(erc)}")[1])
-                and data.get("client_id")
-            ]
+    leftovers = [deployed, workspace / "client-extensions" / f"{name}.zip", workspace / "client-extensions" / name]
+    if any(path.exists() for path in leftovers) or docker("ps", "-aq", "--filter", f"name=^{service}$"):
+        ldm_project = meta.get("project_name") or workspace.name
+        run(["ldm", "undeploy", "-y", "--cx-only", "--remove-image", ldm_project, name], workspace, "ldm undeploy")
+        print(f"Undeployed {name}; waiting for Liferay to remove its OAuth application ...")
+    remaining = applications
+    deadline = time.time() + 180
+    while remaining and time.time() < deadline:
+        remaining = [
+            erc
+            for erc in applications
+            if (data := liferay.get(f"/o/oauth2/application?externalReferenceCode={quote(erc)}")[1])
+            and data.get("client_id")
+        ]
         if remaining:
-            fail(f"Liferay still has the OAuth application(s) {remaining}; check the Liferay log.")
-
-    # 4. LDM's copy, container and image (LDM builds a container from every folder in client-extensions/).
-    for path in (workspace / "client-extensions" / f"{name}.zip", workspace / "client-extensions" / name):
-        if path.is_dir():
-            shutil.rmtree(path)
-        elif path.is_file():
-            path.unlink()
+            time.sleep(5)
+    if remaining:
+        fail(f"Liferay still has the OAuth application(s) {remaining}; check the Liferay log.")
+    left = [path.relative_to(workspace).as_posix() for path in leftovers if path.exists()]
     if docker("ps", "-aq", "--filter", f"name=^{service}$"):
-        docker("rm", "-f", service)
-        print(f"Removed container {service}.")
-    if docker("image", "ls", "-q", f"{service.lower()}:latest"):
-        docker("image", "rm", "-f", f"{service.lower()}:latest")
+        left.append(f"container {service}")
+    if left:
+        # builder-only: the deployment's state, not a spec choice
+        fail(f"ldm undeploy left {', '.join(left)}")
     drop_old_image_override(workspace)
-    print(
-        f"\nMicroservice '{name}' removed. docker-compose.yml still names {service} until the next `ldm run`, which "
-        "is harmless: Docker Compose skips a service without a container."
-    )
+    print(f"\nMicroservice '{name}' removed.")
     print(f"Delete {project.relative_to(workspace).as_posix()} too if it should not be deployed again.")
 
 
@@ -659,8 +656,7 @@ def main():
 
     # Browsers (custom elements with OAuth2Client) reach the service at its public LDM route; Liferay's container
     # reaches it only at its container name on LDM's network (the public host resolves to Liferay itself there).
-    # The built zip gets both: the public host as the OAuth application's address, the container URL as each
-    # action's absolute resourcePath. client-extension.yaml stays portable.
+    # `ldm deploy <project> <zip>` writes both into the zip it deploys (LDM 2.27.6); client-extension.yaml stays portable.
     public_host = f"{lcp['id']}.{urllib.parse.urlsplit(ldm.get_host(meta)).hostname}"
 
     liferay_dir = workspace / "liferay"
@@ -676,10 +672,14 @@ def main():
     built = project / "dist" / f"{name}.zip"
     if not built.is_file():
         fail(f"the build produced no {built}")
-    client_extensions.rewrite_config(built, lambda config: wire_addresses(config, public_host, address))
+    with zipfile.ZipFile(built) as archive:
+        payment = bool(internal_applications(json.loads(archive.read(f"{name}.client-extension-config.json"))))
+    if payment:
+        # LDM gives every user agent application the public host over https, where Liferay can't call a payment
+        # integration: LDA wires such an extension itself and deploys it past `ldm deploy` (LDM bug, #410)
+        client_extensions.rewrite_config(built, lambda config: wire_addresses(config, public_host, address))
     # --verify and the preflight compare it with the project's source (#300)
     add_source_hash(built, current)
-    print(f"Addresses: browsers https://{public_host}, Liferay http://{address}.")
     # Java does not trust LDM's self-signed certificates; the Dockerfile imports this CA if present. It goes into the
     # zip, not only into LDM's build folder: `ldm run` unpacks the zip there again and rebuilds the image.
     authority = local_certificate_authority()
@@ -689,29 +689,44 @@ def main():
     if authority and wants_authority and not has_authority:
         with zipfile.ZipFile(built, "a", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.write(authority, "ldm-root-ca.pem")
-    with zipfile.ZipFile(built) as archive:
-        config = json.loads(archive.read(f"{name}.client-extension-config.json"))
-        files = [n for n in archive.namelist() if not n.endswith("/")]
-        # LDM builds the container from this folder; replace its content with the new build.
-        context = workspace / "client-extensions" / name
-        if context.is_dir():
-            shutil.rmtree(context)
-        for member in files:
-            target = context / member
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(archive.read(member))
     deployed_at = time.time()
-    for folder in ("client-extensions", "osgi/client-extensions"):
-        (workspace / folder).mkdir(parents=True, exist_ok=True)
-        shutil.copy2(built, workspace / folder / f"{name}.zip")
-    print(f"Deployed {name}.zip to Liferay.")
+    deployed = workspace / "osgi" / "client-extensions" / f"{name}.zip"
+    placed = ""
+    if payment:
+        with zipfile.ZipFile(built) as archive:
+            files = [n for n in archive.namelist() if not n.endswith("/")]
+            # LDM builds the container from this folder; replace its content with the new build.
+            context = workspace / "client-extensions" / name
+            if context.is_dir():
+                shutil.rmtree(context)
+            for member in files:
+                target = context / member
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(archive.read(member))
+        for folder in ("client-extensions", "osgi/client-extensions"):
+            (workspace / folder).mkdir(parents=True, exist_ok=True)
+            shutil.copy2(built, workspace / folder / f"{name}.zip")
+    else:
+        # Copies the zip into LDM's build folder and, with its addresses, to the folder Liferay deploys from
+        placed = run(["ldm", "deploy", "-y", ldm_project, str(built.resolve())], workspace, "ldm deploy of the zip")
+        placed = f"\nOutput of ldm deploy:\n{placed[-1500:]}"
+    if zip_source_hash(deployed) != current:
+        # builder-only: the deployment's state, not a spec choice
+        fail(f"{deployed} is not the new build after the deployment.{placed}")
+    with zipfile.ZipFile(deployed) as archive:
+        config = json.loads(archive.read(f"{name}.client-extension-config.json"))
+    problems = address_problems(config, public_host, address)
+    if problems:
+        # builder-only: the deployment's state, not a spec choice
+        fail("the deployed zip can't be reached at these addresses:\n  - " + "\n  - ".join(problems) + placed)
+    print(f"Deployed {name}.zip to Liferay. Addresses: browsers https://{public_host}, Liferay http://{address}.")
     drop_old_image_override(workspace)
 
     application = next(
         (pid.split("~", 1)[1] for pid, c in config.items() if c.get("type") == "oAuthApplicationUserAgent"), None
     )
     # A payment integration's application carries the container's address (wire_addresses), not the public host
-    registered_host = address if application in internal_applications(config) else public_host
+    registered_host = address if payment else public_host
     workflow_actions = [pid.split("~", 1)[1] for pid, c in config.items() if c.get("type") == "workflowAction"]
 
     compose = (
