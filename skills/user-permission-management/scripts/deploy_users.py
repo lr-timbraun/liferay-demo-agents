@@ -1037,7 +1037,7 @@ def object_access_problems(liferay, data):
                 status, rows = as_user.get(path)
                 seen = rows.get("totalCount", 0) if status == 200 and isinstance(rows, dict) else 0
                 if status != 200 or (total and not seen):
-                    problems.append(
+                    problems.append(  # builder-only
                         f"user '{email}' may view {definition['name']} entries{where} through its roles but reads "
                         + (f"HTTP {status}" if status != 200 else f"0 of {total}")
                     )
@@ -1107,7 +1107,7 @@ def download_problems(email, definition, files, rows):
         attached = [entry[f] for f in files if isinstance(entry.get(f), dict)]
         if attached:
             if not all((a.get("link") or {}).get("href") for a in attached):
-                return [
+                return [  # builder-only
                     f"user '{email}' may download {definition['name']} attachments but gets no download link "
                     f"(entry {entry.get('id')})"
                 ]
