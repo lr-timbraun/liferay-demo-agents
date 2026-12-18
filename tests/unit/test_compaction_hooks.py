@@ -271,3 +271,14 @@ def test_hook_session_open(tmp_path):
     result = run_hook("session-open", {"cwd": str(root), "source": "startup"}, project_dir=root)
     assert result.returncode == 0
     assert "LDA 0.0.1" in json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_extension_root_note(tmp_path):
+    from lda import compaction as c
+
+    (tmp_path / "ORCHESTRATOR.md").write_text("# O\n", encoding="utf-8")
+    assert c.extension_root_note(tmp_path, "C:/plugins/lda") == (
+        "<extension_root> in ORCHESTRATOR.md, the LDA plugin's folder, is C:/plugins/lda."
+    )
+    assert c.extension_root_note(tmp_path, "C:/plugins/lda", agent_type="lda:fragment-agent") == ""
+    assert c.extension_root_note(tmp_path / "elsewhere", "C:/plugins/lda") == ""

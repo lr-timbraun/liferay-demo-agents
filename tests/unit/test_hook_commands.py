@@ -46,8 +46,15 @@ def _context(out):
 
 EXPECTED = {
     ("PreCompact", ""): lambda out: "Phase 2, the build" in out,
-    ("SessionStart", "compact"): lambda out: "Task 1 (SPEC-FRAGMENT-HERO)" in _context(out),
-    ("SessionStart", "startup|resume"): lambda out: "/lda:resume" in _context(out),
+    ("SessionStart", "compact"): lambda out: (
+        "Task 1 (SPEC-FRAGMENT-HERO)" in _context(out) and f"is {ROOT.as_posix()}." in _context(out)
+    ),
+    ("SessionStart", "startup|resume"): lambda out: (
+        "/lda:resume" in _context(out) and f"is {ROOT.as_posix()}." in _context(out)
+    ),
+    ("PreToolUse", "Bash|PowerShell|mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint"): lambda out: (
+        f"{ROOT.as_posix()}/scripts/inspect_state.py" in _context(out)
+    ),
 }
 
 
@@ -98,6 +105,8 @@ def run(command, workspace, event):
         "hook_event_name": event,
         "trigger": "auto",
         "source": "compact",
+        "tool_name": "Bash",
+        "tool_input": {"command": "python - <<'EOF'\nprint(1)\nEOF"},
     }
     return subprocess.run(
         [*runner, command],

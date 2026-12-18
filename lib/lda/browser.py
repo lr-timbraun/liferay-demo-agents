@@ -20,6 +20,7 @@ Actions and expectations are plain JSON (references/UI_LIBRARY.md in the browser
 
 import json
 import re
+import sys
 import time
 import urllib.parse
 from pathlib import Path
@@ -123,12 +124,32 @@ def _pypdf_problem():
     return []
 
 
+# Git Bash on Windows turns an argument that starts with / into a path under its install folder unless
+# MSYS_NO_PATHCONV=1 is set: /web/acme/claims arrives as C:/Program Files/Git/web/acme/claims (#434)
+_GIT_BASH_PATH = re.compile(r"^[A-Za-z]:/(?:[^/]+/)*?(?:Git|PortableGit)(?:/|$)(?P<rest>.*)$", re.I)
+
+
+def unmangle(path):
+    """The page path Git Bash was given, for one it rewrote into a Windows path through its install folder; None for
+    any other path."""
+    match = _GIT_BASH_PATH.match(str(path).strip().replace("\\", "/"))
+    return "/" + match.group("rest") if match else None
+
+
 def url(path, host=None):
     """An absolute URL for a path on the Liferay host (from .env), with forward slashes on every OS. Absolute URLs
-    are returned as they are."""
+    are returned as they are; a path Git Bash rewrote is recovered first, with a note."""
     path = str(path).strip()
     if re.match(r"^https?://", path, re.I):
         return path
+    original = unmangle(path)
+    if original is not None:
+        print(
+            f"Note: Git Bash rewrote the page path to '{path}'; using '{original}'. "
+            "Set MSYS_NO_PATHCONV=1 or pass a full URL to avoid this.",
+            file=sys.stderr,
+        )
+        path = original
     host = (host or env.get_host()).rstrip("/")
     return host + "/" + path.replace("\\", "/").lstrip("/")
 
