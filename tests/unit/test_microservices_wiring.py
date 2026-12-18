@@ -1,5 +1,5 @@
-"""Unit tests for lib/lda/microservices.py's wire_addresses and address_problems (#142, #402): public address for
-browsers, internal for Liferay."""
+"""Unit tests for lib/lda/microservices.py's wire_addresses, address_problems and home_page_problems (#142, #402,
+#398): public address for browsers, internal for Liferay."""
 
 import pathlib
 import sys
@@ -7,7 +7,7 @@ import sys
 import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "lib"))
-from lda.microservices import address_problems, wire_addresses  # noqa: E402
+from lda.microservices import address_problems, home_page_problems, wire_addresses  # noqa: E402
 
 PID = "com.liferay.client.extension.type.configuration.CETConfiguration"
 
@@ -181,3 +181,35 @@ def test_validation_rule_body():
     assert body["engine"] == "function#acme-amount-limit"
     assert body["errorLabel"] == {"en_US": "Too high."} and body["name"] == {"en_US": "Claim amount limit"}
     assert body["outputType"] == "fullValidation" and body["externalReferenceCode"] == "ACME_CLAIM_AMOUNT_LIMIT"
+
+
+def payment_config():
+    return {
+        f"{PID}~pay-oaua": {"type": "oAuthApplicationUserAgent"},
+        f"{PID}~pay-provider": {
+            "type": "commercePaymentIntegration",
+            "oAuth2ApplicationExternalReferenceCode": "pay-oaua",
+        },
+    }
+
+
+def test_home_page_problems_accepts_the_container_over_http(tmp_path):
+    (tmp_path / "pay-oaua.oauth2.home.page.uri").write_text("http://demo-pay:8000/\n", encoding="utf-8")
+    assert home_page_problems(tmp_path, payment_config(), "demo-pay:8000") == []
+
+
+def test_home_page_problems_finds_https(tmp_path):
+    # A zip built before #394 gave the application https: `demo-pay:8000` is still part of the URL (#398).
+    (tmp_path / "pay-oaua.oauth2.home.page.uri").write_text("https://demo-pay:8000", encoding="utf-8")
+    assert home_page_problems(tmp_path, payment_config(), "demo-pay:8000") == [
+        "Liferay calls the payment integration of OAuth application pay-oaua at https://demo-pay:8000, not "
+        "http://demo-pay:8000"
+    ]
+
+
+def test_home_page_problems_finds_a_missing_home_page(tmp_path):
+    assert "no home page URL" in home_page_problems(tmp_path, payment_config(), "demo-pay:8000")[0]
+
+
+def test_home_page_problems_ignores_an_extension_without_a_payment_integration(tmp_path):
+    assert home_page_problems(tmp_path, config(), "demo-acme:8000") == []

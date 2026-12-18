@@ -21,7 +21,9 @@ It checks that the deployed build is the project's current source (the deploy re
 and the container), that Liferay reaches the service and that the extension's OAuth application holds every scope
 client-extension.yaml asks for, as that scope's family grants it. Liferay re-registers the application on every
 start, and if that runs before an object's or a REST application is up, the application silently loses methods
-(writes then fail with 403). Those grants are repaired by redeploying the extension's zip. Run it after every Liferay
+(writes then fail with 403). Those grants are repaired by redeploying the extension's zip. For a payment integration it
+also checks the home page URL Liferay calls it at (http at the container); a zip that carries https is rewired and
+redeployed. Run it after every Liferay
 start (the preflight reports which projects need it).
 
 The deploy hands the built zip to `ldm deploy`, which writes the service's addresses into it; an extension with a
@@ -57,6 +59,7 @@ from lda.microservices import (
     consistency_problems,
     container_source_hash,
     env_drift,
+    home_page_problems,
     internal_applications,
     object_action_trigger_problem,
     race_explained,
@@ -345,11 +348,38 @@ def wait_for_routes(workspace, name, since, timeout=120):
     return False
 
 
+def public_host_of(meta, lcp):
+    """The service's public LDM host (`<LCP id>.<LDM host>`), where browsers reach it."""
+    return f"{lcp['id']}.{urllib.parse.urlsplit(ldm.get_host(meta)).hostname}"
+
+
+def deployed_config(zip_path, name):
+    """The parsed *.client-extension-config.json of a deployed zip, or None when there is none to read."""
+    try:
+        with zipfile.ZipFile(zip_path) as archive:
+            return json.loads(archive.read(f"{name}.client-extension-config.json"))
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return None
+
+
+def payment_address_problems(workspace, name, config, public_host, address):
+    """
+    (problems of the deployed zip's addresses, problems of the home page URLs Liferay holds) for an extension with a
+    payment integration; both empty for any other. Liferay calls a payment integration at its application's home page
+    URL, which must be the container over http (#398): a zip built by older code carries https.
+    """
+    if not internal_applications(config):
+        return [], []
+    routes = workspace / "routes" / "default" / name
+    return address_problems(config, public_host, address), home_page_problems(routes, config, address)
+
+
 def verify(project, lcp):
     """
-    --verify: scope grants, routes and reachability after a Liferay start. Order matters (#217): redeploying the zip
-    for missing grants makes Liferay write the extension's routes again, so the routes are repaired and the container
-    restarted only after that, and reachability is checked last, on the container that holds the final routes.
+    --verify: scope grants, a payment integration's home page URL, routes and reachability after a Liferay start.
+    Order matters (#217): redeploying the zip for missing grants or a wrong home page makes Liferay write the
+    extension's routes again, so the routes are repaired and the container restarted only after that, and
+    reachability is checked last, on the container that holds the final routes.
     """
     workspace = Path.cwd()
     meta = ldm.read_meta()
@@ -381,7 +411,13 @@ def verify(project, lcp):
         missing = []
     elif missing:
         print_missing(missing)
-        deployed = workspace / "osgi" / "client-extensions" / f"{name}.zip"
+    deployed = workspace / "osgi" / "client-extensions" / f"{name}.zip"
+    config = deployed_config(deployed, name) or {}
+    public_host = public_host_of(meta, lcp) if internal_applications(config) else ""
+    wrong_zip, wrong_home = payment_address_problems(workspace, name, config, public_host, address)
+    for problem in wrong_zip + wrong_home:
+        print(f"FAIL  {problem}")
+    if missing or wrong_zip or wrong_home:
         # Not dist/<name>.zip: `ldm deploy` writes the service's addresses only into the zip it deploys
         source = next(
             (z for z in (workspace / "client-extensions" / f"{name}.zip", deployed) if z.is_file()),
@@ -392,7 +428,15 @@ def verify(project, lcp):
         if zip_source_hash(source) != current:
             print(
                 f"Warning: {source.relative_to(workspace).as_posix()} holds an older build than the project's source. "
-                "Redeploying it repairs the grants only; run this script without --verify to deploy the current code."
+                "Redeploying it repairs grants and addresses only; run this script without --verify to deploy the "
+                "current code."
+            )
+        if wrong_zip:
+            # A zip built before #394 gives the payment integration's application https (#398): wire it as the
+            # deploy does, then let Liferay register it again.
+            client_extensions.rewrite_config(source, lambda c: wire_addresses(c, public_host, address))
+            print(
+                f"Rewired {source.relative_to(workspace).as_posix()}: Liferay calls the payment integration at http://{address}."
             )
         before = sorted(missing)
         redeployed_at = time.time()
@@ -404,8 +448,10 @@ def verify(project, lcp):
         deadline = time.time() + 240
         while time.time() < deadline:
             time.sleep(10)
-            missing = grant_report(meta, project, notices=False)["problems"]
-            if not missing:
+            if missing:
+                missing = grant_report(meta, project, notices=False)["problems"]
+            wrong_home = payment_address_problems(workspace, name, config, public_host, address)[1]
+            if not missing and not wrong_home:
                 break
         if missing:
             if sorted(missing) == before:
@@ -414,10 +460,16 @@ def verify(project, lcp):
                     "likely cause. " + NOT_REPAIRABLE.split(". ", 1)[1]
                 )
             problems += missing
-        else:
+        elif before:
             print("ok    scope grants repaired")
-            if not wait_for_routes(workspace, name, redeployed_at):
-                print(f"Warning: Liferay has not rewritten routes/default/{name} since the redeploy; checking anyway.")
+        # builder-only: the deployment's state, not a spec choice
+        problems += [f"{p}; run this script without --verify to rebuild and deploy it" for p in wrong_home]
+        if not wrong_home and internal_applications(config):
+            print(f"ok    Liferay calls the payment integration at http://{address} (repaired)")
+        if not missing and not wait_for_routes(workspace, name, redeployed_at):
+            print(f"Warning: Liferay has not rewritten routes/default/{name} since the redeploy; checking anyway.")
+    elif internal_applications(config):
+        print(f"ok    Liferay calls the payment integration at http://{address}")
     if not report["problems"]:
         print("ok    every OAuth scope is granted")
     # After the last write of the routes (Liferay's start, or the redeploy above).
@@ -685,7 +737,7 @@ def main():
     # Browsers (custom elements with OAuth2Client) reach the service at its public LDM route; Liferay's container
     # reaches it only at its container name on LDM's network (the public host resolves to Liferay itself there).
     # `ldm deploy <project> <zip>` writes both into the zip it deploys (LDM 2.27.6); client-extension.yaml stays portable.
-    public_host = f"{lcp['id']}.{urllib.parse.urlsplit(ldm.get_host(meta)).hostname}"
+    public_host = public_host_of(meta, lcp)
 
     liferay_dir = workspace / "liferay"
     gradle = liferay_dir / ("gradlew.bat" if sys.platform == "win32" else "gradlew")
@@ -803,6 +855,9 @@ def main():
     home_page = workspace / "routes" / "default" / name / f"{application}.oauth2.home.page.uri"
 
     def registered():
+        if payment:
+            # The exact URL: `<container>:<port>` is also part of https://<container>:<port> (#398)
+            return not home_page_problems(home_page.parent, config, address)
         return home_page.is_file() and registered_host in home_page.read_text(encoding="utf-8")
 
     deadline = time.time() + 240
