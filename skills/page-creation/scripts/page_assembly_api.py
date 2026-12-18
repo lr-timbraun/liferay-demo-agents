@@ -356,6 +356,23 @@ class Liferay:
 
         return self.cached(("object", erc), load)
 
+    def definition_by_class(self, class_name):
+        """The object definition (CMS content structure or object) with the given class name, or None."""
+
+        def load():
+            found, page = {}, 1
+            while True:
+                status, data = self.request("GET", f"/o/object-admin/v1.0/object-definitions?pageSize=500&page={page}")
+                if status != 200:
+                    return found
+                for definition in data.get("items") or []:
+                    found[definition.get("className")] = definition
+                if page >= (data.get("lastPage") or 1):
+                    return found
+                page += 1
+
+        return self.cached("definitions-by-class", load).get(class_name)
+
     def exists(self, path):
         return self.cached(("exists", path), lambda: self.request("GET", path)[0] == 200)
 
@@ -1146,13 +1163,31 @@ class Assembler:
             },
         )
         collection = item.get("collection")
-        if not isinstance(collection, dict) or set(collection) != {"object"}:
-            self.error(where, "'collection' must be {'object': '<object definition ERC>'}")
+        if isinstance(collection, dict) and set(collection) == {"object"}:
+            definition_object = self.object(where, collection["object"])
+            if definition_object is None:
+                return None, []
+            provider = self.collection_provider(where, definition_object) if self.liferay else "CHECK"
+            reference = {"collectionType": "CollectionProvider", "className": provider}
+            config = self.collection_filter(f"{where} > filter", item.get("filter"), definition_object)
+        elif isinstance(collection, dict) and "collection" in collection and set(collection) <= {"collection", "space"}:
+            if "filter" in item:
+                self.error(
+                    where,
+                    "[page-creation.collection-filters-in-collection] 'filter' only narrows a CollectionDisplay over an object; "
+                    "a Collection's own filters choose its items (collection file)",
+                )
+            reference, definition_object = self.saved_collection(where, collection)
+            if reference is None:
+                return None, []
+            config = {}
+        else:
+            self.error(
+                where,
+                "'collection' must be {'object': '<structure or object ERC>'} or "
+                "{'collection': '<Collection ERC>'} (plus 'space' for a Collection stored in a Space)",
+            )
             return None, []
-        definition_object = self.object(where, collection["object"])
-        if definition_object is None:
-            return None, []
-        provider = self.collection_provider(where, definition_object) if self.liferay else "CHECK"
         list_style = item.get("listStyle", "Grid")
         if list_style not in ("Grid", "FlexColumn", "FlexRow"):
             self.error(where, "'listStyle' must be 'Grid', 'FlexColumn' or 'FlexRow'")
@@ -1162,8 +1197,8 @@ class Assembler:
         definition = {
             "type": "CollectionDisplay",
             "collectionSettings": {
-                "collectionReference": {"collectionType": "CollectionProvider", "className": provider},
-                "collectionConfig": self.collection_filter(f"{where} > filter", item.get("filter"), definition_object),
+                "collectionReference": reference,
+                "collectionConfig": config,
             },
             "collectionDisplayListStyle": {
                 "collectionDisplayListStyleType": "ListStyle",
@@ -1197,6 +1232,50 @@ class Assembler:
             item_erc, 0, erc, {"type": "CollectionItem", "collectionItemConfig": {}}, item_children
         )
         return definition, [item_element]
+
+    def saved_collection(self, where, value):
+        """A Collection deployed by the collection-creation skill, in the page's site or in a Space. Returns the
+        collection reference and the definition of the items it lists (for {"field": ...} in the item). Liferay stores
+        a reference to a Collection that does not exist without an error, and the display stays empty (seen on
+        2026.Q4.3), so the Collection must exist."""
+        erc, space = value.get("collection"), value.get("space")
+        if not isinstance(erc, str) or not erc or (space is not None and not isinstance(space, str)):
+            self.error(where, "'collection' and 'space' must be external reference codes")
+            return None, None
+        reference = {"collectionType": "Collection", "externalReferenceCode": erc}
+        if space:
+            reference["scope"] = {"type": "AssetLibrary", "externalReferenceCode": space}
+        if self.liferay is None:
+            return reference, {"className": OBJECT_CLASS_PREFIX + "CHECK", "name": erc, "objectFields": None}
+        if space:
+            library = self.liferay.space(space)
+            if library is None:
+                self.error(where, f"Space '{space}' does not exist")
+                return None, None
+            group_id, place = library["siteId"], f"Space '{space}'"
+        else:
+            group_id, place = self.site["id"], f"site '{self.layout['site']}'"
+        stored = self.liferay.jsonws(
+            "/assetlist.assetlistentry/fetch-asset-list-entry-by-external-reference-code",
+            externalReferenceCode=erc,
+            groupId=group_id,
+        )
+        if not isinstance(stored, dict) or not stored.get("assetListEntryId"):
+            self.error(
+                where,
+                f"Collection '{erc}' does not exist in {place}; deploy it first (collection-creation skill)"
+                + ("" if space else ", or add 'space' if it is stored in a Space"),
+            )
+            return None, None
+        definition = self.liferay.definition_by_class(stored.get("assetEntryType"))
+        if definition is None:
+            self.error(
+                where,
+                f"Collection '{erc}' lists items of type '{stored.get('assetEntryType')}', which is not a CMS content structure "
+                "or object; redeploy it with its collection file",
+            )
+            return None, None
+        return reference, definition
 
     def collection_filter(self, where, value, definition):
         """The provider's filter (verified against Liferay's source and on 2026.Q4): boolean and picklist fields
