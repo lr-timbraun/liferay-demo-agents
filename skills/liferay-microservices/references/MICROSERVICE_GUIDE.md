@@ -46,7 +46,7 @@ Spring Boot: `client-extension.yaml` (assembles `fromTask: bootJar`), `build.gra
 ## `client-extension.yaml`
 
 - **`oAuthApplicationUserAgent`** (one per project): <!-- skill-rule liferay-microservices.user-agent-app -->
-  - `.serviceAddress: localhost:<port>` and `.serviceScheme: http`. Keep them: the deploy script sets the LDM addresses in the built zip.
+  - `.serviceAddress: localhost:<port>` and `.serviceScheme: http`. Keep them: `ldm deploy` replaces them with the LDM addresses in the zip it gives Liferay.
   - `name` and `scopes`. Scopes name the APIs the service calls back:
     - a custom object: `c_<objectname>.everything` in lowercase, e.g. `c_claim.everything` for `C_Claim` (the object's REST scope; `C_Claim.everything` grants nothing);
     - workflow transitions: `Liferay.Headless.Admin.Workflow.everything`;
@@ -351,7 +351,7 @@ northwind-fee-payments-provider:
 
 - **Routes:** Liferay POSTs to `/set-up-payment`, `/authorize`, `/capture`, `/cancel` and `/refund` at the OAuth application's home page URL, with a JWT (`liferay.verify`). For type `3` (online standard) it calls set-up, authorize and capture one after the other when the buyer opens the payment URL. The body has `commercePaymentEntry` (order id in `classPK`, `amount`, `currencyCode`, `callbackURL`), `httpServletRequestParameterMap` and `typeSettings`.
 - **Answer** `paymentStatus` (`18` created, `2` authorized, `0` completed, `8` cancelled, `17` refunded, `4` failed) and, from `/authorize`, a `transactionCode`; Liferay stores both on the payment entry and the order (`paymentStatus`, `transactionId`). Other fields it reads: `redirectURL`, `errorMessages`, `note`.
-- **Address:** Liferay calls the home page URL itself, from its container, so the deploy script gives the application a payment integration uses the container's address (`http://<ldm project>-<LCP id>:<port>`) instead of the public one. That application then serves no custom element; give custom routes their own project.
+- **Address:** Liferay calls the home page URL itself, from its container, so the deploy script gives the application a payment integration uses the container's address (`http://<ldm project>-<LCP id>:<port>`) instead of the public one. `ldm deploy` would give it the public host, so the script wires and places such a project itself (#402). That application then serves no custom element; give custom routes their own project.
 - **The channel's payment method:** `key` is the `engine` of the catalog file's `channel.paymentMethods` entry. Deploy the microservice before the catalog that lists it.
 - **Liferay deletes the payment method from every channel** whenever the integration is deactivated: on each shutdown and each redeploy of a changed zip (#393). The deploy script and `--verify` put it back from the workspace's catalog files (`liferay/commerce/*/catalog.json`) and print `restored payment method ...`; a channel that is not deployed yet is skipped.
 - Checked on Liferay 2026.Q4.3: a buyer paid a fee order through the payment URL; the service logged set-up, authorize and capture, and the order read back with payment status `0` and the transaction code.
@@ -375,12 +375,12 @@ python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<pro
 ```
 
 Run from the LDM project root. The script:
-1. sets the addresses in the built zip, and records the hash of the project's source in it (`lda-source.sha256`), which reaches Liferay's copy, LDM's build folder and the container; `client-extension.yaml` stays unchanged:
-   - the OAuth application gets the service's public LDM route, `https://<LCP id>.<LDM host>`, where browsers (custom elements) call it;
+1. builds the project with Gradle and records the hash of the project's source in the zip (`lda-source.sha256`), which reaches Liferay's copy, LDM's build folder and the container; for Java it adds the public certificate of LDM's local certificate authority to the image, because LDM's https certificates are self-signed;
+2. hands the zip to `ldm deploy`, which writes the service's addresses into the copy it gives Liferay (`client-extension.yaml` stays unchanged), and reads them back:
+   - the user agent OAuth application gets the service's public LDM route, `https://<LCP id>.<LDM host>`, where browsers (custom elements) call it;
    - each action's `resourcePath` becomes the absolute URL of the service's container on LDM's network, `http://<ldm project>-<LCP id>:<port><path>`. Inside Liferay's container the public host resolves to Liferay itself, and Liferay calls an absolute `resourcePath` as it is.
 
-   LDM 2.27.4 sets these addresses itself only partly, so the script always sets both, and LDM leaves values that are already right alone (see [LDM workarounds](#ldm-workarounds));
-2. builds the project with Gradle and hands the zip to Liferay and LDM; for Java it adds the public certificate of LDM's local certificate authority to the image, because LDM's https certificates are self-signed;
+   A project with a payment integration is wired and placed by the script itself (see [Payment integrations](#payment-integrations));
 3. on the **first** deployment of a project, and when `LCP.json`'s `env` changed since the last `ldm run` (for example a new OAuth application in the list), stops with exit code 2: LDM adds the container and gives it `LCP.json`'s `env` only at `ldm run`, which needs `ldm stop` and `ldm run` in the LDM project (the user approves an administrator prompt for the hosts entry); then run the script again;
 4. rebuilds the container, checks that it runs the new build (its source hash), and waits until it is healthy and Liferay has registered the application with the new address;
 5. creates or updates the object actions in `object-actions.json` (`object` ERC, camelCase `name`, `label`, `trigger`, `action` = objectAction ERC, optional `condition` expression) and the validation rules in `object-validation-rules.json` (see [Validation rules](#validation-rules));
@@ -411,9 +411,7 @@ The script works around these LDM bugs. Each LDA issue tracks the LDM fix; remov
 
 | LDM bug | What the script does | Issue |
 |---|---|---|
-| LDM sets an OAuth application's address only at `ldm run`, not on `ldm deploy`, and gives a user agent application only the public host, which inside Liferay's container resolves to Liferay itself; Liferay calls the application's actions there. | Sets the application's public address and each action's absolute `resourcePath` to the container's address in the built zip on every deployment (see [Deployment](#deployment)). Checked live with LDM 2.27.4. | #157 |
 | On Liferay 2026.Q4, after `ldm run` of an existing project, `routes/default/dxp` publishes `<host>:8080`, so microservices call `https://<host>:8080`, where nothing listens. | Deploy and `--verify` strip `:8080` from the domain files when the protocol is https, and restart a service that stopped or started before the repair (the Spring Boot library reads the routes once and exits when it can't reach Liferay). The preflight reports every microservice that needs `--verify`. | #158 |
-| LDM has no command to remove a microservice. | `--remove` (see [Removing a Microservice](#removing-a-microservice)). | #160 |
 
 ## Removing a Microservice
 
@@ -425,10 +423,9 @@ Run from the LDM project root, before deleting the project folder (the script re
 
 1. **Refuses while an active workflow still calls it,** and lists those workflows. Change or deactivate them first: a workflow task action whose extension is gone fails, and the entry stays pending. The script doesn't change workflows.
 2. **Deletes the object actions and validation rules** that use its functions (`function#<ERC>`). A validation rule whose extension is gone blocks every save of its object ("Engine function#... does not exist").
-3. **Undeploys it:** deletes `<project>.zip` from `osgi/client-extensions/` and waits until Liferay has removed its OAuth application.
-4. **Removes LDM's copy** (`client-extensions/<project>/` and `.zip`), the container and its image. LDM builds a container for every folder in `client-extensions/` and has no command to remove one (#160).
+3. **Undeploys it with `ldm undeploy`:** LDM deletes `<project>.zip` from `osgi/client-extensions/`, its own copy (`client-extensions/<project>/` and `.zip`), the container, its image and its entry in `docker-compose.yml`. The script waits until Liferay has removed the OAuth application and checks that nothing is left. LDM doesn't check what in Liferay still uses the extension, which is why steps 1 and 2 come first.
 
-No restart is needed: `docker-compose.yml` still names the service until the next `ldm run`, and Docker Compose skips a service without a container. Afterwards delete the project from `liferay/client-extensions/` if it shouldn't be deployed again.
+No restart is needed. Afterwards delete the project from `liferay/client-extensions/` if it shouldn't be deployed again.
 
 ## Errors
 

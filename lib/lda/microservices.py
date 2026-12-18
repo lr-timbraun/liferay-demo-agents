@@ -12,8 +12,9 @@ notice; only object and REST grants can go missing in the start-order race, so o
 It also records which source a deployment was built from (source_hash, code_problems): a container or a zip that is
 older than the project's source is reported, with the plain deploy as the fix (#300).
 
-It also wires a built extension's addresses for LDM (wire_addresses), and holds the workarounds for LDM bugs that
-deploy_microservice.py applies (repair_dxp_routes), each tracked in its own LDA issue.
+It also checks the addresses LDM wrote into a deployed extension (address_problems), wires them itself for an
+extension with a payment integration, which LDM does not cover (wire_addresses, #402), and holds the workarounds for
+LDM bugs that deploy_microservice.py applies (repair_dxp_routes), each tracked in its own LDA issue.
 """
 
 import datetime
@@ -42,9 +43,53 @@ def internal_applications(config):
     }
 
 
+def address_problems(config, public_host, internal_address):
+    """
+    Where the addresses in a deployed extension's parsed *.client-extension-config.json don't let browsers and Liferay
+    reach the service (empty when they do). `ldm deploy <project> <zip>` writes them (LDM 2.27.6, LDM-#2707), but
+    reports a failed rewrite only as a warning:
+
+    - a user agent application is called by browsers at the service's public host (`<LCP id>.<LDM host>`); one that a
+      payment integration uses (HOME_PAGE_TYPES) and a headless server application are called by Liferay, at the
+      service's container (`<ldm project>-<LCP id>:<port>`, over http);
+    - Liferay calls an action at its absolute `resourcePath`, or at its application's address plus the relative one:
+      either way it must end up at the container.
+    """
+    problems = []
+    internal = internal_applications(config)
+    applications = {}
+    for pid, entry in config.items():
+        if entry.get("type") not in OAUTH_TYPES:
+            continue
+        erc = pid.split("~", 1)[-1]
+        inside = erc in internal or entry.get("type") == "oAuthApplicationHeadlessServer"
+        applications[erc] = inside
+        want = internal_address if inside else public_host
+        if entry.get(".serviceAddress") != want:
+            # builder-only: the deployment's state, not a spec choice
+            problems.append(f"OAuth application {erc} has the address {entry.get('.serviceAddress')}, not {want}")
+        elif inside and entry.get(".serviceScheme") != "http":
+            # builder-only: the deployment's state, not a spec choice
+            problems.append(f"OAuth application {erc} uses {entry.get('.serviceScheme')}; its container answers http")
+    for pid, entry in config.items():
+        path = entry.get("resourcePath")
+        application = entry.get("oAuth2ApplicationExternalReferenceCode")
+        if not application or not isinstance(path, str):
+            continue
+        if path.startswith("/") and not applications.get(application):
+            # builder-only: the deployment's state, not a spec choice
+            problems.append(f"{pid.split('~', 1)[-1]} has the relative resourcePath {path}, which Liferay can't reach")
+        elif path.startswith("http") and "://localhost" in path:
+            # builder-only: the deployment's state, not a spec choice
+            problems.append(f"{pid.split('~', 1)[-1]} still calls {path}")
+    return problems
+
+
 def wire_addresses(config, public_host, internal_address):
     """
-    Sets a built extension's addresses for LDM, in its parsed *.client-extension-config.json:
+    Sets a built extension's addresses, in its parsed *.client-extension-config.json, for an extension with a payment
+    integration (HOME_PAGE_TYPES). LDM writes the addresses of every other extension on `ldm deploy`, but gives every
+    user agent application the public host over https, where Liferay can't call a payment integration (#402):
 
     - each OAuth application's address is the service's public host over https (`<LCP id>.<LDM host>`, LDM's
       route). Browsers call it there: OAuth2Client sends requests only under the application's home page URL.
@@ -52,7 +97,8 @@ def wire_addresses(config, public_host, internal_address):
       (`http://<ldm project>-<LCP id>:<port><path>`). Liferay calls an absolute resourcePath as it is, and inside
       Liferay's container the public host resolves to the container itself.
     - an OAuth application that a payment integration uses (HOME_PAGE_TYPES) gets the container's address instead:
-      Liferay calls the integration at the application's home page URL, and no browser calls such a service.
+      Liferay calls the integration at the application's home page URL, and no browser calls such a service. So does
+      a headless server application, as LDM does it: only Liferay calls it.
 
     Returns the ERCs of the changed actions.
     """
@@ -60,7 +106,7 @@ def wire_addresses(config, public_host, internal_address):
     internal = internal_applications(config)
     for pid, entry in config.items():
         if entry.get("type") in OAUTH_TYPES:
-            inside = pid.split("~", 1)[-1] in internal
+            inside = pid.split("~", 1)[-1] in internal or entry.get("type") == "oAuthApplicationHeadlessServer"
             entry[".serviceAddress"] = internal_address if inside else public_host
             entry[".serviceScheme"] = "http" if inside else "https"
         path = entry.get("resourcePath")
