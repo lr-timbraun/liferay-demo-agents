@@ -100,7 +100,7 @@ Several changes with different statuses or messages are one call, with `--set` r
 ```
 python <skill_dir>/scripts/set_status.py --set 3 Completed "deployed and verified" --set 5 Failed "<error>" --set 6,7 "In Progress"
 ```
-All changes are checked first; one invalid change (an unknown task or status, a task named twice) changes nothing. Run the command in the same response as the next action (the delegation it belongs to), as a parallel tool call: a turn that only records a status re-reads the whole context for nothing. While other sub-agents are still running and nothing follows yet, keep the change for the next call; when none is running any more, run it in the response that tells the User.
+All changes are checked first; one invalid change (an unknown task or status, a task named twice) changes nothing. Run the command in the same response as the next action (the delegation it belongs to), as a parallel tool call: a turn that only records a status re-reads the whole context for nothing. A report that arrives while other sub-agents are still running and starts nothing new gets no call of its own: its change becomes one more `--set` in the next call. When none is running any more, run it in the response that tells the User.
 
 It sets the status, ticks the checkbox of completed tasks, appends to the Execution Log, recomputes the HUD and prints the new state. A wrong task or status changes nothing and names the problem.
 
