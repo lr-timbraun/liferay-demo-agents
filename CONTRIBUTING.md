@@ -179,11 +179,11 @@ A change is ready for review when it passes all of these.
 python tests/dry_run_audit.py
 ```
 
-The audit runs on every push and pull request. It checks manifests, skills, agents, generated files, file references, Markdown hygiene, CLI neutrality, credential handling and that every script compiles and imports. Run it with `--strict` to also fail on warnings; new code must not add warnings.
+The audit runs on every pull request and on every push to `develop` and `master`. It checks manifests, skills, agents, generated files, file references, Markdown hygiene, CLI neutrality, credential handling and that every script compiles and imports. Run it with `--strict` to also fail on warnings; new code must not add warnings.
 
 ### Lint and unit tests
 
-Ruff lints and formats LDA's Python code. Its settings are in `pyproject.toml`, its version is pinned in `requirements-dev.txt`, and the `lint` check runs it on every push and pull request. Install it and run it before you push:
+Ruff lints and formats LDA's Python code. Its settings are in `pyproject.toml`, its version is pinned in `requirements-dev.txt`, and the `lint` check runs it on every pull request and on every push to `develop` and `master`. Install it and run it before you push:
 
 ```bash
 python -m pip install -r requirements-dev.txt
@@ -198,11 +198,13 @@ Formatting-only commits are listed in `.git-blame-ignore-revs`. GitHub's blame v
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
 
-pytest unit tests for `lib/lda` and the script validators ([#71](https://github.com/lr-timbraun/liferay-demo-agents/issues/71)) are being added to CI. Once they are in place:
+Unit tests (`tests/unit/`, pytest) cover `lib/lda`, the script validators and the plugin's hook commands. Run them before every pull request:
 
 ```bash
 python -m pytest tests/unit
 ```
+
+CI runs them on Linux, macOS and Windows (the `unit-tests` jobs, #421), because LDA runs on all three. A test may not need Liferay, LDM, Docker or network access, and it must not assume one OS: build paths with `pathlib`, compare text without depending on line endings, and read and write files with an explicit encoding. A test that needs a tool a runner lacks skips with a reason. A command that a CLI runs rather than a script (such as the hooks in `hooks/hooks.json`) gets a test that runs it as written through that OS's shell (`tests/unit/test_hook_commands.py`).
 
 A bug fix in a script comes with a unit test that fails without the fix, wherever the bug can be reproduced without Liferay.
 
