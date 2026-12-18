@@ -3,4 +3,4 @@
 - **Spec History** (`spec-creation`): one entry per version (`### v1.3 (date, author, change NN)` with `Changed:`, `Why:`, `Verified:`, `Cause:`, `Supersedes:`) instead of a one-line table. Existing specs keep their table; new entries go below it.
 
 ### Added
-- **Round limit for fixes** (orchestrator): when the same flow or storyboard step fails after two changes, the next change file asks for everything the flow needs; after a third failure the orchestrator stops and asks you whether to simplify the feature, accept a workaround or try again.
+- **Round limit for fixes** (orchestrator): when the same flow or storyboard step fails again after a change, the second change file asks for everything the flow needs; when that fails too, the orchestrator stops and asks you whether to simplify the feature, accept a workaround or try again.
