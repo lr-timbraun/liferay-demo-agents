@@ -1,0 +1,2 @@
+### Changed
+- **Storyboard tests only through test-agents** (orchestrator): Phase 3 sends storyboard tests only to test-agents (scene files) or `run_tests.py`, never to a general-purpose agent that writes its own browser code. When the scripts lack something a scene needs, the test-agent records it and the orchestrator tells you and continues with the other scenes. In Claude Code a plugin hook denies such a delegation and says how to test instead; research that reads a web page is not affected.

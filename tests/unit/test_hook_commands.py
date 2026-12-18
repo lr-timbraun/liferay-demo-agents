@@ -55,6 +55,7 @@ EXPECTED = {
     ("PreToolUse", "Bash|PowerShell|mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint"): lambda out: (
         f"{ROOT.as_posix()}/scripts/inspect_state.py" in _context(out)
     ),
+    ("PreToolUse", "Agent"): lambda out: json.loads(out)["hookSpecificOutput"]["permissionDecision"] == "deny",
 }
 
 
@@ -92,7 +93,7 @@ def workspace(tmp_path):
     return tmp_path
 
 
-def run(command, workspace, event):
+def run(command, workspace, event, matcher=""):
     runner = shell()
     if runner is None:
         pytest.skip("no Git Bash found: Claude Code needs it on Windows to run hooks")
@@ -108,6 +109,9 @@ def run(command, workspace, event):
         "tool_name": "Bash",
         "tool_input": {"command": "python - <<'EOF'\nprint(1)\nEOF"},
     }
+    if matcher == "Agent":
+        data["tool_name"] = "Agent"
+        data["tool_input"] = {"subagent_type": "general-purpose", "prompt": "Run the full storyboard test."}
     return subprocess.run(
         [*runner, command],
         input=json.dumps(data),
@@ -126,7 +130,7 @@ def test_every_hook_command_has_an_expectation():
 
 @pytest.mark.parametrize("event,matcher,command", commands())
 def test_hook_command_runs_through_the_shell(workspace, event, matcher, command):
-    result = run(command, workspace, event)
+    result = run(command, workspace, event, matcher)
     assert result.returncode == 0, result.stderr
     assert EXPECTED[event, matcher](result.stdout), f"{event} printed: {result.stdout!r} {result.stderr!r}"
 
