@@ -131,3 +131,13 @@ def test_hook_is_silent_for_a_subagent_and_on_bad_input(workspace):
         timeout=60,
     )
     assert broken.returncode == 0 and broken.stdout == ""
+
+
+def test_the_reminder_names_the_plugins_script(workspace):
+    text = guard.warning(bash("python -c 'x'"), workspace, plugin_root="C:/plugins/lda")
+    assert 'python "C:/plugins/lda/scripts/inspect_state.py"' in text
+
+
+def test_the_hook_names_its_own_plugin_folder(workspace):
+    output = json.loads(run_hook(workspace, bash("python -c 'x'")).stdout)["hookSpecificOutput"]
+    assert f"{ROOT.as_posix()}/scripts/inspect_state.py" in output["additionalContext"]

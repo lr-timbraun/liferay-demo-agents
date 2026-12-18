@@ -236,3 +236,12 @@ def version_note(root, plugin_version, agent_type=None):
         f"{written}. Before anything else, tell the User and ask them to run /lda:resume: it refreshes those files "
         "and checks the instance. Until then the rules you loaded may not match the plugin's scripts."
     )
+
+
+def extension_root_note(root, plugin_root, agent_type=None):
+    """The SessionStart line that names `<extension_root>`, the plugin's folder, so the orchestrator can run the
+    plugin's scripts (preflight, inspect_state) before it has loaded a skill. "" for sub-agents and outside a
+    workspace."""
+    if agent_type or not plugin_root or not is_workspace(Path(root)):
+        return ""
+    return f"<extension_root> in ORCHESTRATOR.md, the LDA plugin's folder, is {Path(plugin_root).as_posix()}."

@@ -39,7 +39,8 @@ def main():
         from lda import guard
 
         root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ".")
-        text = guard.warning(data, root, host(root))
+        plugin = os.environ.get("CLAUDE_PLUGIN_ROOT") or str(Path(__file__).resolve().parents[1])
+        text = guard.warning(data, root, host(root), plugin)
         if text:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}}))
     except Exception:  # noqa: BLE001 - a hook error must never stop a tool call

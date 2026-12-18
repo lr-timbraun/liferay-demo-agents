@@ -80,7 +80,7 @@ Set the phase and the next action at every phase boundary (end of Phase 1, Phase
 When you generate the plan (Phase 1, step 3), carry each handoff note that still applies into the plan with `--note`, then delete the `## Planning State` section from `DEMO_PLAN.md`.
 
 ### Phase Entry Steps
-A phase starts only after its entry steps, whether it starts in the session that finished the previous phase or in a new one (`/lda:resume` runs those it has not run already). Run them from the workspace root; `<extension_root>` is the LDA plugin's folder, two levels above any LDA skill's folder:
+A phase starts only after its entry steps, whether it starts in the session that finished the previous phase or in a new one (`/lda:resume` runs those it has not run already). Run them from the workspace root; `<extension_root>` is the LDA plugin's folder, two levels above any LDA skill's folder (in Claude Code the plugin also names it at the start of the session):
 * **Phase 2 (build):** the preflight, `python "<extension_root>/scripts/preflight.py"` (exit code 0: ready; 1: each problem names its fix). It checks every feature flag, setting and API the builder scripts need. Delegate nothing until it passes.
 * **Phase 3 (testing):** the preflight as above; then `draft_tests.py --check` (the **`browser-use`** skill), which says whether this is an authoring run or a scripted run; then Phase 3, step 1 (the snapshot).
 * **After Phase 3 (presenter page update, step 7):** none.

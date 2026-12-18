@@ -19,7 +19,7 @@ _LIFERAY_PATH = re.compile(r"/o/[\w-]+/v\d|/api/jsonws\b|/c/portal/")
 WARNING = (
     "LDA reminder (the orchestrator is about to run {what}): don't investigate or fix in your own context. "
     "State questions (is an item deployed, which pages, fragments, items, users exist) are answered by "
-    '`python "<extension_root>/scripts/inspect_state.py" <task|site|page|space|object|library|user|microservice|refs> ...` '
+    '`python "{script}" <task|site|page|space|object|library|user|microservice|refs> ...` '
     "in one short call. Everything else goes to a sub-agent (Delegate Diagnoses), and fixes go into their sources "
     "through a change file and the component's sub-agent, never as direct API calls or ad-hoc scripts: a change "
     "made outside its source is lost at the next restore. Continue only if this call is none of these."
@@ -53,9 +53,14 @@ def what(tool, tool_input, host=None):
     return None
 
 
-def warning(data, root, host=None):
+def warning(data, root, host=None, plugin_root=None):
     """The reminder for this hook input, or None."""
     if is_subagent(data) or not is_workspace(root):
         return None
     kind = what(data.get("tool_name") or "", data.get("tool_input") or {}, host)
-    return WARNING.format(what=kind) if kind else None
+    script = (
+        f"{Path(plugin_root).as_posix()}/scripts/inspect_state.py"
+        if plugin_root
+        else "<extension_root>/scripts/inspect_state.py"
+    )
+    return WARNING.format(what=kind, script=script) if kind else None

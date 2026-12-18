@@ -9,6 +9,7 @@ Claude Code hook for phase-aware compaction (#404), registered in hooks/hooks.js
   python "${CLAUDE_PLUGIN_ROOT}/hooks/compaction.py" session-open    SessionStart (matcher startup|resume): asks for
                                                                     /lda:resume when the workspace's files come from
                                                                     another LDA version than the running plugin.
+  Both SessionStart events also name <extension_root>, the plugin's folder, in an LDA workspace.
 
 Claude Code passes the hook input as JSON on stdin; the workspace is $CLAUDE_PROJECT_DIR (else the input's `cwd`). The logic is in lib/lda/compaction.py.
 The hook never fails a compaction: on any error it prints nothing and exits 0. Outside an LDA workspace it prints
@@ -38,14 +39,15 @@ def main():
             text = compaction.instructions(root, agent_type)
             if text:
                 print(text)
-        elif event == "session-open":
+        elif event in ("session-open", "session-start"):
             from lda import version
 
-            text = compaction.version_note(root, version.label(), agent_type)
-            if text:
-                print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}))
-        elif event == "session-start":
-            text = compaction.session_context(root, agent_type)
+            if event == "session-open":
+                text = compaction.version_note(root, version.label(), agent_type)
+            else:
+                text = compaction.session_context(root, agent_type)
+            plugin = os.environ.get("CLAUDE_PLUGIN_ROOT") or str(Path(__file__).resolve().parents[1])
+            text = "\n\n".join(t for t in (text, compaction.extension_root_note(root, plugin, agent_type)) if t)
             if text:
                 print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}))
     except Exception:  # noqa: BLE001 - a hook error must never block a compaction
