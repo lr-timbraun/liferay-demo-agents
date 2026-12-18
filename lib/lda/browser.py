@@ -243,7 +243,8 @@ class Session:
         self.timeout = browser.timeout
         self.context = None
         self.page = None
-        self.events = []  # (kind, detail): console, pageerror, response, token
+        self.events = []  # (kind, detail): console, pageerror, response, token, call
+        self._calls = {}  # id(request) -> (request, its "call" detail), until the answer arrives
         self._signed_in_origins = set()
 
     # --- lifecycle -----------------------------------------------------------------------------------------
@@ -289,38 +290,66 @@ class Session:
     def _listen(self, page):
         page.on("console", lambda m: m.type == "error" and self.events.append(("console", m.text[:300])))
         page.on("pageerror", lambda e: self.events.append(("pageerror", str(e)[:300])))
+        page.on("request", self._request)
         page.on("response", self._response)
+        page.on("requestfailed", self._request_failed)
+
+    def _request(self, request):
+        """An API call is recorded when its request starts, so it belongs to the step that made it even when its
+        answer arrives during the next one."""
+        try:
+            path = urllib.parse.urlsplit(request.url).path
+            if "/o/" not in path or is_static(path, request.resource_type):
+                return
+            body = request.post_data_buffer
+            detail = {"method": request.method, "url": request.url, "status": None, "ms": None}
+            detail["bytes"] = len(body) if body else 0
+            self._calls[id(request)] = (request, detail)  # the request is kept, so its id is not reused
+            self.events.append(("call", detail))
+        except Exception:
+            pass  # a request of a closed page
 
     def _response(self, response):
         try:
             request = response.request
             path = urllib.parse.urlsplit(response.url).path
+            self._answer(request, path, response)
             if "/o/" not in path and request.resource_type != "document":
                 return
-            detail = {"method": request.method, "url": response.url, "status": response.status}
-            detail["resource"] = request.resource_type
-            start = (request.timing or {}).get("responseStart", -1)
-            detail["ms"] = round(start) if start is not None and start >= 0 else None
-            body = request.post_data_buffer
-            detail["bytes"] = len(body) if body else 0
-            if response.status >= 400 and not is_token_endpoint(path):
-                # Kept for api_calls(): a response's body can't be read inside an event handler
-                detail["request_body"] = body
-                detail["_response"] = response
-            self.events.append(("response", detail))
+            self.events.append(("response", {"method": request.method, "url": response.url, "status": response.status}))
         except Exception:
             pass  # a response of a closed page
 
+    def _answer(self, request, path, response):
+        request, detail = self._calls.pop(id(request), (request, None))
+        if detail is None:
+            return
+        detail["status"] = response.status
+        start = (request.timing or {}).get("responseStart", -1)
+        detail["ms"] = round(start) if start is not None and start >= 0 else None
+        if response.status >= 400 and not is_token_endpoint(path):
+            # Kept for api_calls(): a response's body can't be read inside an event handler
+            detail["request_body"] = request.post_data_buffer
+            detail["_response"] = response
+
+    def _request_failed(self, request):
+        _, detail = self._calls.pop(id(request), (request, None))
+        if detail is not None:
+            detail["error"] = str(request.failure or "failed")[:200]
+
     def api_calls(self, mark=0):
-        """The Liferay API calls made since a mark, for a test step's result (#282): method, path (query values
-        that may carry secrets replaced), status, ms until the response arrived and the request body's size.
-        Static assets and pages are left out. A failed call (4xx/5xx) also gets the start of its request and
-        response bodies, redacted; an OAuth2 endpoint never does. Headers are never recorded."""
+        """The Liferay API calls a step made (#282), in the order their requests started: method, path (query
+        values that may carry secrets replaced), status (None while no answer has arrived), ms until the response
+        arrived and the request body's size. Static assets and pages are left out. A failed call (4xx/5xx) also
+        gets the start of its request and response bodies, redacted; an OAuth2 endpoint never does. Headers are
+        never recorded."""
         calls = []
-        for detail in self.events_since(mark, "response"):
+        for detail in self.events_since(mark, "call"):
             call = api_call(detail)
             if call is None:
                 continue
+            if "error" in detail:
+                call["error"] = detail["error"]
             if "_response" in detail:
                 call["request_body"] = excerpt(detail.get("request_body"))
                 try:
@@ -976,9 +1005,19 @@ def api_call(detail):
     }
 
 
+def failed_call(call):
+    """A call that answered 4xx or 5xx or got no answer because the request failed."""
+    return bool(call.get("error")) or (call["status"] or 0) >= 400
+
+
 def describe_call(call):
     """One line for a report: POST /o/c/claims answered 400 in 52 ms."""
-    line = f"{call['method']} {call['path']} answered {call['status']}"
+    if call.get("error"):
+        line = f"{call['method']} {call['path']} failed: {call['error']}"
+    elif call["status"] is None:
+        line = f"{call['method']} {call['path']} had no answer when the step ended"
+    else:
+        line = f"{call['method']} {call['path']} answered {call['status']}"
     if call.get("ms") is not None:
         line += f" in {call['ms']} ms"
     for key, label in (("request_body", "sent"), ("response_body", "response")):

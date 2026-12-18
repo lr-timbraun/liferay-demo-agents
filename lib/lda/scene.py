@@ -507,7 +507,7 @@ def report(results, receipts, started, host):
     quiet = [(r["step"], c) for r in results if r["status"] == "passed" for c in failed_calls(r)]
     if quiet:
         lines += ["", "## Failed API Calls in Passed Steps", ""]
-        lines.append("Calls that answered 4xx or 5xx while the step's expectations still passed:")
+        lines.append("Calls that answered 4xx or 5xx, or failed, while the step's expectations still passed:")
         lines.append("")
         lines += [f"- Step {step}: {lb.describe_call(c)}" for step, c in quiet]
     slow = [r for r in results if r["status"] == "passed" and r["seconds"] >= SLOW]
@@ -526,8 +526,8 @@ def report(results, receipts, started, host):
 
 
 def failed_calls(result):
-    """A step result's API calls that answered 4xx or 5xx."""
-    return [c for c in result.get("api_calls", []) if c["status"] >= 400]
+    """A step result's API calls that answered 4xx or 5xx, or failed without an answer."""
+    return [c for c in result.get("api_calls", []) if lb.failed_call(c)]
 
 
 def _relative(path):

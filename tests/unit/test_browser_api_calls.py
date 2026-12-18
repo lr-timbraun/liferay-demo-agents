@@ -23,7 +23,7 @@ class FakeResponse:
         self.status = status
         self._reply = reply
         self.request = types.SimpleNamespace(
-            method=method, resource_type=resource, post_data_buffer=body, timing={"responseStart": start}
+            url=url, method=method, resource_type=resource, post_data_buffer=body, timing={"responseStart": start}
         )
 
     def body(self):
@@ -35,6 +35,7 @@ class FakeResponse:
 def session_with(*responses):
     session = lb.Session(types.SimpleNamespace(timeout=15))
     for response in responses:
+        session._request(response.request)
         session._response(response)
     return session
 
@@ -72,8 +73,34 @@ def test_api_calls_leave_out_pages_and_static_assets():
 def test_api_calls_since_a_mark():
     session = session_with(FakeResponse(HOST + "/o/c/claims/", 200))
     mark = session.mark()
-    session._response(FakeResponse(HOST + "/o/c/assets/", 200))
+    later = FakeResponse(HOST + "/o/c/assets/", 200)
+    session._request(later.request)
+    session._response(later)
     assert [c["path"] for c in session.api_calls(mark)] == ["/o/c/assets/"]
+
+
+def test_a_call_belongs_to_the_step_that_made_it():
+    """A slow answer that arrives during the next step still counts for the step whose request it was."""
+    session = lb.Session(types.SimpleNamespace(timeout=15))
+    slow = FakeResponse(HOST + "/o/c/claims/", 201, method="POST", body=b"{}")
+    step_one = session.mark()
+    session._request(slow.request)
+    assert session.api_calls(step_one)[0]["status"] is None  # no answer yet when step one ends
+    step_two = session.mark()
+    session._response(slow)
+    assert session.api_calls(step_one)[0]["status"] == 201
+    assert session.api_calls(step_two) == []
+
+
+def test_a_request_that_failed_without_an_answer():
+    session = lb.Session(types.SimpleNamespace(timeout=15))
+    broken = FakeResponse(HOST + "/o/c/claims/", 0)
+    broken.request.failure = "net::ERR_CONNECTION_RESET"
+    session._request(broken.request)
+    session._request_failed(broken.request)
+    (call,) = session.api_calls()
+    assert call["error"] == "net::ERR_CONNECTION_RESET" and lb.failed_call(call)
+    assert lb.describe_call(call) == "GET /o/c/claims/ failed: net::ERR_CONNECTION_RESET"
 
 
 def test_query_values_that_carry_secrets_are_replaced():
@@ -129,6 +156,12 @@ def test_redact(text, expected):
 def test_excerpt_is_short_and_on_one_line():
     text = lb.excerpt(b"line one\n  line two " + b"x" * 400)
     assert text.startswith("line one line two x") and text.endswith("...") and len(text) == lb.EXCERPT + 3
+
+
+def test_a_pending_call_is_not_failed():
+    call = {"method": "GET", "path": "/o/c/claims/", "status": None, "ms": None, "bytes": 0}
+    assert not lb.failed_call(call)
+    assert lb.describe_call(call) == "GET /o/c/claims/ had no answer when the step ended"
 
 
 def test_describe_call():
