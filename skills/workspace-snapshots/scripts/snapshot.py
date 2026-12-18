@@ -58,8 +58,11 @@ def take(name):
     section(f"Snapshot {name}")
     taken = take_snapshot(report, name)
     section("Liferay")
-    # LDM stopped Liferay for the snapshot and started it again, also when the snapshot failed
-    if wait_reachable(report):
+    # LDM stopped Liferay for the snapshot and started it again, also when the snapshot failed, without waiting until
+    # it is ready: the home page answers long before every API does
+    if report.add(
+        run(["ldm", "wait", "-y", "--timeout", str(BOOT_TIMEOUT)], timeout=BOOT_TIMEOUT + 60), "Liferay ready"
+    ) and wait_reachable(report):
         # The restart is where Liferay can come up before search or drop OAuth scope grants
         section("Preflight")
         if not report.add(run([sys.executable, PREFLIGHT], timeout=600), "preflight after the restart") and taken:

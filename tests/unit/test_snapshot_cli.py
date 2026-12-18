@@ -77,15 +77,15 @@ def test_take_leaves_the_restart_to_ldm_and_runs_the_preflight_again(workspace, 
 
     monkeypatch.setattr(cli, "take_snapshot", fake_take)
     assert cli.take("fresh") == 0
-    # LDM stops and starts Liferay itself (2.27.5 and newer): no ldm start of LDA's own
-    assert calls == [PREFLIGHT_CALL, PREFLIGHT_CALL]
+    # LDM stops and starts Liferay itself (2.27.5 and newer); LDA waits until it is ready
+    assert calls == [PREFLIGHT_CALL, ["ldm", "wait", "-y", "--timeout", str(cli.BOOT_TIMEOUT)], PREFLIGHT_CALL]
 
 
 def test_take_reports_a_failed_snapshot(workspace, commands, monkeypatch, capsys):
     calls, _ = commands
     monkeypatch.setattr(cli, "take_snapshot", lambda report, name: report.add(False, "snapshot"))
     assert cli.take("fresh") == 1
-    assert not any(call[0] == "ldm" for call in calls)
+    assert not any(call[:2] in (["ldm", "start"], ["ldm", "snapshot"]) for call in calls)
     assert "Snapshot failed" in capsys.readouterr().out
 
 
