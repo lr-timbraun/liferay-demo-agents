@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import access_policies, objects, roles, workflows
+from lda import access_policies, languages, objects, roles, workflows
 from lda.objects import DEFINITIONS, PICKLISTS, WORKFLOW
 from lda.rest import Liferay, error_text, quote
 
@@ -242,7 +242,7 @@ class Deployer:
         }
         if status == 200:  # keep items the file no longer lists: entries may still store their keys
             body["listTypeEntries"] += [
-                {"key": i["key"], "name": i.get("name"), "name_i18n": i.get("name_i18n") or {}}
+                {"key": i["key"], "name": i.get("name"), "name_i18n": languages.by_language_id(i.get("name_i18n"))}
                 for i in stored.get("listTypeEntries") or []
                 if i["key"] not in wanted
             ]
@@ -574,9 +574,9 @@ def _first(texts):
 
 
 def _covers(stored, wanted):
-    """Whether a stored translation map holds every translation the file gives (Liferay may add others)."""
-    stored = {k.replace("-", "_"): v for k, v in (stored or {}).items()}
-    return all(stored.get(k) == v for k, v in wanted.items())
+    """Whether a stored translation map holds every translation the file gives (Liferay may add others). Liferay
+    returns BCP 47 keys (zh-Hans-CN for zh_CN): lda.languages compares them."""
+    return languages.covers(stored, wanted)
 
 
 def _same(wanted, stored):
