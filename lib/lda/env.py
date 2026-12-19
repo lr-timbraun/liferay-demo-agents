@@ -109,6 +109,8 @@ def get_auth_headers():
 
 
 if __name__ == "__main__":
+    # Run as a script (the resume skill does): make the lda package importable for the host check
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     # Test output (safe keys only)
     host = get_host()
     email = get_admin_email()

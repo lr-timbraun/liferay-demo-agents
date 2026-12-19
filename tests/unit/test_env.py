@@ -160,3 +160,15 @@ def test_the_rest_client_refuses_another_host(workspace):
     )
     with pytest.raises(SystemExit):
         Liferay()
+
+
+def test_env_runs_as_a_script_with_the_host_check(workspace):
+    # the resume skill runs lib/lda/env.py directly; the host check must import lda.tls from there
+    import subprocess
+
+    script = pathlib.Path(env.__file__)
+    ok = subprocess.run([sys.executable, str(script)], cwd=workspace, capture_output=True, text=True, timeout=30)
+    assert ok.returncode == 0 and "targeting https://test.demo" in ok.stdout, ok.stderr
+    set_env(workspace, "LIFERAY_HOST=https://shared.example.com\nLIFERAY_ADMIN_EMAIL_ADDRESS=a@b.c\n")
+    refused = subprocess.run([sys.executable, str(script)], cwd=workspace, capture_output=True, text=True, timeout=30)
+    assert refused.returncode == 1 and "not this LDM project's host" in refused.stderr
