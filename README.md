@@ -137,19 +137,29 @@ The scaffolding writes the orchestrator instructions into the project root: `ORC
 
 The scaffolding also sets the feature flags LDA needs in the project's own `files/portal-ext.properties` and enables automatic fragment propagation, so you don't need to add flags to LDM's `common` folder; the project's settings take precedence over it. After Liferay has booted, and on every `/lda:resume`, a read-only preflight confirms that every flag, setting and API is active and names the fix (usually a restart) when one is not.
 
-At the end of every phase, the orchestrator records the project state (phase, next action, handoff notes) at the top of `liferay/specs/IMPLEMENTATION_PLAN.md`. In Claude Code, the whole project runs in one session: before the specs are written the orchestrator asks you to type `/compact`, and the plugin's hooks keep what the next phase needs (see *Context size* below); each later phase starts in the same session with its entry steps (the preflight before the build; the preflight and the scene test check before testing) and your confirmation of the next action. In Gemini CLI, each phase after planning starts in a new session with `/lda:resume`. You need `/lda:resume` in Claude Code too when you come back after a break or after updating LDA: the plugin notices at the start of a session that the workspace's files come from another LDA version and asks you to run it. Resume refreshes the files, checks the instance, reads the state and continues after you confirm.
+At the end of every phase, the orchestrator records the project state (phase, next action, handoff notes) at the top of `liferay/specs/IMPLEMENTATION_PLAN.md`. In Claude Code, the whole project runs in one session: before the specs are written the orchestrator asks you to type `/compact`, and the plugin's hooks keep what the next phase needs (see *Context size* below); each later phase starts in the same session with its entry steps (the preflight before the build; the preflight and the scene test check before testing) and your confirmation of the next action. In Gemini CLI, each phase after planning starts in a new session with `/lda:resume` (see *Continuing your work*).
 
-### 3. Continuing your work (Experimental)
-> ⚠️ **EXPERIMENTAL:** This feature is currently experimental and in active development.
-
-To continue where you left off before, you can run:
+### 3. Continuing your work
+The project's state is kept in the workspace, not in the chat: the storyboard, the plan with its phase, next action and handoff notes, the specs and the decisions brief. You can stop at any point and continue later, in the same session or a new one. Start your CLI in the project root and run:
 
 ```bash
-/resume     # This will resume your previous Claude Code or Gemini CLI session
-/lda:resume # This will bring back up the LDM containers
+/lda:resume
 ```
 
-In Claude Code you can also start with `claude --continue` to pick up your most recent session directly.
+Run it when you come back after a break (for example after restarting your computer or Docker), after updating LDA, and in Gemini CLI at the start of each phase after planning. After an update, the plugin notices at the start of a session that the workspace's files come from another LDA version and asks you to run it.
+
+`/lda:resume` goes through these steps and asks you before anything that changes your setup:
+
+1. It checks your tools and offers the updates it finds for LDA, LDM and the browser tools. Nothing is installed without your answer; an LDM older than LDA needs has to be updated first.
+2. It refreshes the plugin's files in the workspace: the orchestrator files, feature flags and settings. Your `ORCHESTRATOR.local.md` and `.env` stay as they are.
+3. It starts Liferay with `ldm run` if it isn't running, which takes a few minutes.
+4. It runs the preflight and offers the fix for each problem it finds, such as a restart. It doesn't continue while the preflight fails, unless you tell it to.
+5. It recommends an upgrade when LDA no longer supports the workspace's Liferay version, or supports a newer patch release of it (see below).
+6. It reads the project state from `liferay/specs/IMPLEMENTATION_PLAN.md` (during planning, from `liferay/specs/DEMO_PLAN.md`), tells you where the project stands, and continues with the next action once you confirm.
+
+You can add instructions, for example `/lda:resume don't install updates`.
+
+`/lda:resume` restores the workspace, not the conversation. A new session with `/lda:resume` is enough to continue, because everything the next step needs is in the workspace. In Claude Code you can also bring back the previous conversation, with `claude --continue` (your most recent session in this folder) or `/resume` (choose a session), and then run `/lda:resume` in it when you come back after a break. A continued conversation keeps its context, which helps in the middle of a phase but makes every further step cost more.
 
 `/lda:init` offers the Liferay versions LDA supports ([COMPATIBILITY.md](COMPATIBILITY.md)), and the preflight warns when a workspace runs another one. Demo workspaces live for weeks, and Liferay ships new releases meanwhile: when the workspace's version is no longer supported, or a newer patch release of it is, `/lda:resume` recommends an upgrade. You can also start one yourself:
 
