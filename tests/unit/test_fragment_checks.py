@@ -167,3 +167,71 @@ def test_a_named_file_must_exist(tmp_path):
     problems = []
     api.load_fragment(folder, problems)
     assert problems == [f"{folder.as_posix()}: index.js is missing (fragment.json jsPath)"]
+
+
+# A base64 logo of about 3 KB, as an agent embedded it in an image editable's default (#311)
+LOGO = "data:image/png;base64," + "iVBORw0KGgo" * 300
+ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 8h12'/%3E%3C/svg%3E"
+
+
+def write_files(tmp_path, html, css="", configuration=None):
+    folder = tmp_path / "acme-set" / "acme-card"
+    folder.mkdir(parents=True)
+    (folder.parent / "collection.json").write_text(
+        json.dumps({"name": "Acme", "designLibrary": "ACME_DESIGN"}), encoding="utf-8"
+    )
+    (folder / "fragment.json").write_text(json.dumps({"name": "Acme Card"}), encoding="utf-8")
+    (folder / "index.html").write_text(html, encoding="utf-8")
+    if css:
+        (folder / "index.css").write_text(css, encoding="utf-8")
+    if configuration:
+        (folder / "configuration.json").write_text(json.dumps(configuration), encoding="utf-8")
+    problems = []
+    api.load_fragment(folder, problems)
+    return problems
+
+
+@pytest.mark.parametrize(
+    ("html", "css", "configuration", "file_name"),
+    [
+        (f'<img src="{LOGO}" data-lfr-editable-id="logo" data-lfr-editable-type="image">', "", None, "index.html"),
+        (f"<img src='{LOGO}'>", "", None, "index.html"),
+        ("<div class='x'></div>", f".x {{ background: url({LOGO}) no-repeat; }}", None, "index.css"),
+        ("<div class='x'></div>", f'.x {{ background-image: url("{LOGO}"); }}', None, "index.css"),
+        (
+            "<div>${configuration.logo}</div>",
+            "",
+            {"fieldSets": [{"fields": [{"name": "logo", "type": "text", "defaultValue": LOGO}]}]},
+            "configuration.json",
+        ),
+    ],
+)
+def test_embedded_image_refused(tmp_path, html, css, configuration, file_name):
+    problems = write_files(tmp_path, html, css, configuration)
+    assert len(problems) == 1
+    assert problems[0].startswith(
+        f"{(tmp_path / 'acme-set' / 'acme-card').as_posix()}: [create-fragment.images-set-by-page] {file_name} embeds 1 image"
+    )
+    assert "FRAGMENT_RECIPES.md" in problems[0]
+
+
+@pytest.mark.parametrize(
+    ("html", "css"),
+    [
+        # Inline icons and the guides' placeholders, SVG data URIs that quote with the other quote
+        (f'<a href="#" data-lfr-editable-id="cta" data-lfr-editable-type="link">Go</a><img src="{ICON}" alt="">', ""),
+        ('<img src="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\'/%3E" alt="">', ""),
+        ("<a class='x' href='#'>Go</a>", f'.x::after {{ content: ""; background: url("{ICON}"); }}'),
+        # Inline <svg> markup is no data URI
+        ('<a href="#"><svg viewBox="0 0 16 16"><path d="' + "M2 8h12 " * 200 + '"/></svg></a>', ""),
+    ],
+)
+def test_small_icons_accepted(tmp_path, html, css):
+    assert write_files(tmp_path, html, css) == []
+
+
+@pytest.mark.parametrize(("length", "refused"), [(api.MAX_DATA_IMAGE, False), (api.MAX_DATA_IMAGE + 1, True)])
+def test_embedded_image_limit(length, refused):
+    uri = "data:image/png;base64,"
+    uri += "A" * (length - len(uri))
+    assert bool(api.embedded_images(f'<img src="{uri}">')) is refused

@@ -35,7 +35,7 @@ Raw HTML the page sets, such as an embed code. Prefer `rich-text` for text.
 
 ## `image`
 
-An image the page sets from a Space document or a mapped image field. The default `src` is a neutral placeholder: an inline SVG data URI or an empty value. Fragments carry no image files (`deploy_fragments.py` refuses `[resources:...]` and a `resources/` folder). Give the image a size or `aspect-ratio` in `index.css` so the layout does not jump while it loads.
+An image the page sets from a Space document or a mapped image field. The default `src` is a neutral placeholder: an inline SVG data URI or an empty value. Fragments carry no image files (`deploy_fragments.py` refuses `[resources:...]`, a `resources/` folder and an image data URI over 1 KB, such as an embedded logo). Give the image a size or `aspect-ratio` in `index.css` so the layout does not jump while it loads.
 
 ```html
 <img
@@ -54,6 +54,27 @@ A link whose text and target the page sets: a page, a content item, a document o
 ```html
 <a class="btn btn-primary" href="#" data-lfr-editable-id="cta" data-lfr-editable-type="link">Request a quote</a>
 ```
+
+**Icons in a link.** A link text the page sets replaces the whole inner HTML of the link editable: an icon inside it (an inline `<svg>`, an `<i>` or a `<span>`) disappears, and the link shows only the text. A page that sets only the target keeps the fragment's own content, icon included, but then the page cannot change the label. Verified on 2026.Q4.3. So keep the link editable's content plain text and draw the icon in CSS, as a pseudo-element of the link, so it stays part of the clickable link: <!-- skill-rule create-fragment.link-icons -->
+
+```html
+<a class="acme-cta" href="#" data-lfr-editable-id="cta" data-lfr-editable-type="link">Request a quote</a>
+```
+
+```css
+.acme-cta::after {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-left: 0.25em;
+  vertical-align: -0.125em;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 3l5 5-5 5' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+```
+
+The mask takes the link's color, also on hover. An icon that is not part of the link (a decorative symbol before a list of links, for example) can also sit outside the editable, next to it.
 
 ## `date-time`
 
