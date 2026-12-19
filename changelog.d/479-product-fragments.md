@@ -1,2 +1,0 @@
-### Fixed
-- **Product pages pass the page checks** (`page-creation`): a product display page template now shows the gallery, price, availability, options, Add to Cart and specifications with Liferay's commerce product fragments, which the built-in catalog lists. Before, the Product Details widget repeated the product name as a second heading and its price table header failed the contrast check; the script now refuses that widget on a product template, and refuses the product fragments on other pages, where they render nothing.

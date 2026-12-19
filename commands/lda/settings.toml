@@ -1,7 +1,0 @@
-description = "Show, check and change the settings of this LDA workspace: Liferay connection, required Liferay settings, image provider and API keys."
-
-prompt = """
-Activate the `settings` skill from the liferay-demo-agents extension and execute its protocol exactly, step by step.
-
-Arguments: {{args}}
-"""
