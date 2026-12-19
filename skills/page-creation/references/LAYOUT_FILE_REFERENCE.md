@@ -246,17 +246,27 @@ Field names are the structure's or object's field names and are case-sensitive. 
 
 `"displays": "L_COMMERCE_PRODUCT"` makes a display page template for the commerce products of the site's channel. Products open at `/web/<site>/p/<product URL>`.
 - **Fields** for `{"field": ...}`: `name`, `shortDescription`, `description` (HTML: map it to an HTML or rich text editable), `finalPrice` (the visitor's price, formatted with the currency), `sku`, `availabilityStatus`, `inventory`, `productTypeName`, `categories`, `displayDate`, `expirationDate`. The script refuses others. Liferay offers shipping and dimension fields too, but they show stale values, because Liferay reads them from a different place than orders do.
-- **Images, options, Add to Cart and specifications** are not fields: put the Product Details widget (`com_liferay_commerce_product_content_web_internal_portlet_CPContentPortlet`) on the template. It shows the product the page displays.
+- **Images, price, options, Add to Cart and specifications** come from the product fragments (BUILTIN_CATALOG.md, Product Fragments): Liferay's commerce fragments that show the displayed product with the visitor's prices and account. Place each one like any built-in fragment, by its key; they have no editables and no `config`. The script refuses them on other pages, where they render nothing. Use `finalPrice` as a mapped field only for a plain price line; the Price fragment also shows list price and discount. <!-- skill-rule page-creation.product-fragments -->
+- **Not the Product Details widget** (`com_liferay_commerce_product_content_web_internal_portlet_CPContentPortlet`): it repeats the product name as its own heading under the template's H1, and its tier price table fails the contrast check. The script refuses it on a product display page template.
 - **`"default": true`** makes it the site's template for products. Navigation menus need it: Liferay links a product menu item only when the site has one. On 2026.Q4.3 it also takes over the product URLs from the channel's product page (catalog-management's `productDisplayPage`), so one default template is the product page for links and menus alike.
+
+A product page with the gallery beside the name, price, availability and Add to Cart, and the specifications below:
 
 ```json
 {
   "site": "ACME_SITE", "page": "acme-product", "type": "DisplayPageTemplate", "name": "Product",
   "displays": "L_COMMERCE_PRODUCT", "default": true, "masterPage": "acme-master",
   "elements": [{"id": "main", "type": "Container", "width": "Fixed", "elements": [
-    {"id": "title", "fragment": "BASIC_COMPONENT-heading", "editables": {"element-text": {"field": "name"}}, "config": {"headingLevel": "h1"}},
-    {"id": "price", "fragment": "BASIC_COMPONENT-paragraph", "editables": {"element-text": {"field": "finalPrice"}}},
-    {"id": "details", "widget": "com_liferay_commerce_product_content_web_internal_portlet_CPContentPortlet"}
+    {"id": "top", "type": "Grid", "modules": [
+      {"elements": [{"id": "gallery", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.ImageGalleryFragmentRenderer"}]},
+      {"elements": [
+        {"id": "title", "fragment": "BASIC_COMPONENT-heading", "editables": {"element-text": {"field": "name"}}, "config": {"headingLevel": "h1"}},
+        {"id": "price", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.PriceFragmentRenderer"},
+        {"id": "availability", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.AvailabilityFragmentRenderer"},
+        {"id": "cart", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.AddToCartFragmentRenderer"}
+      ]}
+    ]},
+    {"id": "specifications", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.ProductSpecificationFragmentRenderer"}
   ]}]
 }
 ```

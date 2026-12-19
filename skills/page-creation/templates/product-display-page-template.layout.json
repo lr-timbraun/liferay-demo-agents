@@ -8,9 +8,16 @@
   "masterPage": "acme-master",
   "elements": [
     {"id": "product", "type": "Container", "width": "Fixed", "elements": [
-      {"id": "product-name", "fragment": "BASIC_COMPONENT-heading", "editables": {"element-text": {"field": "name"}}, "config": {"headingLevel": "h1"}},
-      {"id": "product-price", "fragment": "BASIC_COMPONENT-paragraph", "editables": {"element-text": {"field": "finalPrice"}}},
-      {"id": "product-details", "widget": "com_liferay_commerce_product_content_web_internal_portlet_CPContentPortlet", "decoration": "barebone"}
+      {"id": "product-top", "type": "Grid", "modules": [
+        {"elements": [{"id": "product-gallery", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.ImageGalleryFragmentRenderer"}]},
+        {"elements": [
+          {"id": "product-name", "fragment": "BASIC_COMPONENT-heading", "editables": {"element-text": {"field": "name"}}, "config": {"headingLevel": "h1"}},
+          {"id": "product-price", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.PriceFragmentRenderer"},
+          {"id": "product-availability", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.AvailabilityFragmentRenderer"},
+          {"id": "product-cart", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.AddToCartFragmentRenderer"}
+        ]}
+      ]},
+      {"id": "product-specifications", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.ProductSpecificationFragmentRenderer"}
     ]}
   ]
 }

@@ -63,6 +63,20 @@ Form fragments work only inside a `FormContainer` element (LAYOUT_FILE_REFERENCE
 | `INPUTS-textarea` | Text, LongText | - | `placeholder`: text, `numberOfLines`: text, `showCharactersCount`: checkbox |
 | `INPUTS-video-previewer-input` | Text, LongText | - | `placeholder`: text, `showCharactersCount`: checkbox, `showPreviewLabel`: checkbox, `previewLabel`: text, `videoTitle`: text |
 
+## Product Fragments
+
+Liferay's commerce product fragments, only for display page templates with `"displays": "L_COMMERCE_PRODUCT"`: each one shows the product the page displays, with the visitor's prices and account. They have no editables, and the script refuses `config` for them. Use them for what product fields cannot show (LAYOUT_FILE_REFERENCE.md, Product display page templates).
+
+| Key | Shows |
+| --- | --- |
+| `com.liferay.commerce.product.content.web.internal.fragment.renderer.AddToCartFragmentRenderer` | Quantity selector and Add to Cart button for the visitor's account |
+| `com.liferay.commerce.product.content.web.internal.fragment.renderer.AvailabilityFragmentRenderer` | Availability label (Available, Unavailable) |
+| `com.liferay.commerce.product.content.web.internal.fragment.renderer.DiscontinuedLabelFragmentRenderer` | Discontinued label, shown only for a discontinued product |
+| `com.liferay.commerce.product.content.web.internal.fragment.renderer.ImageGalleryFragmentRenderer` | The product's images with thumbnails |
+| `com.liferay.commerce.product.content.web.internal.fragment.renderer.OptionSelectorFragmentRenderer` | Selectors for the product's options (size, colour); empty without options |
+| `com.liferay.commerce.product.content.web.internal.fragment.renderer.PriceFragmentRenderer` | List price, discount and net price for the visitor's account |
+| `com.liferay.commerce.product.content.web.internal.fragment.renderer.ProductSpecificationFragmentRenderer` | The product's specifications as a list; empty without specifications |
+
 ## Built-in Widgets
 
 Use the name in a layout element's `widget` property. Widgets marked *needs setup* render nothing until they are configured in the page editor (the script places them unconfigured). *Config keys* are the preferences verified to take effect in a layout element's `config`; the script warns on any other key.

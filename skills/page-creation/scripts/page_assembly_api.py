@@ -152,8 +152,12 @@ OBJECT_CLASS_PREFIX = "com.liferay.object.model.ObjectDefinition#"
 # product mapping form (CPDefinitionInfoItemFormProvider in commerce-product-content-web), each rendered on 2026.Q4.3.
 # Left out: shippable, freeShipping and the dimensions, which the form reads from the product while orders and the
 # product configuration API use its configuration entry, so they show stale values; userName is the product's creator.
-# Product images and specifications are not fields: the Product Details widget shows them.
-PRODUCT_DISPLAY = "L_COMMERCE_PRODUCT"
+# Product images, options, Add to Cart and specifications are not fields: the product fragments show them
+# (page_catalog.PRODUCT_FRAGMENTS).
+PRODUCT_DISPLAY = page_catalog.PRODUCT_DISPLAY
+# The Product Details widget hard-codes the product name as an h2 (product_detail/render/view.jsp), which repeats the
+# template's H1, and its tier price table header fails WCAG AA contrast (4.33:1, Classic theme on 2026.Q4.3).
+PRODUCT_DETAILS_WIDGET = "com_liferay_commerce_product_content_web_internal_portlet_CPContentPortlet"
 PRODUCT_CLASS = "com.liferay.commerce.product.model.CPDefinition"
 PRODUCT_FIELDS = (
     "name",
@@ -1484,6 +1488,9 @@ class Assembler:
         key = self.attachment_key(where, definition, value.get("field"), suffix)
         return {"mapping": {"fieldKey": key, "itemReference": reference}} if key else None
 
+    def product_template(self):
+        return self.layout.get("type") == "DisplayPageTemplate" and self.layout.get("displays") == PRODUCT_DISPLAY
+
     def fragment(self, item, erc, context, where):
         self.check_keys(
             where,
@@ -1494,6 +1501,18 @@ class Assembler:
         instance = {}
         if key in self.builtin_fragments:
             source = self.builtin_fragments[key]
+            if source.get("displays") and not self.product_template():
+                self.error(
+                    where,
+                    f"[page-creation.product-fragments] product fragment '{key}' shows the product of a display page "
+                    f'template with "displays": "{PRODUCT_DISPLAY}"; it renders nothing elsewhere',
+                )
+                return None, []
+            if source.get("displays") and item.get("config"):
+                self.error(
+                    where, f"product fragment '{key}' has no configuration a layout file can set"
+                )  # builder-only
+                return None, []
             instance["fragmentReference"] = {
                 "fragmentReferenceType": "DefaultFragmentReference",
                 "defaultFragmentKey": key,
@@ -1807,6 +1826,15 @@ class Assembler:
             name = item["widget"]
             if name not in self.builtin_widgets:
                 self.error(where, f"unknown widget '{name}' (see BUILTIN_CATALOG.md)")
+                return None
+            if name == PRODUCT_DETAILS_WIDGET and self.product_template():
+                self.error(
+                    where,
+                    "[page-creation.product-fragments] a product display page template shows images, price, options, "
+                    "Add to Cart and specifications with the product fragments (BUILTIN_CATALOG.md, Product Fragments), "
+                    "not the Product Details widget: its product name heading repeats the page's H1 and its price "
+                    "table fails the contrast check",
+                )
                 return None
         else:
             extension = item["clientExtension"]

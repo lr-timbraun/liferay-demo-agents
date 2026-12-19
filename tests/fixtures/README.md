@@ -27,6 +27,6 @@ Not all fixtures are verified yet; the first run of the version test suite (#78)
   - a card without image and link shows the fragment's placeholder;
   - its Collection Display lists nothing (cause unknown);
   - its tabs sit outside the page container.
-- **Fails the page checks:** `page-creation/product-display-page-template.layout.json` repeats the product name heading and its price table fails contrast (#479); for guests the page gets a 403 (#473).
+- **Fails the page checks as guest:** `page-creation/product-display-page-template.layout.json` passes them for a signed-in buyer on 2026.Q4.3; for guests its Add to Cart fragment gets a 403 and leaves a script error (#473).
 - **Never deployed:** `liferay-workflows/sample-approval/`, `space-site-management/instance.json` and `space-site-management/brand-assets.site.json` as a file.
 - **No fixtures yet:** fragments, custom elements, global CSS and JS, and microservices; the suites use the skills' scaffolds for them.
