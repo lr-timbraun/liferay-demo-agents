@@ -35,7 +35,7 @@ Raw HTML the page sets, such as an embed code. Prefer `rich-text` for text.
 
 ## `image`
 
-An image the page sets from a Space document or a mapped image field. The default `src` is a neutral placeholder: an inline SVG data URI or an empty value. Fragments carry no image files (`deploy_fragments.py` refuses `[resources:...]` and a `resources/` folder). Give the image a size or `aspect-ratio` in `index.css` so the layout does not jump while it loads.
+An image the page sets from a Space document or a mapped image field. The default `src` is a neutral placeholder: an inline SVG data URI or an empty value. Fragments carry no image files (`deploy_fragments.py` refuses `[resources:...]`, a `resources/` folder and an image data URI over 1 KB, such as an embedded logo). Give the image a size or `aspect-ratio` in `index.css` so the layout does not jump while it loads.
 
 ```html
 <img
