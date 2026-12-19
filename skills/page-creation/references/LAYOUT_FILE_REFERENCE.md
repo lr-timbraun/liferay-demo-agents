@@ -168,13 +168,15 @@ A site navigation menu, by the ERC of the menu built by the administration-agent
 
 ### Collection Display (`"type": "CollectionDisplay"`)
 
-Repeats elements for every item of a CMS content structure or every entry of an object, or for every item of a saved Collection. Use it for any list (news, offers, partners) instead of repeating fragments by hand.
+Repeats elements for every item of a saved Collection (CMS content or object entries) or every entry of an object. Use it for any list (news, offers, partners) instead of repeating fragments by hand.
+
+<!-- skill-rule page-creation.cms-lists-via-collection --> **CMS content is always listed through a Collection.** `{"object": "<structure ERC>"}` is refused: Liferay shows a structure's items that way only to administrators. It lists them from every Space connected to the site and drops the view permission a guest or user holds in one Space as soon as another connected Space (always the site's design library) grants none, so guests and most personas see an empty list (verified on 2026.Q4.3). A Collection of the structure (collection-creation skill: the structure, its Spaces, filters and sort order) checks each item and shows guests what they may view.
 
 | Property | Description |
 | --- | --- |
-| `collection` | Either `{"object": "<ERC>"}`: a CMS content structure (shows its items from every Space connected to the site), a custom object, or a system object (e.g. `L_USER`); or `{"collection": "<Collection ERC>"}`: a Collection deployed by the collection-creation skill, with its own filters, sort order, Spaces or hand-picked items (add `"space": "<Space ERC>"` when the Collection lives in a Space). The Collection must be deployed before the page; the script refuses the page otherwise. |
+| `collection` | Either `{"collection": "<Collection ERC>"}`: a Collection deployed by the collection-creation skill, with its own filters, sort order, Spaces or hand-picked items (add `"space": "<Space ERC>"` when the Collection lives in a Space), the only form for CMS content; or `{"object": "<ERC>"}`: a custom object or a system object (e.g. `L_USER`). The Collection must be deployed before the page; the script refuses the page otherwise. |
 | `item` | The elements repeated per entry. Inside them, editables can use `{"field": "<field name>"}`, images `{"field": "<image field>"}`, links `"content": "current"`. |
-| `filter` | Only with `{"object": ...}`: which entries to show: `{"fields": {"<field>": value}, "tags": ["<tag>", ...]}`. `fields` takes boolean fields (`true`/`false`) and picklist fields (a picklist key); the content script indexes boolean fields so they can filter. Categories cannot filter a Collection Display: Liferay stores such a filter for CMS taxonomy but ignores it, so the script refuses `categories`; a Collection with a `categories` rule filters them. Over a structure or object, entries are always sorted newest first, from every Space connected to the site. A list that needs another order, only some Spaces, other filters (categories, dates, numbers, text) or hand-picked items shows a Collection instead. A Collection brings its own filters: `filter` next to `{"collection": ...}` is refused; put the rules into the collection file. | <!-- skill-rule page-creation.collection-display-limits --> <!-- skill-rule page-creation.collection-filters-in-collection -->
+| `filter` | Only with `{"object": ...}`: which entries to show: `{"fields": {"<field>": value}, "tags": ["<tag>", ...]}`. `fields` takes boolean fields (`true`/`false`) and picklist fields (a picklist key). Categories cannot filter a Collection Display: Liferay stores such a filter for CMS taxonomy but ignores it, so the script refuses `categories`; a Collection with a `categories` rule filters them. Over an object, entries are always sorted newest first. A list that needs another order, other filters (categories, dates, numbers, text) or hand-picked items shows a Collection instead. A Collection brings its own filters: `filter` next to `{"collection": ...}` is refused; put the rules into the collection file. | <!-- skill-rule page-creation.collection-display-limits --> <!-- skill-rule page-creation.collection-filters-in-collection -->
 | `listStyle` | `Grid` (default), `FlexColumn` or `FlexRow`. |
 | `columns` | Columns of the grid, a number or per viewport. |
 | `gutters` | Default `true`. |
@@ -182,7 +184,7 @@ Repeats elements for every item of a CMS content structure or every entry of an 
 | `pagination` | `None` (default), `Numeric` or `Simple`; `itemsPerPage` sets the page size. |
 | `emptyMessage` | Text value shown when there are no entries. |
 
-Visitors only see entries they have permission to view; for public pages, Guest needs view permission on the entries. CMS content items do not grant it by default, and their Space must be connected to the site.
+Visitors only see entries they have permission to view; for public pages, Guest needs view permission on the entries. CMS content items do not grant it by default (`guestView` in the content file), and their Space must be connected to the site.
 
 ### Form Container (`"type": "FormContainer"`)
 

@@ -56,7 +56,7 @@ def test_a_provider_filter_is_refused_next_to_a_collection():
 
 
 def test_an_object_still_uses_the_collection_provider():
-    assembler, body = build({"object": "ACME_NEWS_ARTICLE"})
+    assembler, body = build({"object": "ACME_PARTNER"})
     assert assembler.errors == []
     assert reference(body)["collectionReference"]["collectionType"] == "CollectionProvider"
 
@@ -65,3 +65,39 @@ def test_other_collection_values_are_refused():
     for value in ({"collection": "A", "object": "B"}, {"space": "S"}, "ACME"):
         assembler, _ = build(value)
         assert "'collection' must be" in "\n".join(assembler.errors)
+
+
+class Definitions:
+    """A Liferay client that knows only object definitions."""
+
+    def __init__(self, **definitions):
+        self.definitions = definitions
+
+    def object_definition(self, erc):
+        return self.definitions.get(erc)
+
+
+def display_over(definition):
+    assembler = api.Assembler(
+        {"site": "S", "page": "p", "name": "P", "friendlyUrl": "/news", "masterPage": "m", "elements": []}, None
+    )
+    assembler.liferay = Definitions(ACME_THING=definition)
+    item = {"id": "list", "type": "CollectionDisplay", "collection": {"object": "ACME_THING"}, "item": ITEM}
+    return assembler, assembler.collection_display(item, "list", None, "list")
+
+
+def test_a_cms_structure_is_refused_and_shown_through_a_collection():
+    # Liferay shows a structure's items over the provider only to administrators (#495).
+    structure = {"className": "com.liferay.object.model.ObjectDefinition#Y6L4", "name": "N", "scope": "depot"}
+    assembler, (definition, children) = display_over(structure)
+    assert definition is None and children == []
+    assert any("[page-creation.cms-lists-via-collection]" in e for e in assembler.errors)
+
+
+def test_a_custom_object_keeps_the_collection_provider():
+    # Not a refusal for objects: a site-scoped object lists from one group, and guests see what they may view.
+    obj = {"className": "com.liferay.object.model.ObjectDefinition#Y2V5", "name": "P", "scope": "site"}
+    assembler, (definition, _) = display_over(obj)
+    assert assembler.errors == []
+    reference = definition["collectionSettings"]["collectionReference"]
+    assert reference == {"collectionType": "CollectionProvider", "className": obj["className"]}

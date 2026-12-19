@@ -11,7 +11,7 @@ Deploy order, each with its skill's script from the workspace root:
 2. `liferay-objects/definition.json`, `liferay-objects/entries.json`
 3. `liferay-content/content.json` (stops at the missing categories), `liferay-content/taxonomy.json`, `liferay-content/tags.json`, `liferay-content/content.json` again, `liferay-content/file-type.json`
 4. `user-permission-management/role.json`, `user-permission-management/site-role.json`, `user-permission-management/users.json`
-5. `data-set-creation/data-set.json`, `collection-creation/collection.json`, `collection-creation/manual-collection.json`
+5. `data-set-creation/data-set.json`, `collection-creation/collection.json`, `collection-creation/manual-collection.json`, `collection-creation/news-collection.json`
 6. `style-book-creation/acme-style/` (the folder name is the Style Book key), `page-creation/master-page.layout.json`
 7. `catalog-management/categories.json`, `page-creation/category-page.layout.json`, `page-creation/product-display-page-template.layout.json`, `page-creation/display-page-template.layout.json`, `page-creation/content-page.layout.json`
 8. `catalog-management/catalog.json`, `space-site-management/navigation-menu.json`
@@ -24,6 +24,5 @@ Not all fixtures are verified yet; the first run of the version test suite (#78)
 - **Verified:** the unit tests validate the catalog, data set, users, role, collection, navigation menu and object fixtures offline. Every file was deployed in the order above, with "deployed and verified", on 2026.Q4.3. That run used a workspace with leftovers from other tests, not a fresh one: its content structure already had another URL separator, so `content.json` ran from a copy with that separator.
 - **Page checks pass** (`check_page.py`, 2026.Q4.3) as guest and as the buyer persona: the partners page (`content-page.layout.json`), the product page, a news item page and a category page with its products.
 - **Known issues:**
-  - the partners page's news list is empty for guests (#495);
   - an empty list shows Liferay's "No Results Found" instead of `emptyMessage` (#496).
 - **No fixtures yet:** fragments, custom elements, global CSS and JS, and microservices; the suites use the skills' scaffolds for them.
