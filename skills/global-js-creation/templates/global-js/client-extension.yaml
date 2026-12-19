@@ -1,0 +1,10 @@
+assemble:
+    -   from: assets
+        hashify: global.js
+        into: static
+global-js-template:
+    name: Global JS Template
+    scriptElementAttributes:
+        data-senna-track: permanent
+    type: globalJS
+    url: global.*.js

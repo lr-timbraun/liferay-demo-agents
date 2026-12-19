@@ -1,0 +1,2 @@
+### Fixed
+- **`--verify` checks how Liferay calls a payment integration** (liferay-microservices): it reads the home page URL Liferay holds for the integration's OAuth application and requires `http://<container>`. A zip that still carries `https` (built by an older LDA version) is rewired and redeployed; before, `--verify` passed while every payment failed with an SSL error. The plain deploy now compares that URL exactly too.

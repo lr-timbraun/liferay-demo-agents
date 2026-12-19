@@ -1,0 +1,31 @@
+assemble:
+    -   fromTask: bootJar
+acme-claims-actions-oaua:
+    # Keep localhost: deploy_microservice.py sets the LDM addresses in the built zip (OAUTH2_GUIDE.md).
+    .serviceAddress: localhost:58081
+    .serviceScheme: http
+    name: ACME Claims Actions
+    scopes:
+        -   c_claim.everything
+        -   Liferay.Headless.Admin.Workflow.everything
+    type: oAuthApplicationUserAgent
+acme-claims-triage:
+    # Liferay offers the action only on these objects (C_ + the object's name)
+    allowedObjectDefinitionNames:
+        -   C_Claim
+    name: ACME Claim Triage
+    oAuth2ApplicationExternalReferenceCode: acme-claims-actions-oaua
+    resourcePath: /claims/triage
+    type: objectAction
+acme-claims-auto-approve:
+    name: ACME Claim Auto Approval
+    oAuth2ApplicationExternalReferenceCode: acme-claims-actions-oaua
+    resourcePath: /claims/auto-approve
+    type: workflowAction
+acme-claims-amount-limit:
+    allowedObjectDefinitionNames:
+        -   C_Claim
+    name: ACME Claim Amount Limit
+    oAuth2ApplicationExternalReferenceCode: acme-claims-actions-oaua
+    resourcePath: /claims/validate
+    type: objectValidationRule

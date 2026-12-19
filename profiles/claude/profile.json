@@ -1,0 +1,98 @@
+{
+  "cli": "Claude Code",
+  "agentsDir": "build/claude/agents",
+  "orchestrator": "templates/ORCHESTRATOR.claude.md",
+  "frontmatter": {
+    "defaults": {
+      "omitClaudeMd": true,
+      "autoCompactWindow": 200000,
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Glob",
+        "Grep",
+        "Bash",
+        "PowerShell",
+        "Skill"
+      ]
+    },
+    "agents": {
+      "administration-agent": {
+        "model": "sonnet",
+        "add": {
+          "tools": [
+            "ToolSearch",
+            "mcp__plugin_lda_liferay-api-proxy__*"
+          ]
+        }
+      },
+      "commerce-agent": {
+        "model": "sonnet",
+        "add": {
+          "tools": [
+            "ToolSearch",
+            "mcp__plugin_lda_liferay-api-proxy__*"
+          ]
+        }
+      },
+      "content-agent": {
+        "model": "sonnet",
+        "add": {
+          "tools": [
+            "ToolSearch",
+            "mcp__plugin_lda_liferay-api-proxy__*"
+          ]
+        }
+      },
+      "object-agent": {"model": "sonnet"},
+      "page-assembly-agent": {
+        "model": "sonnet",
+        "add": {
+          "tools": [
+            "ToolSearch",
+            "mcp__plugin_lda_liferay-api-proxy__*"
+          ]
+        }
+      },
+      "workflow-agent": {"model": "sonnet"},
+      "custom-element-agent": {
+        "model": "inherit",
+        "add": {
+          "tools": [
+            "ToolSearch",
+            "mcp__plugin_lda_liferay-api-proxy__*"
+          ]
+        }
+      },
+      "fragment-agent": {
+        "model": "inherit",
+        "add": {
+          "tools": [
+            "ToolSearch",
+            "mcp__plugin_lda_liferay-api-proxy__*"
+          ]
+        }
+      },
+      "microservice-agent": {
+        "model": "inherit",
+        "add": {
+          "tools": [
+            "ToolSearch",
+            "mcp__plugin_lda_liferay-api-proxy__*"
+          ]
+        }
+      },
+      "site-copy-agent": {
+        "model": "inherit",
+        "add": {
+          "tools": [
+            "WebFetch"
+          ]
+        }
+      },
+      "site-design-agent": {"model": "inherit"},
+      "test-agent": {"model": "sonnet"}
+    }
+  }
+}

@@ -1,0 +1,2 @@
+### Fixed
+- **Chinese picklists and page links** (`liferay-objects`, `page-creation`): a picklist with `zh_CN` names no longer fails its check and is no longer saved again on every run, and a page link on a site whose default language is Chinese gets the page's Chinese URL. Liferay returns Chinese translations under `zh-Hans-CN` and `zh-Hant-TW`; the scripts now compare translations by language ID.

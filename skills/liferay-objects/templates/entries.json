@@ -1,0 +1,11 @@
+{
+  "object": "ACME_CLAIM",
+  "entries": [
+    {
+      "erc": "ACME_CLAIM_001",
+      "values": {
+        "title": "Water damage after a burst valve in hall 3"
+      }
+    }
+  ]
+}

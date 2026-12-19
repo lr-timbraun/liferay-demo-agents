@@ -1,0 +1,25 @@
+#!/bin/sh
+# Runs every pull request check (scripts/check.py) before a push and refuses the push when one fails, so a failing
+# audit, lint, format, unit test or changelog check never reaches a branch unnoticed (#490). CI runs the same checks.
+#
+# Enable once per clone:   git config core.hooksPath .githooks   (scripts/dev-setup.py does this)
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+PYTHON=""
+for candidate in python3 python py; do
+    if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c "import sys; sys.exit(sys.version_info < (3, 10))" >/dev/null 2>&1; then
+        PYTHON="$candidate"
+        break
+    fi
+done
+if [ -z "$PYTHON" ]; then
+    echo "pre-push: Python 3.10+ not found; cannot run the checks." >&2
+    exit 1
+fi
+
+echo "pre-push: running the checks (python scripts/check.py)..." >&2
+if ! "$PYTHON" scripts/check.py >&2; then
+    echo "pre-push: push refused. Fix what failed, commit, and push again." >&2
+    exit 1
+fi

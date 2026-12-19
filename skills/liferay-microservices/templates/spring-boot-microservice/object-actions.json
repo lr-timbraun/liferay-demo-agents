@@ -1,0 +1,11 @@
+[
+  {
+    "object": "ACME_CLAIM",
+    "name": "acmeClaimTriage",
+    "label": {"en-US": "Triage claim"},
+    "trigger": "onAfterAdd",
+    "action": "acme-claims-triage",
+    "condition": "",
+    "errorMessage": {"en-US": "The claim could not be triaged."}
+  }
+]

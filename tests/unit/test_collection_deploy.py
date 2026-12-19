@@ -1,0 +1,316 @@
+"""Unit tests for skills/collection-creation/scripts/deploy_collection.py (#235)."""
+
+import importlib.util
+import json
+import pathlib
+
+import pytest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location(
+    "deploy_collection", ROOT / "skills/collection-creation/scripts/deploy_collection.py"
+)
+dc = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(dc)
+
+CLASS_NAME = "com.liferay.object.model.ObjectDefinition#AB12"
+
+
+def dynamic(**keys):
+    base = {
+        "erc": "ACME_NEWS",
+        "title": "Latest news",
+        "site": "ACME_SITE",
+        "type": "dynamic",
+        "structure": "ACME_NEWS_ARTICLE",
+        "spaces": ["ACME_NEWSROOM"],
+    }
+    return {**base, **keys}
+
+
+def manual(**keys):
+    base = {
+        "erc": "ACME_PICKED",
+        "title": "Picked news",
+        "site": "ACME_SITE",
+        "type": "manual",
+        "structure": "ACME_NEWS_ARTICLE",
+        "items": [{"space": "ACME_NEWSROOM", "item": "ACME_NEWS_1"}],
+    }
+    return {**base, **keys}
+
+
+def problems(data):
+    return "\n".join(dc.validate(data))
+
+
+# ---- offline validation ------------------------------------------------------------------------
+
+
+def test_the_templates_are_valid():
+    template = json.loads((ROOT / "tests/fixtures/collection-creation/collection.json").read_text(encoding="utf-8"))
+    assert dc.validate(template) == []
+    template = json.loads(
+        (ROOT / "tests/fixtures/collection-creation/manual-collection.json").read_text(encoding="utf-8")
+    )
+    assert dc.validate(template) == []
+
+
+def test_a_valid_dynamic_and_manual_collection_pass():
+    assert dc.validate(dynamic(filters=[{"field": "featured", "value": True}])) == []
+    assert dc.validate(manual()) == []
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        (dynamic(erc="acme"), "erc-format"),
+        (dynamic(title=""), "title"),
+        (dynamic(space="ACME_NEWSROOM"), "exactly one: the site"),
+        (dynamic(object="ACME_TICKET"), "exactly one: the CMS content structure"),
+        (dynamic(type="smart"), "'dynamic'"),
+        (dynamic(spaces=[]), "spaces-in-scope"),
+        (dynamic(items=[{"item": "X"}]), "only a manual Collection lists items"),
+        (manual(filters=[]), "lists exactly its 'items'"),
+        (manual(items=[]), "non-empty list"),
+        (manual(items=[{"item": "ACME_NEWS_1"}]), "needs 'space'"),
+        (manual(items=[{"space": "S", "item": "A"}, {"space": "S", "item": "A"}]), "listed twice"),
+    ],
+)
+def test_invalid_files_are_refused(data, message):
+    assert message in problems(data)
+
+
+def test_a_collection_in_a_space_lists_that_space_and_names_no_spaces():
+    data = dynamic(space="ACME_NEWSROOM")
+    del data["site"], data["spaces"]
+    assert dc.validate(data) == []
+    assert "spaces-in-scope" in problems({**data, "spaces": ["OTHER"]})
+
+
+def test_object_collections_live_in_sites():
+    data = {"erc": "ACME_T", "title": "T", "space": "S", "type": "dynamic", "object": "ACME_TICKET"}
+    assert "objects-in-sites" in problems(data)
+
+
+@pytest.mark.parametrize(
+    ("rule", "message"),
+    [
+        ({"field": "createDate", "operator": "contains", "value": "x"}, "operators"),
+        ({"field": "createDate", "operator": "ge", "value": "15.03.2027"}, "relative date"),
+        ({"field": "createDate", "operator": "between", "value": ["2027-01-01"]}, "two dates"),
+        ({"field": "viewCount", "operator": "gt", "value": "ten"}, "a number"),
+        ({"field": "tags", "operator": "contains", "value": "solar"}, "list of tag names"),
+        # Taxonomy lives in the CMS group (#291): categories are a plain list, the old per-Space map is refused.
+        ({"field": "categories", "operator": "contains", "value": {"ACME_NEWSROOM": ["CAT"]}}, "list of category ERCs"),
+        ({"field": "externalReferenceCode", "operator": "eq", "value": "A", "match": "any"}, "'match' only applies"),
+        ({"field": "title", "operator": "contains", "value": "x", "match": "some"}, "'any'"),
+        ({"field": "title", "value": "x"}, "operators"),
+    ],
+)
+def test_rules_on_common_fields_are_checked_offline(rule, message):
+    assert message in problems(dynamic(filters=[rule]))
+
+
+def test_relative_dates_and_ranges_pass():
+    rules = [
+        {"field": "createDate", "operator": "ge", "value": "past-month"},
+        {"field": "displayDate", "operator": "between", "value": ["2027-01-01", "2027-03-31"]},
+        {"field": "viewCount", "operator": "between", "value": [10, 100]},
+    ]
+    assert dc.validate(dynamic(filters=rules)) == []
+
+
+def test_one_rule_per_field_operator_and_match():
+    rule = {"field": "tags", "operator": "contains", "value": ["a"], "match": "any"}
+    assert "one-rule-per-operator" in problems(dynamic(filters=[rule, dict(rule, value=["b"])]))
+    assert dc.validate(dynamic(filters=[rule, dict(rule, match="all")])) == []
+
+
+def test_sort_has_one_or_two_levels_and_sortable_fields():
+    assert dc.validate(dynamic(sort=[{"field": "title", "direction": "asc"}])) == []
+    assert "two-sort-levels" in problems(dynamic(sort=[{"field": "title", "direction": "asc"}] * 3))
+    assert "sortable-fields" in problems(dynamic(sort=[{"field": "tags", "direction": "asc"}]))
+    assert "'asc' or 'desc'" in problems(dynamic(sort=[{"field": "title", "direction": "up"}]))
+
+
+# ---- resolving and sending (fake Liferay) ------------------------------------------------------
+
+
+def field(name, business, indexed=True, keyword=False, **extra):
+    return {"name": name, "businessType": business, "indexed": indexed, "indexedAsKeyword": keyword, **extra}
+
+
+STRUCTURE = {
+    "id": 7,
+    "externalReferenceCode": "ACME_NEWS_ARTICLE",
+    "className": CLASS_NAME,
+    "scope": "depot",
+    "restContextPath": "/o/c/acmenewsarticles",
+    "objectFields": [
+        field("headline", "Text"),
+        field("code", "Text", keyword=True),
+        field("body", "RichText"),
+        field("publishedOn", "Date", indexed=False),
+        field("eventDate", "Date"),
+        field("featured", "Boolean"),
+        field("region", "Picklist", listTypeDefinitionExternalReferenceCode="ACME_REGION"),
+        field("photo", "Attachment"),
+        field("createDate", "DateTime", system=True),
+    ],
+}
+
+
+class FakeLiferay:
+    def __init__(self, definition=STRUCTURE, collections=None, items=None):
+        self.definition = definition
+        self.collections = collections or []
+        self.items = items or {}  # collection id -> [entry ids]
+        self.calls = []
+
+    def get(self, path):
+        if path.startswith("/o/headless-admin-site/v1.0/sites/"):
+            return 200, {"id": 100}
+        if "/connected-sites" in path:
+            return 200, {"items": [{"externalReferenceCode": "ACME_SITE"}]}
+        if path.startswith("/o/headless-asset-library/v1.0/asset-libraries/"):
+            return 200, {"siteId": 200 + len(path)}
+        if path.startswith("/o/object-admin/v1.0/object-definitions/by-external-reference-code/"):
+            return 200, self.definition
+        if "list-type-definitions" in path:
+            return 200, {"listTypeEntries": [{"key": "north", "name": "North"}, {"key": "south", "name": "South"}]}
+        if "/sites/L_CMS/taxonomy-categories/by-external-reference-code/" in path:
+            return 200, {"id": 55, "name": "Solar"}
+        if "/content-set-elements" in path:
+            collection = int(path.split("/content-sets/")[1].split("/")[0])
+            return 200, {"items": [{"id": i} for i in self.items.get(collection, [])], "lastPage": 1}
+        if "/by-external-reference-code/" in path:
+            erc = path.rsplit("/", 1)[1]
+            return 200, {"id": int(erc.rsplit("_", 1)[1])}
+        return 404, None
+
+    def jsonws(self, method, **params):
+        self.calls.append((method, params))
+        if method == "/classname/fetch-class-name":
+            return 200, {"classNameId": "900"}
+        if method == "/assetentry/get-entry":
+            return 200, {"entryId": str(1000 + int(params["classPK"]))}
+        if method.endswith("/get-asset-list-entries"):
+            return 200, self.collections
+        if method.endswith("/fetch-asset-list-entry-by-external-reference-code"):
+            found = [c for c in self.collections if c["externalReferenceCode"] == params["externalReferenceCode"]]
+            return 200, found[0] if found else {}
+        return 200, {}
+
+
+def resolved(data, **fake):
+    deployer = dc.Deployer(FakeLiferay(**fake), data)
+    deployer.resolve()
+    return deployer
+
+
+def test_rules_are_sent_in_liferays_2026q4_format():
+    data = dynamic(
+        filters=[
+            {"field": "featured", "value": True},
+            {"field": "eventDate", "operator": "ge", "value": "past-week"},
+            {"field": "headline", "operator": "contains", "value": "solar plant", "match": "all"},
+            {"field": "code", "operator": "eq", "value": "A-1"},
+            {"field": "region", "operator": "contains", "value": ["north"]},
+            {"field": "tags", "operator": "not-contains", "value": ["internal"]},
+            {"field": "categories", "operator": "contains", "value": ["ACME_SOLAR"]},
+            {"field": "title", "operator": "contains", "value": "plant"},
+        ],
+        sort=[{"field": "eventDate", "direction": "desc"}, {"field": "title", "direction": "asc"}],
+    )
+    deployer = resolved(data)
+    settings = dict(line.split("=", 1) for line in deployer.type_settings().splitlines())
+    # anyAssetType holds the class name id: Liferay derives the Collection's item type from it
+    assert settings["anyAssetType"] == settings["classNameIds"] == "900"
+    erc = {"objectDefinitionExternalReferenceCode": "ACME_NEWS_ARTICLE"}
+    assert json.loads(settings["filters"]) == [
+        {**erc, "propertyName": "featured", "value": "true"},
+        {**erc, "propertyName": "eventDate", "operatorName": "ge", "value": "past-week"},
+        {**erc, "propertyName": "headline", "operatorName": "contains", "quantifier": "all", "value": "solar plant"},
+        {**erc, "propertyName": "code", "operatorName": "eq", "value": "A-1"},
+        {
+            **erc,
+            "propertyName": "region",
+            "operatorName": "contains",
+            "quantifier": "any",
+            "value": [{"label": "North", "value": "north"}],
+        },
+        {
+            "propertyName": "assetTags",
+            "operatorName": "not-contains",
+            "quantifier": "any",
+            "value": [{"label": "internal", "value": "internal"}],
+        },
+        {
+            "propertyName": "assetCategories",
+            "operatorName": "contains",
+            "quantifier": "any",
+            "value": [{"label": "Solar", "value": "55"}],
+        },
+        {"propertyName": "title", "operatorName": "contains", "quantifier": "any", "value": "plant"},
+    ]
+    assert json.loads(settings["orderByColumn1"]) == {**erc, "propertyName": "eventDate"}
+    assert settings["orderByType1"] == "DESC"
+    assert settings["orderByColumn2"] == "title" and settings["orderByType2"] == "ASC"
+
+
+@pytest.mark.parametrize(
+    ("rules", "sort", "message"),
+    [
+        ([{"field": "publishedOn", "operator": "ge", "value": "2027-01-01"}], None, "searchable-fields"),
+        (None, [{"field": "publishedOn", "direction": "desc"}], '"searchable": true'),
+        ([{"field": "photo", "operator": "eq", "value": "x"}], None, "filterable-fields"),
+        (None, [{"field": "body", "direction": "asc"}], "Liferay cannot sort by it"),
+        ([{"field": "code", "operator": "contains", "value": "x"}], None, "['eq', 'not-eq']"),
+        ([{"field": "region", "operator": "contains", "value": ["east"]}], None, "not keys of the field's picklist"),
+        ([{"field": "nope", "operator": "eq", "value": "x"}], None, "neither a field"),
+    ],
+)
+def test_fields_are_checked_against_the_live_definition(capsys, rules, sort, message):
+    data = dynamic(**({"filters": rules} if rules else {}), **({"sort": sort} if sort else {}))
+    with pytest.raises(SystemExit):
+        resolved(data)
+    assert message in capsys.readouterr().out
+
+
+def test_a_title_another_collection_has_is_refused(capsys):
+    taken = [{"externalReferenceCode": "OTHER", "title": "Latest news"}]
+    with pytest.raises(SystemExit):
+        resolved(dynamic(), collections=taken)
+    assert "unique-title" in capsys.readouterr().out
+
+
+def test_company_scoped_objects_are_refused():
+    company = dict(STRUCTURE, scope="company")
+    data = {"erc": "ACME_T", "title": "T", "site": "ACME_SITE", "type": "dynamic", "object": "ACME_TICKET"}
+    with pytest.raises(SystemExit, match="objects-in-sites"):
+        resolved(data, definition=company)
+
+
+def test_a_collection_in_a_space_lists_only_that_space():
+    data = dynamic(space="ACME_NEWSROOM")
+    del data["site"], data["spaces"]
+    deployer = resolved(data)
+    assert deployer.group_ids == [deployer.group_id]
+
+
+def test_manual_items_are_replaced_in_order_only_when_they_differ():
+    stored = {"assetListEntryId": 5, "externalReferenceCode": "ACME_PICKED", "title": "Picked news", "type": 1}
+    data = manual(items=[{"space": "S", "item": "ACME_NEWS_2"}, {"space": "S", "item": "ACME_NEWS_1"}])
+    deployer = resolved(data, collections=[stored], items={5: [1, 2]})
+    deployer.liferay.calls.clear()
+    deployer.replace_items(stored)
+    methods = [m.rsplit("/", 1)[1] for m, _ in deployer.liferay.calls]
+    # Liferay deletes selections by position: every one goes, then the file's are added in order
+    assert methods == ["delete-asset-entry-selection", "delete-asset-entry-selection", "add-asset-entry-selections"]
+    assert deployer.liferay.calls[-1][1]["assetEntryIds"] == "1002,1001"
+
+    deployer = resolved(data, collections=[stored], items={5: [2, 1]})
+    deployer.liferay.calls.clear()
+    deployer.replace_items(stored)
+    assert deployer.liferay.calls == []

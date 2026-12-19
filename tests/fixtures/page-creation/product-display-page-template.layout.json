@@ -1,0 +1,23 @@
+{
+  "type": "DisplayPageTemplate",
+  "site": "ACME_SITE",
+  "page": "acme-product",
+  "name": {"en-US": "Product", "de-DE": "Produkt"},
+  "displays": "L_COMMERCE_PRODUCT",
+  "default": true,
+  "masterPage": "acme-master",
+  "elements": [
+    {"id": "product", "type": "Container", "width": "Fixed", "elements": [
+      {"id": "product-top", "type": "Grid", "modules": [
+        {"elements": [{"id": "product-gallery", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.ImageGalleryFragmentRenderer"}]},
+        {"elements": [
+          {"id": "product-name", "fragment": "BASIC_COMPONENT-heading", "editables": {"element-text": {"field": "name"}}, "config": {"headingLevel": "h1"}},
+          {"id": "product-price", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.PriceFragmentRenderer"},
+          {"id": "product-availability", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.AvailabilityFragmentRenderer"},
+          {"id": "product-cart", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.AddToCartFragmentRenderer"}
+        ]}
+      ]},
+      {"id": "product-specifications", "fragment": "com.liferay.commerce.product.content.web.internal.fragment.renderer.ProductSpecificationFragmentRenderer"}
+    ]}
+  ]
+}

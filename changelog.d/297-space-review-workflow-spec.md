@@ -1,0 +1,2 @@
+### Changed
+- **Review of a Space's content** (`spec-creation`, `space-site-management`): the Site & Space spec guide and the site file reference say that a Space's content review is planned in a workflow spec, not in the Space spec, and the workflow spec guide shows how to cover all content of a Space: one Applies To row per structure used in it. Liferay links workflows per structure and Space, so a structure added later needs its own row.

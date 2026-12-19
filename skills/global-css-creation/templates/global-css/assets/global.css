@@ -1,0 +1,36 @@
+/*
+ * Global CSS Template: site-wide classes that pages, fragments and master pages opt into.
+ *
+ * - Every selector starts with :where(#wrapper): zero specificity, so a fragment's own rules always win.
+ * - Style classes of your own (prefixed with the project's short name), never bare elements (a, h1, button) or
+ *   Clay components (.btn, .card): those rules would restyle every fragment on the page.
+ * - Values come from the Style Book's tokens (var(--...)); never hard-code colors or redefine tokens.
+ */
+
+/* A section background in the brand colors, e.g. for a hero container (CSS class "gct-brand-band") */
+:where(#wrapper) .gct-brand-band {
+	background: linear-gradient(135deg, var(--primary), var(--secondary));
+	color: var(--white);
+	padding-block: var(--spacer-5);
+}
+
+/* Cards that lift on hover (CSS class "gct-lift" on a container or fragment) */
+:where(#wrapper) .gct-lift {
+	border-radius: var(--border-radius-lg);
+	transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+:where(#wrapper) .gct-lift:hover {
+	box-shadow: var(--box-shadow-lg);
+	transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:where(#wrapper) .gct-lift {
+		transition: none;
+	}
+
+	:where(#wrapper) .gct-lift:hover {
+		transform: none;
+	}
+}

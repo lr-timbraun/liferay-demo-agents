@@ -1,0 +1,40 @@
+{
+  "name": "lda",
+  "version": "1.0.0-dev.530",
+  "description": "Liferay Demo Builder & Orchestrator with Blade CLI and Liferay Docker Manager (LDM). Community project, not supported by Liferay.",
+  "author": {
+    "name": "Tim Braun"
+  },
+  "homepage": "https://github.com/lr-timbraun/liferay-demo-agents",
+  "repository": "https://github.com/lr-timbraun/liferay-demo-agents",
+  "license": "MIT",
+  "keywords": [
+    "liferay",
+    "demo",
+    "ldm",
+    "blade"
+  ],
+  "mcpServers": {
+    "liferay-api-proxy": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/index.js"
+      ],
+      "timeout": 60000
+    }
+  },
+  "agents": [
+    "./build/claude/agents/administration-agent.md",
+    "./build/claude/agents/commerce-agent.md",
+    "./build/claude/agents/content-agent.md",
+    "./build/claude/agents/custom-element-agent.md",
+    "./build/claude/agents/fragment-agent.md",
+    "./build/claude/agents/microservice-agent.md",
+    "./build/claude/agents/object-agent.md",
+    "./build/claude/agents/page-assembly-agent.md",
+    "./build/claude/agents/site-copy-agent.md",
+    "./build/claude/agents/site-design-agent.md",
+    "./build/claude/agents/test-agent.md",
+    "./build/claude/agents/workflow-agent.md"
+  ]
+}

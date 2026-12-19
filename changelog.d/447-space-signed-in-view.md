@@ -1,0 +1,2 @@
+### Added
+- **Spaces only some signed-in users see** (`space-site-management`, `liferay-content`): Liferay lets every signed-in user view all content of every Space. A Space with `signedInView: false` in its site file (Signed-in Users `roles only` in the site spec) is closed to signed-in users without a role: the script takes the User role out of the Space's default permissions and off the items already in it, so Space membership and Space-scoped roles decide who sees its content. A content file refuses `guestView: true` in such a Space.

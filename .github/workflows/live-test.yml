@@ -1,0 +1,36 @@
+name: Live test
+
+# A pull request that changes the implementation (skills/, lib/lda/, agents-src/, profiles/, templates/, scripts/,
+# commands/, hooks/, index.js) needs a filled-in "Live test" section in its description before it is merged (#322,
+# CONTRIBUTING.md, "Live verification"). The check runs again when the description is edited.
+
+on:
+  pull_request:
+    branches: [develop, master, "feature/**"]
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  live-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # The files API lists up to 3000 files (the diff endpoint stops at 300); a renamed file counts with both paths.
+      - name: Check the live test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > changed-files.txt
+          python .github/scripts/live_test_check.py < changed-files.txt

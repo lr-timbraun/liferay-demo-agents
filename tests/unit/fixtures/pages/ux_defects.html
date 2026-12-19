@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!-- Every defect of #35 once: a duplicated heading, cards of unequal height, no gap between rows of cards, a list
+     aligned to the left among centred blocks, blue text on a blue background. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Defects</title>
+<style>
+  body { font-family: sans-serif; margin: 0; }
+  #wrapper { width: 960px; margin: 0 auto; }
+  .grid { display: grid; grid-template-columns: repeat(3, 280px); column-gap: 20px; row-gap: 0; align-items: start; }
+  .card { border: 1px solid #ccc; border-radius: 6px; padding: 12px; background: #fff; }
+  .intro { text-align: center; }
+  .intro > * { margin: 8px auto; }
+  .banner { background: #0b5fff; padding: 16px; }
+  .banner p { color: #1a4fd0; }
+</style>
+</head>
+<body>
+<div id="wrapper">
+  <h1>Claims made easy</h1>
+  <h1>Claims made easy</h1>
+  <section class="intro">
+    <h2>Why Acme</h2>
+    <p>Fast decisions for every claim.</p>
+    <ul style="text-align: left; width: 300px; padding: 0;"><li>Fast</li><li>Fair</li></ul>
+    <p>Trusted by 4,000 customers.</p>
+  </section>
+  <div class="banner"><p>Blue on blue is hard to read.</p></div>
+  <div class="grid">
+    <div class="card"><h3>Pumps</h3><p>Short.</p></div>
+    <div class="card"><h3>Valves</h3><p>A much longer text that wraps over several lines and makes this card taller than the others in its row.</p></div>
+    <div class="card"><h3>Seals</h3><p>Short.</p></div>
+    <div class="card"><h3>Hoses</h3><p>Short.</p></div>
+    <div class="card"><h3>Filters</h3><p>Short.</p></div>
+    <div class="card"><h3>Gaskets</h3><p>Short.</p></div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,40 @@
+name: Roadmap status
+
+# Sets the Status of a closed or reopened issue in the LDA Roadmap from its close reason (#58): completed -> Done,
+# not planned -> Won't Fix (Invalid with the invalid label), duplicate -> Duplicate, reopened -> Todo, and adds the
+# wontfix or duplicate label. Writing to the user-owned project needs the ROADMAP_TOKEN secret (Projects read and
+# write); without it, only the label is added. GitHub runs issue workflows from the default branch (master).
+# Issues closed by Close issues on develop don't trigger this workflow; that workflow sets the Status itself.
+
+on:
+  issues:
+    types: [closed, reopened]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - uses: actions/github-script@v9
+        env:
+          ROADMAP_TOKEN: ${{ secrets.ROADMAP_TOKEN }}
+        with:
+          script: |
+            const roadmap = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/roadmap-status.js`);
+            const issue = context.payload.issue;
+            if (issue.pull_request) return;
+            await roadmap.update({
+              github, getOctokit, core, context,
+              number: issue.number,
+              action: context.payload.action,
+              stateReason: issue.state_reason,
+              labels: issue.labels.map((label) => label.name),
+            });

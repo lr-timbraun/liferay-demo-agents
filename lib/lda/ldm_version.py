@@ -1,0 +1,94 @@
+"""LDM versions: parsing, the installed version and the range LDA supports (lda.requirements MIN_LDM_VERSION and
+TESTED_LDM_VERSION; policy in COMPATIBILITY.md, "Supported LDM versions").
+
+  python "<extension_root>/lib/lda/ldm_version.py"   The minimum, tested and installed LDM versions (for /lda:init).
+"""
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+if not __package__:  # run as a script: make the lda package importable
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lda.requirements import MIN_LDM_VERSION, TESTED_LDM_VERSION  # noqa: E402
+
+# A release version: `2.27.4`, `v2.27.4`, `ldm 2.27.4`. Pre-releases (`2.27.4-pre.1`) don't count as releases.
+_PATTERN = re.compile(r"(?:^|[\sv])(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.]+)?")
+
+
+def parse(text):
+    """The release version in `text` as a tuple (2, 27, 4), or None when there is none or it is a pre-release."""
+    match = _PATTERN.search(str(text or "").strip())
+    if not match or match.group(4):
+        return None
+    return tuple(int(part) for part in match.groups()[:3])
+
+
+def label(version):
+    return ".".join(str(part) for part in version)
+
+
+MINIMUM = parse(MIN_LDM_VERSION)
+TESTED = parse(TESTED_LDM_VERSION)
+
+
+def installed():
+    """The installed LDM version from `ldm --version`, and a reason when it can't be read: (version, "") or
+    (None, reason)."""
+    try:
+        result = subprocess.run(["ldm", "--version"], capture_output=True, text=True, timeout=60)
+    except FileNotFoundError:
+        return None, "ldm is not on PATH"
+    except subprocess.TimeoutExpired:
+        return None, "`ldm --version` did not answer within 60 seconds"
+    version = parse(result.stdout) or parse(result.stderr)
+    if version is None:
+        output = (result.stdout or result.stderr).strip().splitlines()
+        return None, f"`ldm --version` printed {output[-1]!r}" if output else "`ldm --version` printed nothing"
+    return version, ""
+
+
+def assess(version):
+    """("ok" | "old" | "newer", message) for an installed LDM version."""
+    if version < MINIMUM:
+        return "old", (
+            f"LDM {label(version)} is older than LDA needs ({MIN_LDM_VERSION} or newer): update it with `ldm upgrade -y`"
+        )
+    if version > TESTED:
+        return "newer", (
+            f"LDM {label(version)} is newer than the version LDA was tested with ({TESTED_LDM_VERSION}); it should "
+            "work, but it is untested"
+        )
+    return "ok", f"LDM {label(version)} is supported"
+
+
+def compatibility_problems(text):
+    """Where the "Supported LDM versions" section of COMPATIBILITY.md names other versions than MIN_LDM_VERSION and
+    TESTED_LDM_VERSION. An empty list when they match."""
+    section = re.search(r"^## Supported LDM versions\s*$(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    if not section:
+        return ["no '## Supported LDM versions' section"]
+    problems = []
+    for name, wanted in (("Minimum", MIN_LDM_VERSION), ("Tested", TESTED_LDM_VERSION)):
+        row = re.search(rf"^\|\s*{name}\b[^|]*\|\s*([^|]+?)\s*\|", section.group(1), re.MULTILINE)
+        if not row:
+            problems.append(f"'Supported LDM versions' has no '{name}' row")
+        elif parse(row.group(1)) != parse(wanted):
+            problems.append(f"'Supported LDM versions' {name} is {row.group(1)}, lib/lda/requirements.py has {wanted}")
+    return problems
+
+
+def main():
+    print(f"LDM versions LDA supports (COMPATIBILITY.md): minimum {MIN_LDM_VERSION}, tested {TESTED_LDM_VERSION}")
+    version, reason = installed()
+    if version is None:
+        print(f"Installed: unknown ({reason})")
+        return 1
+    state, message = assess(version)
+    print(f"Installed: {label(version)}. {message}.")
+    return 1 if state == "old" else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

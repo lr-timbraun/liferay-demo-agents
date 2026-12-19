@@ -1,0 +1,2 @@
+### Added
+- **Product display page templates** (`page-creation`): a layout file with `"displays": "L_COMMERCE_PRODUCT"` builds the page products open on (`/web/<site>/p/<product URL>`), with fragments mapped to product fields (name, descriptions, price, SKU, availability, categories) and the Product Details widget for images, options and Add to Cart. As the site's default (`"default": true`), it replaces the channel's product page and makes product items in navigation menus link.

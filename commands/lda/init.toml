@@ -1,0 +1,7 @@
+description = "Initialize and scaffold a brand new Liferay LDM project and workspace in the current directory."
+
+prompt = """
+Activate the `init` skill from the liferay-demo-agents extension and execute its protocol exactly, step by step.
+
+Arguments: {{args}}
+"""

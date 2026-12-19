@@ -1,0 +1,2 @@
+### Fixed
+- **Client extension builds in parallel** (create-custom-element, global-css-creation, global-js-creation, liferay-microservices): builds in one workspace now run one at a time behind a lock file, so agents that build at the same moment wait for each other instead of failing in yarn's install with `EEXIST ... symlink`. A build that still hits that error (one started outside LDA) is retried once.

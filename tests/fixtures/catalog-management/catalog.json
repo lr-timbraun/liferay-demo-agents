@@ -1,0 +1,406 @@
+{
+  "catalog": {
+    "erc": "ACME_PARTS",
+    "name": "ACME Spare Parts",
+    "currency": "EUR",
+    "defaultLanguage": "en-US",
+    "languages": [
+      "en-US",
+      "de-DE"
+    ]
+  },
+  "channel": {
+    "erc": "ACME_PORTAL",
+    "name": "ACME Partner Portal",
+    "site": "ACME_SITE",
+    "currency": "EUR",
+    "categoryDisplayPage": "acme-category",
+    "paymentMethods": [
+      {
+        "engine": "money-order",
+        "name": {
+          "en-US": "Invoice",
+          "de-DE": "Rechnung"
+        },
+        "description": {
+          "en-US": "Pay within 30 days by bank transfer.",
+          "de-DE": "Zahlbar innerhalb von 30 Tagen per Überweisung."
+        },
+        "priority": 1
+      }
+    ]
+  },
+  "taxCategories": [
+    {
+      "erc": "ACME_TAX_STANDARD",
+      "name": {
+        "en-US": "Standard rate",
+        "de-DE": "Regelsteuersatz"
+      },
+      "description": {
+        "en-US": "19 % VAT"
+      }
+    },
+    {
+      "erc": "ACME_TAX_SERVICES",
+      "name": {
+        "en-US": "Services",
+        "de-DE": "Dienstleistungen"
+      }
+    }
+  ],
+  "categoryVocabulary": "ACME_PRODUCT_CATEGORIES",
+  "specificationGroups": [
+    {
+      "erc": "ACME_SPEC_GROUP_PERF",
+      "key": "acme-performance",
+      "title": {
+        "en-US": "Performance",
+        "de-DE": "Leistung"
+      },
+      "priority": 1
+    }
+  ],
+  "specifications": [
+    {
+      "erc": "ACME_SPEC_PRESSURE",
+      "key": "acme-max-pressure",
+      "title": {
+        "en-US": "Maximum Pressure",
+        "de-DE": "Maximaler Druck"
+      },
+      "group": "acme-performance",
+      "facetable": true,
+      "visible": true,
+      "priority": 1
+    },
+    {
+      "erc": "ACME_SPEC_MATERIAL",
+      "key": "acme-material",
+      "title": {
+        "en-US": "Material",
+        "de-DE": "Werkstoff"
+      },
+      "group": "acme-performance",
+      "facetable": true,
+      "priority": 2
+    }
+  ],
+  "options": [
+    {
+      "erc": "ACME_OPT_CONN",
+      "key": "acme-connection",
+      "name": {
+        "en-US": "Connection",
+        "de-DE": "Anschluss"
+      },
+      "fieldType": "select",
+      "required": true,
+      "skuContributor": true,
+      "facetable": true,
+      "values": [
+        {
+          "erc": "ACME_OPT_CONN_THREAD",
+          "key": "thread",
+          "name": {
+            "en-US": "Threaded",
+            "de-DE": "Gewinde"
+          },
+          "priority": 1
+        },
+        {
+          "erc": "ACME_OPT_CONN_FLANGE",
+          "key": "flange",
+          "name": {
+            "en-US": "Flanged",
+            "de-DE": "Flansch"
+          },
+          "priority": 2
+        }
+      ]
+    }
+  ],
+  "products": [
+    {
+      "erc": "ACME_PROD_BV300",
+      "name": {
+        "en-US": "BV-300 Ball Valve",
+        "de-DE": "BV-300 Kugelhahn"
+      },
+      "shortDescription": {
+        "en-US": "Heavy-duty ball valve."
+      },
+      "description": {
+        "en-US": "<p>Heavy-duty stainless ball valve for 63 bar.</p>"
+      },
+      "url": {
+        "en-US": "bv-300-ball-valve",
+        "de-DE": "bv-300-kugelhahn"
+      },
+      "categories": [
+        "ACME_CAT_WATER"
+      ],
+      "specifications": {
+        "acme-max-pressure": "63 bar",
+        "acme-material": {
+          "en-US": "Stainless steel 316",
+          "de-DE": "Edelstahl 1.4401"
+        }
+      },
+      "options": [
+        "acme-connection"
+      ],
+      "skus": [
+        {
+          "erc": "ACME_SKU_BV300_T",
+          "sku": "BV-300-T",
+          "options": {
+            "acme-connection": "thread"
+          },
+          "price": 289.0,
+          "cost": 140.0,
+          "weight": 2.1
+        },
+        {
+          "erc": "ACME_SKU_BV300_F",
+          "sku": "BV-300-F",
+          "options": {
+            "acme-connection": "flange"
+          },
+          "price": 349.0,
+          "promoPrice": 329.0,
+          "cost": 170.0,
+          "weight": 3.4
+        }
+      ],
+      "orderRules": {
+        "min": 1,
+        "max": 200,
+        "multiple": 1
+      },
+      "availability": {
+        "showAvailability": true,
+        "showStockQuantity": true,
+        "backOrders": false,
+        "lowStockThreshold": 10
+      },
+      "related": [
+        {
+          "product": "ACME_PROD_GASKET",
+          "type": "cross-sell"
+        }
+      ],
+      "images": [
+        {
+          "file": "bv-300-front.png",
+          "title": "BV-300"
+        }
+      ],
+      "taxCategory": "ACME_TAX_STANDARD"
+    },
+    {
+      "erc": "ACME_PROD_GASKET",
+      "name": {
+        "en-US": "PTFE Gasket Set",
+        "de-DE": "PTFE-Dichtungssatz"
+      },
+      "url": "ptfe-gasket-set",
+      "skus": [
+        {
+          "erc": "ACME_SKU_GASKET",
+          "sku": "GS-PTFE-25",
+          "price": 24.5
+        }
+      ],
+      "images": [
+        {
+          "file": "gasket-set.png"
+        }
+      ],
+      "taxCategory": "ACME_TAX_STANDARD",
+      "freeShipping": false
+    },
+    {
+      "erc": "ACME_PROD_KIT",
+      "name": {
+        "en-US": "BV-300 Service Kit"
+      },
+      "type": "grouped",
+      "url": "bv-300-service-kit",
+      "skus": [
+        {
+          "erc": "ACME_SKU_KIT",
+          "sku": "KIT-BV300",
+          "price": 299.0
+        }
+      ],
+      "grouped": [
+        {
+          "product": "ACME_PROD_BV300",
+          "quantity": 1
+        },
+        {
+          "product": "ACME_PROD_GASKET",
+          "quantity": 2
+        }
+      ],
+      "taxCategory": "ACME_TAX_SERVICES",
+      "shippable": true
+    }
+  ],
+  "basePriceList": {
+    "net": true
+  },
+  "priceLists": [
+    {
+      "erc": "ACME_PL_PARTNER",
+      "name": "ACME Partner Prices",
+      "type": "price-list",
+      "net": true,
+      "priority": 10,
+      "accountGroups": [
+        "ACME_AG_GOLD_PARTNERS"
+      ],
+      "channels": [
+        "ACME_PORTAL"
+      ],
+      "entries": [
+        {
+          "sku": "BV-300-T",
+          "price": 265.0,
+          "tiers": [
+            {
+              "minQuantity": 25,
+              "price": 249.0
+            },
+            {
+              "minQuantity": 100,
+              "price": 235.0
+            }
+          ]
+        },
+        {
+          "sku": "GS-PTFE-25",
+          "price": 21.0
+        }
+      ]
+    },
+    {
+      "erc": "ACME_PROMO_SPRING",
+      "name": "ACME Spring Promotion",
+      "type": "promotion",
+      "priority": 20,
+      "validFrom": "2027-03-01",
+      "validTo": "2027-03-31",
+      "entries": [
+        {
+          "sku": "ACME_SKU_BV300_F",
+          "price": 319.0
+        }
+      ]
+    }
+  ],
+  "discounts": [
+    {
+      "erc": "ACME_DISC_WATER",
+      "title": "Water partners 10%",
+      "target": "categories",
+      "appliesTo": [
+        "ACME_CAT_WATER"
+      ],
+      "percentage": 10,
+      "accountGroups": [
+        "ACME_AG_GOLD_PARTNERS"
+      ],
+      "channels": [
+        "ACME_PORTAL"
+      ]
+    },
+    {
+      "erc": "ACME_DISC_GASKET5",
+      "title": "Gasket 5 EUR off",
+      "target": "products",
+      "appliesTo": [
+        "ACME_PROD_GASKET"
+      ],
+      "amount": 5,
+      "couponCode": "GASKET5",
+      "usageLimit": {
+        "total": 100,
+        "perAccount": 1
+      }
+    }
+  ],
+  "warehouses": [
+    {
+      "erc": "ACME_WH_MUC",
+      "name": {
+        "en-US": "Munich Hub"
+      },
+      "street": "Industriestraße 4",
+      "postalCode": "80939",
+      "city": "München",
+      "region": "BY",
+      "country": "DE",
+      "latitude": 48.2,
+      "longitude": 11.6,
+      "channels": [
+        "ACME_PORTAL"
+      ]
+    }
+  ],
+  "stock": [
+    {
+      "sku": "BV-300-T",
+      "warehouse": "ACME_WH_MUC",
+      "quantity": 240
+    },
+    {
+      "sku": "BV-300-F",
+      "warehouse": "ACME_WH_MUC",
+      "quantity": 6
+    },
+    {
+      "sku": "GS-PTFE-25",
+      "warehouse": "ACME_WH_MUC",
+      "quantity": 0
+    }
+  ],
+  "orders": [
+    {
+      "erc": "ACME_ORD_1001",
+      "account": "ACME_ACC_ALPINE",
+      "billingAddress": "ACME_ADDR_ALPINE_HQ",
+      "shippingAddress": "ACME_ADDR_ALPINE_WH",
+      "items": [
+        {
+          "sku": "BV-300-T",
+          "quantity": 2
+        },
+        {
+          "sku": "GS-PTFE-25",
+          "quantity": 4
+        }
+      ],
+      "status": "completed",
+      "paymentStatus": "paid",
+      "orderDate": "2026-10-03",
+      "purchaseOrderNumber": "PO-2026-0815"
+    },
+    {
+      "erc": "ACME_ORD_1002",
+      "account": "ACME_ACC_ALPINE",
+      "items": [
+        {
+          "sku": "GS-PTFE-25",
+          "quantity": 1
+        }
+      ],
+      "status": "pending",
+      "paymentStatus": "pending",
+      "orderDate": "2026-12-10T09:15:00Z",
+      "shippingAddress": "ACME_ADDR_ALPINE_WH",
+      "billingAddress": "ACME_ADDR_ALPINE_HQ"
+    }
+  ]
+}

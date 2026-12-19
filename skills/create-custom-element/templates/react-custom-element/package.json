@@ -1,0 +1,11 @@
+{
+	"name": "custom-element-template",
+	"private": true,
+	"scripts": {
+		"build": "esbuild src/index.jsx --bundle --format=esm --minify --jsx=transform --loader:.js=jsx --outdir=build/static --entry-names=index --define:process.env.NODE_ENV=\\\"production\\\" --external:react --external:react-dom --external:react-dom/client --external:@clayui/* --external:@liferay/oauth2-provider-web/client"
+	},
+	"devDependencies": {
+		"esbuild": "0.28.2"
+	},
+	"version": "1.0.0"
+}

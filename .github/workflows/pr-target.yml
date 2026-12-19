@@ -1,0 +1,30 @@
+name: Pull request target
+
+# master holds only releases. A pull request into master must come from develop (rare), a release branch
+# (release/X.Y.Z) or a hotfix branch (fix/...). Everything else goes into develop; GitHub proposes master as the
+# base because it is the default branch, so this check catches a forgotten base change.
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the source branch
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          case "$HEAD_REF" in
+            develop|release/*|fix/*)
+              echo "Pull request from $HEAD_REF into master is allowed"
+              ;;
+            *)
+              echo "::error::Pull requests into master must come from develop, release/* or fix/*. Change the base branch of this pull request to develop."
+              exit 1
+              ;;
+          esac
