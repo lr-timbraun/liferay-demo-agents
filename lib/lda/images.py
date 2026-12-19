@@ -2,12 +2,13 @@
 
 Every provider takes the same request and returns raw image bytes plus a source record; `produce` then crops the
 image to the requested aspect ratio, resizes it and writes a compressed JPEG. The provider comes from the workspace
-setting `images.provider` (lda.settings); keys come from .env. Checks never generate anything: they list models or
-run one search, so they cost nothing.
+setting `images.provider` (lda.settings); keys come from .env. Checks never generate anything: they list models, send
+an image request OpenAI rejects for its size (to see whether there is credit) or run one search, so they cost nothing.
 """
 
 import base64
 import json
+import math
 import ssl
 import urllib.error
 import urllib.parse
@@ -71,16 +72,19 @@ def target_size(aspect, size):
     return round(edge * width / height), edge
 
 
-def openai_size(aspect):
+def openai_size(aspect, size="1K"):
     """A WIDTHxHEIGHT the GPT image models accept for an aspect ratio: both edges divisible by 16, the ratio between
-    1:3 and 3:1, at least 655,360 pixels. The long edge is 1536."""
+    1:3 and 3:1, at least 655,360 pixels, the long edge at most 3840 (checked against the API in #379). The long edge
+    is the one of the final JPEG (LONG_EDGE); the short edge is rounded up, so the image covers the target size and
+    `to_jpeg` only crops it, never enlarges."""
     width, height = parse_aspect(aspect)
+    edge = min(3840, LONG_EDGE[size])
     ratio = max(1 / 3, min(3, width / height))
     if ratio >= 1:
-        w, h = 1536, 1536 / ratio
+        w, h = edge, edge / ratio
     else:
-        w, h = 1536 * ratio, 1536
-    w, h = max(16, round(w / 16) * 16), max(16, round(h / 16) * 16)
+        w, h = edge * ratio, edge
+    w, h = max(16, math.ceil(w / 16) * 16), max(16, math.ceil(h / 16) * 16)
     while w * h < 655_360:
         w, h = w + 16 * (w >= h), h + 16 * (h > w)
     return f"{w}x{h}"
@@ -235,7 +239,18 @@ class OpenAI(Provider):
             return "failed", f"model {model} is not available to this key (setting images.openai-model)"
         if status != 200:
             return "failed", f"key rejected or API unreachable ({_error_text(status, raw, self.key())})"
+        # Listing a model works without credit. An image request with an invalid size costs nothing either way, and
+        # OpenAI checks credit before the size: 429 without credit, 400 for the size with credit (seen live in #379).
+        # Any other answer leaves the result "ok", as without this probe.
+        status, raw = _http("POST", f"{self.base}/images/generations", self._auth(), self._probe(model), timeout=30)
+        if status == 429:
+            return "failed", f"no credit or rate limit ({_error_text(status, raw, self.key())})"
         return "ok", f"key from {self.key_origin()} works, model {model}"
+
+    @staticmethod
+    def _probe(model):
+        """An image request OpenAI rejects without generating anything: the size is not divisible by 16."""
+        return {"model": model, "prompt": "credit check", "size": "1x1", "n": 1}
 
     def _auth(self):
         return {"Authorization": f"Bearer {self.key()}"}
@@ -248,7 +263,7 @@ class OpenAI(Provider):
         body = {
             "model": self.model(),
             "prompt": request.prompt,
-            "size": openai_size(request.aspect),
+            "size": openai_size(request.aspect, request.size),
             "quality": "high" if request.size == "2K" else "medium",
             "output_format": "jpeg",
             "n": 1,

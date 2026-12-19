@@ -86,12 +86,24 @@ def test_crop_to_aspect_and_never_enlarge():
     assert Image.open(BytesIO(data)).format == "JPEG"
 
 
+@pytest.mark.parametrize("size", ["1K", "2K"])
 @pytest.mark.parametrize("aspect", ["16:9", "1:1", "4:3", "3:2", "9:16", "21:9", "4:1", "1:8"])
-def test_openai_sizes_follow_the_model_rules(aspect):
-    width, height = (int(n) for n in images.openai_size(aspect).split("x"))
+def test_openai_sizes_follow_the_model_rules(aspect, size):
+    width, height = (int(n) for n in images.openai_size(aspect, size).split("x"))
     assert width % 16 == 0 and height % 16 == 0
     assert 1 / 3 <= width / height <= 3
     assert width * height >= 655_360
+    assert max(width, height) <= 3840
+
+
+@pytest.mark.parametrize("size", ["1K", "2K"])
+@pytest.mark.parametrize("aspect", ["16:9", "1:1", "4:3", "3:2", "9:16", "21:9"])
+def test_openai_size_covers_the_target_size(aspect, size):
+    """The generated image is at least as large as the final JPEG, so 2K is really 2K (#379: it was 1536 px)."""
+    width, height = (int(n) for n in images.openai_size(aspect, size).split("x"))
+    target_width, target_height = images.target_size(aspect, size)
+    assert width >= target_width and height >= target_height
+    assert max(width, height) == images.LONG_EDGE[size]
 
 
 @pytest.mark.parametrize("aspect", ["16-9", "a:b", "0:1", ""])
@@ -156,3 +168,42 @@ def test_provider_key_from_the_system_environment(workspace, monkeypatch):
     monkeypatch.setenv("PIXABAY_API_KEY", "pixabay-from-system")
     assert images.Pixabay().configured()
     assert images.Pixabay().key_origin() == "system environment"
+
+
+def openai_answers(monkeypatch, generations):
+    """Fakes the OpenAI API: the model exists, and the image request answers `generations` (status, body)."""
+    calls = []
+
+    def fake(method, url, headers=None, body=None, timeout=None):
+        calls.append((method, url, body))
+        if url.endswith("/images/generations"):
+            return generations
+        return 200, b'{"id": "gpt-image-2.5-sunburst"}'
+
+    monkeypatch.setattr(images, "_http", fake)
+    return calls
+
+
+def test_openai_check_reports_an_account_without_credit(workspace, monkeypatch):
+    """#379: listing a model works without credit; the free probe with an invalid size answers 429."""
+    (workspace / ".env").write_text("OPENAI_API_KEY=sk-test\n", encoding="utf-8")
+    calls = openai_answers(monkeypatch, (429, b'{"error": {"message": "You have no credits remaining."}}'))
+    state, message = images.PROVIDERS["openai"].check()
+    assert state == "failed"
+    assert "no credit" in message and "You have no credits remaining." in message
+    # The probe never asks for an image OpenAI could generate.
+    assert calls[-1][2]["size"] == "1x1"
+
+
+@pytest.mark.parametrize(
+    "generations",
+    [
+        (400, b'{"error": {"message": "Invalid size \'1x1\'."}}'),  # the answer with credit
+        (200, b"{}"),  # anything unexpected leaves the check as it was without the probe
+        (0, b"timed out"),
+    ],
+)
+def test_openai_check_passes_with_credit(workspace, monkeypatch, generations):
+    (workspace / ".env").write_text("OPENAI_API_KEY=sk-test\n", encoding="utf-8")
+    openai_answers(monkeypatch, generations)
+    assert images.PROVIDERS["openai"].check()[0] == "ok"

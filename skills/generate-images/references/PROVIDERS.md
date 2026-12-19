@@ -21,8 +21,8 @@ One generator is never tried in place of another: each call costs money on the u
 
 - Key: `OPENAI_API_KEY`.
 - Model: setting `images.openai-model`, default `gpt-image-2.5-sunburst`. `gpt-image-1` was shut down on 23 October 2026.
-- Call: `POST https://api.openai.com/v1/images/generations` with `model`, `prompt`, `size` (WIDTHxHEIGHT, both divisible by 16, ratio between 1:3 and 3:1; the script derives it from the aspect ratio with a long edge of 1536), `quality` (`medium` for 1K, `high` for 2K), `output_format` `jpeg`, `n` 1. The image is `data[0].b64_json`.
-- Check: `GET https://api.openai.com/v1/models/<model>`; a rejected key answers HTTP 401, an unknown model 404.
+- Call: `POST https://api.openai.com/v1/images/generations` with `model`, `prompt`, `size` (WIDTHxHEIGHT, both divisible by 16, ratio between 1:3 and 3:1, long edge at most 3840, a minimum pixel count; the script derives it from the aspect ratio with the long edge of the final image, 1600 for 1K and 2400 for 2K, and crops the result), `quality` (`medium` for 1K, `high` for 2K), `output_format` `jpeg`, `n` 1. The image is `data[0].b64_json`.
+- Check: `GET https://api.openai.com/v1/models/<model>`; a rejected key answers HTTP 401, an unknown model 404. That call works without credit, so the check then sends an image request with the invalid size `1x1`, which generates nothing: an account without credit answers HTTP 429 ("You have no credits remaining"), an account with credit HTTP 400 for the size.
 
 ## pixabay (stock photos)
 
