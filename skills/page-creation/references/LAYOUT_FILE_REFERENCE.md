@@ -134,7 +134,7 @@ Editable values by type (the type of every editable is listed in the catalog, or
 | Type | Value |
 | --- | --- |
 | `text`, `rich-text`, `html` | A [text value](#text-values). Rich text and HTML take markup (`"<p>...</p>"`). Or a [mapped value](#mapped-values). |
-| `link` | `{"text": <text value>, <target>, "target": "Self" or "Blank"}`, with one target from [Links](#links). |
+| `link` | `{"text": <text value>, <target>, "target": "Self" or "Blank"}`, with one target from [Links](#links). The text replaces everything inside the fragment's link, icons included; leave `text` out to keep the fragment's own link content and set only the target. |
 | `image` | An [image](#images): `{"file": ...}`, `{"document": ...}`, an image field `{"field": ...}` or an external URL, each with an optional `"alt": <text value>`. |
 | `date-time` | A date field, formatted: `{"field": "publishedOn", "format": "dd.MM.yyyy"}` (plus `object`, `space`, `entry` outside a Collection Display `item` or display page template, as in [Mapped values](#mapped-values)). `format` is a Java date pattern (`d. MMMM yyyy`, `MMM d, yyyy`), per language if needed; default `dd.MM.yyyy`. |
 

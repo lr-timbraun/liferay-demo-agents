@@ -936,9 +936,12 @@ class Assembler:
             if fragment_link is None:
                 return None
             text_value = {
-                "textFragmentValue": self.text_value(where, value.get("text", ""), context),
                 "fragmentEditableElementValueFragmentLink": {"fragmentLink": fragment_link},
             }
+            # Without text Liferay keeps the fragment's own link content (an icon and a label); an empty text would
+            # empty the link. A text replaces the whole content, icons included (verified on 2026.Q4.3, #311)
+            if "text" in value:
+                text_value["textFragmentValue"] = self.text_value(where, value["text"], context)
             return {"type": "Link", "fragmentLinkTextValue": text_value}
         if editable_type == "image":
             if isinstance(value, dict) and set(value) == {"alt"}:
