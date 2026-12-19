@@ -32,6 +32,17 @@ from lda.languages import by_language_id, language_id
 
 API = "/o/headless-admin-site/v1.0"
 VIEWPORTS = ["Desktop", "Tablet", "LandscapeMobile", "PortraitMobile"]
+
+
+def share_of_row(per_row, position):
+    """The width (of 12) of the module at this position when per_row modules share a row equally.
+
+    When 12 is not divisible by per_row, the last modules of each row get one column more (5 per row: 2, 2, 2, 3, 3).
+    """
+    base, extra = divmod(12, per_row)
+    return base + 1 if position % per_row >= per_row - extra else base
+
+
 STYLE_PROPERTIES = {
     "backgroundColor",
     "borderColor",
@@ -1225,6 +1236,12 @@ class Assembler:
             )
         if item.get("cssClasses"):
             definition["cssClasses"] = list(item["cssClasses"])
+        # Liferay stores a module without size as full width (Desktop size 12), so the script gives each
+        # module without 'size' its share of the row, per viewport that 'columnsPerRow' names.
+        per_row = item.get("columnsPerRow", len(modules))
+        if not isinstance(per_row, dict):
+            per_row = {"Desktop": per_row}
+        per_row = {vp: n for vp, n in per_row.items() if vp in VIEWPORTS and isinstance(n, int) and 1 <= n <= 12}
         children = []
         for position, module in enumerate(modules):
             module_where = f"{where} > module {position + 1}"
@@ -1238,9 +1255,12 @@ class Assembler:
             self.ids.add(module_id)
             module_erc = f"{self.layout.get('page')}-{module_id}"
             module_definition = {"type": "Module"}
-            if "size" in module:
+            size = module.get("size")
+            if size is None:
+                size = {vp: share_of_row(n, position) for vp, n in per_row.items()}
+            if size:
                 module_definition["moduleViewports"] = self.per_viewport(
-                    module_where, module["size"], lambda vp, n: {"id": vp, "moduleViewportDefinition": {"size": int(n)}}
+                    module_where, size, lambda vp, n: {"id": vp, "moduleViewportDefinition": {"size": int(n)}}
                 )
             grandchildren = self.elements(module.get("elements", []), module_erc, context, module_where)
             children.append(self.page_element(module_erc, position, erc, module_definition, grandchildren))
