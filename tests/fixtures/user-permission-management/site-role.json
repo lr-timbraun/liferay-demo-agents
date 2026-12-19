@@ -1,0 +1,10 @@
+{
+  "erc": "ACME_PORTAL_EDITOR",
+  "type": "site",
+  "name": "Portal Editor",
+  "title": {"en-US": "Portal Editor", "de-DE": "Portal-Redakteur"},
+  "description": {"en-US": "Edits the pages of the site where the role is held."},
+  "permissions": [
+    {"resource": "com.liferay.portal.kernel.model.Layout", "actions": ["VIEW", "UPDATE"], "scope": "own"}
+  ]
+}

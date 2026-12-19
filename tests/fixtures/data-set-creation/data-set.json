@@ -1,0 +1,126 @@
+{
+  "erc": "ACME_OPEN_CLAIMS",
+  "label": "Open Claims",
+  "description": "Claims that are not closed yet, due soonest first.",
+  "source": {
+    "object": "ACME_CLAIM"
+  },
+  "defaultView": "table",
+  "itemsPerPage": 20,
+  "itemsPerPageOptions": [
+    10,
+    20,
+    50
+  ],
+  "search": true,
+  "searchAsYouType": true,
+  "fixedFilter": "filter=stage ne 'closed'",
+  "columns": [
+    {
+      "field": "title",
+      "label": {
+        "en-US": "Claim",
+        "de-DE": "Schadenmeldung"
+      },
+      "sortable": true
+    },
+    {
+      "field": "stage.name",
+      "label": {
+        "en-US": "Stage",
+        "de-DE": "Stand"
+      },
+      "renderer": "label"
+    },
+    {
+      "field": "priority.name",
+      "label": {
+        "en-US": "Priority",
+        "de-DE": "Priorität"
+      },
+      "renderer": "label"
+    },
+    {
+      "field": "claimedAmount",
+      "label": {
+        "en-US": "Amount",
+        "de-DE": "Betrag"
+      },
+      "sortable": true
+    },
+    {
+      "field": "dueDate",
+      "label": {
+        "en-US": "Due",
+        "de-DE": "Fällig"
+      },
+      "renderer": "date",
+      "sortable": true
+    }
+  ],
+  "cards": {
+    "title": "title",
+    "description": "stage.name"
+  },
+  "filters": [
+    {
+      "type": "selection",
+      "field": "stage",
+      "label": {
+        "en-US": "Stage",
+        "de-DE": "Stand"
+      },
+      "picklist": "ACME_CLAIM_STAGE",
+      "multiple": true
+    },
+    {
+      "type": "date",
+      "field": "dueDate",
+      "label": {
+        "en-US": "Due",
+        "de-DE": "Fällig"
+      }
+    }
+  ],
+  "sorts": [
+    {
+      "field": "dueDate",
+      "label": {
+        "en-US": "Due soonest",
+        "de-DE": "Bald fällig"
+      },
+      "direction": "asc",
+      "default": true
+    },
+    {
+      "field": "dateCreated",
+      "label": {
+        "en-US": "Newest",
+        "de-DE": "Neueste"
+      },
+      "direction": "desc"
+    }
+  ],
+  "actions": [
+    {
+      "label": {
+        "en-US": "Open",
+        "de-DE": "Öffnen"
+      },
+      "icon": "view",
+      "url": "/web/acme/c_claim/{friendlyUrlPath}",
+      "permission": "get"
+    }
+  ],
+  "creationActions": [
+    {
+      "label": {
+        "en-US": "New Claim",
+        "de-DE": "Neue Schadenmeldung"
+      },
+      "icon": "plus",
+      "url": "/web/acme/new-claim",
+      "permission": "create"
+    }
+  ]
+}

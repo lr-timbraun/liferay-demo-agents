@@ -15,7 +15,7 @@ spec = importlib.util.spec_from_file_location("deploy_catalog", SKILL / "scripts
 deploy_catalog = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(deploy_catalog)
 
-TEMPLATE = json.loads((SKILL / "templates/catalog.json").read_text(encoding="utf-8"))
+TEMPLATE = json.loads((ROOT / "tests/fixtures/catalog-management/catalog.json").read_text(encoding="utf-8"))
 
 
 def problems_for(data):

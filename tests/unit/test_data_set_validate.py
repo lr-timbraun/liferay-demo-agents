@@ -16,7 +16,7 @@ _spec = importlib.util.spec_from_file_location(
 deploy = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(deploy)
 
-TEMPLATE = json.loads((ROOT / "skills/data-set-creation/templates/data-set.json").read_text(encoding="utf-8"))
+TEMPLATE = json.loads((ROOT / "tests/fixtures/data-set-creation/data-set.json").read_text(encoding="utf-8"))
 
 
 def problems_after(change):

@@ -1,0 +1,16 @@
+{
+  "type": "DisplayPageTemplate",
+  "site": "ACME_SITE",
+  "page": "acme-product",
+  "name": {"en-US": "Product", "de-DE": "Produkt"},
+  "displays": "L_COMMERCE_PRODUCT",
+  "default": true,
+  "masterPage": "acme-master",
+  "elements": [
+    {"id": "product", "type": "Container", "width": "Fixed", "elements": [
+      {"id": "product-name", "fragment": "BASIC_COMPONENT-heading", "editables": {"element-text": {"field": "name"}}, "config": {"headingLevel": "h1"}},
+      {"id": "product-price", "fragment": "BASIC_COMPONENT-paragraph", "editables": {"element-text": {"field": "finalPrice"}}},
+      {"id": "product-details", "widget": "com_liferay_commerce_product_content_web_internal_portlet_CPContentPortlet", "decoration": "barebone"}
+    ]}
+  ]
+}

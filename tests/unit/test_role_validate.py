@@ -15,9 +15,9 @@ SPEC = importlib.util.spec_from_file_location(
 roles = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(roles)
 
-TEMPLATES = ROOT / "skills/user-permission-management/templates"
-REGULAR = json.loads((TEMPLATES / "role.json").read_text(encoding="utf-8"))
-SITE = json.loads((TEMPLATES / "site-role.json").read_text(encoding="utf-8"))
+FIXTURES = ROOT / "tests/fixtures/user-permission-management"
+REGULAR = json.loads((FIXTURES / "role.json").read_text(encoding="utf-8"))
+SITE = json.loads((FIXTURES / "site-role.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("template", [REGULAR, SITE], ids=["role.json", "site-role.json"])

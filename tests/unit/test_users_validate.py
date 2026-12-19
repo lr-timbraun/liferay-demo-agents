@@ -12,7 +12,7 @@ SPEC = importlib.util.spec_from_file_location(
 users = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(users)
 
-TEMPLATE = json.loads((ROOT / "skills/user-permission-management/templates/users.json").read_text("utf-8"))
+TEMPLATE = json.loads((ROOT / "tests/fixtures/user-permission-management/users.json").read_text("utf-8"))
 
 
 def test_the_template_passes():
