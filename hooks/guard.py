@@ -29,7 +29,7 @@ def host(root):
     from lda import env
 
     os.chdir(root)
-    return env.get_host()
+    return env.get_host(check=False)  # compares host names only, sends nothing
 
 
 def main():

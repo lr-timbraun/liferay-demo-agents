@@ -37,7 +37,13 @@ def show():
         print(f"\n[{group}]")
         for setting in (s for s in settings.REGISTRY if s.group == group):
             value, home = settings.display_value(setting)
-            mode = "managed by LDA" if setting.read_only else ("secret: you add it" if setting.secret else "settable")
+            mode = (
+                "you add it"
+                if setting.person_only
+                else "managed by LDA"
+                if setting.read_only
+                else ("secret: you add it" if setting.secret else "settable")
+            )
             choices = f"; one of {', '.join(setting.choices)}" if setting.choices else ""
             print(f"  {setting.key:<20} {value:<36} {home}  ({mode}{choices})")
     return 0

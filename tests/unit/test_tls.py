@@ -206,7 +206,7 @@ def test_other_host_with_an_untrusted_certificate_is_refused(certificates, serve
 
 NODE_CALL = """
 const proxy = require(process.argv[1]);
-const config = { host: process.argv[2], email: 'a@example.com', password: 'x' };
+const config = { host: process.argv[2], email: 'a@example.com', password: 'x', allowRemoteHost: true };  // past the host guard (#475) to the TLS check
 proxy.makeHttpRequest(config, '/', 'GET')
     .then((res) => console.log(JSON.stringify({ ok: res.ok })))
     .catch((e) => console.log(JSON.stringify({ error: e.message })));
@@ -263,3 +263,68 @@ console.log(JSON.stringify({
         "subdomain": True,
         "lookalike": False,
     }
+
+
+# --- the host guard in index.js (#475) -------------------------------------------------------------------------
+
+GUARD_CALL = """
+const proxy = require(process.argv[1]);
+const config = { host: process.argv[2], email: 'a@example.com', password: 'x', allowRemoteHost: process.argv[3] === 'allow' };
+proxy.makeHttpRequest(config, '/', 'GET')
+    .then(() => console.log(JSON.stringify({ sent: true })))
+    .catch((e) => console.log(JSON.stringify({ error: e.message })));
+"""
+
+
+def node_guard(workspace, host, allow=False):
+    result = subprocess.run(
+        ["node", "-e", GUARD_CALL, str(ROOT / "index.js"), host, "allow" if allow else "no"],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not HAS_NODE, reason="Node is not installed")
+def test_proxy_refuses_another_host_before_sending(tmp_path):
+    write_meta(tmp_path, "acme.demo")
+    answer = node_guard(tmp_path, "https://shared.example.com")
+    assert "not this LDM project's host (acme.demo)" in answer["error"]
+    assert "LDA_ALLOW_REMOTE_HOST=true" in answer["error"]
+
+
+@pytest.mark.skipif(not HAS_NODE, reason="Node is not installed")
+def test_proxy_host_guard_decisions(tmp_path):
+    script = """
+const p = require(process.argv[1]);
+const hosts = new Set(['localhost', 'acme.demo']);
+console.log(JSON.stringify({
+    project: p.hostProblem('https://acme.demo', false, hosts),
+    port: p.hostProblem('https://localhost:8443', false, hosts),
+    other: p.hostProblem('https://other.demo', false, hosts) !== '',
+    optIn: p.hostProblem('https://shared.example.com', true, hosts),
+    invalid: p.hostProblem('not a url', false, hosts) !== '',
+}));
+"""
+    result = subprocess.run(
+        ["node", "-e", script, str(ROOT / "index.js")], cwd=tmp_path, capture_output=True, text=True, timeout=30
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"project": "", "port": "", "other": True, "optIn": "", "invalid": True}
+
+
+@pytest.mark.skipif(not HAS_NODE, reason="Node is not installed")
+def test_proxy_reads_the_opt_in_from_env(tmp_path):
+    write_meta(tmp_path, "acme.demo")
+    (tmp_path / ".env").write_text(
+        "LIFERAY_HOST=https://shared.example.com\nLDA_ALLOW_REMOTE_HOST=True\n", encoding="utf-8"
+    )
+    script = "console.log(JSON.stringify(require(process.argv[1]).getLiferayConfig().allowRemoteHost));"
+    result = subprocess.run(
+        ["node", "-e", script, str(ROOT / "index.js")], cwd=tmp_path, capture_output=True, text=True, timeout=30
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) is True
