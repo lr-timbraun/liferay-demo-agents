@@ -49,6 +49,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from lda import locks
+
 # Client extension types by group (Liferay's workspace plugin, client-extension.properties). A project may combine
 # configuration types with one other group, never two of the others.
 FRONTEND_TYPES = {
@@ -195,62 +197,6 @@ BUILD_LOCK = ".lda-build.lock"
 BUILD_LOCK_STALE = 1200
 
 
-def _process_alive(pid):
-    """Whether a process with this id runs on this machine (True when it cannot be told)."""
-    if not isinstance(pid, int) or pid <= 0:
-        return False
-    if sys.platform == "win32":
-        import ctypes
-
-        kernel32 = ctypes.windll.kernel32
-        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
-        if not handle:
-            return kernel32.GetLastError() == 5  # access denied: it exists
-        try:
-            code = ctypes.c_ulong()
-            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return True
-            return code.value == 259  # STILL_ACTIVE
-        finally:
-            kernel32.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:
-        return True
-    return True
-
-
-def _read_lock(path):
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return None, None
-    try:
-        return text, json.loads(text)
-    except ValueError:
-        return text, {}
-
-
-def _stale(holder, path):
-    try:
-        age = time.time() - path.stat().st_mtime
-    except OSError:
-        return False
-    if age > BUILD_LOCK_STALE:
-        return True
-    # A lock being written has no content yet; give its owner a moment
-    return bool(holder) and not _process_alive(holder.get("pid"))
-
-
-def _describe(holder):
-    if not holder:
-        return "another build"
-    started = time.strftime("%H:%M:%S", time.localtime(holder.get("started", 0)))
-    return f"{holder.get('what', 'a build')} (process {holder.get('pid')}, since {started})"
-
-
 @contextlib.contextmanager
 def build_lock(liferay_dir, what, timeout=1800, poll=2.0, log=print):
     """
@@ -259,51 +205,19 @@ def build_lock(liferay_dir, what, timeout=1800, poll=2.0, log=print):
     build, takes over a lock whose process has ended, and raises ClientExtensionError after `timeout` seconds. The
     lock is removed when the block ends, also when it fails.
     """
-    path = Path(liferay_dir) / BUILD_LOCK
-    content = json.dumps({"pid": os.getpid(), "what": what, "started": time.time()})
-    deadline = time.time() + timeout
-    waited_since = None
-    while True:
-        try:
-            descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            text, holder = _read_lock(path)
-            if text is None:
-                continue  # released in the meantime
-            if _stale(holder, path):
-                # Remove it only if it is still the lock judged stale (another waiter may have replaced it)
-                if _read_lock(path)[0] == text:
-                    with contextlib.suppress(OSError):
-                        path.unlink()
-                    log(f"Removed the build lock of {_describe(holder)}, which no longer runs.")
-                continue
-            if waited_since is None:
-                waited_since = time.time()
-                log(f"Waiting for {_describe(holder)} to finish: builds in one workspace run one at a time ...")
-            if time.time() > deadline:
-                raise ClientExtensionError(  # builder-only
-                    f"{_describe(holder)} still holds the build lock {path} after {timeout} s. If no build runs, "
-                    "delete that file and try again."
-                ) from None
-            time.sleep(poll)
-            continue
-        except PermissionError:
-            # Windows: the file is being deleted by its owner
-            if time.time() > deadline:
-                raise ClientExtensionError(f"cannot create the build lock {path}") from None  # builder-only
-            time.sleep(poll)
-            continue
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            handle.write(content)
-        break
-    if waited_since is not None:
-        log(f"Waited {time.time() - waited_since:.0f} s for the other build.")
-    try:
+    with locks.file_lock(
+        Path(liferay_dir) / BUILD_LOCK,
+        what,
+        timeout=timeout,
+        stale=BUILD_LOCK_STALE,
+        noun="build lock",
+        reason="builds in one workspace run one at a time",
+        default="another build",
+        error=ClientExtensionError,
+        poll=poll,
+        log=log,
+    ):
         yield
-    finally:
-        if _read_lock(path)[0] == content:
-            with contextlib.suppress(OSError):
-                path.unlink()
 
 
 def _symlink_race(output):

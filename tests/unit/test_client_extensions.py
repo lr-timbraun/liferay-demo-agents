@@ -213,7 +213,7 @@ def test_build_lock_times_out_naming_the_holder(tmp_path):
 def test_lock_of_an_ended_process_is_taken_over(tmp_path, monkeypatch):
     lock = tmp_path / cx.BUILD_LOCK
     lock.write_text(json.dumps({"pid": 999999, "what": "the build of old", "started": 0}), encoding="utf-8")
-    monkeypatch.setattr(cx, "_process_alive", lambda pid: False)
+    monkeypatch.setattr(cx.locks, "_process_alive", lambda pid: False)
     messages = []
     with cx.build_lock(tmp_path, "the build of b", poll=0.05, log=messages.append):
         assert json.loads(lock.read_text(encoding="utf-8"))["what"] == "the build of b"
@@ -228,7 +228,7 @@ def test_old_lock_is_taken_over_even_if_its_process_seems_to_run(tmp_path, monke
     lock.write_text(json.dumps({"pid": 1, "what": "the build of old", "started": 0}), encoding="utf-8")
     old = __import__("time").time() - cx.BUILD_LOCK_STALE - 10
     os.utime(lock, (old, old))
-    monkeypatch.setattr(cx, "_process_alive", lambda pid: True)
+    monkeypatch.setattr(cx.locks, "_process_alive", lambda pid: True)
     with cx.build_lock(tmp_path, "the build of b", timeout=1, poll=0.05, log=lambda m: None):
         pass
 
@@ -236,9 +236,9 @@ def test_old_lock_is_taken_over_even_if_its_process_seems_to_run(tmp_path, monke
 def test_process_alive():
     import os
 
-    assert cx._process_alive(os.getpid())
-    assert not cx._process_alive(None)
-    assert not cx._process_alive(0)
+    assert cx.locks._process_alive(os.getpid())
+    assert not cx.locks._process_alive(None)
+    assert not cx.locks._process_alive(0)
 
 
 def test_build_retries_once_on_the_yarn_symlink_race(tmp_path, monkeypatch):
