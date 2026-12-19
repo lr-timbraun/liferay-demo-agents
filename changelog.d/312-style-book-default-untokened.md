@@ -1,0 +1,2 @@
+### Changed
+- **Site design guides** (`style-book-creation`, `spec-creation`, `page-creation`): a site's default Style Book is the one its master page names, and pages without their own Style Book use it; site design and page specs now ask for it there instead of as a site setting. A new section of the token guide says where brand values without a Classic token go (heading font and color, line heights, link color and underline, form inputs): a class in the site's global CSS, fragment CSS or a page style.
