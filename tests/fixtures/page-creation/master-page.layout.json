@@ -15,7 +15,10 @@
         {
           "id": "header-bar",
           "fragment": "NAVIGATION_BARS-header-dark",
-          "editables": {"01-logo": {"file": "images/acme-logo.svg", "alt": "Acme"}}
+          "editables": {
+            "01-logo": {"file": "images/acme-logo.svg", "alt": "Acme"},
+            "03-link": {"text": {"en-US": "Contact", "de-DE": "Kontakt"}, "href": "https://www.example.com/contact", "target": "Blank"}
+          }
         }
       ]
     },
@@ -23,7 +26,10 @@
     {
       "id": "footer",
       "fragment": "FOOTERS-footer-nav-dark",
-      "editables": {"02-copy": {"en-US": "(c) Acme Corporation", "de-DE": "(c) Acme GmbH"}}
+      "editables": {
+        "02-copy": {"en-US": "(c) Acme Corporation", "de-DE": "(c) Acme GmbH"},
+        "03-link": {"text": {"en-US": "Imprint", "de-DE": "Impressum"}, "href": "https://www.example.com/imprint", "target": "Blank"}
+      }
     }
   ]
 }

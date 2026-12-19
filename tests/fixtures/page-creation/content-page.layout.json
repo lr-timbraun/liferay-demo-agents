@@ -19,13 +19,12 @@
           "fragment": "BASIC_COMPONENT-heading",
           "editables": {"element-text": {"en-US": "Our partners", "de-DE": "Unsere Partner"}},
           "config": {"headingLevel": "h1"},
-          "style": {"textAlign": "center", "marginBottom": "3"}
+          "style": {"marginBottom": "3"}
         },
         {
           "id": "intro-text",
           "fragment": "BASIC_COMPONENT-paragraph",
-          "editables": {"element-text": "<p>Certified partners deliver Acme solutions in 40 countries.</p>"},
-          "style": {"textAlign": "center"}
+          "editables": {"element-text": "<p>Certified partners deliver Acme solutions in 40 countries.</p>"}
         }
       ]
     },
@@ -47,41 +46,82 @@
               "03-content": "<p>Free certification on every valve and pump in our catalog.</p>",
               "04-link": {"text": "See the catalog", "page": "acme-category"}}}]},
             {"elements": [{"id": "benefit-2", "fragment": "BASIC_COMPONENT-card", "editables": {
+              "01-img": {"file": "images/partner-training.png", "alt": "Leads"},
               "02-title": "Leads",
-              "03-content": "<p>Qualified leads from our marketing team.</p>"}}]},
-            {"elements": [{"id": "benefit-3", "fragment": "BASIC_COMPONENT-button",
-              "editables": {"link": {"text": "Become a partner", "href": "https://www.example.com/apply", "target": "Blank"}},
-              "config": {"buttonType": "primary", "buttonSize": "lg"}}]}
+              "03-content": "<p>Qualified leads from our marketing team.</p>",
+              "04-link": {"text": "Request leads", "href": "https://www.example.com/leads", "target": "Blank"}}}]},
+            {"elements": [{"id": "benefit-3", "fragment": "BASIC_COMPONENT-card", "editables": {
+              "01-img": {"file": "images/partner-training.png", "alt": "Support"},
+              "02-title": "Partner support",
+              "03-content": "<p>A partner manager answers within one business day.</p>",
+              "04-link": {"text": "Contact us", "href": "https://www.example.com/contact", "target": "Blank"}}}]}
+          ]
+        },
+        {
+          "id": "apply",
+          "fragment": "BASIC_COMPONENT-button",
+          "editables": {"link": {"text": "Become a partner", "href": "https://www.example.com/apply", "target": "Blank"}},
+          "config": {"buttonType": "primary", "buttonSize": "lg"},
+          "style": {"marginTop": "4"}
+        }
+      ]
+    },
+    {
+      "id": "news",
+      "type": "Container",
+      "tag": "Section",
+      "width": "Fixed",
+      "style": {"paddingBottom": "6"},
+      "elements": [
+        {
+          "id": "news-title",
+          "fragment": "BASIC_COMPONENT-heading",
+          "editables": {"element-text": {"en-US": "Partner news", "de-DE": "Partner-News"}},
+          "config": {"headingLevel": "h2"}
+        },
+        {
+          "id": "news-list",
+          "type": "CollectionDisplay",
+          "collection": {"object": "ACME_NEWS_ARTICLE"},
+          "listStyle": "Grid",
+          "columns": {"Desktop": 3, "PortraitMobile": 1},
+          "maxItems": 12,
+          "emptyMessage": "No news yet",
+          "item": [
+            {"id": "news-headline", "fragment": "BASIC_COMPONENT-heading",
+             "editables": {"element-text": {"field": "headline"}}, "config": {"headingLevel": "h3"}},
+            {"id": "news-summary", "fragment": "BASIC_COMPONENT-paragraph",
+             "editables": {"element-text": {"field": "summary"}}},
+            {"id": "news-more", "fragment": "BASIC_COMPONENT-button",
+             "editables": {"link": {"text": "Read more", "content": "current"}}}
           ]
         }
       ]
     },
     {
-      "id": "news-list",
-      "type": "CollectionDisplay",
-      "collection": {"object": "ACME_NEWS_ARTICLE"},
-      "listStyle": "Grid",
-      "columns": {"Desktop": 3, "PortraitMobile": 1},
-      "maxItems": 12,
-      "emptyMessage": "No news yet",
-      "item": [
-        {"id": "news-headline", "fragment": "BASIC_COMPONENT-heading",
-         "editables": {"element-text": {"field": "headline"}}, "config": {"headingLevel": "h3"}},
-        {"id": "news-summary", "fragment": "BASIC_COMPONENT-paragraph",
-         "editables": {"element-text": {"field": "summary"}}},
-        {"id": "news-more", "fragment": "BASIC_COMPONENT-button",
-         "editables": {"link": {"text": "Read more", "content": "current"}}}
+      "id": "faq-section",
+      "type": "Container",
+      "tag": "Section",
+      "width": "Fixed",
+      "style": {"paddingBottom": "6"},
+      "elements": [
+        {
+          "id": "faq-section-title",
+          "fragment": "BASIC_COMPONENT-heading",
+          "editables": {"element-text": {"en-US": "Questions", "de-DE": "Fragen"}},
+          "config": {"headingLevel": "h2"}
+        },
+        {
+          "id": "faq",
+          "fragment": "BASIC_COMPONENT-tabs",
+          "editables": {"title1": "Requirements", "title2": "Support"},
+          "config": {"numberOfTabs": "2"},
+          "dropZones": {
+            "1": [{"id": "faq-requirements", "fragment": "BASIC_COMPONENT-paragraph", "editables": {"element-text": "<p>Two certified consultants.</p>"}}],
+            "2": [{"id": "faq-support", "fragment": "BASIC_COMPONENT-paragraph", "editables": {"element-text": "<p>Partner support answers within one business day.</p>"}}]
+          }
+        }
       ]
-    },
-    {
-      "id": "faq",
-      "fragment": "BASIC_COMPONENT-tabs",
-      "editables": {"title1": "Requirements", "title2": "Support"},
-      "config": {"numberOfTabs": "2"},
-      "dropZones": {
-        "1": [{"id": "faq-requirements", "fragment": "BASIC_COMPONENT-paragraph", "editables": {"element-text": "<p>Two certified consultants.</p>"}}],
-        "2": [{"id": "faq-support", "fragment": "BASIC_COMPONENT-paragraph", "editables": {"element-text": "<p>Partner support answers within one business day.</p>"}}]
-      }
     }
   ]
 }
