@@ -243,6 +243,24 @@ function pluginVersion(root = __dirname) {
 const MCP_PATH = '/o/mcp';
 const mcpSession = { protocolVersion: null, sessionId: null };
 
+// The MCP server of the 2026.Q1 LTS, the one release LDA supports from before the current server (2026.Q3), offers
+// exactly these tools. They call Liferay's REST API through the public host name, which an LDM container resolves
+// to itself, where nothing listens on that port: every call fails (verified on 2026.Q1.15). The proxy recognizes that
+// server by these tool names, not by the release, offers no tools there and says why; agents use the skill scripts
+// (#492). A server with other tools, such as the one a later LTS ships, is forwarded as usual.
+const EARLIER_SERVER_TOOLS = new Set(['get-openapis', 'get-openapi', 'call-http-endpoint']);
+const EARLIER_SERVER_PROBLEM = "This Liferay version (2026.Q1 LTS) has the earlier MCP server, whose tools cannot reach " +
+    'Liferay from inside an LDM container, so the Liferay API proxy offers no tools here. Use the skill scripts instead.';
+
+// Drops the earlier server's tools from a tools/list result; true when it was the earlier server
+function dropEarlierServerTools(result) {
+    if (!result || !Array.isArray(result.tools)) return false;
+    const kept = result.tools.filter((tool) => !(tool && EARLIER_SERVER_TOOLS.has(tool.name)));
+    const earlier = kept.length < result.tools.length;
+    result.tools = kept;
+    return earlier;
+}
+
 let buffer = '';
 
 function startServer() {
@@ -317,6 +335,10 @@ function replyFailure(req, message) {
 }
 
 async function forward(req, config = getLiferayConfig()) {
+    if (req.method === 'tools/call' && req.params && EARLIER_SERVER_TOOLS.has(req.params.name)) {
+        replyFailure(req, EARLIER_SERVER_PROBLEM);
+        return;
+    }
     const headers = { 'Accept': 'application/json, text/event-stream' };
     if (mcpSession.protocolVersion && req.method !== 'initialize') headers['MCP-Protocol-Version'] = mcpSession.protocolVersion;
     if (mcpSession.sessionId) headers['Mcp-Session-Id'] = mcpSession.sessionId;
@@ -349,6 +371,9 @@ async function forward(req, config = getLiferayConfig()) {
                 version: `${pluginVersion()} (${upstream.name || 'Liferay MCP server'} ${upstream.version || ''})`.replace(/ \)$/, ')')
             };
         }
+        if (req.method === 'tools/list' && message && message.id === req.id && dropEarlierServerTools(message.result)) {
+            process.stderr.write(`liferay-demo-agents-proxy: ${EARLIER_SERVER_PROBLEM}\n`);
+        }
         writeMessage(message);
     }
 }
@@ -378,4 +403,4 @@ if (require.main === module) {
     startServer();
 }
 
-module.exports = { mkcertCaRootCandidates, mkcertCaFile, localHosts, isLocalHost, tlsOptions, hostProblem, getLiferayConfig, rawRequest, makeHttpRequest, pluginVersion, messagesOf };
+module.exports = { mkcertCaRootCandidates, mkcertCaFile, localHosts, isLocalHost, tlsOptions, hostProblem, getLiferayConfig, rawRequest, makeHttpRequest, pluginVersion, messagesOf, dropEarlierServerTools, EARLIER_SERVER_TOOLS };

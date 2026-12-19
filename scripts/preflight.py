@@ -142,6 +142,8 @@ def main():
     state, message = mcp.check(liferay.host)
     if state == "ok":
         print(f"  ok    {message}")
+    elif state == "earlier":
+        print(f"  info  {message}")
     else:
         problems.append(message)
 

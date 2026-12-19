@@ -19,6 +19,8 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PLUGIN_VERSION = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
 
+EARLIER_TOOLS = ["call-http-endpoint", "get-openapi", "get-openapis"]
+
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")
 
 
@@ -27,7 +29,8 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node is no
 
 class StubMCP(http.server.BaseHTTPRequestHandler):
     """POST /o/mcp: answers like Liferay's server. `mode` switches it: json (default), sse, off (404), refuse (401),
-    broken (HTTP 500, not JSON). Every request is recorded with its headers and parsed body."""
+    broken (HTTP 500, not JSON), earlier (the 2026.Q1 LTS server: SSE and its three tools). Every request is
+    recorded with its headers and parsed body."""
 
     mode = "json"
     session_id = None
@@ -47,7 +50,7 @@ class StubMCP(http.server.BaseHTTPRequestHandler):
             return self.reply(202, "application/json", "")
         answer = {"jsonrpc": "2.0", "id": message["id"], "result": self.result(message)}
         extra = {"Mcp-Session-Id": StubMCP.session_id} if StubMCP.session_id else {}
-        if StubMCP.mode == "sse":
+        if StubMCP.mode in ("sse", "earlier"):
             return self.reply(200, "text/event-stream", f"event: message\ndata: {json.dumps(answer)}\n\n", extra)
         return self.reply(200, "application/json", json.dumps(answer), extra)
 
@@ -59,6 +62,8 @@ class StubMCP(http.server.BaseHTTPRequestHandler):
                 "capabilities": {"tools": {"listChanged": True}},
                 "serverInfo": {"name": "Java SDK MCP Server", "version": "0.15.0"},
             }
+        if method == "tools/list" and StubMCP.mode == "earlier":
+            return {"tools": [{"name": name, "inputSchema": {"type": "object"}} for name in EARLIER_TOOLS]}
         if method == "tools/list":
             return {"tools": [{"name": "getToolSetsPage", "inputSchema": {"type": "object"}}]}
         if method == "tools/call":
@@ -206,7 +211,35 @@ def test_an_sse_answer_is_unwrapped(proxy):
 def test_notifications_are_forwarded_and_never_answered(proxy, method):
     proxy.send({"jsonrpc": "2.0", "method": method, "params": {}})
     assert proxy.call(9, "ping")["id"] == 9  # the notification got no answer
-    assert [m["method"] for _, _, m in StubMCP.requests] == [method, "ping"]
+    # The proxy forwards both at once: the notification may still be on its way, and in either order
+    deadline = time.monotonic() + 5
+    while len(StubMCP.requests) < 2 and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert sorted(m["method"] for _, _, m in StubMCP.requests) == sorted([method, "ping"])
+
+
+# --- the earlier server of the 2026.Q1 LTS ---------------------------------------------------------------------------
+
+
+def test_a_server_that_also_has_other_tools_keeps_them(proxy):
+    """Only the earlier server's own tools are dropped: the check is by tool, not by release."""
+    StubMCP.mode = "json"
+    assert [t["name"] for t in proxy.call(1, "tools/list")["result"]["tools"]] == ["getToolSetsPage"]
+
+
+def test_the_earlier_server_gets_no_tools(proxy):
+    """Its tools call Liferay through the public host name, which an LDM container cannot reach (#492)."""
+    StubMCP.mode = "earlier"
+    assert proxy.call(1, "tools/list")["result"]["tools"] == []
+
+
+@pytest.mark.parametrize("name", EARLIER_TOOLS)
+def test_a_call_to_an_earlier_server_tool_is_refused_without_sending_it(proxy, name):
+    StubMCP.mode = "earlier"
+    answer = proxy.call(1, "tools/call", {"name": name, "arguments": {}})
+    assert answer["result"]["isError"] is True
+    assert "(2026.Q1 LTS) has the earlier MCP server" in text_of(answer) and "skill scripts" in text_of(answer)
+    assert StubMCP.requests == []
 
 
 # --- when Liferay's server cannot answer ----------------------------------------------------------------------------
