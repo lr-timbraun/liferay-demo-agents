@@ -22,13 +22,13 @@
           "type": "Grid",
           "columnsPerRow": {"Desktop": 2, "PortraitMobile": 1},
           "modules": [
-            {"elements": [{"id": "benefit-training", "fragment": "BASIC_COMPONENT-card", "editables": {
+            {"size": {"Desktop": 6, "PortraitMobile": 12}, "elements": [{"id": "benefit-training", "fragment": "BASIC_COMPONENT-card", "editables": {
               "01-img": {"file": "images/partner-training.png", "alt": "Product training"},
               "02-title": {"en-US": "Product training", "de-DE": "Produktschulung"},
               "03-content": {"en-US": "<p>Free certification on every valve and pump in our catalog.</p>",
                              "de-DE": "<p>Kostenlose Zertifizierung für jedes Ventil und jede Pumpe im Katalog.</p>"},
               "04-link": {"text": {"en-US": "See the catalog", "de-DE": "Zum Katalog"}, "page": "acme-category"}}}]},
-            {"elements": [{"id": "benefit-news", "fragment": "BASIC_COMPONENT-card", "editables": {
+            {"size": {"Desktop": 6, "PortraitMobile": 12}, "elements": [{"id": "benefit-news", "fragment": "BASIC_COMPONENT-card", "editables": {
               "01-img": {"file": "images/partner-training.png", "alt": "Partner news"},
               "02-title": {"en-US": "Partner news", "de-DE": "Partner-News"},
               "03-content": {"en-US": "<p>Our new solar plant supplies 40,000 homes.</p>",
