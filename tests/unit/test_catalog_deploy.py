@@ -354,3 +354,107 @@ def test_every_category_of_the_vocabulary_gets_the_category_page():
     assert fake.sent("POST", "/category-display-pages") == [{"categoryId": 11, "pageUuid": "PAGE"}]
     assert fake.sent("PATCH", f"{channels}/category-display-pages/91") == [{"pageUuid": "PAGE"}]
     assert fake.sent("PATCH", "/category-display-pages/92") == []
+
+
+# ---- guests read SKUs on product pages (#473) -------------------------------------------------------------------
+
+SAP_LIST = "/api/jsonws/sap.sapentry/get-company-sap-entries"
+SKU_SIGNATURE = deploy_catalog.SKU_SIGNATURES[0]
+
+
+class PolicyLiferay(FakeLiferay):
+    """Answers the policy list with `entries` and guest calls with `guest_status`."""
+
+    def __init__(self, entries, guest_status=200, stored=None):
+        super().__init__(stored)
+        self.entries = entries
+        self.guest_status = guest_status
+
+    def request(self, method, path, body=None, form=None, files=None):
+        if path == SAP_LIST:
+            self.calls.append((method, path, form))
+            return 200, self.entries
+        if "sap-entry" in path:
+            self.calls.append((method, path, form))
+            return 200, {"sapEntryId": 5}
+        return super().request(method, path, body, form, files)
+
+    def as_guest(self):
+        outer = self
+
+        class Guest:
+            def get(self, path):
+                outer.calls.append(("GUEST", path, None))
+                return outer.guest_status, {}
+
+        return Guest()
+
+
+def deployer_for(liferay):
+    deployer = deploy_catalog.Deployer(liferay, copy.deepcopy(TEMPLATE), SKILL / "templates")
+    deployer._company_id = "20097"
+    return deployer
+
+
+def policy(signatures, enabled=True, default=True):
+    return {
+        "sapEntryId": 5,
+        "name": deploy_catalog.SKU_POLICY,
+        "enabled": enabled,
+        "defaultSAPEntry": default,
+        "allowedServiceSignatures": "\n".join(signatures),
+    }
+
+
+def test_the_channel_lets_guests_read_skus_through_a_default_policy():
+    liferay = PolicyLiferay([])
+    deployer_for(liferay).open_skus_to_guests()
+    [form] = liferay.sent("POST", "sap.sapentry/add-sap-entry")
+    assert form["name"] == "LDA_GUEST_COMMERCE"
+    assert form["defaultSAPEntry"] == "true" and form["enabled"] == "true"
+    assert form["allowedServiceSignatures"] == SKU_SIGNATURE
+
+
+def test_a_disabled_policy_is_enabled_again_and_keeps_its_other_signatures():
+    liferay = PolicyLiferay([policy(["com.example.Other#call"], enabled=False)])
+    deployer_for(liferay).open_skus_to_guests()
+    [form] = liferay.sent("POST", "sap.sapentry/update-sap-entry")
+    assert form["enabled"] == "true"
+    assert set(form["allowedServiceSignatures"].splitlines()) == {"com.example.Other#call", SKU_SIGNATURE}
+
+
+def test_a_policy_in_place_is_not_written():
+    liferay = PolicyLiferay([policy([SKU_SIGNATURE])])
+    deployer_for(liferay).open_skus_to_guests()
+    assert not [c for c in liferay.calls if "sap-entry" in c[1] and "get-company" not in c[1]]
+
+
+def guest_check(guest_status):
+    product = TEMPLATE["products"][0]
+    base = f"{deploy_catalog.CATALOG}/products/by-externalReferenceCode/{product['erc']}"
+    liferay = PolicyLiferay(
+        [policy([SKU_SIGNATURE])],
+        guest_status,
+        {base: {"productId": 31}, f"{base}/skus?pageSize=1": {"items": [{"id": 41, "sku": "BV-300-T"}]}},
+    )
+    deployer = deployer_for(liferay)
+    deployer.channel_id = 11
+    return liferay, deployer.verify_guest_skus()
+
+
+def test_verify_reads_a_sku_as_guest_on_the_channel():
+    liferay, problems = guest_check(200)
+    assert problems == []
+    [(_, path, _)] = [c for c in liferay.calls if c[0] == "GUEST"]
+    assert path.startswith(f"{deploy_catalog.DELIVERY}/channels/11/products/31/skus/41?")
+
+
+def test_verify_reports_a_guest_who_cannot_read_the_sku():
+    _, problems = guest_check(403)
+    assert len(problems) == 1 and "a guest cannot read SKU 'BV-300-T'" in problems[0] and "HTTP 403" in problems[0]
+
+
+def test_verify_reports_a_policy_that_lacks_the_signature():
+    liferay = PolicyLiferay([policy(["com.example.Other#call"])])
+    problems = deployer_for(liferay).verify_guest_skus()
+    assert any("does not allow" in p and SKU_SIGNATURE in p for p in problems)
