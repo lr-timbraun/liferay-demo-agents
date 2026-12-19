@@ -86,12 +86,24 @@ def test_crop_to_aspect_and_never_enlarge():
     assert Image.open(BytesIO(data)).format == "JPEG"
 
 
+@pytest.mark.parametrize("size", ["1K", "2K"])
 @pytest.mark.parametrize("aspect", ["16:9", "1:1", "4:3", "3:2", "9:16", "21:9", "4:1", "1:8"])
-def test_openai_sizes_follow_the_model_rules(aspect):
-    width, height = (int(n) for n in images.openai_size(aspect).split("x"))
+def test_openai_sizes_follow_the_model_rules(aspect, size):
+    width, height = (int(n) for n in images.openai_size(aspect, size).split("x"))
     assert width % 16 == 0 and height % 16 == 0
     assert 1 / 3 <= width / height <= 3
     assert width * height >= 655_360
+    assert max(width, height) <= 3840
+
+
+@pytest.mark.parametrize("size", ["1K", "2K"])
+@pytest.mark.parametrize("aspect", ["16:9", "1:1", "4:3", "3:2", "9:16", "21:9"])
+def test_openai_size_covers_the_target_size(aspect, size):
+    """The generated image is at least as large as the final JPEG, so 2K is really 2K (#379: it was 1536 px)."""
+    width, height = (int(n) for n in images.openai_size(aspect, size).split("x"))
+    target_width, target_height = images.target_size(aspect, size)
+    assert width >= target_width and height >= target_height
+    assert max(width, height) == images.LONG_EDGE[size]
 
 
 @pytest.mark.parametrize("aspect", ["16-9", "a:b", "0:1", ""])
