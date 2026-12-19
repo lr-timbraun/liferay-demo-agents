@@ -76,6 +76,14 @@ def test_template_entries_are_valid(tmp_path):
     assert objects.validate_entries(ENTRIES, TEMPLATE, tmp_path) == []
 
 
+def test_fixture_and_its_entries_are_valid(tmp_path):
+    fixtures = ROOT / "tests/fixtures/liferay-objects"
+    definition = json.loads((fixtures / "definition.json").read_text(encoding="utf-8"))
+    entries = json.loads((fixtures / "entries.json").read_text(encoding="utf-8"))
+    assert objects.validate_definition(definition) == []
+    assert objects.validate_entries(entries, definition, tmp_path) == []
+
+
 @pytest.mark.parametrize("name", ["status", "creator", "keywords", "uuid", "externalReferenceCode", "userName"])
 def test_reserved_field_names_are_refused(name):
     assert "reserved" in problems_for(field(name, "Text"))
