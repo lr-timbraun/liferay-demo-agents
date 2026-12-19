@@ -54,3 +54,13 @@ def test_main_exits_non_zero_and_names_the_failures(monkeypatch, capsys):
         check.main()
     assert stop.value.code == 1
     assert capsys.readouterr().out.rstrip().endswith("CHECKS FAILED: audit")
+
+
+def test_steps_run_without_gits_hook_environment(monkeypatch):
+    """Under the pre-push hook GIT_DIR points at the repository being pushed; no step may inherit it (#490)."""
+    monkeypatch.setenv("GIT_DIR", "/repository/being/pushed/.git")
+    monkeypatch.setenv("GIT_INDEX_FILE", "/repository/being/pushed/.git/index")
+    lines = []
+    probe = "import os; print(sorted(n for n in os.environ if n.startswith('GIT_')))"
+    check.run([("env", [sys.executable, "-c", probe], False)], out=lines.append)
+    assert lines == ["ok      env: []"]

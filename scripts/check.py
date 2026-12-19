@@ -13,6 +13,7 @@ the pipe's exit code is the last command's, so a failure goes unnoticed (#490).
 """
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -50,13 +51,20 @@ def summary(output):
     return lines[-1] if lines else "(no output)"
 
 
+def clean_environment():
+    """This process's environment without Git's GIT_* variables. Git sets GIT_DIR and others for a hook; a check
+    that runs git in a temporary folder (a unit test) would otherwise change the repository being pushed (#490)."""
+    return {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+
+
 def run(checks, cwd=ROOT, out=print):
     """Runs every check; returns the names of the failed ones."""
     failed = []
+    env = clean_environment()
     for name, command, _ in checks:
         try:
             result = subprocess.run(
-                command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace"
+                command, cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace"
             )
             output, code = result.stdout + result.stderr, result.returncode
         except OSError as error:
