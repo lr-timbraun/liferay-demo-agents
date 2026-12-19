@@ -50,7 +50,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import client_extensions, commerce, ldm
+from lda import client_extensions, commerce, ldm, tls
 from lda.microservices import (
     STACKS,
     add_source_hash,
@@ -205,26 +205,6 @@ def container_log(service, lines):
         encoding="utf-8",
         errors="replace",
     ).stdout.strip()
-
-
-def local_certificate_authority():
-    """The public certificate of the local mkcert CA that signs LDM's https certificates (never the key)."""
-    try:
-        root = subprocess.run(
-            ["mkcert", "-CAROOT"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10
-        ).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        root = ""
-    candidates = [Path(root)] if root else []
-    candidates += [
-        Path.home() / "AppData" / "Local" / "mkcert",
-        Path.home() / "Library" / "Application Support" / "mkcert",
-        Path.home() / ".local" / "share" / "mkcert",
-    ]
-    for folder in candidates:
-        if (folder / "rootCA.pem").is_file():
-            return folder / "rootCA.pem"
-    return None
 
 
 def container_health(service):
@@ -762,7 +742,7 @@ def main():
     add_source_hash(built, current)
     # Java does not trust LDM's self-signed certificates; the Dockerfile imports this CA if present. It goes into the
     # zip, not only into LDM's build folder: `ldm run` unpacks the zip there again and rebuilds the image.
-    authority = local_certificate_authority()
+    authority = tls.mkcert_ca_file()  # the public certificate of the CA that signs LDM's https certificates
     with zipfile.ZipFile(built) as archive:
         wants_authority = "ldm-root-ca.pem" in archive.read("Dockerfile").decode("utf-8", errors="ignore")
         has_authority = "ldm-root-ca.pem" in archive.namelist()

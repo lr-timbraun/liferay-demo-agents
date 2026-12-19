@@ -11,12 +11,13 @@ Checked live with LDM 2.27.7 (#57, #81, #402, #415).
 """
 
 import json
-import ssl
 import subprocess
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+from lda import tls
 
 BOOT_TIMEOUT = 3600  # the database upgrade of a large demo can take a long time
 
@@ -135,7 +136,7 @@ def read_meta():
 def guest_status(url):
     request = urllib.request.Request(url, headers={"User-Agent": "lda-upgrade-check"})
     try:
-        with urllib.request.urlopen(request, timeout=60, context=ssl._create_unverified_context()) as response:
+        with urllib.request.urlopen(request, timeout=60, context=tls.context_for(url)) as response:
             return response.status
     except urllib.error.HTTPError as error:
         return error.code

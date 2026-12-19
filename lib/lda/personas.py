@@ -18,10 +18,11 @@ a probe that needs them works as a guest only (no credentials needed).
 """
 
 import json
-import ssl
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+from lda import tls
 
 GUEST = "guest"
 USERS_FILES = "liferay/users/*/users.json"
@@ -143,7 +144,7 @@ def page(api_path, page_path):
             server_error(status, data, api_path)
             return status == 200, f"HTTP {status} from {api_path}"
         opener = urllib.request.build_opener(
-            _NoRedirect, urllib.request.HTTPSHandler(context=ssl._create_unverified_context())
+            _NoRedirect, urllib.request.HTTPSHandler(context=tls.context_for(client.host))
         )
         try:
             with opener.open(urllib.request.Request(client.host + page_path), timeout=120) as response:

@@ -1,0 +1,2 @@
+### Security
+- **Certificates are checked again** (all skills, the Liferay API proxy): scripts and the proxy no longer switch off certificate checks for every host. The local LDM instance (the project's host name from LDM's `meta`) is checked against the local certificate authority LDM creates its certificates with (mkcert), and every other host the normal way; a host whose certificate can't be verified is refused with a message that names it. Nothing changes for a workspace on its local LDM instance.

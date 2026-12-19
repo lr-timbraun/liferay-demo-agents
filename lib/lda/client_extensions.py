@@ -49,7 +49,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from lda import locks
+from lda import locks, tls
 
 # Client extension types by group (Liferay's workspace plugin, client-extension.properties). A project may combine
 # configuration types with one other group, never two of the others.
@@ -435,12 +435,8 @@ def wait_started(container, project_id, before, timeout=180):
 
 
 def url_status(url, timeout=20):
-    """HTTP status of a GET (LDM's local certificates are self-signed, so they are not verified)."""
-    import ssl
-
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
+    """HTTP status of a GET (the local LDM host is verified against mkcert's root CA, see lda.tls)."""
+    context = tls.context_for(url)
     try:
         with urllib.request.urlopen(urllib.request.Request(url, method="GET"), context=context, timeout=timeout) as r:
             return r.status
@@ -468,12 +464,8 @@ CONTENT_TYPES = {".js": "javascript", ".css": "css"}
 
 
 def fetch_asset(url, timeout=20):
-    """(status, content type, body) of a GET (LDM's local certificates are self-signed, so they are not verified)."""
-    import ssl
-
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
+    """(status, content type, body) of a GET (the local LDM host is verified against mkcert's root CA, see lda.tls)."""
+    context = tls.context_for(url)
     try:
         with urllib.request.urlopen(url, context=context, timeout=timeout) as response:
             return response.status, response.headers.get("Content-Type", ""), response.read().decode("utf-8", "replace")
