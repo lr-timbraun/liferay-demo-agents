@@ -46,11 +46,31 @@ class Entries:
             raise Stop(f"object '{data['object']}' is not published; run its definition file again")
         self.definition = definition
         self.fields = {f["name"]: f for f in definition.get("objectFields") or []}
+        self.check_fields()
         base = definition["restContextPath"]
         self.base = f"{base}/scopes/{quote(data['site'])}" if data.get("site") else base
         self.users = {}
         self.related = {}
         self.demo_day = demo_day_fields(self.base_dir / "demo-day.json")
+
+    def check_fields(self):
+        """Refuses the file before anything is sent when an entry sets a field the object in Liferay does not have:
+        the file was checked against the definition file, which may not be deployed (or may have been refused)."""
+        missing = [
+            (entry["erc"], name)
+            for entry in self.data["entries"]
+            for name in entry.get("values", {})
+            if name not in self.fields
+        ]
+        if missing:
+            lines = "\n".join(f"  - entry '{erc}': field '{name}'" for erc, name in missing)
+            custom = sorted(name for name, field in self.fields.items() if not field.get("system"))
+            raise Stop(
+                f"object '{self.data['object']}' in Liferay has no field for {len(missing)} value(s) of the file; "
+                f"nothing was sent:\n{lines}\n"
+                f"Its fields: {', '.join(custom)}. Deploy the definition file first "
+                "(create-object-definition.py) and fix what it refuses, or correct the field names in the entries file."
+            )
 
     def path(self, erc):
         return f"{self.base}/by-external-reference-code/{quote(erc)}"

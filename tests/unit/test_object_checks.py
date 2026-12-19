@@ -325,6 +325,21 @@ def test_entries_of_a_workflow_object_are_expected_pending(tmp_path):
     assert entries.verify(has_workflow=True) == ["entry 'ACME_TICKET_001' is approved, expected pending"]
 
 
+def test_an_entry_field_the_stored_object_lacks_is_refused_before_anything_is_sent(tmp_path):
+    """The file was checked against the definition file, but Liferay may hold an older definition (#483): the script
+    stopped with a KeyError traceback on the first such field."""
+    data = copy.deepcopy(BASE_ENTRIES)
+    data["entries"][0]["values"]["claimedAmount"] = 120.5
+    data["entries"].append({"erc": "ACME_TICKET_002", "values": {"title": "Second", "stage": "open"}})
+    with pytest.raises(entries_script.Stop) as stop:
+        entries_script.Entries(entries_client("any"), data, tmp_path)
+    message = str(stop.value)
+    assert "nothing was sent" in message
+    assert "entry 'ACME_TICKET_001': field 'claimedAmount'" in message
+    assert "entry 'ACME_TICKET_002': field 'stage'" in message
+    assert "Its fields: title." in message
+
+
 def test_unchanged_entry_is_not_written_again(tmp_path):
     """A second run must not update an entry that already holds the file's values: every update restarts its
     workflow (#121), and skipping it makes the run idempotent (#120)."""
