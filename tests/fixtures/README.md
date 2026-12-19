@@ -16,3 +16,17 @@ Deploy order, each with its skill's script from the workspace root:
 7. `catalog-management/categories.json`, `page-creation/category-page.layout.json`, `page-creation/product-display-page-template.layout.json`, `page-creation/display-page-template.layout.json`, `page-creation/content-page.layout.json`
 8. `catalog-management/catalog.json`, `space-site-management/navigation-menu.json`
 9. `liferay-workflows/sample-approval/` (the folder name is the workflow name)
+
+## Verification state
+
+Not all fixtures are verified yet; the first run of the version test suite (#78) does that on a fresh workspace per supported version. Until then:
+
+- **Verified:** the unit tests validate the catalog, data set, users, role, collection, navigation menu and object fixtures offline. All files except the ones below were deployed once, with "deployed and verified", on 2026.Q4.3 (on a workspace with leftovers from other tests, not a fresh one).
+- **Known broken:** `page-creation/content-page.layout.json` deploys but renders wrong:
+  - its grid modules have no size and stack at full width (#478);
+  - a card without image and link shows the fragment's placeholder;
+  - its Collection Display lists nothing (cause unknown);
+  - its tabs sit outside the page container.
+- **Fails the page checks:** `page-creation/product-display-page-template.layout.json` repeats the product name heading and its price table fails contrast (#479); for guests the page gets a 403 (#473).
+- **Never deployed:** `liferay-workflows/sample-approval/`, `space-site-management/instance.json` and `space-site-management/brand-assets.site.json` as a file.
+- **No fixtures yet:** fragments, custom elements, global CSS and JS, and microservices; the suites use the skills' scaffolds for them.
