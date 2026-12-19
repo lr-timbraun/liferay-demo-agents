@@ -112,7 +112,7 @@ Columns. Each module is one column.
 
 | Property | Description |
 | --- | --- |
-| `modules` | List of columns: `{"id": ..., "size": ..., "elements": [...]}`. Without `size`, columns share the row equally: the script gives each one 12 divided by `columnsPerRow` (or by the number of modules without it) for every viewport `columnsPerRow` names, the last columns of a row one more when 12 doesn't divide (5 per row: 2, 2, 2, 3, 3). Liferay itself would make each one full width. `size` sets a column's width on Liferay's 12-column grid (`4` = a third), per viewport if needed (`{"Desktop": 4, "PortraitMobile": 12}`). `id` is optional. |
+| `modules` | List of columns: `{"id": ..., "size": ..., "elements": [...]}`. Without `size`, columns share the row equally: the script gives each one 12 divided by `columnsPerRow` (or by the number of modules without it) for every viewport `columnsPerRow` names, the last columns of a row one more when 12 doesn't divide (5 per row: 2, 2, 2, 3, 3, so cards in that row differ in width and height); for equal columns use 1, 2, 3, 4 or 6 per row. Liferay itself would make each one full width. `size` sets a column's width on Liferay's 12-column grid (`4` = a third), per viewport if needed (`{"Desktop": 4, "PortraitMobile": 12}`). `id` is optional. |
 | `columnsPerRow` | Columns per row, a number or per viewport: `{"Desktop": 3, "Tablet": 2, "PortraitMobile": 1}`. |
 | `gutters` | Space between columns. Default `true`. |
 | `cssClasses` | Extra CSS classes. |
