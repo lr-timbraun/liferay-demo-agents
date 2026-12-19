@@ -1,10 +1,10 @@
 {
   "type": "MasterPage",
-  "site": "L_GUEST",
+  "site": "ACME_SITE",
   "page": "acme-master",
   "name": "Acme Master",
   "styleBook": "acme-style",
-  "documentSpace": "ACME_MEDIA",
+  "documentSpace": "ACME_BRAND_ASSETS",
   "elements": [
     {
       "id": "header",

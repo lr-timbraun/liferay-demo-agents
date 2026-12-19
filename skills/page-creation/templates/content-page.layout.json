@@ -1,11 +1,11 @@
 {
-  "site": "L_GUEST",
+  "site": "ACME_SITE",
   "page": "acme-partners",
   "name": {"en-US": "Partners", "de-DE": "Partner"},
   "friendlyUrl": {"en-US": "/partners", "de-DE": "/partner"},
   "masterPage": "acme-master",
   "styleBook": "acme-style",
-  "documentSpace": "ACME_MEDIA",
+  "documentSpace": "ACME_BRAND_ASSETS",
   "elements": [
     {
       "id": "intro",
@@ -43,9 +43,9 @@
           "modules": [
             {"elements": [{"id": "benefit-1", "fragment": "BASIC_COMPONENT-card", "editables": {
               "01-img": {"file": "images/partner-training.png", "alt": "Training"},
-              "02-title": "Training",
-              "03-content": "<p>Free certification for every partner.</p>",
-              "04-link": {"text": "Learn more", "page": "acme-training"}}}]},
+              "02-title": "Product training",
+              "03-content": "<p>Free certification on every valve and pump in our catalog.</p>",
+              "04-link": {"text": "See the catalog", "page": "acme-category"}}}]},
             {"elements": [{"id": "benefit-2", "fragment": "BASIC_COMPONENT-card", "editables": {
               "02-title": "Leads",
               "03-content": "<p>Qualified leads from our marketing team.</p>"}}]},

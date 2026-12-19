@@ -15,7 +15,7 @@ One run deploys one page. Master pages are separate pages, deployed before the c
 Before writing a layout file, read:
 - **[references/LAYOUT_FILE_REFERENCE.md](references/LAYOUT_FILE_REFERENCE.md)**: the layout file format.
 - **[references/BUILTIN_CATALOG.md](references/BUILTIN_CATALOG.md)**: the built-in fragments (keys, editable ids, configuration options, drop zones) and widgets you may use.
-- The matching example: **[templates/content-page.layout.json](templates/content-page.layout.json)**, **[templates/master-page.layout.json](templates/master-page.layout.json)** or **[templates/display-page-template.layout.json](templates/display-page-template.layout.json)**.
+- The matching example: **[templates/content-page.layout.json](templates/content-page.layout.json)**, **[templates/master-page.layout.json](templates/master-page.layout.json)** or **[templates/display-page-template.layout.json](templates/display-page-template.layout.json)**; for a store: **[templates/category-page.layout.json](templates/category-page.layout.json)** (the channel's category page) and **[templates/product-display-page-template.layout.json](templates/product-display-page-template.layout.json)** (the product page).
 
 Never write Page Management API requests by hand, and never place a building block that is not in the catalog or the workspace: Liferay accepts unknown references without an error and renders an empty block.
 
@@ -59,4 +59,4 @@ Deploying the same layout file again replaces the page's layout, so redeploying 
 - Deployment script: `scripts/page_assembly_api.py`
 - Layout file format: `references/LAYOUT_FILE_REFERENCE.md`
 - Built-in fragments and widgets: `references/BUILTIN_CATALOG.md` (generated from `data/builtin-fragments.json` and `data/builtin-widgets.json`)
-- Examples: `templates/content-page.layout.json`, `templates/master-page.layout.json`, `templates/display-page-template.layout.json`
+- Examples: `templates/content-page.layout.json`, `templates/master-page.layout.json`, `templates/display-page-template.layout.json`, `templates/category-page.layout.json`, `templates/product-display-page-template.layout.json`
