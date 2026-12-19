@@ -122,3 +122,29 @@ def test_css_warnings():
     assert problems == []
     assert any("hard-coded color '#ff0000'" in w for w in warnings)
     assert any("prefers-reduced-motion" in w for w in warnings)
+
+
+@pytest.mark.parametrize(
+    "css",
+    [
+        ":where(#wrapper) .acme-prose :is(h1, h2, h3) { line-height: 1.15; }",
+        ":where(#wrapper) .acme-prose a:not(.btn, .nav-link) { text-decoration: underline; }",
+        ":where(#wrapper) .acme-card:has(img, video) { padding: 0; }",
+        ":where(#wrapper) .acme-a :where(h1, h2), :where(#wrapper) .acme-b [data-x='a,b'] { color: var(--primary); }",
+    ],
+)
+def test_css_commas_inside_brackets_are_not_separators(css):
+    """#459: a comma inside :is(), :not(), :has(), :where() or an attribute value does not split the selector list."""
+    assert gc.css_problems(css)[0] == []
+
+
+@pytest.mark.parametrize(
+    ("css", "expected"),
+    [
+        (":where(#wrapper) .acme-prose :is(h1, h2), h2 { color: var(--primary); }", "'h2' must start with :where"),
+        (":where(#wrapper) :is(h1, h2) { color: var(--primary); }", "restyles every"),
+    ],
+)
+def test_css_top_level_selectors_still_checked(css, expected):
+    problems, _ = gc.css_problems(css)
+    assert any(expected in p for p in problems), problems

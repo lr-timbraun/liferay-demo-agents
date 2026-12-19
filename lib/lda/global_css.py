@@ -25,6 +25,44 @@ BARE_CLAY = re.compile(r"^\.(btn|form-control|card|nav-link|navbar|dropdown-menu
 HARD_CODED_COLOR = re.compile(r"(?<![\w-])(#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\()")
 
 
+def split_selectors(prelude):
+    """The selectors of a selector list: split at commas outside parentheses, brackets and quotes, so
+    ':is(h1, h2)' and '[data-x="a,b"]' stay whole (#459)."""
+    parts, depth, quote, start = [], 0, None, 0
+    for index, char in enumerate(prelude):
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in "'\"":
+            quote = char
+        elif char in "([":
+            depth += 1
+        elif char in ")]":
+            depth = max(depth - 1, 0)
+        elif char == "," and depth == 0:
+            parts.append(prelude[start:index].strip())
+            start = index + 1
+    parts.append(prelude[start:].strip())
+    return [p for p in parts if p]
+
+
+def _leading_alternatives(rest):
+    """The selectors a rule targets first: the items of a leading ':is(...)' or ':where(...)', else the rest
+    itself. ':where(#wrapper) :is(h1, h2)' targets every h1 and h2."""
+    match = re.match(r":(is|where)\(", rest)
+    if not match:
+        return [rest]
+    depth = 0
+    for index in range(match.end() - 1, len(rest)):
+        if rest[index] == "(":
+            depth += 1
+        elif rest[index] == ")":
+            depth -= 1
+            if depth == 0:
+                return split_selectors(rest[match.end() : index])
+    return [rest]
+
+
 def _strip_comments(css):
     return re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), css, flags=re.S)
 
@@ -69,7 +107,7 @@ def css_problems(css, name="global.css"):
         if any(a.startswith("@keyframes") for a in at_rules):
             continue
         in_layer = any(a.startswith("@layer") for a in at_rules)
-        for selector in (s.strip() for s in prelude.split(",")):
+        for selector in split_selectors(prelude):
             if FORBIDDEN_SELECTOR.search(selector):
                 problems.append(
                     f"{name}: [global-css-creation.not-liferay-ui] '{selector}' styles Liferay's page or UI itself (html, body, :root, #wrapper, .lfr-*, "
@@ -83,7 +121,9 @@ def css_problems(css, name="global.css"):
                 problems.append(f"{name}: '{selector}' must start with {WRAPPER} (zero specificity: fragments win)")
                 continue
             rest = rest.lstrip(">").strip()
-            if BARE_ELEMENT.match(rest) or BARE_CLAY.match(rest):
+            bare = [a for a in _leading_alternatives(rest) if BARE_ELEMENT.match(a) or BARE_CLAY.match(a)]
+            if bare:
+                rest = bare[0]
                 problems.append(
                     f"{name}: [global-css-creation.own-classes] '{selector}' restyles every {rest.split(':')[0].split('[')[0]} on the page, fragments "
                     "included; target a class of your own"
