@@ -225,17 +225,34 @@ function makeHttpRequest(config, endpointPath, method = 'GET', payload = null) {
 }
 
 // 4. Stdio Model Context Protocol (MCP) JSON-RPC Server
+// The plugin's version, from its manifest (the Claude Code plugin's or the Gemini CLI extension's; both ship)
+function pluginVersion(root = __dirname) {
+    for (const manifest of [path.join(root, '.claude-plugin', 'plugin.json'), path.join(root, 'gemini-extension.json')]) {
+        try {
+            const version = JSON.parse(fs.readFileSync(manifest, 'utf8')).version;
+            if (typeof version === 'string' && version) return version;
+        } catch (e) {
+            // missing or unreadable: try the next manifest
+        }
+    }
+    return 'unknown';
+}
+
+const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'];
+
 let buffer = '';
 
 function startServer() {
+    // Decode as one UTF-8 stream: a character split between two chunks must not turn into replacement characters
+    process.stdin.setEncoding('utf8');
     process.stdin.on('data', (chunk) => {
-        buffer += chunk.toString();
+        buffer += chunk;
         let lineEndIndex;
-    
+
         while ((lineEndIndex = buffer.indexOf('\n')) !== -1) {
             const line = buffer.slice(0, lineEndIndex).trim();
             buffer = buffer.slice(lineEndIndex + 1);
-        
+
             if (line) {
                 handleRequest(line);
             }
@@ -253,129 +270,161 @@ function sendResponse(id, result, error = null) {
     process.stdout.write(JSON.stringify(response) + '\n');
 }
 
+function toolText(res) {
+    return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+}
+
+function toolError(message) {
+    // A tool error goes back to the model as a result, so it can correct the call
+    return { isError: true, content: [{ type: 'text', text: `Error calling Liferay tool: ${message}` }] };
+}
+
+// The endpoint path argument, or throws with a message that names the argument
+function endpointPathOf(args) {
+    const endpointPath = args.endpointPath;
+    if (typeof endpointPath !== 'string' || !endpointPath.trim()) {
+        throw new Error("argument 'endpointPath' is required: a Liferay path such as '/o/headless-delivery/v1.0/openapi.json'");
+    }
+    return endpointPath.trim();
+}
+
+async function callTool(params) {
+    const name = params.name;
+    const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+    const config = getLiferayConfig();
+    try {
+        if (name === 'liferay_get_openapis') {
+            return toolText(await makeHttpRequest(config, '/o/api', 'GET'));
+        }
+        if (name === 'liferay_get_openapi') {
+            return toolText(await makeHttpRequest(config, endpointPathOf(args), 'GET'));
+        }
+        // liferay_call_http_endpoint
+        const endpointPath = endpointPathOf(args);
+        const httpMethod = typeof args.method === 'string' ? args.method.toUpperCase() : '';
+        if (!HTTP_METHODS.includes(httpMethod)) {
+            throw new Error(`argument 'method' must be one of ${HTTP_METHODS.join(', ')}`);
+        }
+        return toolText(await makeHttpRequest(config, endpointPath, httpMethod, args.payload));
+    } catch (err) {
+        return toolError(err.message);
+    }
+}
+
 async function handleRequest(line) {
     let req;
     try {
         req = JSON.parse(line);
     } catch (e) {
-        // Parse error
-        sendResponse(null, null, { code: -32700, message: "Parse error" });
+        sendResponse(null, null, { code: -32700, message: 'Parse error' });
         return;
     }
-    
-    const { method, params, id } = req;
-    
-    if (method === 'initialize') {
-        sendResponse(id, {
-            protocolVersion: '2024-11-05',
-            capabilities: { tools: {} },
-            serverInfo: { name: 'liferay-demo-agents-proxy', version: '0.1.1' }
-        });
+    if (!req || typeof req !== 'object' || Array.isArray(req) || typeof req.method !== 'string') {
+        // Not a request object (batches are not used by MCP)
+        sendResponse(req && typeof req === 'object' && 'id' in req ? req.id : null, null, { code: -32600, message: 'Invalid Request' });
         return;
     }
-    
-    if (method === 'notifications/initialized') {
-        // Initialized notification has no response
-        return;
-    }
-    
-    if (method === 'ping') {
-        sendResponse(id, {});
-        return;
-    }
-    
-    if (method === 'tools/list') {
-        sendResponse(id, {
-            tools: [
-                {
-                    name: 'liferay_get_openapis',
-                    description: 'Queries Liferay\'s central headless API directory and returns all available services, categories, and their endpoints.',
-                    inputSchema: {
-                        type: 'object',
-                        properties: {},
-                        required: []
-                    }
-                },
-                {
-                    name: 'liferay_get_openapi',
-                    description: 'Fetches the complete OpenAPI JSON schema for a specific Liferay REST service endpoint (e.g. \'/o/headless-delivery/v1.0/openapi.json\'). Useful to discover schemas and properties.',
-                    inputSchema: {
-                        type: 'object',
-                        properties: {
-                            endpointPath: {
-                                type: 'string',
-                                description: 'The exact endpoint OpenAPI path suffix (e.g., \'/o/headless-delivery/v1.0/openapi.json\').'
-                            }
-                        },
-                        required: ['endpointPath']
-                    }
-                },
-                {
-                    name: 'liferay_call_http_endpoint',
-                    description: 'Executes a standard HTTP request (GET, POST, PUT, DELETE, PATCH) against a specific Liferay REST endpoint with an optional JSON payload. Enables full dynamic control of Liferay resources (like creating/updating pages or schema mappings).',
-                    inputSchema: {
-                        type: 'object',
-                        properties: {
-                            endpointPath: {
-                                type: 'string',
-                                description: 'The target Liferay REST endpoint URL path suffix (e.g., \'/o/headless-delivery/v1.0/sites/{siteId}/site-pages\').'
-                            },
-                            method: {
-                                type: 'string',
-                                enum: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
-                                description: 'The HTTP method to execute.'
-                            },
-                            payload: {
-                                type: 'object',
-                                description: 'An optional JSON object mapping to the request body payload.'
-                            }
-                        },
-                        required: ['endpointPath', 'method']
-                    }
-                }
-            ]
-        });
-        return;
-    }
-    
-    if (method === 'tools/call') {
-        const { name, arguments: args } = params;
-        const config = getLiferayConfig();
-        
-        try {
-            if (name === 'liferay_get_openapis') {
-                const res = await makeHttpRequest(config, '/o/api', 'GET');
-                sendResponse(id, { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] });
-            } 
-            else if (name === 'liferay_get_openapi') {
-                const { endpointPath } = args;
-                const res = await makeHttpRequest(config, endpointPath, 'GET');
-                sendResponse(id, { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] });
-            } 
-            else if (name === 'liferay_call_http_endpoint') {
-                const { endpointPath, method: httpMethod, payload } = args;
-                const res = await makeHttpRequest(config, endpointPath, httpMethod, payload);
-                sendResponse(id, { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] });
-            } 
-            else {
-                sendResponse(id, null, { code: -32601, message: `Method not found: ${name}` });
-            }
-        } catch (err) {
-            // Return error response back to LLM gracefully so it can recover/handle it
-            sendResponse(id, {
-                isError: true,
-                content: [{ type: 'text', text: `Error calling Liferay tool: ${err.message}` }]
+
+    const { method, id } = req;
+    const params = req.params && typeof req.params === 'object' ? req.params : {};
+    // A notification (no id) is never answered, whatever its method
+    const reply = (result, error) => {
+        if (id !== undefined) sendResponse(id, result, error);
+    };
+
+    try {
+        if (method === 'initialize') {
+            reply({
+                protocolVersion: '2024-11-05',
+                capabilities: { tools: {} },
+                serverInfo: { name: 'liferay-demo-agents-proxy', version: pluginVersion() }
             });
+            return;
         }
-        return;
+
+        if (method.startsWith('notifications/')) {
+            return;
+        }
+
+        if (method === 'ping') {
+            reply({});
+            return;
+        }
+
+        if (method === 'tools/list') {
+            reply({
+                tools: [
+                    {
+                        name: 'liferay_get_openapis',
+                        description: 'Queries Liferay\'s central headless API directory and returns all available services, categories, and their endpoints.',
+                        inputSchema: {
+                            type: 'object',
+                            properties: {},
+                            required: []
+                        }
+                    },
+                    {
+                        name: 'liferay_get_openapi',
+                        description: 'Fetches the complete OpenAPI JSON schema for a specific Liferay REST service endpoint (e.g. \'/o/headless-delivery/v1.0/openapi.json\'). Useful to discover schemas and properties.',
+                        inputSchema: {
+                            type: 'object',
+                            properties: {
+                                endpointPath: {
+                                    type: 'string',
+                                    description: 'The exact endpoint OpenAPI path suffix (e.g., \'/o/headless-delivery/v1.0/openapi.json\').'
+                                }
+                            },
+                            required: ['endpointPath']
+                        }
+                    },
+                    {
+                        name: 'liferay_call_http_endpoint',
+                        description: 'Executes a standard HTTP request (GET, POST, PUT, DELETE, PATCH) against a specific Liferay REST endpoint with an optional JSON payload. Enables full dynamic control of Liferay resources (like creating/updating pages or schema mappings).',
+                        inputSchema: {
+                            type: 'object',
+                            properties: {
+                                endpointPath: {
+                                    type: 'string',
+                                    description: 'The target Liferay REST endpoint URL path suffix (e.g., \'/o/headless-delivery/v1.0/sites/{siteId}/site-pages\').'
+                                },
+                                method: {
+                                    type: 'string',
+                                    enum: HTTP_METHODS,
+                                    description: 'The HTTP method to execute.'
+                                },
+                                payload: {
+                                    type: 'object',
+                                    description: 'An optional JSON object mapping to the request body payload.'
+                                }
+                            },
+                            required: ['endpointPath', 'method']
+                        }
+                    }
+                ]
+            });
+            return;
+        }
+
+        if (method === 'tools/call') {
+            if (typeof params.name !== 'string' || !TOOL_NAMES.includes(params.name)) {
+                reply(null, { code: -32602, message: `Unknown tool: ${params.name}` });
+                return;
+            }
+            reply(await callTool(params));
+            return;
+        }
+
+        reply(null, { code: -32601, message: `Method not found: ${method}` });
+    } catch (err) {
+        // Never let one message take the proxy down for the rest of the session
+        reply(null, { code: -32603, message: `Internal error: ${err.message}` });
     }
-    
-    // Method not found for any other JSON-RPC requests
-    sendResponse(id, null, { code: -32601, message: `Method not found: ${method}` });
 }
+
+const TOOL_NAMES = ['liferay_get_openapis', 'liferay_get_openapi', 'liferay_call_http_endpoint'];
 
 if (require.main === module) {
     startServer();
 }
 
-module.exports = { mkcertCaRootCandidates, mkcertCaFile, localHosts, isLocalHost, tlsOptions, hostProblem, getLiferayConfig, makeHttpRequest };
+module.exports = { mkcertCaRootCandidates, mkcertCaFile, localHosts, isLocalHost, tlsOptions, hostProblem, getLiferayConfig, makeHttpRequest, pluginVersion };

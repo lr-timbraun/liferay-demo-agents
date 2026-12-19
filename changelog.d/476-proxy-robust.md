@@ -1,0 +1,2 @@
+### Fixed
+- **The Liferay API proxy no longer stops on a malformed message** (the Liferay API proxy): a tool call without parameters, or a message that isn't a request object, used to end the proxy, and every Liferay tool then failed for the rest of the session. It now answers with an error and keeps running. Missing or wrong tool arguments get a message that names the argument. Text with characters such as umlauts that arrives in two pieces is no longer garbled. The proxy reports the plugin's version instead of 0.1.1.
