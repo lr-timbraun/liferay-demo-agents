@@ -16,3 +16,8 @@ deploy/
 skills/liferay-microservices/templates/*/.gradle/
 skills/liferay-microservices/templates/*/build/
 skills/liferay-microservices/templates/*/bin/
+
+# Unit test coverage data (python -m coverage run)
+.coverage
+.coverage.*
+htmlcov/
