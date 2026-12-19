@@ -202,3 +202,9 @@ def test_show_names_the_layer(workspace):
     assert "gemini-3.1-flash-image (default)" in result.stdout
     assert "set (global)" in result.stdout
     assert "pixabay-global-secret" not in result.stdout
+
+
+def test_the_remote_host_opt_in_is_never_set_through_lda():
+    # an agent that hits the host guard must not be able to switch it off (#475)
+    reason = settings.validate_set("liferay.remote", "true")
+    assert "never set through LDA" in reason and "LDA_ALLOW_REMOTE_HOST=true" in reason

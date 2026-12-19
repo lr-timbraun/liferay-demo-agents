@@ -32,7 +32,8 @@ function getLiferayConfig() {
     return {
         host: config.LIFERAY_HOST || 'https://localhost',
         email: config.LIFERAY_ADMIN_EMAIL_ADDRESS || '',
-        password: config.LIFERAY_ADMIN_PASSWORD || ''
+        password: config.LIFERAY_ADMIN_PASSWORD || '',
+        allowRemoteHost: String(config.LDA_ALLOW_REMOTE_HOST || '').trim().toLowerCase() === 'true'
     };
 }
 
@@ -120,6 +121,24 @@ function tlsOptions(hostname, { hosts, caFile } = {}) {
     return { ca: [...tls.rootCertificates, fs.readFileSync(file, 'utf8')] };
 }
 
+// Why the proxy refuses to call the host, or '' when it may (#475). LDA uses an administrator account and changes
+// data, so it talks only to the LDM project's own instance (meta host_name, never .env, or localhost), unless .env
+// has LDA_ALLOW_REMOTE_HOST=true, which only the person adds. lda.env.host_problem says the same for the scripts.
+function hostProblem(host, allowRemoteHost, hosts = localHosts()) {
+    let hostname = '';
+    try {
+        hostname = new URL(host).hostname;
+    } catch (e) {
+        // an invalid URL is not local; makeHttpRequest reports it
+    }
+    if (isLocalHost(hostname, hosts) || allowRemoteHost) return '';
+    const project = [...hosts].filter((h) => h !== 'localhost').sort().join(', ') || 'none: no LDM meta file found';
+    return `LIFERAY_HOST in .env is ${host}, which is not this LDM project's host (${project}). LDA uses an ` +
+        `administrator account and changes data, so it works only on the project's local LDM instance. Set ` +
+        `LIFERAY_HOST to the project's URL (https://<host_name from meta>). To work on another instance on purpose, ` +
+        `add LDA_ALLOW_REMOTE_HOST=true to .env yourself.`;
+}
+
 const CERTIFICATE_ERRORS = new Set([
     'CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'ERR_TLS_CERT_ALTNAME_INVALID', 'SELF_SIGNED_CERT_IN_CHAIN',
     'UNABLE_TO_GET_ISSUER_CERT', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'
@@ -132,6 +151,11 @@ function makeHttpRequest(config, endpointPath, method = 'GET', payload = null) {
             return reject(new Error("No active local .env configuration found. This project might not be initialized yet. Run '/lda:init' first."));
         }
         
+        const problem = hostProblem(config.host, config.allowRemoteHost);
+        if (problem) {
+            return reject(new Error(problem));
+        }
+
         // Normalize endpoint path to avoid double slashes
         const normalizedPath = '/' + endpointPath.replace(/^\//, '');
         const targetUrlStr = `${config.host}${normalizedPath}`;
@@ -354,4 +378,4 @@ if (require.main === module) {
     startServer();
 }
 
-module.exports = { mkcertCaRootCandidates, mkcertCaFile, localHosts, isLocalHost, tlsOptions, makeHttpRequest };
+module.exports = { mkcertCaRootCandidates, mkcertCaFile, localHosts, isLocalHost, tlsOptions, hostProblem, getLiferayConfig, makeHttpRequest };

@@ -62,6 +62,7 @@ class Setting:
     variable: str = ""  # the .env variable, for home "env"
     secret: bool = False
     read_only: bool = False
+    person_only: bool = False  # only the person sets it, in .env: never through LDA, so no agent can (#475)
     choices: list = field(default_factory=list)
     default: str = ""
     help: str = ""
@@ -96,6 +97,18 @@ REGISTRY = [
         secret=True,
         read_only=True,
         help="the agent admin account /lda:init provisions",
+    ),
+    Setting(
+        "liferay.remote",
+        "connection",
+        "Non-local Liferay host allowed",
+        "env",
+        "LDA_ALLOW_REMOTE_HOST",
+        person_only=True,
+        help=(
+            "LDA works only on the LDM project's local instance; true lets scripts and the API proxy use another "
+            "LIFERAY_HOST with the admin account"
+        ),
     ),
     Setting(
         "liferay.flags",
@@ -432,6 +445,11 @@ def validate_set(key, value):
                 else ""
             )
             + f", then run `settings.py check {setting.group}`"
+        )
+    if setting.person_only:
+        return (
+            f"'{key}' is never set through LDA, so no agent can switch it on: add {setting.variable}=true to the "
+            f".env file in the workspace root yourself, and only if you mean it ({setting.help})"
         )
     if setting.read_only:
         return f"'{key}' is managed by LDA ({setting.help})"
