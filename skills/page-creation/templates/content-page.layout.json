@@ -10,78 +10,37 @@
     {
       "id": "intro",
       "type": "Container",
-      "tag": "Section",
       "width": "Fixed",
-      "style": {"paddingTop": "6", "paddingBottom": "4"},
       "elements": [
+        {"id": "intro-title", "fragment": "BASIC_COMPONENT-heading",
+         "editables": {"element-text": {"en-US": "Our partners", "de-DE": "Unsere Partner"}}, "config": {"headingLevel": "h1"}},
+        {"id": "intro-text", "fragment": "BASIC_COMPONENT-paragraph",
+         "editables": {"element-text": {"en-US": "<p>Certified partners deliver Acme solutions in 40 countries.</p>",
+                                        "de-DE": "<p>Zertifizierte Partner liefern Acme-Lösungen in 40 Ländern.</p>"}}},
         {
-          "id": "intro-title",
-          "fragment": "BASIC_COMPONENT-heading",
-          "editables": {"element-text": {"en-US": "Our partners", "de-DE": "Unsere Partner"}},
-          "config": {"headingLevel": "h1"},
-          "style": {"textAlign": "center", "marginBottom": "3"}
-        },
-        {
-          "id": "intro-text",
-          "fragment": "BASIC_COMPONENT-paragraph",
-          "editables": {"element-text": "<p>Certified partners deliver Acme solutions in 40 countries.</p>"},
-          "style": {"textAlign": "center"}
-        }
-      ]
-    },
-    {
-      "id": "benefits",
-      "type": "Container",
-      "tag": "Section",
-      "width": "Fixed",
-      "style": {"paddingBottom": "6"},
-      "elements": [
-        {
-          "id": "benefits-grid",
+          "id": "benefits",
           "type": "Grid",
-          "columnsPerRow": {"Desktop": 3, "Tablet": 2, "PortraitMobile": 1},
+          "columnsPerRow": {"Desktop": 2, "PortraitMobile": 1},
           "modules": [
-            {"elements": [{"id": "benefit-1", "fragment": "BASIC_COMPONENT-card", "editables": {
-              "01-img": {"file": "images/partner-training.png", "alt": "Training"},
-              "02-title": "Product training",
-              "03-content": "<p>Free certification on every valve and pump in our catalog.</p>",
-              "04-link": {"text": "See the catalog", "page": "acme-category"}}}]},
-            {"elements": [{"id": "benefit-2", "fragment": "BASIC_COMPONENT-card", "editables": {
-              "02-title": "Leads",
-              "03-content": "<p>Qualified leads from our marketing team.</p>"}}]},
-            {"elements": [{"id": "benefit-3", "fragment": "BASIC_COMPONENT-button",
-              "editables": {"link": {"text": "Become a partner", "href": "https://www.example.com/apply", "target": "Blank"}},
-              "config": {"buttonType": "primary", "buttonSize": "lg"}}]}
+            {"elements": [{"id": "benefit-training", "fragment": "BASIC_COMPONENT-card", "editables": {
+              "01-img": {"file": "images/partner-training.png", "alt": "Product training"},
+              "02-title": {"en-US": "Product training", "de-DE": "Produktschulung"},
+              "03-content": {"en-US": "<p>Free certification on every valve and pump in our catalog.</p>",
+                             "de-DE": "<p>Kostenlose Zertifizierung für jedes Ventil und jede Pumpe im Katalog.</p>"},
+              "04-link": {"text": {"en-US": "See the catalog", "de-DE": "Zum Katalog"}, "page": "acme-category"}}}]},
+            {"elements": [{"id": "benefit-news", "fragment": "BASIC_COMPONENT-card", "editables": {
+              "01-img": {"file": "images/partner-training.png", "alt": "Partner news"},
+              "02-title": {"en-US": "Partner news", "de-DE": "Partner-News"},
+              "03-content": {"en-US": "<p>Our new solar plant supplies 40,000 homes.</p>",
+                             "de-DE": "<p>Unser neues Solarkraftwerk versorgt 40.000 Haushalte.</p>"},
+              "04-link": {"text": {"en-US": "Read more", "de-DE": "Weiterlesen"},
+                          "content": {"object": "ACME_NEWS_ARTICLE", "space": "ACME_NEWSROOM", "entry": "ACME_NEWS_PLANT_OPENING"}}}}]}
           ]
-        }
+        },
+        {"id": "apply", "fragment": "BASIC_COMPONENT-button",
+         "editables": {"link": {"text": {"en-US": "Become a partner", "de-DE": "Partner werden"}, "href": "https://www.example.com/apply", "target": "Blank"}},
+         "config": {"buttonType": "primary", "buttonSize": "lg"}}
       ]
-    },
-    {
-      "id": "news-list",
-      "type": "CollectionDisplay",
-      "collection": {"object": "ACME_NEWS_ARTICLE"},
-      "listStyle": "Grid",
-      "columns": {"Desktop": 3, "PortraitMobile": 1},
-      "maxItems": 12,
-      "emptyMessage": "No news yet",
-      "item": [
-        {"id": "news-headline", "fragment": "BASIC_COMPONENT-heading",
-         "editables": {"element-text": {"field": "headline"}}, "config": {"headingLevel": "h3"}},
-        {"id": "news-summary", "fragment": "BASIC_COMPONENT-paragraph",
-         "editables": {"element-text": {"field": "summary"}}},
-        {"id": "news-more", "fragment": "BASIC_COMPONENT-button",
-         "editables": {"link": {"text": "Read more", "content": "current"}}}
-      ]
-    },
-    {
-      "id": "faq",
-      "fragment": "BASIC_COMPONENT-tabs",
-      "editables": {"title1": "Requirements", "title2": "Support"},
-      "config": {"numberOfTabs": "2"},
-      "dropZones": {
-        "1": [{"id": "faq-requirements", "fragment": "BASIC_COMPONENT-paragraph", "editables": {"element-text": "<p>Two certified consultants.</p>"}}],
-        "2": [{"id": "faq-support", "fragment": "BASIC_COMPONENT-paragraph", "editables": {"element-text": "<p>Partner support answers within one business day.</p>"}}]
-      }
     }
   ]
 }
