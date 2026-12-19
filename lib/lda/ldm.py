@@ -19,25 +19,29 @@ def https_host(url):
 def read_meta():
     """
     Reads the LDM project's ./meta file (written by `ldm init`) from the project root.
-    Accepts both the JSON and the key=value format.
+    LDM writes it as JSON and converts an older key=value file to JSON whenever it reads one,
+    so a file that is not JSON is refused with the command that converts it.
     """
     meta_path = os.path.join(os.getcwd(), "meta")
     if not os.path.exists(meta_path):
         print("Error: LDM 'meta' file not found in the project root. Run this from an LDM project directory.")
         sys.exit(1)
 
-    with open(meta_path, encoding="utf-8") as f:
+    with open(meta_path, encoding="utf-8-sig") as f:
         content = f.read()
+    if not content.strip():
+        return {}  # LDM, too, reads an empty meta file as a project without metadata
     try:
-        return json.loads(content)
+        meta = json.loads(content)
     except ValueError:
-        meta = {}
-        for line in content.splitlines():
-            line = line.strip()
-            if line and "=" in line:
-                key, val = line.split("=", 1)
-                meta[key.strip()] = val.strip().strip('"').strip("'")
-        return meta
+        meta = None
+    if not isinstance(meta, dict):
+        print(
+            "Error: the LDM 'meta' file is not in LDM's JSON format. Run 'ldm info' in the project root once: "
+            "LDM converts an older meta file to JSON when it reads it. Then run this again."
+        )
+        sys.exit(1)
+    return meta
 
 
 def get_host(meta):
@@ -58,21 +62,17 @@ def get_host(meta):
 
 def get_default_admin(meta):
     """
-    Returns the (email, password) of the portal's default administrator from LDM meta.
+    Returns the (email, password) of the portal's default administrator: the "admin" entry of the meta's
+    credentials list, which LDM fills from the portal properties, or the portal default without one.
     """
     admin_email = "test@liferay.com"
     admin_password = "test"
 
-    credentials = meta.get("credentials", [])
-    if isinstance(credentials, list):
-        for cred in credentials:
-            if isinstance(cred, dict) and cred.get("type") == "admin":
-                admin_email = cred.get("email", admin_email)
-                admin_password = cred.get("password", admin_password)
-                break
-    else:
-        # key=value meta files store the admin as a prefix and password
-        admin_email = f"{meta.get('admin_prefix', 'test')}@liferay.com"
-        admin_password = meta.get("admin_password", "test")
+    credentials = meta.get("credentials")
+    for cred in credentials if isinstance(credentials, list) else []:
+        if isinstance(cred, dict) and cred.get("type") == "admin":
+            admin_email = cred.get("email", admin_email)
+            admin_password = cred.get("password", admin_password)
+            break
 
     return admin_email, admin_password

@@ -1,0 +1,2 @@
+### Fixed
+- **Older LDM project files** (`init`): LDA scripts now read the LDM project's `meta` file only in the JSON format that LDM writes. A `meta` file in the older key=value format was read silently, and its administrator was ignored: `/lda:init` then signed in with the portal default `test@liferay.com`. Such a file now stops the script with the fix: run `ldm info` in the project once, which converts the file to JSON.

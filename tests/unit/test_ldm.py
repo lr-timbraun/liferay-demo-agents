@@ -36,12 +36,26 @@ def test_read_meta_reads_json(tmp_path, monkeypatch):
     assert ldm.read_meta() == meta
 
 
-def test_read_meta_reads_key_value_lines(tmp_path, monkeypatch):
-    (tmp_path / "meta").write_text(
-        "host_name=\"test.demo\"\nssl = true\nadmin_password='pa=ss'\n\nno separator\n", encoding="utf-8"
-    )
+def test_read_meta_reads_json_with_a_byte_order_mark(tmp_path, monkeypatch):
+    (tmp_path / "meta").write_text(json.dumps({"host_name": "test.demo"}), encoding="utf-8-sig")
     monkeypatch.chdir(tmp_path)
-    assert ldm.read_meta() == {"host_name": "test.demo", "ssl": "true", "admin_password": "pa=ss"}
+    assert ldm.read_meta() == {"host_name": "test.demo"}
+
+
+def test_read_meta_reads_an_empty_file_as_no_metadata(tmp_path, monkeypatch):
+    (tmp_path / "meta").write_text(" \n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert ldm.read_meta() == {}
+
+
+@pytest.mark.parametrize("content", ["host_name=test.demo\nssl=true\n", "[]", "<html>404</html>"])
+def test_read_meta_refuses_a_file_that_is_not_a_json_object(tmp_path, monkeypatch, capsys, content):
+    (tmp_path / "meta").write_text(content, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as stop:
+        ldm.read_meta()
+    assert stop.value.code == 1
+    assert "ldm info" in capsys.readouterr().out
 
 
 def test_read_meta_stops_outside_an_ldm_project(tmp_path, monkeypatch, capsys):
@@ -85,7 +99,8 @@ def test_json_credentials_without_an_admin_fall_back_to_the_portal_default():
     assert ldm.get_default_admin({"credentials": [{"type": "database"}, "not a dict"]}) == ("test@liferay.com", "test")
 
 
-@pytest.mark.xfail(strict=True, reason="#460: a key=value meta has no credentials list, so its admin is ignored")
-def test_the_admin_comes_from_the_key_value_prefix_and_password():
-    meta = {"admin_prefix": "demo", "admin_password": "secret"}
-    assert ldm.get_default_admin(meta) == ("demo@liferay.com", "secret")
+@pytest.mark.parametrize(
+    "meta", [{}, {"credentials": None}, {"credentials": {"type": "admin", "email": "x@example.com"}}]
+)
+def test_a_meta_without_a_credentials_list_falls_back_to_the_portal_default(meta):
+    assert ldm.get_default_admin(meta) == ("test@liferay.com", "test")
