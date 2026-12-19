@@ -21,12 +21,9 @@ Deploy order, each with its skill's script from the workspace root:
 
 Not all fixtures are verified yet; the first run of the version test suite (#78) does that on a fresh workspace per supported version. Until then:
 
-- **Verified:** the unit tests validate the catalog, data set, users, role, collection, navigation menu and object fixtures offline. All files except the ones below were deployed once, with "deployed and verified", on 2026.Q4.3 (on a workspace with leftovers from other tests, not a fresh one).
-- **Known broken:** `page-creation/content-page.layout.json` deploys but renders wrong:
-  - its grid modules have no size and stack at full width (#478);
-  - a card without image and link shows the fragment's placeholder;
-  - its Collection Display lists nothing (cause unknown);
-  - its tabs sit outside the page container.
-- **Fails the page checks as guest:** `page-creation/product-display-page-template.layout.json` passes them for a signed-in buyer on 2026.Q4.3; for guests its Add to Cart fragment gets a 403 and leaves a script error (#473).
-- **Never deployed:** `liferay-workflows/sample-approval/`, `space-site-management/instance.json` and `space-site-management/brand-assets.site.json` as a file.
+- **Verified:** the unit tests validate the catalog, data set, users, role, collection, navigation menu and object fixtures offline. Every file was deployed in the order above, with "deployed and verified", on 2026.Q4.3. That run used a workspace with leftovers from other tests, not a fresh one: its content structure already had another URL separator, so `content.json` ran from a copy with that separator.
+- **Page checks pass** (`check_page.py`, 2026.Q4.3) as guest and as the buyer persona: the partners page (`content-page.layout.json`), the product page, a news item page and a category page with its products.
+- **Known issues:**
+  - the partners page's news list is empty for guests (#495);
+  - an empty list shows Liferay's "No Results Found" instead of `emptyMessage` (#496).
 - **No fixtures yet:** fragments, custom elements, global CSS and JS, and microservices; the suites use the skills' scaffolds for them.
