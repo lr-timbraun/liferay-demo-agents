@@ -105,4 +105,5 @@ An order is created once, with its items and its author; a re-run sets its statu
 
 - Running the same file again updates everything in place; nothing is duplicated. Items removed from the file stay in Liferay. <!-- skill-rule catalog-management.removed-items-stay -->
 - Order: catalog, channel (payment methods, product display page), tax categories, specifications, options, products, relations, prices, discounts, inventory, orders. Relations and grouped products may refer to products later in the file. <!-- skill-rule catalog-management.related-in-file -->
+- **Guests on product pages:** with a `channel`, the script makes sure the Service Access Policy `LDA_GUEST_COMMERCE` lets guests read a product's SKU, and checks that call as a guest. Liferay's own guest policy leaves it out, but the Add to Cart fragment makes it on every product page, so guests got a 403 and a script error (verified on 2026.Q4.3). The policy opens only that call: what a guest sees still follows the products' visibility. It is company-wide and never removed.
 - Success ends with `deployed and verified`. Any other outcome is a failure: report the script's message.

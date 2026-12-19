@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import commerce, personas
+from lda import access_policies, commerce, guest, personas
 from lda.rest import Liferay, error_text, quote
 
 CATALOG = "/o/headless-commerce-admin-catalog/v1.0"
@@ -65,6 +65,15 @@ ORDER_AMOUNTS = {
     "shippingWithTaxAmount": "shippingWithTaxAmountValue",
     "totalDiscountAmount": "totalDiscountAmountValue",
 }
+DELIVERY = "/o/headless-commerce-delivery-catalog/v1.0"
+# Liferay's own guest policy COMMERCE_DEFAULT allows the delivery catalog's product calls but not the read of one SKU,
+# which the Add to Cart fragment makes on every product page: guests got a 403 and a script error (verified on
+# 2026.Q4.3, #473). This default policy entry opens that one method; permissions still decide what a guest sees.
+SKU_POLICY = "LDA_GUEST_COMMERCE"
+SKU_POLICY_TITLE = "LDA: guests read the SKUs of products they may see"
+SKU_SIGNATURES = (
+    "com.liferay.headless.commerce.delivery.catalog.internal.resource.v1_0.SkuResourceImpl#getChannelProductSku",
+)
 DATE_TIME = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?Z?)?$")
 
 
@@ -696,6 +705,7 @@ class Deployer:
             )
             self.channel_id = channel["id"]
             print(f"Channel '{ch['erc']}' (id {channel.get('id')}) saved for site '{ch['site']}'.")
+            self.open_skus_to_guests()
             if ch.get("paymentMethods"):
                 self.deploy_payment_methods(ch)
             if ch.get("productDisplayPage"):
@@ -822,6 +832,49 @@ class Deployer:
     # Payment methods of a channel have no headless endpoint (the channel API only links existing ones to
     # order types and terms), so they go through JSON-WS. They live in the channel's own group, whose key is
     # the channel id.
+    def open_skus_to_guests(self):
+        """Lets guests read a product's SKU on the channel (SKU_POLICY). Never removed: the entry is company-wide,
+        other channels rely on it, and it grants nothing by itself."""
+        try:
+            done = access_policies.ensure(self.liferay, self.company_id(), SKU_POLICY, SKU_POLICY_TITLE, SKU_SIGNATURES)
+        except access_policies.PolicyError as error:
+            sys.exit(f"Error: {error}")  # builder-only
+        print(
+            f"Service Access Policy '{SKU_POLICY}' lets guests read SKUs on product pages"
+            + (f" ({done})." if done else " (already in place).")
+        )
+
+    def company_id(self):
+        if not hasattr(self, "_company_id"):
+            self._company_id = guest.GuestRule(self.liferay).company_id()
+        return self._company_id
+
+    def verify_guest_skus(self):
+        """The SKU read the Add to Cart fragment makes as a guest: the policy entry, then the call itself."""
+        try:
+            entry = access_policies.find(self.liferay, self.company_id(), SKU_POLICY)
+        except access_policies.PolicyError as error:
+            return [str(error)]
+        problems = access_policies.differences(entry, SKU_POLICY, SKU_SIGNATURES)
+        product = next((p for p in self.data.get("products") or [] if p.get("skus")), None)
+        if problems or product is None or self.channel_id is None:
+            return problems
+        status, stored = self.liferay.get(f"{CATALOG}/products/by-externalReferenceCode/{quote(product['erc'])}")
+        sku_status, skus = self.liferay.get(
+            f"{CATALOG}/products/by-externalReferenceCode/{quote(product['erc'])}/skus?pageSize=1"
+        )
+        items = (skus or {}).get("items") or []
+        if status != 200 or sku_status != 200 or not items:
+            return problems
+        path = f"{DELIVERY}/channels/{self.channel_id}/products/{stored['productId']}/skus/{items[0]['id']}"
+        status, _ = self.liferay.as_guest().get(f"{path}?currencyCode={quote(self.currency)}")
+        if status != 200:
+            problems.append(  # builder-only
+                f"a guest cannot read SKU '{items[0].get('sku')}' of product '{product['erc']}' on the channel "
+                f"(HTTP {status}); product pages log an error for guests"
+            )
+        return problems
+
     def channel_group_id(self):
         try:
             return commerce.channel_group_id(self.liferay, self.channel_id)
@@ -1559,6 +1612,8 @@ class Deployer:
             if get(f"{PRICING}/discounts/by-externalReferenceCode/{quote(discount['erc'])}")[0] != 200:
                 problems.append(f"discount '{discount['erc']}' cannot be read back")
         problems += self.verify_settings() + self.verify_orders()
+        if self.data.get("channel"):
+            problems += self.verify_guest_skus()
         for stock in self.data.get("stock") or []:
             item_erc = f"{stock['warehouse']}_{self.sku_ercs[stock['sku']]}"
             status, data = get(f"{INVENTORY}/warehouseItems/by-externalReferenceCode/{quote(item_erc)}")
