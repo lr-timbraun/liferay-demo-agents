@@ -130,6 +130,13 @@ CONFIGURATION_READ = re.compile(
     r"configuration\.([A-Za-z0-9_]+)(?:\.[A-Za-z0-9_]+)*\s*\)?\s*(!(?!=)|\?\?|\?has_content|\?default)?"
 )
 INTERNAL_LINK = re.compile(r"""(?:href|src)\s*=\s*["'](/web/|/group/|/documents/|/o/|/c/)""")
+# An image data URI and the character that opens it (a quote or url's parenthesis), which also ends it: SVG data URIs
+# quote their attributes with the other quote
+DATA_IMAGE = re.compile(r"""(["'(]?)\s*(data:image/)""", re.IGNORECASE)
+DATA_IMAGE_END = {'"': '"', "'": "'", "(": ")"}
+# The longest image data URI a fragment may embed: a small icon or a neutral placeholder. A logo or photo is an image
+# editable that the page sets (#311)
+MAX_DATA_IMAGE = 1024
 
 
 def read_json(path, problems, where):
@@ -187,6 +194,22 @@ def undefined_configuration(html, names):
                 continue
             if name not in names and name not in found:
                 found.append(name)
+    return found
+
+
+def embedded_images(text):
+    """The lengths of the image data URIs in text that are longer than MAX_DATA_IMAGE."""
+    found = []
+    for match in DATA_IMAGE.finditer(text):
+        start = match.start(2)
+        end_char = DATA_IMAGE_END.get(match.group(1))
+        if end_char:
+            end = text.find(end_char, start)
+        else:
+            end = next((i for i in range(start, len(text)) if text[i] in " \t\r\n\"'<>)"), len(text))
+        length = (len(text) if end < 0 else end) - start
+        if length > MAX_DATA_IMAGE:
+            found.append(length)
     return found
 
 
@@ -258,6 +281,20 @@ def load_fragment(folder, problems):
         problems.append(
             f"{where}: [create-fragment.images-set-by-page] a resources folder is not supported (see [resources:...] above)"
         )
+    for file_name, text in (
+        ("index.html", html),
+        ("index.css", css),
+        ("index.js", js),
+        ("configuration.json", configuration),
+    ):
+        lengths = embedded_images(text)
+        if lengths:
+            problems.append(
+                f"{where}: [create-fragment.images-set-by-page] {file_name} embeds {len(lengths)} image(s) as a data URI "
+                f"({', '.join(str(n) for n in lengths)} characters; at most {MAX_DATA_IMAGE} for a small icon or a "
+                "placeholder). Make the image an image editable with a neutral placeholder and let the page set it from "
+                "a file or a Space document (FRAGMENT_RECIPES.md, The Site Header: Logo)"
+            )
     match = INTERNAL_LINK.search(html)
     if match:
         problems.append(
