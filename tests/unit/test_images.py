@@ -168,3 +168,42 @@ def test_provider_key_from_the_system_environment(workspace, monkeypatch):
     monkeypatch.setenv("PIXABAY_API_KEY", "pixabay-from-system")
     assert images.Pixabay().configured()
     assert images.Pixabay().key_origin() == "system environment"
+
+
+def openai_answers(monkeypatch, generations):
+    """Fakes the OpenAI API: the model exists, and the image request answers `generations` (status, body)."""
+    calls = []
+
+    def fake(method, url, headers=None, body=None, timeout=None):
+        calls.append((method, url, body))
+        if url.endswith("/images/generations"):
+            return generations
+        return 200, b'{"id": "gpt-image-2.5-sunburst"}'
+
+    monkeypatch.setattr(images, "_http", fake)
+    return calls
+
+
+def test_openai_check_reports_an_account_without_credit(workspace, monkeypatch):
+    """#379: listing a model works without credit; the free probe with an invalid size answers 429."""
+    (workspace / ".env").write_text("OPENAI_API_KEY=sk-test\n", encoding="utf-8")
+    calls = openai_answers(monkeypatch, (429, b'{"error": {"message": "You have no credits remaining."}}'))
+    state, message = images.PROVIDERS["openai"].check()
+    assert state == "failed"
+    assert "no credit" in message and "You have no credits remaining." in message
+    # The probe never asks for an image OpenAI could generate.
+    assert calls[-1][2]["size"] == "1x1"
+
+
+@pytest.mark.parametrize(
+    "generations",
+    [
+        (400, b'{"error": {"message": "Invalid size \'1x1\'."}}'),  # the answer with credit
+        (200, b"{}"),  # anything unexpected leaves the check as it was without the probe
+        (0, b"timed out"),
+    ],
+)
+def test_openai_check_passes_with_credit(workspace, monkeypatch, generations):
+    (workspace / ".env").write_text("OPENAI_API_KEY=sk-test\n", encoding="utf-8")
+    openai_answers(monkeypatch, generations)
+    assert images.PROVIDERS["openai"].check()[0] == "ok"
