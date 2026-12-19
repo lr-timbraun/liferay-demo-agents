@@ -44,7 +44,7 @@ REGISTRY = ROOT / "templates" / "SWARM_REGISTRY.md"
 
 # MAJOR.MINOR.PATCH with an optional pre-release such as -dev.231 (https://semver.org)
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
-EXCLUDED_DIRS = {".git", "__pycache__", "node_modules", "test-projects", "plan", ".gemini", ".claude"}
+EXCLUDED_DIRS = {".git", "__pycache__", "node_modules", "test-projects", "worktrees", "plan", ".gemini", ".claude"}
 
 # Agent sections that every sub-agent definition is expected to contain.
 AGENT_SECTIONS = ["Skills Portfolio", "Core Mindset", "Isolation Mandate", "Delivery Mandate", "Responsibilities"]

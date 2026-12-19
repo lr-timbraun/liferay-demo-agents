@@ -16,13 +16,14 @@ This file is for assistants that change this repository. It summarizes [CONTRIBU
 | `hooks/` | Claude Code hooks the plugin ships (`hooks.json`); the phase-aware compaction hook. |
 | `tests/dry_run_audit.py`, `tests/unit/` | Structural audit; pytest unit tests. |
 | `test-projects/` | Git-ignored test workspaces for live checks. |
+| `worktrees/` | Git-ignored worktrees, one per issue (`worktrees/<issue>`). |
 
 ## How to work on an issue
 
 1. **Every change needs an issue** in the [LDA Roadmap](https://github.com/users/lr-timbraun/projects/2), with a milestone and the fields below. Look for open work there, not in local notes. If there is no issue yet, create it, add it to the Roadmap (`gh project item-add 2 --owner lr-timbraun --url <issue url>`) and set the milestone and all four fields yourself.
 2. **Plan first:** post the plan as an issue comment (files, approach, how you will verify) before building, unless the change is small: one file or a few lines, with an obvious fix and no design choice.
 3. **Set Status to In Progress** when you start (create the branch). Nothing sets it automatically.
-4. **Branch** `<type>/<issue>-<slug>` from an up-to-date `develop` (for example `fix/41-master-page-name`). Never commit to `develop` or `master`.
+4. **Branch** `<type>/<issue>-<slug>` from an up-to-date `develop` (for example `fix/41-master-page-name`). Never commit to `develop` or `master`. Work in a worktree of your own, `git worktree add worktrees/<issue> -b <branch> origin/develop`: other sessions use the main checkout and switch its branch. `worktrees/` is git-ignored, like `test-projects/`; remove your worktree after the merge (`git worktree remove worktrees/<issue>`). Temporary files (drafts, reports) go into your session's scratch folder, never next to the clone.
 5. **Commit after each logical change**, Conventional Commits: `<type>(<scope>): <summary>`, a body that says why and what you verified, and a `Refs #N` footer. The scope is the issue's Area in lower case: a skill folder name (`liferay-microservices`), `orchestrator`, an agent name, `repo` (Area "Repository / CI") or `ci`. Never use `--no-verify`. Never write the CI skip marker (the words "skip ci" in square brackets) in a commit message or pull request: GitHub then skips every workflow.
 6. **Pull request into `develop`** (GitHub proposes `master`; change it). The title is a Conventional Commit summary; the body has `Closes #N`, what changed and why, and how it was tested, including the Liferay version. A pull request into `master` (a release or hotfix) uses `Refs #N` for an issue that has steps after the merge, such as the tag: GitHub closes `Closes` issues as soon as a merge into `master` happens.
 7. **The maintainer reviews and merges.** Never approve or merge a pull request yourself, and never bypass the rulesets. Fix review findings with new commits; never amend or force-push a pushed branch. A new push dismisses an approval: say so before pushing to an approved pull request.
