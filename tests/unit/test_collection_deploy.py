@@ -47,13 +47,10 @@ def problems(data):
 # ---- offline validation ------------------------------------------------------------------------
 
 
-def test_the_templates_are_valid():
-    template = json.loads((ROOT / "tests/fixtures/collection-creation/collection.json").read_text(encoding="utf-8"))
-    assert dc.validate(template) == []
-    template = json.loads(
-        (ROOT / "tests/fixtures/collection-creation/manual-collection.json").read_text(encoding="utf-8")
-    )
-    assert dc.validate(template) == []
+@pytest.mark.parametrize("name", ["collection.json", "manual-collection.json", "news-collection.json"])
+def test_the_fixtures_are_valid(name):
+    fixture = json.loads((ROOT / "tests/fixtures/collection-creation" / name).read_text(encoding="utf-8"))
+    assert dc.validate(fixture) == []
 
 
 def test_a_valid_dynamic_and_manual_collection_pass():

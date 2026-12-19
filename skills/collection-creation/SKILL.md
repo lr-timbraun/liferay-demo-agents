@@ -10,7 +10,7 @@ A Collection is a saved list of items that Collection Displays on pages show. It
 - **dynamic:** the items of one CMS content structure (from chosen Spaces) or one site-scoped object that match its filter rules (the structure's own fields, dates, tags, categories, keywords and common fields such as title or display date), sorted by up to two fields;
 - **manual:** hand-picked items, in the order listed.
 
-Use a Collection whenever a list needs its own order ("featured first", by event date, alphabetical), only some Spaces, field filters, or a fixed selection. A Collection Display over a structure or object without a Collection always shows the newest items first, from every Space connected to the site.
+Every list of CMS content on a page shows a Collection, also a plain "all items, newest first" one: a Collection Display directly over a structure shows its items only to administrators (page-creation skill). For object entries, use a Collection whenever a list needs its own order ("featured first", by event date, alphabetical), field filters, or a fixed selection; without one, a Collection Display over the object shows the newest entries first.
 
 A Collection is described in a **collection file** (`liferay/collections/<slug>/collection.json`) and deployed by `scripts/deploy_collection.py`, which creates or updates it by external reference code, reads back the items it lists, and fails when they do not match the file. Pages show it with `"collection": {"collection": "<ERC>"}` in a Collection Display (page-creation skill).
 

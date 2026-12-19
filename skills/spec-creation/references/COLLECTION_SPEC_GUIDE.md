@@ -2,7 +2,7 @@
 
 A Collection specification describes one Collection: a saved list of CMS content items or site-scoped object entries that Collection Displays on pages show, either chosen by filter rules and sorted (dynamic), or hand-picked in order (manual). The content-agent builds a Collection of CMS content, the object-agent a Collection of object entries, with the collection-creation skill; the page-assembly-agent later shows it by its ERC.
 
-Plan a Collection when a list on a page needs more than "all items, newest first": its own order (by an event date, alphabetical, featured first), only some Spaces, filters on dates, numbers or text, or a fixed selection. Lists that only filter by a boolean, picklist, tag or category and are fine newest first need no Collection: the page spec filters the Collection Display directly.
+Plan a Collection for every list of CMS content on a page, also a plain "all items, newest first" one: a Collection Display directly over a structure shows its items only to administrators. For object entries, plan one when a list needs more than "all entries, newest first": its own order (by an event date, alphabetical, featured first), filters on categories, dates, numbers or text, or a fixed selection; lists that only filter by a boolean, picklist or tag need no Collection, the page spec filters the Collection Display directly.
 
 Name the file after the Collection: `liferay/specs/collections/<slug>-spec.md`. The building agent builds everything from this file alone, so write every value out.
 

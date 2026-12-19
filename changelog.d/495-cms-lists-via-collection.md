@@ -1,0 +1,2 @@
+### Fixed
+- **Lists of CMS content show to visitors** (`page-creation`, `collection-creation`): a Collection Display directly over a content structure showed its items only to administrators, while guests and most personas saw an empty list (a Liferay permission bug that the site's design library triggers on every site). The page script now refuses a structure there and names a Collection instead, which lists the items for everyone who may view them; the guides plan a Collection for every CMS list.

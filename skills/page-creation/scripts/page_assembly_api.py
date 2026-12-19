@@ -1304,6 +1304,19 @@ class Assembler:
             definition_object = self.object(where, collection["object"])
             if definition_object is None:
                 return None, []
+            if definition_object.get("scope") == "depot":
+                # Liferay lists a structure over all Spaces connected to the site and ORs one permission filter per
+                # Space; the "no restriction" of a Space where the user may view the items is dropped from that OR,
+                # so one connected Space without such a grant (the site's design library, always) leaves guests and
+                # most personas an empty list. A Collection checks each item and shows them (verified on 2026.Q4.3, #499).
+                self.error(
+                    where,
+                    f"[page-creation.cms-lists-via-collection] '{collection['object']}' is a CMS content structure: "
+                    "Liferay shows its items over {'object': ...} only to administrators, guests and most users see "
+                    "an empty list. Show a Collection of it instead: {'collection': '<Collection ERC>'} "
+                    "(collection-creation skill, with the structure, its Spaces and any filters)",
+                )
+                return None, []
             provider = self.collection_provider(where, definition_object) if self.liferay else "CHECK"
             reference = {"collectionType": "CollectionProvider", "className": provider}
             config = self.collection_filter(f"{where} > filter", item.get("filter"), definition_object)
