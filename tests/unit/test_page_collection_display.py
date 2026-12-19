@@ -101,3 +101,48 @@ def test_a_custom_object_keeps_the_collection_provider():
     assert assembler.errors == []
     reference = definition["collectionSettings"]["collectionReference"]
     assert reference == {"collectionType": "CollectionProvider", "className": obj["className"]}
+
+
+def element_definition(body):
+    return body["pageSpecifications"][0]["pageExperiences"][0]["pageElements"][0]["pageElementDefinition"]
+
+
+def test_the_empty_message_is_keyed_by_locale():
+    # Liferay looks the message up by Java locale (en_US); with en-US keys the page shows "No Results Found" (#496).
+    assembler, body = build(
+        {"collection": "ACME_FEATURED_NEWS"}, emptyMessage={"en-US": "No news yet", "de-DE": "Noch keine News"}
+    )
+    assert assembler.errors == []
+    assert element_definition(body)["emptyCollectionConfig"] == {
+        "displayMessage": True,
+        "message_i18n": {"en_US": "No news yet", "de_DE": "Noch keine News"},
+    }
+    assert list(assembler.empty_messages.values())[0][1]["message_i18n"] == {
+        "en_US": "No news yet",
+        "de_DE": "Noch keine News",
+    }
+
+
+def stored_page(config):
+    definition = {"type": "CollectionDisplay"}
+    if config is not None:
+        definition["emptyCollectionConfig"] = config
+    return [
+        {
+            "externalReferenceCode": "c",
+            "pageElements": [{"externalReferenceCode": "list", "pageElementDefinition": definition}],
+        }
+    ]
+
+
+SENT = {"list": ("list", {"displayMessage": True, "message_i18n": {"en_US": "None yet"}})}
+
+
+def test_a_kept_empty_message_passes_the_read_back():
+    assert api.empty_message_problems("spec", stored_page(SENT["list"][1]), SENT) == []
+
+
+def test_a_dropped_or_changed_empty_message_fails_the_read_back():
+    for stored in (None, {"displayMessage": True, "message_i18n": {"en-US": "None yet"}}, {"displayMessage": False}):
+        problems = api.empty_message_problems("spec", stored_page(stored), SENT)
+        assert problems and "lost its emptyMessage" in problems[0]
