@@ -16,13 +16,13 @@ instead and warns when one does not exist yet (pages are often built after the s
 import argparse
 import json
 import re
-import ssl
 import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import tls
 from lda.rest import Liferay, error_text
 
 PATH = re.compile(r"^/[A-Za-z0-9/_~.-]*$")
@@ -64,9 +64,7 @@ def page_status(liferay, path):
         def redirect_request(self, *args, **kwargs):
             return None
 
-    opener = urllib.request.build_opener(
-        NoRedirect, urllib.request.HTTPSHandler(context=ssl._create_unverified_context())
-    )
+    opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=tls.context_for(liferay.host)))
     try:
         with opener.open(liferay.host + path, timeout=60) as response:
             return response.status

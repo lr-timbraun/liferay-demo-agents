@@ -15,13 +15,13 @@ PDF is scanned (images only). Exit code 0 when text was read, 1 otherwise.
 import argparse
 import io
 import re
-import ssl
 import sys
 import tempfile
 import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import tls
 from lda.browser import Browser, BrowserError
 
 THIN = 200  # characters: less than this is reported as a nearly empty result
@@ -44,7 +44,7 @@ def pdf_text(data):
 def fetch(url):
     """(content type, bytes) of a URL."""
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    context = ssl._create_unverified_context() if re.match(r"^https://(localhost|[^/]+\.demo)", url) else None
+    context = tls.context_for(url)  # the local LDM host against mkcert's root CA, other sites the normal way
     with urllib.request.urlopen(request, timeout=60, context=context) as response:
         return response.headers.get("Content-Type", ""), response.read()
 

@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import env, ldm
+from lda import env, ldm, tls
 
 AGENT_EMAIL = "shirley.temple@liferay.com"
 
@@ -53,7 +53,7 @@ def make_request(url, payload=None, method="GET", auth_header=None, form=None):
 
     req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req) as response:
+        with urllib.request.urlopen(req, context=tls.context_for(url)) as response:
             status = response.status
             body = response.read().decode("utf-8")
             return status, json.loads(body) if body else {}
@@ -179,7 +179,6 @@ def verify_proxy():
 
     # The proxy reads .env from its working directory, which it inherits from this process
     proc_env = os.environ.copy()
-    proc_env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0"
 
     try:
         proc = subprocess.Popen(

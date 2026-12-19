@@ -256,7 +256,10 @@ class Session:
         state = self.state_file()
         use_state = self.user != GUEST and state.exists() and time.time() - state.stat().st_mtime < SESSION_MAX_AGE
         self.context = self.browser._browser.new_context(
-            ignore_https_errors=True,  # local LDM instances use self-signed certificates
+            # Playwright cannot be given mkcert's root CA (see lda.tls), and Chromium on Linux trusts it only when
+            # mkcert could install it in NSS. The browser drives the local demo, and its cookies are bound to the
+            # origin, so a skipped check for another host cannot expose Liferay's session (#474).
+            ignore_https_errors=True,
             viewport=VIEWPORT,
             storage_state=str(state) if use_state else None,
         )

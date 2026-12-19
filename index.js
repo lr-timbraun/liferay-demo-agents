@@ -3,6 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const https = require('https');
+const os = require('os');
+const tls = require('tls');
+const { execFileSync } = require('child_process');
 
 // 1. Helper to read and parse local .env from current working directory (project root)
 function getLiferayConfig() {
@@ -33,7 +36,96 @@ function getLiferayConfig() {
     };
 }
 
-// 2. Pure Node.js HTTP/HTTPS Client (zero-dependency, supports Basic Auth and Self-Signed Traefik Bypass)
+
+// 2. TLS: the local LDM host is verified against mkcert's root CA, every other host the normal way.
+// LDM serves a project with SSL on its own host name (meta "host_name") with a certificate mkcert issues. Node
+// never reads the operating system's trust store, so mkcert's root CA is added for that host only, per request.
+// Only when the CA cannot be found does the LDM host, and no other, go unverified.
+// lib/lda/tls.py makes the same decision for the Python scripts; keep the two in step.
+function mkcertCaRootCandidates(env = process.env, platform = process.platform, home = os.homedir()) {
+    const folders = [];
+    if (env.CAROOT) folders.push(env.CAROOT);
+    if (platform === 'win32') {
+        if (env.LOCALAPPDATA) folders.push(path.join(env.LOCALAPPDATA, 'mkcert'));
+    } else if (platform === 'darwin') {
+        folders.push(path.join(home, 'Library', 'Application Support', 'mkcert'));
+    } else {
+        if (env.XDG_DATA_HOME) folders.push(path.join(env.XDG_DATA_HOME, 'mkcert'));
+        folders.push(path.join(home, '.local', 'share', 'mkcert'));
+    }
+    return folders;
+}
+
+let cachedCaFile;
+function mkcertCaFile() {
+    if (cachedCaFile !== undefined) return cachedCaFile;
+    cachedCaFile = null;
+    const folders = mkcertCaRootCandidates();
+    try {
+        const caroot = execFileSync('mkcert', ['-CAROOT'], { encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+        if (caroot) folders.push(caroot);
+    } catch (e) {
+        // mkcert is not on the PATH: the default folders are all there is
+    }
+    for (const folder of folders) {
+        const file = path.join(folder, 'rootCA.pem');
+        if (fs.existsSync(file)) {
+            cachedCaFile = file;
+            break;
+        }
+    }
+    return cachedCaFile;
+}
+
+function findMeta(start = process.cwd()) {
+    let folder = path.resolve(start);
+    while (true) {
+        const candidate = path.join(folder, 'meta');
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
+        const parent = path.dirname(folder);
+        if (parent === folder) return null;
+        folder = parent;
+    }
+}
+
+// Host names of the local LDM instance: the project's host_name from meta (never from .env), and localhost.
+function localHosts(start) {
+    const hosts = new Set(['localhost']);
+    const metaPath = findMeta(start);
+    if (metaPath) {
+        try {
+            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8').replace(/^\uFEFF/, ''));
+            if (meta && typeof meta.host_name === 'string' && meta.host_name.trim()) {
+                hosts.add(meta.host_name.trim().toLowerCase());
+            }
+        } catch (e) {
+            // not LDM's JSON meta: only localhost counts as local
+        }
+    }
+    return hosts;
+}
+
+function isLocalHost(hostname, hosts = localHosts()) {
+    const host = (hostname || '').toLowerCase();
+    if (!host) return false;
+    if (host === 'localhost' || host.endsWith('.localhost')) return true;
+    return hosts.has(host);
+}
+
+// Extra https.request options for a host: none for other hosts, mkcert's CA for the LDM host.
+function tlsOptions(hostname, { hosts, caFile } = {}) {
+    if (!isLocalHost(hostname, hosts || localHosts())) return {};
+    const file = caFile !== undefined ? caFile : mkcertCaFile();
+    if (!file) return { rejectUnauthorized: false };
+    return { ca: [...tls.rootCertificates, fs.readFileSync(file, 'utf8')] };
+}
+
+const CERTIFICATE_ERRORS = new Set([
+    'CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'ERR_TLS_CERT_ALTNAME_INVALID', 'SELF_SIGNED_CERT_IN_CHAIN',
+    'UNABLE_TO_GET_ISSUER_CERT', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'
+]);
+
+// 3. Pure Node.js HTTP/HTTPS Client (zero-dependency, Basic Auth, TLS as above)
 function makeHttpRequest(config, endpointPath, method = 'GET', payload = null) {
     return new Promise((resolve, reject) => {
         if (!config) {
@@ -67,6 +159,9 @@ function makeHttpRequest(config, endpointPath, method = 'GET', payload = null) {
                 'User-Agent': 'Liferay-Demo-Agents-Proxy'
             }
         };
+        if (isHttps) {
+            Object.assign(options, tlsOptions(parsedUrl.hostname));
+        }
         
         let bodyData = null;
         if (payload) {
@@ -92,6 +187,9 @@ function makeHttpRequest(config, endpointPath, method = 'GET', payload = null) {
         });
         
         req.on('error', (e) => {
+            if (CERTIFICATE_ERRORS.has(e.code)) {
+                return reject(new Error(`The certificate of ${parsedUrl.hostname} could not be verified (${e.code}). LDA checks certificates against the system's CAs, and those of the local LDM project's host (meta host_name) also against mkcert's root CA. Check that LIFERAY_HOST in .env is the LDM project's URL.`));
+            }
             reject(new Error(`Failed to connect to Liferay at ${config.host}. Ensure LDM containers are running and healthy. Details: ${e.message}`));
         });
         
@@ -102,22 +200,24 @@ function makeHttpRequest(config, endpointPath, method = 'GET', payload = null) {
     });
 }
 
-// 3. Stdio Model Context Protocol (MCP) JSON-RPC Server
+// 4. Stdio Model Context Protocol (MCP) JSON-RPC Server
 let buffer = '';
 
-process.stdin.on('data', (chunk) => {
-    buffer += chunk.toString();
-    let lineEndIndex;
+function startServer() {
+    process.stdin.on('data', (chunk) => {
+        buffer += chunk.toString();
+        let lineEndIndex;
     
-    while ((lineEndIndex = buffer.indexOf('\n')) !== -1) {
-        const line = buffer.slice(0, lineEndIndex).trim();
-        buffer = buffer.slice(lineEndIndex + 1);
+        while ((lineEndIndex = buffer.indexOf('\n')) !== -1) {
+            const line = buffer.slice(0, lineEndIndex).trim();
+            buffer = buffer.slice(lineEndIndex + 1);
         
-        if (line) {
-            handleRequest(line);
+            if (line) {
+                handleRequest(line);
+            }
         }
-    }
-});
+    });
+}
 
 function sendResponse(id, result, error = null) {
     const response = { jsonrpc: '2.0', id };
@@ -249,3 +349,9 @@ async function handleRequest(line) {
     // Method not found for any other JSON-RPC requests
     sendResponse(id, null, { code: -32601, message: `Method not found: ${method}` });
 }
+
+if (require.main === module) {
+    startServer();
+}
+
+module.exports = { mkcertCaRootCandidates, mkcertCaFile, localHosts, isLocalHost, tlsOptions, makeHttpRequest };

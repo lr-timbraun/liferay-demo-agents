@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-from lda import env
+from lda import env, tls
 
 
 class Liferay:
@@ -24,8 +24,8 @@ class Liferay:
             email = email or env.get_admin_email()
             password = password or env.get_admin_password()
             self._auth = "Basic " + base64.b64encode(f"{email}:{password}".encode()).decode()
-        # Local LDM instances use self-signed certificates.
-        self._ssl = ssl._create_unverified_context()
+        # The local LDM host is verified against mkcert's root CA, every other host the normal way.
+        self._ssl = tls.context_for(self.host)
 
     def as_user(self, email, password):
         """A client that authenticates as another user (e.g. to check that a demo login works)."""
@@ -65,6 +65,8 @@ class Liferay:
         except urllib.error.HTTPError as error:
             return error.code, _parse(error.read())
         except urllib.error.URLError as error:
+            if isinstance(error.reason, ssl.SSLCertVerificationError):
+                raise SystemExit(tls.certificate_error(self.host, error.reason)) from None
             raise SystemExit(
                 f"Error: cannot reach Liferay at {self.host} ({error.reason}). Is the instance running?"
             ) from None
