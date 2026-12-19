@@ -1,9 +1,9 @@
 {
-  "erc": "ACME_OPEN_TICKETS",
-  "label": "Open Support Tickets",
-  "description": "Open tickets of the signed-in customer's account.",
+  "erc": "ACME_OPEN_CLAIMS",
+  "label": "Open Claims",
+  "description": "Claims that are not closed yet, due soonest first.",
   "source": {
-    "object": "ACME_SUPPORT_TICKET"
+    "object": "ACME_CLAIM"
   },
   "defaultView": "table",
   "itemsPerPage": 20,
@@ -14,21 +14,21 @@
   ],
   "search": true,
   "searchAsYouType": true,
-  "fixedFilter": "filter=status ne 'closed'",
+  "fixedFilter": "filter=stage ne 'closed'",
   "columns": [
     {
-      "field": "subject",
+      "field": "title",
       "label": {
-        "en-US": "Subject",
-        "de-DE": "Betreff"
+        "en-US": "Claim",
+        "de-DE": "Schadenmeldung"
       },
       "sortable": true
     },
     {
-      "field": "status.name",
+      "field": "stage.name",
       "label": {
-        "en-US": "Status",
-        "de-DE": "Status"
+        "en-US": "Stage",
+        "de-DE": "Stand"
       },
       "renderer": "label"
     },
@@ -41,6 +41,14 @@
       "renderer": "label"
     },
     {
+      "field": "claimedAmount",
+      "label": {
+        "en-US": "Amount",
+        "de-DE": "Betrag"
+      },
+      "sortable": true
+    },
+    {
       "field": "dueDate",
       "label": {
         "en-US": "Due",
@@ -51,18 +59,18 @@
     }
   ],
   "cards": {
-    "title": "subject",
-    "description": "status.name"
+    "title": "title",
+    "description": "stage.name"
   },
   "filters": [
     {
       "type": "selection",
-      "field": "status",
+      "field": "stage",
       "label": {
-        "en-US": "Status",
-        "de-DE": "Status"
+        "en-US": "Stage",
+        "de-DE": "Stand"
       },
-      "picklist": "ACME_TICKET_STATUS",
+      "picklist": "ACME_CLAIM_STAGE",
       "multiple": true
     },
     {
@@ -100,18 +108,18 @@
         "de-DE": "Öffnen"
       },
       "icon": "view",
-      "url": "/web/acme/tickets/{friendlyUrlPath}",
+      "url": "/web/acme/c_claim/{friendlyUrlPath}",
       "permission": "get"
     }
   ],
   "creationActions": [
     {
       "label": {
-        "en-US": "New Ticket",
-        "de-DE": "Neues Ticket"
+        "en-US": "New Claim",
+        "de-DE": "Neue Schadenmeldung"
       },
       "icon": "plus",
-      "url": "/web/acme/new-ticket",
+      "url": "/web/acme/new-claim",
       "permission": "create"
     }
   ]
