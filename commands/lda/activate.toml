@@ -1,7 +1,0 @@
-description = "Activate and convert an existing local LDM project directory into a full Liferay Demo Agent (LDA) workspace."
-
-prompt = """
-Activate the `activate` skill from the liferay-demo-agents extension and execute its protocol exactly, step by step.
-
-Arguments: {{args}}
-"""

@@ -1,7 +1,0 @@
-description = "Resume demo development inside an already configured Liferay Demo Agent (LDA) workspace."
-
-prompt = """
-Activate the `resume` skill from the liferay-demo-agents extension and execute its protocol exactly, step by step.
-
-Arguments: {{args}}
-"""

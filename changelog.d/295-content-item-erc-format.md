@@ -1,2 +1,0 @@
-### Fixed
-- **Item ERCs in content specs** (`spec-creation`, `site-copy-agent`): the content spec template and guide now write item ERCs as the content script accepts them (uppercase letters, digits and `_`, e.g. `ACME_NEWS_NEW_PLANT`), so the content-agent no longer renames them away from what page specs reference. The commerce, users and accounts, and object spec guides state the ERC and key formats their scripts require, and the site copy spec check refuses a content spec whose structure or item ERCs are not uppercase.

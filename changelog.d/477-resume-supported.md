@@ -1,2 +1,0 @@
-### Changed
-- **Resuming a project is no longer experimental** (`resume`): `/lda:resume` was tested in every situation it handles: after a break with Liferay stopped, after an LDA update, in each phase, with instructions added to the command, and in a continued Claude Code session. The README's *Continuing your work* section now describes its steps, when to run it, and how it relates to `claude --continue` and `/resume`.
