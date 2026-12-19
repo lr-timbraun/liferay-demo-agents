@@ -1,11 +1,17 @@
 {
-  "object": "ACME_TICKET",
+  "object": "ACME_CLAIM",
   "entries": [
     {
-      "erc": "ACME_TICKET_001",
-      "values": {
-        "title": "Conveyor belt in hall 3 stops at full load"
-      }
+      "erc": "ACME_CLAIM_001",
+      "values": {"title": "Water damage after a burst valve in hall 3", "claimedAmount": 4800, "stage": "open", "priority": "normal", "dueDate": "2027-03-15"}
+    },
+    {
+      "erc": "ACME_CLAIM_002",
+      "values": {"title": "Pump X200 failure stopped the bottling line", "claimedAmount": 18500, "stage": "inReview", "priority": "high", "dueDate": "2027-02-28"}
+    },
+    {
+      "erc": "ACME_CLAIM_003",
+      "values": {"title": "Cracked gasket set delivered to the Munich plant", "claimedAmount": 320, "stage": "closed", "priority": "normal", "dueDate": "2027-01-31"}
     }
   ]
 }

@@ -30,13 +30,32 @@ demo_day = load("demo_day", "demo_day.py")
 TEMPLATE = json.loads((ROOT / "skills/liferay-objects/templates/definition.json").read_text(encoding="utf-8"))
 ENTRIES = json.loads((ROOT / "skills/liferay-objects/templates/entries.json").read_text(encoding="utf-8"))
 
+# A minimal object the tests below extend; the templates themselves are checked separately.
+BASE = {
+    "externalReferenceCode": "ACME_TICKET",
+    "name": "AcmeTicket",
+    "label": {"en_US": "Acme Ticket"},
+    "pluralLabel": {"en_US": "Acme Tickets"},
+    "scope": "company",
+    "panelCategoryKey": "control_panel.object",
+    "titleObjectFieldName": "title",
+    "objectFields": [
+        {"name": "title", "label": {"en_US": "Title"}, "businessType": "Text", "required": True, "indexed": True,
+         "indexedAsKeyword": False}
+    ],
+}  # fmt: skip
+BASE_ENTRIES = {
+    "object": "ACME_TICKET",
+    "entries": [{"erc": "ACME_TICKET_001", "values": {"title": "Conveyor belt in hall 3 stops at full load"}}],
+}
+
 
 def field(name, business_type, **extra):
     return {"name": name, "label": {"en_US": name}, "businessType": business_type, **extra}
 
 
 def definition_with(*fields, **extra):
-    data = copy.deepcopy(TEMPLATE)
+    data = copy.deepcopy(BASE)
     data["objectFields"] += list(fields)
     data.update(extra)
     return data
@@ -182,7 +201,7 @@ def test_attachments_must_exist_with_an_accepted_extension(tmp_path):
 
 def test_required_fields_and_workflow_steps(tmp_path):
     assert "required field 'title'" in "\n".join(
-        objects.validate_entries({"object": "ACME_TICKET", "entries": [{"erc": "A", "values": {}}]}, TEMPLATE, tmp_path)
+        objects.validate_entries({"object": "ACME_TICKET", "entries": [{"erc": "A", "values": {}}]}, BASE, tmp_path)
     )
     assert "need a workflow" in entry_problems(tmp_path, {}, transitions=["approve"])
 
@@ -255,19 +274,19 @@ DEFINITION_PATH = f"{objects.DEFINITIONS}/by-external-reference-code/ACME_TICKET
 
 
 def test_definition_verify_matches_without_writing():
-    deployer = definition_script.Deployer(ReadOnly({DEFINITION_PATH: (200, STORED_DEFINITION)}), TEMPLATE)
+    deployer = definition_script.Deployer(ReadOnly({DEFINITION_PATH: (200, STORED_DEFINITION)}), BASE)
     assert deployer.verify() == []
 
 
 def test_definition_verify_names_a_difference():
     stored = copy.deepcopy(STORED_DEFINITION)
     stored["objectFields"][0]["label"] = {"en_US": "Headline"}
-    deployer = definition_script.Deployer(ReadOnly({DEFINITION_PATH: (200, stored)}), TEMPLATE)
+    deployer = definition_script.Deployer(ReadOnly({DEFINITION_PATH: (200, stored)}), BASE)
     assert deployer.verify() == ["field 'title': label is {'en_US': 'Headline'}, expected {'en_US': 'Title'}"]
 
 
 def test_definition_verify_reports_a_missing_object():
-    assert definition_script.Deployer(ReadOnly({}), TEMPLATE).verify() == ["object 'ACME_TICKET' does not exist"]
+    assert definition_script.Deployer(ReadOnly({}), BASE).verify() == ["object 'ACME_TICKET' does not exist"]
 
 
 def entries_client(title, status="approved"):
@@ -281,28 +300,28 @@ def entries_client(title, status="approved"):
 
 
 def test_entries_verify_matches_without_writing(tmp_path):
-    title = ENTRIES["entries"][0]["values"]["title"]
-    entries = entries_script.Entries(entries_client(title), ENTRIES, tmp_path)
+    title = BASE_ENTRIES["entries"][0]["values"]["title"]
+    entries = entries_script.Entries(entries_client(title), BASE_ENTRIES, tmp_path)
     assert entries.verify(has_workflow=False) == []
 
 
 def test_entries_verify_names_field_expected_and_found(tmp_path):
-    entries = entries_script.Entries(entries_client("Changed in Liferay"), ENTRIES, tmp_path)
+    entries = entries_script.Entries(entries_client("Changed in Liferay"), BASE_ENTRIES, tmp_path)
     [problem] = entries.verify(has_workflow=False)
     assert "ACME_TICKET_001" in problem and "'Changed in Liferay'" in problem and "expected" in problem
 
 
 def test_entries_of_a_workflow_object_are_expected_pending(tmp_path):
-    title = ENTRIES["entries"][0]["values"]["title"]
-    entries = entries_script.Entries(entries_client(title), ENTRIES, tmp_path)
+    title = BASE_ENTRIES["entries"][0]["values"]["title"]
+    entries = entries_script.Entries(entries_client(title), BASE_ENTRIES, tmp_path)
     assert entries.verify(has_workflow=True) == ["entry 'ACME_TICKET_001' is approved, expected pending"]
 
 
 def test_unchanged_entry_is_not_written_again(tmp_path):
     """A second run must not update an entry that already holds the file's values: every update restarts its
     workflow (#121), and skipping it makes the run idempotent (#120)."""
-    title = ENTRIES["entries"][0]["values"]["title"]
-    entries = entries_script.Entries(entries_client(title), ENTRIES, tmp_path)
+    title = BASE_ENTRIES["entries"][0]["values"]["title"]
+    entries = entries_script.Entries(entries_client(title), BASE_ENTRIES, tmp_path)
     assert entries.deploy() == {"created": 0, "updated": 0, "unchanged": 1}
 
 
@@ -311,7 +330,7 @@ def test_demo_day_fields_are_left_to_demo_day(tmp_path):
         json.dumps({"object": "ACME_TICKET", "entries": [{"erc": "ACME_TICKET_001", "dates": {"title": "today"}}]}),
         encoding="utf-8",
     )
-    entries = entries_script.Entries(entries_client("moved by demo day"), ENTRIES, tmp_path)
+    entries = entries_script.Entries(entries_client("moved by demo day"), BASE_ENTRIES, tmp_path)
     assert entries.verify(has_workflow=False) == []
 
 
@@ -380,20 +399,20 @@ class Recorder(ReadOnly):
 
 
 def test_the_widget_is_off_unless_the_file_asks_for_it():
-    deployer = definition_script.Deployer(ReadOnly({}), TEMPLATE)
+    deployer = definition_script.Deployer(ReadOnly({}), BASE)
     assert deployer.payload()["portlet"] is False
     assert "enableObjectEntryHistory" not in deployer.payload()
-    assert definition_script.Deployer(ReadOnly({}), dict(TEMPLATE, portlet=True)).payload()["portlet"] is True
+    assert definition_script.Deployer(ReadOnly({}), dict(BASE, portlet=True)).payload()["portlet"] is True
 
 
 def test_verify_reports_a_widget_the_file_does_not_ask_for():
     stored = dict(STORED_DEFINITION, portlet=True)
-    deployer = definition_script.Deployer(ReadOnly({DEFINITION_PATH: (200, stored)}), TEMPLATE)
+    deployer = definition_script.Deployer(ReadOnly({DEFINITION_PATH: (200, stored)}), BASE)
     assert deployer.verify() == ["object 'ACME_TICKET': portlet is True, expected False"]
 
 
 def test_verify_reports_history_that_liferay_dropped():
-    data = dict(TEMPLATE, enableObjectEntryHistory=True)
+    data = dict(BASE, enableObjectEntryHistory=True)
     stored = dict(STORED_DEFINITION, enableObjectEntryHistory=False)
     deployer = definition_script.Deployer(ReadOnly({DEFINITION_PATH: (200, stored)}), data)
     assert deployer.verify() == ["object 'ACME_TICKET': enableObjectEntryHistory is False, expected True"]
@@ -401,7 +420,7 @@ def test_verify_reports_history_that_liferay_dropped():
 
 def test_switches_the_file_leaves_out_keep_liferays_value():
     stored = dict(STORED_DEFINITION, enableComments=True, enableCategorization=False)
-    deployer = definition_script.Deployer(ReadOnly({DEFINITION_PATH: (200, stored)}), TEMPLATE)
+    deployer = definition_script.Deployer(ReadOnly({DEFINITION_PATH: (200, stored)}), BASE)
     assert deployer.verify() == []
 
 
@@ -409,7 +428,7 @@ def test_deploy_flags_patches_only_the_differing_switches_with_the_settings():
     settings = [{"name": "visible", "value": "true"}]
     stored = dict(STORED_DEFINITION, portlet=True, enableComments=True, objectDefinitionSettings=settings)
     client = Recorder({DEFINITION_PATH: (200, stored)})
-    data = dict(TEMPLATE, enableObjectEntryHistory=True, enableComments=True)
+    data = dict(BASE, enableObjectEntryHistory=True, enableComments=True)
     definition_script.Deployer(client, data).deploy_flags(stored)
     assert client.writes == [
         (
@@ -422,7 +441,7 @@ def test_deploy_flags_patches_only_the_differing_switches_with_the_settings():
 
 def test_deploy_flags_writes_nothing_when_the_switches_match():
     client = Recorder({DEFINITION_PATH: (200, STORED_DEFINITION)})
-    definition_script.Deployer(client, TEMPLATE).deploy_flags(STORED_DEFINITION)
+    definition_script.Deployer(client, BASE).deploy_flags(STORED_DEFINITION)
     assert client.writes == []
 
 
@@ -540,7 +559,7 @@ class FakeLinks:
 
 
 def deploy_links(liferay):
-    deployer = definition_script.Deployer(liferay, dict(TEMPLATE, workflow="b"))
+    deployer = definition_script.Deployer(liferay, dict(BASE, workflow="b"))
     deployer.deploy_workflow({"className": OBJECT_CLASS, "id": 47423, "scope": "company"})
     return liferay.calls
 
