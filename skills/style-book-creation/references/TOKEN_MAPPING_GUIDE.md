@@ -29,6 +29,56 @@ A Style Book sets values for the tokens of Liferay's Classic theme. Every page w
 6. **Spacing** `spacer0` ... `spacer10`: the brand's spacing scale (Classic defaults `0`, `0.25rem`, `0.5rem`, `1rem`, `1.5rem`, `3rem`, `4.5rem`, `6rem`, `7.5rem`, `9rem`, `10rem`). Pages and fragments use only these steps.
 7. **Body and layout:** `bodyBgColor`, `bodyColor`, container max widths.
 
+## Brand Values Without a Token
+
+The Classic theme has no token for these brand values. Never write them into the Style Book under another token's name (a heading font into `fontFamilyMonospace`); put them where the table says.
+
+| Brand value | What Classic does without it | Where it goes |
+| --- | --- | --- |
+| Heading font family | Headings use `fontFamilyBase`. | Same family as the body: nothing to do. Otherwise a heading class in the site's global CSS (below). |
+| Heading color | Headings use `bodyColor`. | A heading class in the site's global CSS, or the fragment's own CSS (`color: var(--brand-color-1)`); for one element, `textColor` in its page `style`. |
+| Heading weight, letter spacing, text transform | Clay's heading weight. | The heading class. Heading sizes have tokens: `h1FontSize` ... `h6FontSize`. |
+| Line heights (body text, headings) | Clay's defaults. Only display headings have a token, `displayLineHeight`. | A text class in the site's global CSS (`.agc-prose`) on the containers that hold running text, or the fragment's own CSS. |
+| Link color | Links in text keep Classic's own blue (`#0B5FFF`, hover `#004AD7`): `primaryColor` does not change them. | A text class in global CSS: `.agc-prose a { color: var(--primary); }` and its `:hover`. Link buttons have tokens: `btnLinkColor`, `btnLinkHoverColor`. |
+| Link underline | No underline; underlined on hover. | The text class (`.agc-prose a`), or the fragment's own CSS for its links. |
+| Form inputs (border, radius, background, focus ring, labels) | Inputs follow only `fontFamilyBase`; their border, radius, background, focus ring and label color are fixed, whatever `borderRadius`, the grays or `primaryColor` say. | A form class in global CSS on the container around the form (`.agc-form .form-control`, `.agc-form .form-control:focus`, `.agc-form label`). |
+
+**One class per value, defined once.** A value used across the site goes into the site's global CSS client extension (global-css-creation skill) as a class of its own, which pages set with `cssClasses` on containers and built-in fragments, and custom fragments put on their elements. A value used by one fragment goes into that fragment's CSS (create-fragment skill). A page `style` (`fontFamily`, `fontWeight`, `textColor`) changes one element only. A class on a container or fragment reaches the elements inside it, and the rules below win over Clay's defaults (checked on 2026.Q4.3). In every place, colors stay tokens (`var(--brand-color-1)`); font stacks and line heights are plain values.
+
+The global CSS check accepts Clay classes and elements below a class of your own, never on their own:
+
+```css
+:where(#wrapper) .agc-heading {
+	color: var(--brand-color-1);
+	font-family: 'Playfair Display', Georgia, serif;
+	line-height: 1.2;
+}
+
+:where(#wrapper) .agc-prose {
+	line-height: 1.7;
+}
+
+:where(#wrapper) .agc-prose a {
+	color: var(--primary);
+	text-decoration: underline;
+}
+
+:where(#wrapper) .agc-prose a:hover {
+	color: var(--primary-d1);
+}
+
+:where(#wrapper) .agc-form .form-control {
+	border-color: var(--gray-400);
+	border-radius: var(--border-radius);
+}
+
+:where(#wrapper) .agc-form .form-control:focus {
+	border-color: var(--primary);
+}
+```
+
+The site design spec names each class and where it is used (spec-creation skill, `SITE_DESIGN_SPEC_GUIDE.md`, **UI Overrides**).
+
 ## Classic Theme Tokens
 
 Liferay DXP 2026.Q4.1, Classic theme (`classic_WAR_classictheme`).
