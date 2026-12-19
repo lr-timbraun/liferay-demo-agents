@@ -79,7 +79,7 @@ Details: [CONTRIBUTING.md, Engineering rules](CONTRIBUTING.md#engineering-rules)
 ## Live checks
 
 - Set up a clone with `python scripts/dev-setup.py --workspace <name>`: hooks, pinned dev tools, and a test workspace in `test-projects/<name>/` that loads the clone as its plugin ([CONTRIBUTING.md, Development setup](CONTRIBUTING.md#development-setup)). The test workspace becomes an LDM project with `/lda:init`.
-- Claude Code runs an installed copy of the clone that issue branches don't refresh. To test a branch in a workspace, run `python scripts/dev-setup.py --skip-install --sync-plugin`, then reload.
+- Claude Code loads LDA in place from the clone registered as the `directory` marketplace, in every workspace: all LDA sessions on the machine run the branch that clone has checked out. To test an issue branch without switching it, start a CLI session in the test workspace with `claude --plugin-dir <your worktree>`; it loads the worktree for that session only and doesn't affect other sessions ([CONTRIBUTING.md, Development setup](CONTRIBUTING.md#development-setup)).
 - Run LDA scripts from the workspace root (the folder with `meta`): `python <repo>/skills/<skill>/scripts/<script>.py ...`. They read `.env` and `meta` from there.
 - LDM bugs: work around them in LDA and keep an issue with Area "Upstream: LDM" and Status Blocked open until LDM ships the fix. The same goes for Liferay bugs (Area "Upstream: Liferay").
 - Windows with Git Bash: `export MSYS_NO_PATHCONV=1` before passing `/o/...` paths as arguments, or Git Bash rewrites them into file paths.

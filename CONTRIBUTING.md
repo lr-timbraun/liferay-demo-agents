@@ -92,7 +92,19 @@ You need Git, Python 3.10 or newer, and for live checks [Liferay Docker Manager 
    It checks the tools (Python and Git are required; LDM, Docker and Node are reported if missing), enables the Git hooks, installs the pinned dev tools from `requirements-dev.txt` (Ruff, pytest, the Playwright package the audit imports) and creates the git-ignored test workspace `test-projects/<name>/`, whose `.claude/settings.json` registers your clone as a `directory` marketplace and enables `lda@liferay-demo-agents`. Running it again changes nothing. Leave out `--workspace` if you keep your test workspace elsewhere.
 3. Open the test workspace in Claude Code and run `/lda:init` there to create its LDM project. For Gemini CLI, link the clone as described in the README under [Installation](README.md#-installation--linking) ("Link a local clone").
 
-**Trying a branch in Claude Code:** Claude Code installs a copy of the clone and updates it only when the version in `.claude-plugin/plugin.json` changes, which issue branches never do. With the CLI, start it with `claude --plugin-dir <clone>` to load the clone in place. In the VS Code extension, run `python scripts/dev-setup.py --skip-install --sync-plugin` after switching branches or editing: it replaces the installed copy with the clone's current files. Then reload the window. `claude plugin update lda@liferay-demo-agents` brings back the published copy.
+**Which files Claude Code runs:** a plugin from a `directory` marketplace is loaded in place: sessions read the skills and agents straight from the folder registered for the marketplace on your machine, not from the copy in Claude Code's plugin cache. That holds in every workspace, inside the clone or outside it, with or without a project-scope install entry. The version `claude plugin list` shows for an install entry is the cache copy's and means nothing here. After you edit or switch branches in that clone, a new session runs the new files; nothing has to be copied. In turn, every LDA session on your machine, demo sessions included, runs whatever that clone has checked out. `python scripts/dev-setup.py` reports which folder is registered.
+
+**Trying a branch in Claude Code:** check the branch out in a worktree, not in the registered clone, and start Claude Code from the test workspace with the worktree as its plugin:
+
+```bash
+git worktree add ../wt-<issue> <branch>
+cd test-projects/<name>
+claude --plugin-dir ../../../wt-<issue>
+```
+
+`--plugin-dir` overrides the installed `lda` for that one session; other sessions keep loading the registered clone. In VS Code, run it in the integrated terminal: the extension's chat panel has no way to pass it. A test workspace whose settings point the `liferay-demo-agents` marketplace at the worktree doesn't help: Claude Code registers a marketplace once per machine under the name in `.claude-plugin/marketplace.json`, and that registration wins.
+
+Verified on Claude Code 2.1.352 on Windows ([#419](https://github.com/lr-timbraun/liferay-demo-agents/issues/419)): the base directory of a loaded skill, and an agent's description changed only in the worktree.
 
 ## Branches
 
