@@ -522,6 +522,7 @@ class Assembler:
         self.inherits_locales = False
         self.site = None
         self.widget_configs = {}  # widget instance id -> (where, expected widgetConfig)
+        self.empty_messages = {}  # Collection Display element ERC -> (where, expected emptyCollectionConfig)
         self.single_widgets = {}  # name of a widget that is not instanceable -> where it is on this page
         self.global_bindings = {}  # settings.global*ClientExtensions sent with the page
         self.display_type = None  # object definition a DisplayPageTemplate displays
@@ -1371,8 +1372,9 @@ class Assembler:
         if "emptyMessage" in item:
             definition["emptyCollectionConfig"] = {
                 "displayMessage": True,
-                "message_i18n": self.i18n(where, item["emptyMessage"]),
+                "message_i18n": empty_message_keys(self.i18n(where, item["emptyMessage"])),
             }
+            self.empty_messages[erc] = (where, definition["emptyCollectionConfig"])
         if not item.get("item"):
             self.error(where, "a CollectionDisplay needs an 'item' list: the elements repeated for every entry")
             return None, []
@@ -2388,6 +2390,38 @@ def rename_specifications(specifications, base):
 # --------------------------------------------------------------------------------------------------
 
 
+def empty_message_keys(messages):
+    """emptyCollectionConfig.message_i18n keyed by Java locale (en_US), not language tag (en-US): Liferay stores the
+    keys as sent, and the page looks the message up by locale, so with en-US keys it shows its own "No Results Found"
+    (verified on 2026.Q4.3, LayoutStructureRenderer._renderEmptyState)."""
+    return {language.replace("-", "_"): text for language, text in messages.items()}
+
+
+def stored_empty_messages(elements):
+    """Maps the ERCs of Collection Displays in the element tree to the emptyCollectionConfig Liferay stored."""
+    found = {}
+    for element in elements:
+        definition = element.get("pageElementDefinition") or {}
+        if definition.get("type") == "CollectionDisplay":
+            found[element.get("externalReferenceCode")] = definition.get("emptyCollectionConfig")
+        found.update(stored_empty_messages(element.get("pageElements") or []))
+    return found
+
+
+def empty_message_problems(label, elements, empty_messages):
+    """A Collection Display whose stored empty message differs from the one sent shows Liferay's own text."""
+    stored = stored_empty_messages(elements)
+    problems = []
+    for element_erc, (where, config) in (empty_messages or {}).items():
+        kept = stored.get(element_erc) or {}
+        if kept.get("displayMessage") is not True or kept.get("message_i18n") != config["message_i18n"]:
+            problems.append(  # builder-only
+                f"{label}: {where} lost its emptyMessage (sent {json.dumps(config, sort_keys=True)}, "
+                f"Liferay stored {json.dumps(kept, sort_keys=True)})"
+            )
+    return problems
+
+
 def count_elements(elements):
     return sum(1 + count_elements(e.get("pageElements", [])) for e in elements)
 
@@ -2433,7 +2467,17 @@ def theme_problems(where, layout, stored):
     return [] if kept == wanted else [f"{where} has theme settings {kept}, expected {wanted}"]
 
 
-def verify(liferay, path, layout, expected, widget_configs, global_bindings=None, site_id=None, spec_erc=None):
+def verify(
+    liferay,
+    path,
+    layout,
+    expected,
+    widget_configs,
+    global_bindings=None,
+    site_id=None,
+    spec_erc=None,
+    empty_messages=None,
+):
     status, data = liferay.request("GET", f"{path}?nestedFields=pageSpecifications")
     if status != 200:
         return [f"could not read the page back (HTTP {status})"]
@@ -2473,6 +2517,10 @@ def verify(liferay, path, layout, expected, widget_configs, global_bindings=None
                     f"specification '{erc}': widget {where} lost its configuration "
                     f"(sent {json.dumps(config, sort_keys=True)}, Liferay stored {json.dumps(stored[element_erc], sort_keys=True)})"
                 )
+        if experiences:
+            problems += empty_message_problems(
+                f"specification '{erc}'", experiences[0].get("pageElements", []), empty_messages
+            )
         settings = spec.get("settings") or {}
         if layout.get("styleBook") and not (settings.get("styleBookItemExternalReference") or {}).get(
             "externalReferenceCode"
@@ -2775,6 +2823,7 @@ def main():
         assembler.global_bindings,
         assembler.site["id"],
         spec_erc,
+        assembler.empty_messages,
     )
     if problems:
         # A first deploy sometimes reads back a specification still in Draft for a moment (P8): look again once
@@ -2788,6 +2837,7 @@ def main():
             assembler.global_bindings,
             assembler.site["id"],
             spec_erc,
+            assembler.empty_messages,
         )
     if problems:
         print(f"Error: {kind} '{layout['page']}' was sent but does not match the layout:")

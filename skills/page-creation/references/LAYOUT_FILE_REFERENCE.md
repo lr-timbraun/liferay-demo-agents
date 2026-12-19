@@ -182,7 +182,7 @@ Repeats elements for every item of a saved Collection (CMS content or object ent
 | `gutters` | Default `true`. |
 | `maxItems` | Maximum number of entries. Default 20. |
 | `pagination` | `None` (default), `Numeric` or `Simple`; `itemsPerPage` sets the page size. |
-| `emptyMessage` | Text value shown when there are no entries. |
+| `emptyMessage` | Text value shown when there are no entries, in the page's language; without it, Liferay shows "No Results Found". The script checks after the deploy that Liferay kept it. |
 
 Visitors only see entries they have permission to view; for public pages, Guest needs view permission on the entries. CMS content items do not grant it by default (`guestView` in the content file), and their Space must be connected to the site.
 
