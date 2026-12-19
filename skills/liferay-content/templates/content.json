@@ -61,7 +61,8 @@
           "en-US": "Published On",
           "de-DE": "Veröffentlicht am"
         },
-        "type": "date"
+        "type": "date",
+        "searchable": true
       },
       {
         "name": "featured",
