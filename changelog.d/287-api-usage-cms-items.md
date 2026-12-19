@@ -1,0 +1,2 @@
+### Added
+- **CMS items in widgets** (api-usage skill): the API usage guide tells custom elements and fragments how to link to the CMS editor of an item (`/c/cms/edit_content_item?objectEntryId=<id>`), that DELETE moves an item to the Recycle Bin first, and that images shown to guests use `fileURL`, because `link.href` is empty for guests. It also says how to check `/documents/...` links: through the documents API's `contentValue` or a browser session, never with Basic auth.

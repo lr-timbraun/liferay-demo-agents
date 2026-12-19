@@ -19,6 +19,7 @@ Closes #
 agents-src/, profiles/, templates/, scripts/, commands/, hooks/ or index.js. Pure documentation, tests and CI are exempt.
 Run the changed script, or the agent with the changed skill or instructions, in Claude Code in a test workspace
 (CONTRIBUTING.md, "Live verification"). Keep the pull request a draft until this section is filled in.
+If the changed code never calls Liferay, write the Liferay version as "not applicable: <reason>".
 Gemini CLI checks you could not run go into #166. -->
 
 - [ ] Live test in a test workspace
