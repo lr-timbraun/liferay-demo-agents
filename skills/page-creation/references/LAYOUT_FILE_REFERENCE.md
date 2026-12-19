@@ -10,7 +10,7 @@ Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples:
 | --- | --- | --- |
 | `type` | no | `ContentPage` (default), `MasterPage`, `DisplayPageTemplate` or `UtilityPage` (see [Utility pages](#utility-pages)). |
 | `utilityType` | utility pages | `Login`, `CreateAccount`, `ForgotPassword`, `Error`, `ErrorCode404`, `ErrorCode500`, `ErrorCode503`, `CookiePolicy` or `TermsOfUse`. |
-| `site` | yes | External reference code of the site (e.g. `L_GUEST`). |
+| `site` | yes | External reference code of the site (e.g. `ACME_SITE`). |
 | `page` | yes | External reference code of the page: letters, digits, `-`, `_`. Deploying the same code again replaces the page's layout. | <!-- skill-rule page-creation.page-erc-format -->
 | `name` | yes | Page name. Text value (see [Text values](#text-values)). Content and utility pages: at most 255 characters in every language. | <!-- skill-rule page-creation.page-name-rules -->
 | `friendlyUrl` | content pages (optional on utility pages) | URL path starting with `/`. Text value, so it can differ per language. Liferay's rules apply (see [Friendly URL rules](#friendly-url-rules)). | <!-- skill-rule page-creation.friendly-url-slash -->

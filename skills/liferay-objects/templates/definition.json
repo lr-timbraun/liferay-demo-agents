@@ -1,11 +1,11 @@
 {
-  "externalReferenceCode": "ACME_TICKET",
-  "name": "AcmeTicket",
+  "externalReferenceCode": "ACME_CLAIM",
+  "name": "Claim",
   "label": {
-    "en_US": "Acme Ticket"
+    "en_US": "Claim"
   },
   "pluralLabel": {
-    "en_US": "Acme Tickets"
+    "en_US": "Claims"
   },
   "scope": "company",
   "panelCategoryKey": "control_panel.object",

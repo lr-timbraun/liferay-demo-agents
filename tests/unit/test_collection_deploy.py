@@ -48,10 +48,10 @@ def problems(data):
 
 
 def test_the_templates_are_valid():
-    template = json.loads((ROOT / "skills/collection-creation/templates/collection.json").read_text(encoding="utf-8"))
+    template = json.loads((ROOT / "tests/fixtures/collection-creation/collection.json").read_text(encoding="utf-8"))
     assert dc.validate(template) == []
     template = json.loads(
-        (ROOT / "skills/collection-creation/templates/manual-collection.json").read_text(encoding="utf-8")
+        (ROOT / "tests/fixtures/collection-creation/manual-collection.json").read_text(encoding="utf-8")
     )
     assert dc.validate(template) == []
 

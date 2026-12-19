@@ -1,10 +1,10 @@
 {
-  "object": "ACME_TICKET",
+  "object": "ACME_CLAIM",
   "entries": [
     {
-      "erc": "ACME_TICKET_001",
+      "erc": "ACME_CLAIM_001",
       "values": {
-        "title": "Conveyor belt in hall 3 stops at full load"
+        "title": "Water damage after a burst valve in hall 3"
       }
     }
   ]

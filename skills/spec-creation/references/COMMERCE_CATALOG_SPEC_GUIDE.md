@@ -15,16 +15,16 @@ A revision of the spec can add and change items, but products, price lists and d
 *   **Depends on:** the site the channel sells on, the account groups that price lists and discounts target, the accounts and addresses that orders name, and the product and category pages, all by ERC. Account groups, accounts and their addresses are defined in a Users & Accounts spec and the pages in Page specs; this spec only refers to them. All are built before the catalog. <!-- covers catalog-management.channel-site-first --> <!-- covers catalog-management.account-groups-first --> <!-- covers catalog-management.order-accounts-first --> <!-- covers catalog-management.display-page-first -->
 
 ### 1. Catalog
-*   **Name:** as administrators see it, e.g. `Everflow Spare Parts`.
-*   **ERC:** stable External Reference Code (uppercase letters, digits, `_`), e.g. `EVERFLOW_SPARE_PARTS`. Every price list, product and channel in this spec refers to it. Every other ERC in this spec (channel, groups, specifications, options, products, SKUs, price lists, discounts, warehouses) is written the same way; every key (groups, specifications, options and option values) is lowercase letters, digits and `-`. <!-- covers catalog-management.erc-format -->
+*   **Name:** as administrators see it, e.g. `ACME Spare Parts`.
+*   **ERC:** stable External Reference Code (uppercase letters, digits, `_`), e.g. `ACME_PARTS`. Every price list, product and channel in this spec refers to it. Every other ERC in this spec (channel, groups, specifications, options, products, SKUs, price lists, discounts, warehouses) is written the same way; every key (groups, specifications, options and option values) is lowercase letters, digits and `-`. <!-- covers catalog-management.erc-format -->
 *   **Currency:** ISO 4217 code of an active commerce currency, e.g. `USD`, `EUR`. The catalog's base price list uses it. <!-- covers catalog-management.currency-iso -->
 *   **Default Language:** BCP 47 code, e.g. `en-US`, `de-DE`. Localized values in this spec are keyed by these codes. <!-- covers catalog-management.catalog-languages -->
 *   **Languages:** every further language that names and descriptions are translated into, or `None`.
 
 ### 2. Channel
-*   **Name / ERC:** the channel, e.g. `Everflow Partner Portal` / `EVERFLOW_PARTNER_PORTAL`.
+*   **Name / ERC:** the channel, e.g. `ACME Partner Portal` / `ACME_PORTAL`.
 *   **Type:** `site` (the only channel type in a standard installation).
-*   **Site:** the ERC of the site the storefront runs on, e.g. `EVERFLOW_SITE`.
+*   **Site:** the ERC of the site the storefront runs on, e.g. `ACME_SITE`.
 *   **Currency:** ISO 4217 code; usually the catalog currency.
 *   **Product Page:** the ERC of the site's content page with the Product Details widget, where product links open (its Page spec builds it first), or `None` when the demo never opens a product page or uses a default product display page template (a Page spec with Displays `L_COMMERCE_PRODUCT`), which navigation menus with product items need.
 *   **Category Page:** the ERC of the site's content page that lists a category's products (Search Options and Product Search Results), where category links open (its Page spec builds it first), or `None` when the demo never opens a category page. Needs product categories (section 3).
@@ -49,7 +49,7 @@ Options are the choices a buyer makes (size, voltage, material). One block per o
 
 ### 6. Products
 One block per product, in the order the storefront should list them:
-*   **Product ERC / Name:** e.g. `EVF_BV_200` / `BV-200 Stainless Ball Valve`, name per language.
+*   **Product ERC / Name:** e.g. `ACME_PROD_BV200` / `BV-200 Stainless Ball Valve`, name per language.
 *   **Type:** `simple` or `grouped` (a bundle of other products of this spec, listed by ERC and quantity). Every product, grouped ones included, has at least one SKU. <!-- covers catalog-management.product-types --> <!-- covers catalog-management.sku-required --> <!-- covers catalog-management.related-in-file -->
 *   **Short Description / Description:** full text per language. The description may use simple HTML (paragraphs, lists, bold).
 *   **URL:** friendly URL slug per language, e.g. `bv-200-stainless-ball-valve`.
@@ -62,7 +62,7 @@ One block per product, in the order the storefront should list them:
 *   **Shipping and Tax:** shippable (`no` for services, fees and downloads: the checkout then asks for no shipping address), free shipping, and the tax category ERC from section 2.
 *   **Related Products:** ERCs of other products of this spec with the relation type (`related`, `up-sell`, `cross-sell`), or `None`. <!-- covers catalog-management.related-in-file -->
 
-**Generated Products:** when the storefront needs more products than the demo shows one by one, the number of further products and the rules that shape them: the product ERC, SKU code and URL patterns (numbered, e.g. `EVF_GEN_001`, `EVF-GEN-001`), the share per category, the price range per category, the range of each specification's values, the options they use (or none: one SKU each), stock per warehouse, and the image brief, in the style of section 9. Generated products use real product names and part numbers for the prospect's market, never "Product 1" or "lorem ipsum", and keep every Demo Requirement true: a facet value that must return exactly 3 products, or a price an account must see, is never given to or changed by a generated product. `None` when every product is listed. <!-- covers catalog-management.generated-products -->
+**Generated Products:** when the storefront needs more products than the demo shows one by one, the number of further products and the rules that shape them: the product ERC, SKU code and URL patterns (numbered, e.g. `ACME_GEN_001`, `ACME-GEN-001`), the share per category, the price range per category, the range of each specification's values, the options they use (or none: one SKU each), stock per warehouse, and the image brief, in the style of section 9. Generated products use real product names and part numbers for the prospect's market, never "Product 1" or "lorem ipsum", and keep every Demo Requirement true: a facet value that must return exactly 3 products, or a price an account must see, is never given to or changed by a generated product. `None` when every product is listed. <!-- covers catalog-management.generated-products -->
 
 ### 7. Prices
 *   **Base Price List:** Liferay creates it with the catalog. The SKU base prices in section 6 fill it; state whether its prices are net or gross of tax.
@@ -84,4 +84,4 @@ One row per image: product ERC, file name (e.g. `bv-200-front.jpg`), the image b
 Orders the demo shows in order lists, account histories or dashboards, placed on the channel of section 2. One block per order: ERC, the account (ERC) that placed it, billing and shipping address ERCs of that account, the items (SKU and quantity, at least one), status (`completed`, `processing`, `pending`, `on-hold`, `cancelled` or `open` for a cart; there is no `shipped`), payment status (`paid`, `pending`, `authorized`, `failed`, `refunded`), order date, purchase order number, and the buyer who placed it (the email of a user of the Users & Accounts spec who buys for that account; order lists show them as *Submitted By*, otherwise the administrator). <!-- covers catalog-management.order-placed-by --> Prices are not written: the order takes the account's prices, tiers and discounts from sections 7. Items are fixed once the order exists; a revision can change status, payment status and purchase order number. Write `None` when the demo shows no orders. <!-- covers catalog-management.orders-need-channel --> <!-- covers catalog-management.order-items --> <!-- covers catalog-management.order-status -->
 
 ### Demo Requirements
-Concrete outcomes the demo relies on, e.g. "the SKU `BV-200-DN25-SS316` costs 189.00 USD on the base price list and 164.43 USD for accounts in `EVERFLOW_GOLD_PARTNERS`", "filtering by `operating-pressure` = `40 bar` returns exactly 3 products", "the SKU `PMP-60-400V` shows Out of Stock".
+Concrete outcomes the demo relies on, e.g. "the SKU `BV-200-DN25-SS316` costs 189.00 USD on the base price list and 164.43 USD for accounts in `ACME_AG_GOLD_PARTNERS`", "filtering by `operating-pressure` = `40 bar` returns exactly 3 products", "the SKU `PMP-60-400V` shows Out of Stock".

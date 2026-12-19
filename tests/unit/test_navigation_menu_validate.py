@@ -15,9 +15,7 @@ SPEC = importlib.util.spec_from_file_location(
 menus = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(menus)
 
-TEMPLATE = json.loads(
-    (ROOT / "skills/space-site-management/templates/navigation-menu.json").read_text(encoding="utf-8")
-)
+TEMPLATE = json.loads((ROOT / "tests/fixtures/space-site-management/navigation-menu.json").read_text(encoding="utf-8"))
 
 
 def test_the_template_passes():
