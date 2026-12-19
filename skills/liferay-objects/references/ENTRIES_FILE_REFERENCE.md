@@ -1,6 +1,6 @@
 # Entries File Reference
 
-An entries file lists the entries of one object. `scripts/deploy_entries.py` checks it against the object's definition file next to it (`--check`), saves every entry by its ERC and reads every entry back. Write it to `liferay/objects/<object-erc>/entries.json`, with files for attachment fields in the same folder. Deploy the definition file first. Verified on 2026.Q4.3.
+An entries file lists the entries of one object. `scripts/deploy_entries.py` checks it against the object's definition file next to it (`--check`), saves every entry by its ERC and reads every entry back. Write it to `liferay/objects/<object-erc>/entries.json`, with files for attachment fields in the same folder. Deploy the definition file first: before it sends anything, the script also checks every field the entries set against the object stored in Liferay, and stops naming each entry and field the stored object lacks (a definition that was not deployed, or whose change Liferay refused). Verified on 2026.Q4.3.
 
 ```json
 {
