@@ -94,12 +94,12 @@ You need Git, Python 3.10 or newer, and for live checks [Liferay Docker Manager 
 
 **Which files Claude Code runs:** a plugin from a `directory` marketplace is loaded in place: sessions read the skills and agents straight from the folder registered for the marketplace on your machine, not from the copy in Claude Code's plugin cache. That holds in every workspace, inside the clone or outside it, with or without a project-scope install entry. The version `claude plugin list` shows for an install entry is the cache copy's and means nothing here. After you edit or switch branches in that clone, a new session runs the new files; nothing has to be copied. In turn, every LDA session on your machine, demo sessions included, runs whatever that clone has checked out. `python scripts/dev-setup.py` reports which folder is registered.
 
-**Trying a branch in Claude Code:** check the branch out in a worktree, not in the registered clone, and start Claude Code from the test workspace with the worktree as its plugin:
+**Trying a branch in Claude Code:** check the branch out in a worktree, not in the registered clone, and start Claude Code from the test workspace with the worktree as its plugin. Worktrees go into the clone's `worktrees/` folder, one per issue; like `test-projects/`, git ignores it:
 
 ```bash
-git worktree add ../wt-<issue> <branch>
+git worktree add worktrees/<issue> <branch>
 cd test-projects/<name>
-claude --plugin-dir ../../../wt-<issue>
+claude --plugin-dir ../../worktrees/<issue>
 ```
 
 `--plugin-dir` overrides the installed `lda` for that one session; other sessions keep loading the registered clone. In VS Code, run it in the integrated terminal: the extension's chat panel has no way to pass it. A test workspace whose settings point the `liferay-demo-agents` marketplace at the worktree doesn't help: Claude Code registers a marketplace once per machine under the name in `.claude-plugin/marketplace.json`, and that registration wins.
