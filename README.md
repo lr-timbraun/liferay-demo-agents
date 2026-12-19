@@ -178,6 +178,8 @@ Choices and API keys can be set for one workspace or for every workspace on your
 
 LDA creates `lda-settings.properties` once and the global file only when you set a choice for every workspace, and never overwrites either. The Liferay login is always per workspace.
 
+**Only the local Liferay.** LDA's scripts and its API proxy sign in with an administrator account and create, change and delete data. That's why they work only on the workspace's own LDM instance: the host name in LDM's `meta` file, or `localhost`. If `LIFERAY_HOST` in `.env` names any other host, they stop with a message instead of sending anything. To work on another instance on purpose, for example a shared test server, add `LDA_ALLOW_REMOTE_HOST=true` to `.env` yourself. `/lda:settings` shows the setting but never sets it, and the preflight warns while it is on. Certificates are checked for every host; for the local instance, LDA also trusts the local certificate authority LDM creates its certificates with (mkcert).
+
 **Context size (Claude Code).** The orchestrator's context is the largest cost of a demo. Claude Code compacts a session (replaces the conversation with a summary) only when its context gets large: on 1M-token models near 367k tokens by default. LDA lowers that to 250k with the setting `orchestrator.compact_window`, which `/lda:init`, `/lda:activate`, `/lda:resume` and `/lda:settings` write as `autoCompactWindow` into the workspace's `.claude/settings.local.json`. That file is yours: LDA changes only this one key and never your permissions there. Set at least `150000`, or `auto` for Claude Code's own default. A change applies from the next session on:
 
 ```bash
