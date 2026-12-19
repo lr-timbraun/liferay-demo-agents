@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import env, images, ldm, ldm_version, liferay_version, microservices, search_engine, settings, tls
+from lda import env, images, ldm, ldm_version, liferay_version, mcp, microservices, search_engine, settings, tls
 from lda import version as lda_version
 from lda.requirements import OPTIONAL_FLAGS, OSGI_CONFIGS, REQUIRED_APIS, REQUIRED_FLAGS
 from lda.rest import Liferay
@@ -137,6 +137,13 @@ def main():
         for label, status in failed:
             hint = " (a flag that needs a restart?)" if restart else ""
             problems.append(f"API {label} answered HTTP {status}{hint}")
+
+    # The Liferay API proxy forwards the agents' MCP calls to Liferay's MCP server (#492)
+    state, message = mcp.check(liferay.host)
+    if state == "ok":
+        print(f"  ok    {message}")
+    else:
+        problems.append(message)
 
     if not failed or len(failed) < len(REQUIRED_APIS):
         local = env.get_admin_email().split("@")[0]

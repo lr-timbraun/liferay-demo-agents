@@ -41,6 +41,11 @@ OSGI_CONFIGS = {
     "com.liferay.fragment.configuration.FragmentServiceConfiguration.config": {
         "propagateChanges": 'B"true"',  # fragment changes reach the pages that use them
     },
+    # Liferay's MCP server at /o/mcp, which the Liferay API proxy (index.js) forwards to; needs LPD-63311 (#492).
+    # Liferay reads the file at run time: no restart.
+    "com.liferay.mcp.server.rest.internal.configuration.MCPServerConfiguration.config": {
+        "enabled": 'B"true"',
+    },
 }
 
 # APIs the builder scripts call: (label, path that answers 200 when the API is available).
