@@ -29,6 +29,7 @@ LDA has two channels:
 
 *   **Releases** (recommended) come from the `master` branch. They change only when a new version is released (see [CHANGELOG.md](CHANGELOG.md)).
 *   **Development builds** come from the `develop` branch and change with every merged change. Use them only if you want to try unreleased work, and choose them explicitly as shown below.
+*   **Release candidates** are tagged development builds published before a release so that it can be tested, for example `v1.0.0-rc.1`. They are listed as pre-releases on the [Releases](https://github.com/lr-timbraun/liferay-demo-agents/releases) page and show the version `X.Y.Z-dev.<n>`. Install one only if you were asked to test it.
 
 All commands below run in a terminal and are the same on Windows, macOS and Linux.
 
@@ -45,7 +46,14 @@ claude plugin install lda@liferay-demo-agents
 claude plugin marketplace add lr-timbraun/liferay-demo-agents#develop
 claude plugin install lda@liferay-demo-agents
 ```
-To switch channels later, remove the marketplace with `claude plugin marketplace remove liferay-demo-agents` and add it again with or without `#develop`.
+**Install a release candidate instead** (put the tag of the candidate after the `#`):
+```bash
+claude plugin marketplace add lr-timbraun/liferay-demo-agents#v1.0.0-rc.1
+claude plugin install lda@liferay-demo-agents
+```
+A release candidate stays installed until you switch: *Update* below keeps the same tag. To move to the next candidate or back to releases, switch channels.
+
+To switch channels later, remove the marketplace with `claude plugin marketplace remove liferay-demo-agents` and add it again without a suffix (releases), with `#develop` or with the tag of a release candidate, then install `lda@liferay-demo-agents` again.
 
 **Update** (both steps are needed: the first refreshes the marketplace, the second updates the plugin), then restart Claude Code. `/lda:init`, `/lda:resume`, `/lda:activate` and the preflight tell you when a newer LDA is published:
 ```bash
@@ -73,6 +81,11 @@ gemini extensions install https://github.com/lr-timbraun/liferay-demo-agents
 **Install a development build instead:**
 ```bash
 gemini extensions install https://github.com/lr-timbraun/liferay-demo-agents --ref develop
+```
+
+**Install a release candidate instead** (the tag of the candidate after `--ref`). To move to the next candidate or back to releases, uninstall it with `gemini extensions uninstall liferay-demo-agents` and install again:
+```bash
+gemini extensions install https://github.com/lr-timbraun/liferay-demo-agents --ref v1.0.0-rc.1
 ```
 
 **Update:**
