@@ -68,7 +68,7 @@ def test_payment_engine_only_once():
 
 def test_tax_category_must_be_in_the_file():
     data = copy.deepcopy(TEMPLATE)
-    data["products"][0]["taxCategory"] = "EVF_TAX_MISSING"
+    data["products"][0]["taxCategory"] = "ACME_TAX_MISSING"
     assert "[catalog-management.tax-category-in-file]" in problems_for(data)
 
 
@@ -123,7 +123,7 @@ def test_category_discount_is_sent_with_the_category_id():
             f"{taxonomy}/taxonomy-vocabularies/300/taxonomy-categories/by-external-reference-code/{category}": {
                 "id": "4711"
             },
-            f"{deploy_catalog.ACCOUNT_GROUPS}/by-external-reference-code/EVERFLOW_AG_PARTNERS": {},
+            f"{deploy_catalog.ACCOUNT_GROUPS}/by-external-reference-code/ACME_AG_GOLD_PARTNERS": {},
         },
     )
     d.category_ids = {}
@@ -145,7 +145,7 @@ def test_shipping_and_tax_go_to_configuration():
     data = copy.deepcopy(TEMPLATE)
     product = data["products"][1]
     _, d = deployer(data)
-    d.tax_category_ids = {"EVF_TAX_STANDARD": 31}
+    d.tax_category_ids = {"ACME_TAX_STANDARD": 31}
     assert d.product_configuration(product) == {
         "productShippingConfiguration": {"shippable": True, "freeShipping": False, "shippingSeparately": False},
         "productTaxConfiguration": {"id": 31, "taxable": True},
@@ -164,7 +164,7 @@ def test_the_product_put_carries_the_shipping_settings():
     product = next(p for p in data["products"] if not p.get("categories") and not p.get("options"))
     product.update(shippable=False, images=[])
     fake, d = deployer(data)
-    d.tax_category_ids = {"EVF_TAX_STANDARD": 31}
+    d.tax_category_ids = {"ACME_TAX_STANDARD": 31}
     d.deploy_product(product)
     [put] = fake.sent("PUT", f"/products/by-externalReferenceCode/{product['erc']}")
     assert put["productConfiguration"]["productShippingConfiguration"] == {
@@ -176,7 +176,7 @@ def test_the_product_put_carries_the_shipping_settings():
 
 def order_paths(erc):
     path = f"{deploy_catalog.ORDERS}/by-externalReferenceCode/{erc}"
-    return path, f"{deploy_catalog.ACCOUNTS}/by-external-reference-code/EVERFLOW_ACC_HOFMANN"
+    return path, f"{deploy_catalog.ACCOUNTS}/by-external-reference-code/ACME_ACC_ALPINE"
 
 
 def test_existing_order_is_never_posted_again_and_the_put_keeps_its_totals():
@@ -235,7 +235,7 @@ def test_new_order_is_posted_open_with_its_items_and_the_channel_id():
     assert body["orderStatus"] == 2 and body["channelId"] == 11
     assert body["orderItems"][0] == {
         "externalReferenceCode": f"{order['erc']}_1",
-        "skuExternalReferenceCode": "EVF_SKU_BV300_T",
+        "skuExternalReferenceCode": "ACME_SKU_BV300_T",
         "quantity": order["items"][0]["quantity"],
     }
     assert body["orderDate"] == f"{order['orderDate']}T10:00:00Z"
@@ -323,7 +323,7 @@ def test_order_placed_by_its_buyer_is_opened_by_the_buyer_and_completed_by_the_a
     assert fake.sent("PATCH", f"{deploy_catalog.ORDERS}/77") == [{"externalReferenceCode": order["erc"]}]
     assert fake.sent("POST", f"{path}/orderItems")[0] == {
         "externalReferenceCode": f"{order['erc']}_1",
-        "skuExternalReferenceCode": "EVF_SKU_BV300_T",
+        "skuExternalReferenceCode": "ACME_SKU_BV300_T",
         "quantity": order["items"][0]["quantity"],
     }
     [put] = fake.sent("PUT", path)
@@ -339,9 +339,9 @@ def test_every_category_of_the_vocabulary_gets_the_category_page():
     channels = "/o/headless-commerce-admin-channel/v1.0"
     categories = "/o/headless-admin-taxonomy/v1.0/taxonomy-vocabularies/5/taxonomy-categories?flatten=true&pageSize=500"
     stored = {
-        "/o/headless-admin-site/v1.0/sites/EVERFLOW_SITE/site-pages/everflow-category": {"uuid": "PAGE"},
+        "/o/headless-admin-site/v1.0/sites/ACME_SITE/site-pages/acme-category": {"uuid": "PAGE"},
         categories: {"items": [{"id": "11"}, {"id": "12"}, {"id": "13"}]},
-        f"{channels}/channels/by-externalReferenceCode/EVERFLOW_PORTAL/category-display-pages?pageSize=500": {
+        f"{channels}/channels/by-externalReferenceCode/ACME_PORTAL/category-display-pages?pageSize=500": {
             "items": [
                 {"id": 91, "categoryId": 12, "pageUuid": "OTHER"},
                 {"id": 92, "categoryId": 13, "pageUuid": "PAGE"},

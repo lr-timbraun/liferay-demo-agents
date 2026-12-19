@@ -97,7 +97,7 @@ Product categories in the Global site, built before the catalog; products below 
 
 ### Generated Products
 *   **Count:** [number, or `None`]
-*   **ERC, SKU and URL Patterns:** [EVF_GEN_001, EVF-GEN-001, evf-gen-001]
+*   **ERC, SKU and URL Patterns:** [ACME_GEN_001, ACME-GEN-001, acme-gen-001]
 *   **Categories and Prices:** [CATEGORY_ERC: share, price range]
 *   **Specifications and Options:** [spec-key: value range; options used, or one SKU each]
 *   **Stock:** [per warehouse: quantity range]
@@ -162,7 +162,7 @@ Product images are always square (1:1).
 | [SKU-CODE] | [30] |
 
 ## Demo Requirements
-*   [Concrete, verifiable outcome the demo depends on, e.g. "SKU BV-200-DN25-SS316 costs 164.43 USD for accounts in EVERFLOW_GOLD_PARTNERS", or `None`]
+*   [Concrete, verifiable outcome the demo depends on, e.g. "SKU BV-200-DN25-SS316 costs 164.43 USD for accounts in ACME_AG_GOLD_PARTNERS", or `None`]
 
 ---
 
