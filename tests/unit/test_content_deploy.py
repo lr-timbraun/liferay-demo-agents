@@ -122,6 +122,7 @@ def test_structure_that_takes_url_titles_needs_no_change():
     definition = {
         "enableFriendlyURLCustomization": True,
         "enableObjectEntryDraft": True,
+        "enableObjectEntryVersioning": True,
         "objectDefinitionSettings": settings(visible="true", domain="space", acceptAllGroups="true"),
     }
     assert deploy_content.definition_changes(definition) == {}
@@ -162,6 +163,23 @@ def test_structure_missing_from_the_new_menu_gets_drafts():
         }
     )
     assert changes["enableObjectEntryDraft"] is True
+
+
+def test_structure_without_versions_gets_versioning():
+    # #296: the CMS structure builder turns versioning on, so editors see an item's version history.
+    definition = {
+        "enableFriendlyURLCustomization": True,
+        "enableObjectEntryDraft": True,
+        "enableObjectEntryVersioning": False,
+        "objectDefinitionSettings": settings(visible="true", domain="space", acceptAllGroups="true"),
+    }
+    changes = deploy_content.definition_changes(definition)
+    assert changes["enableObjectEntryVersioning"] is True
+    assert {s["name"]: s["value"] for s in changes["objectDefinitionSettings"]} == {
+        "visible": "true",
+        "domain": "space",
+        "acceptAllGroups": "true",
+    }
 
 
 # ---- file types ----------------------------------------------------------------------------------------------------

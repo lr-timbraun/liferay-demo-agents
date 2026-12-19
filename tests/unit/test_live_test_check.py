@@ -83,7 +83,37 @@ def test_each_field_is_required(field):
 
 def test_version_needs_a_number():
     found = ltc.problems(in_template(filled(version="latest")), IMPL)
-    assert found == ['"Liferay version" names no version number: "latest".']
+    assert len(found) == 1
+    assert found[0].startswith('"Liferay version" names no version number: "latest".')
+    assert "not applicable: <reason>" in found[0]
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        "not applicable: dev-setup.py never calls Liferay",
+        "Not applicable : only Claude Code plugin loading was tested",
+    ],
+)
+def test_version_not_applicable_with_a_reason_passes(version):
+    assert ltc.problems(in_template(filled(version=version)), IMPL) == []
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        "not applicable",
+        "not applicable:",
+        "not applicable: -",
+        "not applicable (no Liferay)",
+        "not applicable (Claude Code 2.1.352)",  # a digit in the reason is no version
+        "n/a",
+        "none",
+    ],
+)
+def test_version_not_applicable_needs_the_form_and_a_reason(version):
+    found = ltc.problems(in_template(filled(version=version)), IMPL)
+    assert len(found) == 1 and "not applicable: <reason>" in found[0]
 
 
 def test_html_comments_do_not_count():
