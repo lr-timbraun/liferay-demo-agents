@@ -220,6 +220,15 @@ CI runs them on Linux, macOS and Windows (the `unit-tests` jobs, #421), because 
 
 A bug fix in a script comes with a unit test that fails without the fix, wherever the bug can be reproduced without Liferay.
 
+To see what the unit tests reach (line and branch coverage of `lib/lda`, `skills`, `scripts` and `hooks`; settings in `pyproject.toml`):
+
+```bash
+python -m coverage run -m pytest tests/unit
+python -m coverage report
+```
+
+The Linux `unit-tests` job writes the same report into its job summary. There is no minimum: most of a deploy script calls Liferay and is covered by live tests, not unit tests. What a unit test should reach is the code that runs without Liferay: `lib/lda`, the `validate()` and check functions that refuse a bad file before anything is sent, and the generators. When you add such code, look at its lines in the report (`python -m coverage report -m --include=<file>`).
+
 ### Live verification
 
 Most of LDA talks to Liferay, and Liferay's APIs change between releases. **No pull request that changes the implementation is merged without a live test.** Implementation means `skills/` (scripts, `SKILL.md`, the references agents follow, templates), `lib/lda/`, `agents-src/`, `profiles/`, `templates/`, `scripts/`, `commands/`, `hooks/` and `index.js`. Pure documentation (README, CONTRIBUTING, CHANGELOG, `changelog.d/`), tests and CI are exempt.

@@ -83,5 +83,11 @@ jobs:
       - name: Install Chromium for Playwright
         run: python -m playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
 
+      # Under coverage (settings in pyproject.toml); a failing test still fails the job
       - name: Run unit tests
-        run: python -m pytest tests/unit -q -rs
+        run: python -m coverage run -m pytest tests/unit -q -rs
+
+      # Report only, no minimum (CONTRIBUTING.md, Lint and unit tests); one OS is enough to read it
+      - name: Coverage report
+        if: runner.os == 'Linux'
+        run: python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"

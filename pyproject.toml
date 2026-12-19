@@ -14,3 +14,13 @@ ignore = ["E501"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["lda"]
+
+# Unit test coverage: python -m coverage run -m pytest tests/unit, then python -m coverage report.
+# Report only, no minimum: the deploy scripts' REST calls are reached by live tests, not unit tests.
+[tool.coverage.run]
+branch = true
+source = ["lib/lda", "skills", "scripts", "hooks"]
+
+[tool.coverage.report]
+skip_covered = true
+sort = "cover"
