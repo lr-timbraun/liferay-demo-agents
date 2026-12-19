@@ -183,7 +183,14 @@ Refs #<issue>
 
 ## Quality gates
 
-A change is ready for review when it passes all of these.
+A change is ready for review when it passes all of these. One command runs every check below except the live test, each as its own step, and ends with `CHECKS PASSED` or `CHECKS FAILED: <step>, ...` (exit code 1):
+
+```bash
+python scripts/check.py          # audit (strict), Ruff lint and format check, unit tests, changelog check
+python scripts/check.py --fast   # the same without the unit tests
+```
+
+The pre-push hook runs it and refuses a push when a check fails. Read each check's own result; never pipe a check's output through another command (`... | tail -1 && ...`): the pipe reports the last command's exit code, so a failure goes unnoticed.
 
 ### Structural audit
 

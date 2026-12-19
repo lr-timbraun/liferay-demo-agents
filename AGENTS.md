@@ -43,11 +43,11 @@ Issues must make sense to someone who has only the issue and the repository: Pro
 ## Before you open a pull request
 
 ```bash
-python tests/dry_run_audit.py --strict
-ruff check --fix .
-ruff format .
-python -m pytest tests/unit
+ruff check --fix . && ruff format .   # fix what Ruff can
+python scripts/check.py               # audit (strict), lint, format, unit tests, changelog: one verdict
 ```
+
+- `scripts/check.py` must end with `CHECKS PASSED`. The pre-push hook runs it too and refuses the push otherwise. Never pipe a check's output through another command (`| tail`, `| grep`): the pipe hides its exit code ([CONTRIBUTING.md, Quality gates](CONTRIBUTING.md#quality-gates)).
 
 - For anything users notice, add a file `changelog.d/<issue>-<slug>.md` with a Keep a Changelog section and its line ([changelog.d/README.md](changelog.d/README.md)); don't edit `CHANGELOG.md`. Never change the version in the manifests.
 - Update the skill's `SKILL.md` and `references/`, and the README, in the same pull request as the behavior.
