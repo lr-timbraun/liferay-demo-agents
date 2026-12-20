@@ -1,0 +1,2 @@
+### Fixed
+- **Data set list and card slots** (`data-set-creation`, `spec-creation`): Liferay shows a list or card slot's field as it is, with no renderer: dates as ISO strings such as `2027-01-15T00:00:00.000Z`, booleans as nothing, and a picklist field breaks the whole data set. `deploy_data_set.py` now refuses such a slot before it sends anything, naming the fix (`<picklist>.name`, a text field with the formatted value, or a table column), and the file reference and the spec guide say which fields fit the slots.
