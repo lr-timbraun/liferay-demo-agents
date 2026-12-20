@@ -142,11 +142,26 @@ def test_exit_2_without_restart_fails():
     assert results[0]["status"] == suite.FAIL
 
 
-def test_only_runs_the_selected_steps():
+def test_only_runs_the_selected_steps_and_counts_the_others_as_done():
     results, calls = run([step("a"), step("b"), step("c", after=["b"])], only={"a", "c"})
-    assert [r["status"] for r in results] == [suite.PASS, suite.SKIPPED, suite.SKIPPED]
+    assert [r["status"] for r in results] == [suite.PASS, suite.SKIPPED, suite.PASS]
     assert results[1]["detail"] == "not selected"
-    assert {call[0] for call in calls} == {"a"}
+    assert {call[0] for call in calls} == {"a", "c"}
+
+
+def test_a_selected_dependency_that_fails_still_skips():
+    results, _ = run([step("a"), step("b", after=["a"])], only={"a", "b"}, codes={("a", False): 1})
+    assert [r["status"] for r in results] == [suite.FAIL, suite.SKIPPED]
+
+
+def test_expect_with_a_list_needs_every_text():
+    expect = {"fails_with": ["Not ready: 1 problem(s)", "LDA #158"]}
+    only_routes = "Not ready: 1 problem(s):\n  - routes (LDM bug, LDA #158)"
+    two_problems = "Not ready: 2 problem(s):\n  - routes (LDM bug, LDA #158)\n  - search"
+    results, _ = run([step("s", expect=expect)], codes={("s", False): 1, ("s", "output"): only_routes})
+    assert results[0]["status"] == suite.PASS
+    results, _ = run([step("s", expect=expect)], codes={("s", False): 1, ("s", "output"): two_problems})
+    assert results[0]["status"] == suite.FAIL
 
 
 def test_a_skill_takes_the_worst_status_of_its_steps():

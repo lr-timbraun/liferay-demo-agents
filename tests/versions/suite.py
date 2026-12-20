@@ -12,8 +12,9 @@ The manifest (suite.json) has three keys:
            args         its arguments
            after        ids of the steps it needs: when one of them did not pass, the step is skipped
            check        run the script with --check first (default true; false for --new, check_page and the like)
-           expect       {"fails_with": "<text>"}: a failure whose output contains the text counts as a pass (a step
-                        that stops where the deploy order says it does)
+           expect       {"fails_with": "<text>" or ["<text>", ...]}: a failure whose output contains the text (every
+                        text of the list) counts as a pass: a step that stops where the deploy order says it does, or
+                        whose only problem is a known bug with an issue of its own
            restart      exit code 2 asks for an LDM restart (a microservice's first deploy): the suite runs
                         `ldm stop` and `ldm run` and runs the step again
            timeout      seconds (default 600)
@@ -102,8 +103,8 @@ def run_steps(steps, version, execute, restart=None, only=None, log=print):
 
     execute(step, args) runs the step's script with these arguments and returns (exit code, output); restart() runs
     `ldm stop` and `ldm run` and returns (ok, output). Both are given by the caller, so that this logic runs without
-    Liferay. With `only` (a set of ids) the other steps are skipped, and so is a listed step whose dependency was
-    left out: they are reported as skipped with that reason.
+    Liferay. With `only` (a set of ids) the other steps are reported as skipped ("not selected") and count as done
+    for the selected steps that depend on them: that reruns steps in a workspace where the others already ran.
     """
     results = []
     status_of = {}
@@ -111,7 +112,12 @@ def run_steps(steps, version, execute, restart=None, only=None, log=print):
     for step in steps:
         result = {"id": step["id"], "skill": step["skill"], "status": PASS, "detail": step.get("note", "")}
         reason = step.get("unavailable", {}).get(key)
-        missing = [dependency for dependency in step.get("after", []) if status_of.get(dependency) != PASS]
+        # With `only`, a step that was not selected counts as done: --steps reruns steps in a kept workspace
+        missing = [
+            dependency
+            for dependency in step.get("after", [])
+            if status_of.get(dependency) != PASS and not (only is not None and dependency not in only)
+        ]
         if reason:
             result.update(status=UNAVAILABLE, detail=reason)
         elif only is not None and step["id"] not in only:
@@ -147,8 +153,9 @@ def _run_one(step, execute, restart):
             "detail": step.get("note", "") + (f" (after {restarts} LDM restart)" if restarts else ""),
         }
     expected = step.get("expect", {}).get("fails_with")
-    if expected and expected in str(output):
-        return {"status": PASS, "detail": f"stopped as expected: {expected}"}
+    expected = [expected] if isinstance(expected, str) else expected or []
+    if expected and all(text in str(output) for text in expected):
+        return {"status": PASS, "detail": f"stopped as expected: {expected[-1]}"}
     return {"status": FAIL, "detail": f"exit {code}:\n{tail(output)}"}
 
 
