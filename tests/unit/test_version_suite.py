@@ -174,6 +174,18 @@ def test_a_skill_takes_the_worst_status_of_its_steps():
     assert suite.skill_status(results) == {"x": suite.UNAVAILABLE, "y": suite.FAIL}
 
 
+def test_a_skill_with_skipped_steps_shows_the_steps_that_ran():
+    results = [
+        {"id": "take", "skill": "workspace-snapshots", "status": suite.PASS},
+        {"id": "restore", "skill": "workspace-snapshots", "status": suite.PASS},
+        {"id": "page", "skill": "workspace-snapshots", "status": suite.SKIPPED},
+        {"id": "menu", "skill": "space-site-management", "status": suite.SKIPPED},
+    ]
+    assert suite.skill_status(results) == {"workspace-snapshots": suite.PASS, "space-site-management": suite.SKIPPED}
+    assert suite.skill_cell(results, "workspace-snapshots", "2026-12-20") == "Pass (2 of 3 steps, 2026-12-20)"
+    assert suite.skill_cell(results, "space-site-management", "2026-12-20") == "Skipped (2026-12-20)"
+
+
 RESULTS = [
     {"id": "site", "skill": "space-site-management", "status": suite.PASS, "detail": ""},
     {"id": "object", "skill": "liferay-objects", "status": suite.FAIL, "detail": "exit 1:\nHTTP 400 | bad"},
@@ -204,6 +216,7 @@ def test_compatibility_gets_the_versions_cells_only():
     assert row.split("|")[4].strip() == "2026-12-20, LDM 2.28.0: 1 pass, 1 fail"
     untouched = next(line for line in lines if line.startswith("| `workspace-snapshots`"))
     assert untouched == next(line for line in text.splitlines() if line.startswith("| `workspace-snapshots`"))
+    assert "|  |" not in updated  # empty cells keep the table's "| |"
     # still what the audit accepts
     skills = {p.parent.parent.name for p in (ROOT / "skills").glob("*/scripts/*.py")} - liferay_version.LOCAL_SKILLS
     assert liferay_version.results_problems(updated, skills) == []

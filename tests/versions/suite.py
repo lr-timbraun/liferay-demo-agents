@@ -163,13 +163,31 @@ def _run_one(step, execute, restart, run_id="run"):
 
 
 def skill_status(results):
-    """{skill: status} for the skills of these results, each the worst status of its steps."""
+    """{skill: status} for the skills of these results: the worst status of the steps that ran (pass, fail or not
+    available). A step skipped because another skill's step failed says nothing about this skill, so a skill is
+    skipped only when none of its steps ran."""
     worst = {}
     for result in results:
+        status = result["status"]
         current = worst.get(result["skill"])
-        if current is None or SEVERITY.index(result["status"]) < SEVERITY.index(current):
-            worst[result["skill"]] = result["status"]
+        if (
+            current is None
+            or current == SKIPPED
+            or (status != SKIPPED and SEVERITY.index(status) < SEVERITY.index(current))
+        ):
+            worst[result["skill"]] = status
     return worst
+
+
+def skill_cell(results, skill, date):
+    """The text of a skill's cell in COMPATIBILITY.md: its status and the date, and how many of its steps ran when
+    some were skipped, e.g. "Pass (3 of 4 steps, 2026-12-20)"."""
+    mine = [r for r in results if r["skill"] == skill]
+    ran = [r for r in mine if r["status"] != SKIPPED]
+    status = skill_status(mine)[skill]
+    if ran and len(ran) < len(mine):
+        return f"{LABELS[status]} ({len(ran)} of {len(mine)} steps, {date})"
+    return f"{LABELS[status]} ({date})"
 
 
 def counts(results):
@@ -230,7 +248,7 @@ def _split(line):
 
 
 def _join(cells):
-    return "| " + " | ".join(cells) + " |"
+    return "|" + "|".join(f" {cell} " if cell else " " for cell in cells) + "|"
 
 
 def _section(text, title):
@@ -259,7 +277,7 @@ def update_compatibility(text, version, date, ldm_version, results):
             continue
         skill = cells[0].strip("`")
         if skill in statuses and len(cells) > column:
-            cells[column] = f"{LABELS[statuses[skill]]} ({date})"
+            cells[column] = skill_cell(results, skill, date)
             body[index] = _join(cells) + ("\n" if line.endswith("\n") else "")
     text = text[:start] + "".join(body) + text[end:]
 
