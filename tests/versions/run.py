@@ -5,7 +5,8 @@ its skill's script, check the key pages in a browser, take and restore a snapsho
   python tests/versions/run.py --version 2026.Q4.3           One supported version.
   python tests/versions/run.py --version all                 Every supported version, one after another.
   python tests/versions/run.py --version 2026.Q4.3 --keep    Leave the workspace running afterwards.
-  python tests/versions/run.py --version 2026.Q4.3 --reuse   Use the kept workspace: no init, no teardown.
+  python tests/versions/run.py --version 2026.Q4.3 --reuse   Use the kept workspace: no init (but the agent admin
+                                                              and the preflight), no teardown.
   python tests/versions/run.py --version 2026.Q4.3 --steps site,object   Only these steps (no COMPATIBILITY.md update).
   python tests/versions/run.py --version 2026.Q4.3 --ldm <path to an ldm binary>   Test another LDM release.
   python tests/versions/run.py --list                        The steps of suite.json, in order.
@@ -28,12 +29,14 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import suite
 
 sys.path.insert(0, str(suite.REPO / "lib"))
-from lda import ldm, liferay_version  # noqa: E402
+from lda import ldm, liferay_version, tls  # noqa: E402
 
 LOGS = suite.REPO / "test-projects" / "version-suite-logs"
 
@@ -41,8 +44,9 @@ LOGS = suite.REPO / "test-projects" / "version-suite-logs"
 class Runner:
     """Runs commands in the workspace and writes their full output to the run's log."""
 
-    def __init__(self, workspace, env, log_path):
+    def __init__(self, workspace, env, log_path, host):
         self.workspace = Path(workspace)
+        self.host = host
         self.env = env
         self.log_path = Path(log_path)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -81,7 +85,39 @@ class Runner:
         if code != 0:
             return False, output
         code, more = self.command(ldm.command("run"), timeout=1800)
-        return code == 0, output + more
+        if code != 0:
+            return False, output + more
+        code, wait = self.wait_reachable()
+        return code == 0, output + more + wait
+
+    def wait_reachable(self, timeout=1800):
+        """(0, message) once Liferay's API answers through LDM's proxy, else (1, message). `ldm run` reports Liferay
+        ready before the container's health check passes, and the proxy routes to it only after that; on a fresh
+        instance the first request also runs the built-in site initializers, which takes minutes (#78)."""
+        url = f"https://{self.host}/o/headless-admin-user/v1.0/openapi.json"
+        started = time.monotonic()
+        status = http_status(url, self.host)
+        while status != 200 and time.monotonic() - started < timeout:
+            time.sleep(10)
+            status = http_status(url, self.host)
+        waited = time.monotonic() - started
+        message = f"{url}: HTTP {status} after {waited:.0f} s"
+        with self.log_path.open("a", encoding="utf-8") as log:
+            log.write(f"\n$ wait until Liferay answers  ({message})\n")
+        return (0 if status == 200 else 1), message
+
+
+def http_status(url, host):
+    """The HTTP status of a GET without credentials, or None when nothing answers. The suite's host is the local
+    LDM host, whose certificate mkcert's CA signs (lda.tls), whatever folder the runner runs in."""
+    request = urllib.request.Request(url, headers={"User-Agent": "lda-version-suite"})
+    try:
+        with urllib.request.urlopen(request, timeout=60, context=tls.context_for(url, hosts={host})) as response:
+            return response.status
+    except urllib.error.HTTPError as error:
+        return error.code
+    except (urllib.error.URLError, OSError):
+        return None
 
 
 def tool_env(ldm_binary):
@@ -174,13 +210,16 @@ def setup(runner, version, manifest, args):
                 300,
             ),
             ("ldm-run", ldm.command("run"), 1800),
-            ("agent-admin", [python, suite.REPO / "scripts" / "provision-agent-admin.py"], 600),
         ]
-    steps.append(("preflight", [python, suite.REPO / "scripts" / "preflight.py"], 600))
+    steps += [
+        ("wait-reachable", runner.wait_reachable, None),
+        ("agent-admin", [python, suite.REPO / "scripts" / "provision-agent-admin.py"], 600),
+        ("preflight", [python, suite.REPO / "scripts" / "preflight.py"], 600),
+    ]
     results = []
     for name, argv, timeout in steps:
         print(f"--- {name}")
-        code, output = runner.command(argv, timeout=timeout)
+        code, output = argv() if callable(argv) else runner.command(argv, timeout=timeout)
         status = suite.PASS if code == 0 else suite.FAIL
         results.append(
             {
@@ -218,7 +257,7 @@ def run_version(version, manifest, args, env):
     log_path = LOGS / f"{version.tag}.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log_path.write_text(f"Version test suite, {version.label}, {date}\n", encoding="utf-8")
-    runner = Runner(workspace, env, log_path)
+    runner = Runner(workspace, env, log_path, manifest["host"])
     ldm_release = ldm_version(runner)
     print(f"=== {version.label} with LDM {ldm_release or 'unknown'} in {workspace} (log: {log_path})")
 
@@ -281,6 +320,7 @@ def main(argv=None):
     )
     parser.add_argument("--list", action="store_true", help="list the steps and exit")
     args = parser.parse_args(argv)
+    sys.stdout.reconfigure(line_buffering=True)  # progress shows while a run's output goes to a file
 
     manifest = suite.load_manifest()
     supported = liferay_version.supported()
