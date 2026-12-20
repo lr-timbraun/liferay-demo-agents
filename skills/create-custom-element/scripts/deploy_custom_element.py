@@ -91,7 +91,11 @@ def main():
     if problems:
         fail(f"{name} has problems:", problems)
     print(f"ok    {name}: client-extension.yaml and src/ pass the checks ({', '.join(entries)})")
-    for warning in ce.direct_call_warnings(workspace, project) + ce.upload_warnings(project):
+    for warning in (
+        ce.direct_call_warnings(workspace, project)
+        + ce.upload_warnings(project)
+        + ce.cms_scope_warnings(workspace, project)
+    ):
         print(f"warn  {warning}")
     if args.dry_run:
         built = project / "dist" / f"{name}.zip"

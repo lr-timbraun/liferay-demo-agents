@@ -9,6 +9,8 @@ offers, never by its release name, so a later release with the current API uses 
 """
 
 import json
+import re
+from pathlib import Path
 
 from lda.languages import language_id
 
@@ -59,3 +61,72 @@ def depot_update_params(space_id, body):
 def to_locale_map(texts):
     """{"en-US": "..."} as JSON-WS wants it: {"en_US": "..."}."""
     return {language_id(key): value for key, value in (texts or {}).items() if value not in (None, "")}
+
+
+# ---- Lists of CMS content: per Space, never per site (#503) ------------------------------------------------------
+
+CMS_LIST_RULE = "[api-usage.cms-lists-per-space]"
+GUIDE = 'api-usage API_USAGE_GUIDE.md, "CMS Items in Widgets"'
+# /c/<plural>/scopes/<scope>, with or without /o in front; the scope runs up to the next / ? quote or backtick
+_SCOPED_CALL = re.compile(r"/c/([a-z0-9]+)/scopes/([^/?'\"`\s]+)")
+# Scopes that are the page's site: its group id in JavaScript or FreeMarker
+_SITE_SCOPE = re.compile(r"scopeGroupId|ScopeGroupId|siteGroupId|SiteGroupId", re.IGNORECASE)
+
+
+def rest_name(erc):
+    """The REST collection name Liferay gives a structure LDA creates: ACME_NEWS_ARTICLE -> acmenewsarticles
+    (/o/c/acmenewsarticles). deploy_content names a structure AcmeNewsArticle; Liferay lower-cases it and makes it
+    plural (news -> newses, category -> categories)."""
+    name = "".join(part.capitalize() for part in erc.split("_")).lower()
+    if name.endswith("s"):
+        return name + "es"
+    if name.endswith("y"):
+        return name[:-1] + "ies"
+    return name + "s"
+
+
+def workspace_cms_names(root="."):
+    """The REST collection names of the workspace's CMS structures (liferay/content/*/content.json)."""
+    names = set()
+    for path in sorted(Path(root, "liferay", "content").glob("*/content.json")):
+        try:
+            erc = json.loads(path.read_text(encoding="utf-8"))["structure"]["erc"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if isinstance(erc, str) and erc:
+            names.add(rest_name(erc))
+    return names
+
+
+def workspace_site_ercs(root="."):
+    """The ERCs of the workspace's sites (liferay/sites/**/*.json)."""
+    ercs = set()
+    folder = Path(root, "liferay", "sites")
+    for path in sorted(folder.rglob("*.json")) if folder.is_dir() else []:
+        try:
+            site = json.loads(path.read_text(encoding="utf-8")).get("site")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(site, dict) and isinstance(site.get("erc"), str):
+            ercs.add(site["erc"])
+    return ercs
+
+
+def site_scope_warnings(sources, cms_names, site_ercs):
+    """Warnings for calls that list a CMS structure's items with a site as scope. sources: {path: text}. Only what
+    is certain is reported: a call to one of the workspace's CMS structures whose scope is a site ERC of the
+    workspace or the page's site group id. A Space ERC in a variable passes unchecked."""
+    warnings = []
+    for path, text in sources.items():
+        for match in _SCOPED_CALL.finditer(text):
+            plural, scope = match.groups()
+            if plural not in cms_names:
+                continue
+            if scope in site_ercs or _SITE_SCOPE.search(scope):
+                line = text.count("\n", 0, match.start()) + 1
+                warnings.append(
+                    f"{path}:{line}: {CMS_LIST_RULE} lists the CMS structure '/c/{plural}' with a site as scope "
+                    f"('{scope}'): guests and most personas then get an empty list while an admin sees every item. "
+                    f"List per Space: /o/c/{plural}/scopes/<Space ERC>/approved, one call per Space ({GUIDE})"
+                )
+    return warnings

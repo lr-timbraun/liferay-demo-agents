@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 from lda import client_extensions as cx
-from lda import identifiers
+from lda import cms, identifiers
 
 # Every property a customElement entry accepts (CustomElementCET, the workspace plugin's schema)
 KNOWN_KEYS = {
@@ -157,6 +157,16 @@ def upload_warnings(project):
     project = Path(project)
     return identifiers.upload_warnings(
         {path.relative_to(project).as_posix(): text for path, text in _sources(project).items()}
+    )
+
+
+def cms_scope_warnings(workspace, project):
+    """Warnings for src/ code that lists a CMS structure's items with a site as scope (#503)."""
+    project = Path(project)
+    return cms.site_scope_warnings(
+        {path.relative_to(project).as_posix(): text for path, text in _sources(project).items()},
+        cms.workspace_cms_names(workspace),
+        cms.workspace_site_ercs(workspace),
     )
 
 

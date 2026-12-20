@@ -38,7 +38,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import design_libraries, identifiers, locks
+from lda import cms, design_libraries, identifiers, locks
 from lda.rest import Liferay, error_text, quote
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "fragment"
@@ -706,6 +706,16 @@ def main():
         sys.exit(1)
     keys = ", ".join(f["key"] for f in fragments)
     upload_warnings = identifiers.upload_warnings({f"{f['key']}/index.js": f["js"] for f in fragments if f.get("js")})
+    upload_warnings += cms.site_scope_warnings(
+        {
+            f"{f['key']}/{name}": f[field]
+            for f in fragments
+            for field, name in (("html", "index.html"), ("js", "index.js"))
+            if f.get(field)
+        },
+        cms.workspace_cms_names(),
+        cms.workspace_site_ercs(),
+    )
     for warning in upload_warnings:
         print(f"Warning: {warning}")
     if args.check:

@@ -58,3 +58,46 @@ def test_depot_update_carries_names_and_all_language_keys():
         "languageId": "en_US",
         "locales": "en_US,de_DE",
     }
+
+
+# ---- #503: CMS lists per Space ---------------------------------------------------------------------------------
+
+
+def test_rest_name_follows_liferays_plural():
+    assert cms.rest_name("ACME_NEWS_ARTICLE") == "acmenewsarticles"
+    assert cms.rest_name("DS507_NEWS") == "ds507newses"
+    assert cms.rest_name("ACME_CATEGORY") == "acmecategories"
+
+
+def workspace(tmp_path):
+    (tmp_path / "liferay" / "content" / "ACME_NEWS").mkdir(parents=True)
+    (tmp_path / "liferay" / "content" / "ACME_NEWS" / "content.json").write_text(
+        json.dumps({"space": "ACME_NEWSROOM", "structure": {"erc": "ACME_NEWS"}}), encoding="utf-8"
+    )
+    (tmp_path / "liferay" / "sites").mkdir(parents=True)
+    (tmp_path / "liferay" / "sites" / "acme.json").write_text(
+        json.dumps({"site": {"erc": "ACME_SITE"}}), encoding="utf-8"
+    )
+    return cms.workspace_cms_names(tmp_path), cms.workspace_site_ercs(tmp_path)
+
+
+def test_cms_list_with_a_site_scope_warns(tmp_path):
+    names, sites = workspace(tmp_path)
+    sources = {
+        "src/a.js": "fetch(`/o/c/acmenewses/scopes/ACME_SITE/approved`)",
+        "src/b.js": "fetch(`/o/c/acmenewses/scopes/${Liferay.ThemeDisplay.getScopeGroupId()}/approved`)",
+        "hero/index.html": '[#assign news = restClient.get("/c/acmenewses/scopes/${scopeGroupId}/approved")]',
+    }
+    warnings = cms.site_scope_warnings(sources, names, sites)
+    assert len(warnings) == 3
+    assert all("[api-usage.cms-lists-per-space]" in w for w in warnings)
+
+
+def test_cms_list_per_space_and_site_objects_pass(tmp_path):
+    names, sites = workspace(tmp_path)
+    sources = {
+        "src/a.js": "fetch(`/o/c/acmenewses/scopes/ACME_NEWSROOM/approved`)\nfetch(`/o/c/acmenewses/scopes/${spaceErc}/approved`)",
+        # a site-scoped object is listed per site
+        "src/b.js": "fetch(`/o/c/acmeorders/scopes/${Liferay.ThemeDisplay.getScopeGroupId()}`)",
+    }
+    assert cms.site_scope_warnings(sources, names, sites) == []
