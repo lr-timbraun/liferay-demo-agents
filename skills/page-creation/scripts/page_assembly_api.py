@@ -379,10 +379,27 @@ class Liferay:
         return self.cached("fragments", load)
 
     def style_books(self, site_erc):
-        """Maps style book keys to (ERC, library ERC) for the design libraries connected to a site."""
+        """Maps style book keys to (ERC, scope ERC) for the design libraries connected to a site. On a Liferay without
+        design libraries (the 2026.Q1 LTS) the Style Books are in the site itself (#511): the Global site doesn't work
+        for them, and the Style Book REST endpoints are unimplemented there, so they are read over JSON-WS."""
 
         def load():
             found = {}
+            if not design_libraries.available(lambda path: self.request("GET", path)):
+                site = self.site(site_erc)
+                for book in (
+                    self.jsonws(
+                        "/stylebook.stylebookentry/get-style-book-entries",
+                        groupId=site["id"],
+                        start=-1,
+                        end=-1,
+                        **{"-orderByComparator": ""},  # JSON-WS: a leading '-' sends null
+                    )
+                    if site
+                    else None
+                ) or []:
+                    found.setdefault(book["styleBookEntryKey"], (book["externalReferenceCode"], site_erc))
+                return found
             for _, library in self.design_libraries(site_erc):
                 status, data = self.request(
                     "GET", f"{API}/design-libraries/{urllib.parse.quote(library)}/style-books?pageSize=500"
@@ -2174,11 +2191,16 @@ class Assembler:
                         f"'{layout['site']}' (found: {sorted(style_books)}); deploy the style book first",
                     )
                 else:
-                    erc, library = style_books[layout["styleBook"]]
-                    settings["styleBookItemExternalReference"] = {
-                        "externalReferenceCode": erc,
-                        "scope": {"externalReferenceCode": library, "type": "AssetLibrary"},
-                    }
+                    erc, scope = style_books[layout["styleBook"]]
+                    # In the page's own site (no design libraries, #511) the reference needs no scope
+                    settings["styleBookItemExternalReference"] = (
+                        {"externalReferenceCode": erc}
+                        if scope == layout["site"]
+                        else {
+                            "externalReferenceCode": erc,
+                            "scope": {"externalReferenceCode": scope, "type": "AssetLibrary"},
+                        }
+                    )
         if layout.get("masterPage"):
             settings["masterPageItemExternalReference"] = {"externalReferenceCode": layout["masterPage"]}
 

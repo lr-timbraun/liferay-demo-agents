@@ -261,6 +261,37 @@ def library(client, erc, call=None):
     return lines
 
 
+def _site_style_books(client, library_erc, key, call, root):
+    """Without design libraries a Style Book is in each site its library is connected to (#511), read over JSON-WS:
+    the Style Book REST endpoints are unimplemented there."""
+    sites = design_libraries.library_sites(library_erc, Path(root or ".") / design_libraries.SITE_FILES)
+    if not sites:
+        return [
+            f"Style Book {key}: this Liferay has no design libraries, and no site file connects {library_erc} to a site"
+        ]
+    lines = []
+    for site_erc in sites:
+        status, site_data = client.get(f"{SITES}/{quote(site_erc)}")
+        entry = (
+            call(
+                "stylebook.stylebookentry/fetch-style-book-entry-by-external-reference-code",
+                externalReferenceCode=key,
+                groupId=site_data["id"],
+            )
+            if call and status == 200
+            else None
+        )
+        if not entry:
+            lines.append(f"Style Book {key} in site {site_erc}: not found")
+            continue
+        tokens = entry.get("frontendTokensValues") or ""
+        lines.append(
+            f"Style Book {key} in site {site_erc} (no design libraries on this Liferay): '{entry.get('name')}', "
+            f"{tokens.count('cssVariableMapping')} token values"
+        )
+    return lines
+
+
 def fragment(client, library_erc, key, call=None):
     lines = library(client, library_erc, call)
     if lines[0].endswith(")") and "not found" in lines[0]:
@@ -274,7 +305,9 @@ def fragment(client, library_erc, key, call=None):
     return [f"fragment {key}: not found in {place}"] + lines
 
 
-def style_book(client, library_erc, key):
+def style_book(client, library_erc, key, call=None, root=None):
+    if not design_libraries.available(client.get):
+        return _site_style_books(client, library_erc, key, call, root)
     status, data = client.get(f"{DESIGN}/{quote(library_erc)}/style-books/{quote(key)}")
     if status != 200:
         return _missing(f"Style Book in design library {library_erc}:", key, status)
@@ -399,7 +432,7 @@ def task(client, root, ref, call=None):
     if kind.startswith(("SPEC-SITE-DESIGN", "SPEC-STYLE")):
         key = get("style book")
         lib = library_of(f.get("style book"))
-        result = style_book(client, lib, key) if key and lib else None
+        result = style_book(client, lib, key, call, root) if key and lib else None
     elif kind.startswith("SPEC-SITE-COPY"):
         result = None
     elif kind.startswith("SPEC-SITE"):

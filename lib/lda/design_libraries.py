@@ -6,6 +6,9 @@ the Global site instead, which every site can use. The scripts decide by what th
 release name, so a later release with design libraries uses them.
 """
 
+import json
+from pathlib import Path
+
 ASSET_LIBRARY_API = "/o/headless-asset-library/v1.0/openapi.json"
 # Liferay's fixed external reference code of the Global site (the company group). The headless-admin-user site
 # answer leaves the ERC out (2026.Q1.15), so the site is read by this ERC from the Page Management API's sites.
@@ -37,3 +40,29 @@ def global_site(get):
     if status != 200 or not isinstance(data, dict) or not data.get("id"):
         return None
     return {"id": data["id"], "erc": data.get("externalReferenceCode") or GLOBAL_ERC}
+
+
+# The workspace's site files, which name the sites a design library is connected to
+SITE_FILES = Path("liferay/sites")
+
+
+def library_sites(library, root=SITE_FILES):
+    """The sites the workspace's site files connect a design library to (connectedSites, default the file's site).
+
+    Without design libraries, Style Books go into these sites (#511): the site files are the only record of which
+    sites use a library there, since Liferay never created it."""
+    sites = []
+    for path in sorted(Path(root).rglob("*.json")) if Path(root).is_dir() else []:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get("site"), dict):
+            continue
+        for entry in data.get("designLibraries") or []:
+            if isinstance(entry, dict) and entry.get("erc") == library:
+                for connection in entry.get("connectedSites") or [{"site": data["site"].get("erc")}]:
+                    site = connection.get("site") if isinstance(connection, dict) else None
+                    if site and site not in sites:
+                        sites.append(site)
+    return sites
