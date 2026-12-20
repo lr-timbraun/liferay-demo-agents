@@ -18,6 +18,7 @@ import urllib.request
 from pathlib import Path
 
 from lda import tls
+from lda.ldm import command as ldm_command
 
 BOOT_TIMEOUT = 3600  # the database upgrade of a large demo can take a long time
 
@@ -116,7 +117,7 @@ def search_problem(meta, project_meta):
 def take_snapshot(report, name):
     """Takes the snapshot of the running project and reads its meta back. LDM stops Liferay for the copy and starts
     it again (without waiting until it answers: see wait_reachable())."""
-    if not report.add(run(["ldm", "snapshot", "-y", "--name", name], timeout=BOOT_TIMEOUT), f"ldm snapshot {name}"):
+    if not report.add(run(ldm_command("snapshot", "-y", "--name", name), timeout=BOOT_TIMEOUT), f"ldm snapshot {name}"):
         return False
     meta = snapshot_meta(name)
     problem = snapshot_problem(meta)
@@ -166,4 +167,4 @@ def wait_reachable(report, timeout=900):
 
 def restore(report, name):
     """`ldm restore` of the named snapshot: the database, the document library and the search index."""
-    return report.add(run(["ldm", "restore", "-y", "--name", name], timeout=BOOT_TIMEOUT), "ldm restore")
+    return report.add(run(ldm_command("restore", "-y", "--name", name), timeout=BOOT_TIMEOUT), "ldm restore")

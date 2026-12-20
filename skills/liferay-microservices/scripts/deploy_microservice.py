@@ -608,7 +608,7 @@ def remove(project, lcp):
     leftovers = [deployed, workspace / "client-extensions" / f"{name}.zip", workspace / "client-extensions" / name]
     if any(path.exists() for path in leftovers) or docker("ps", "-aq", "--filter", f"name=^{service}$"):
         ldm_project = meta.get("project_name") or workspace.name
-        run(["ldm", "undeploy", "-y", "--cx-only", "--remove-image", ldm_project, name], workspace, "ldm undeploy")
+        run(ldm.command("undeploy", "-y", "--cx-only", "--remove-image", ldm_project, name), workspace, "ldm undeploy")
         print(f"Undeployed {name}; waiting for Liferay to remove its OAuth application ...")
     remaining = applications
     deadline = time.time() + 180
@@ -769,7 +769,7 @@ def main():
             shutil.copy2(built, workspace / folder / f"{name}.zip")
     else:
         # Copies the zip into LDM's build folder and, with its addresses, to the folder Liferay deploys from
-        placed = run(["ldm", "deploy", "-y", ldm_project, str(built.resolve())], workspace, "ldm deploy of the zip")
+        placed = run(ldm.command("deploy", "-y", ldm_project, str(built.resolve())), workspace, "ldm deploy of the zip")
         placed = f"\nOutput of ldm deploy:\n{placed[-1500:]}"
     if zip_source_hash(deployed) != current:
         # builder-only: the deployment's state, not a spec choice
@@ -815,7 +815,7 @@ def main():
         sys.exit(2)
     repair_routes(workspace)
     print(f"Rebuilding the {service} container ...")
-    run(["ldm", "deploy", "-y", "--rebuild", ldm_project, service], workspace, "ldm deploy")
+    run(ldm.command("deploy", "-y", "--rebuild", ldm_project, service), workspace, "ldm deploy")
 
     # Liferay deletes and rewrites the routes while it registers the redeployed application, and a service that reads
     # them at startup can exit when a file disappears under it (Spring Boot's configtree; liferay.py before #299).

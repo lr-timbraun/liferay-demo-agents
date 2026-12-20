@@ -1,6 +1,18 @@
 import json
 import os
+import shutil
 import sys
+
+
+def command(*args):
+    """The argument list that starts LDM with these arguments: ldm resolved the way a terminal resolves it.
+
+    Python starts a program named in an argument list without a shell, and on Windows that finds only ldm.exe, never
+    the ldm.cmd that LDM 2.28.0's upgrade leaves where a single-file install's ldm.exe was (#516). shutil.which()
+    searches PATH with PATHEXT, as the terminal does. When nothing is found, the plain name stays, so the caller's
+    "ldm is not on PATH" handling still applies.
+    """
+    return [shutil.which("ldm") or "ldm", *[str(arg) for arg in args]]
 
 
 def https_host(url):
