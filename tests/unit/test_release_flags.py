@@ -1,5 +1,6 @@
-"""Unit tests for the flags only older releases need (#507): the 2026.Q1 LTS has data sets only behind the Data Set
-Manager flag (LPS-164563) and the flag it depends on (LPD-34594), and its Data Set fragment has another key. The
+"""Unit tests for the flags only older releases need (#507, #533): the 2026.Q1 LTS has data sets only behind the
+Data Set Manager flag (LPS-164563) and the flag it depends on (LPD-34594), and its Data Set fragment has another key;
+2026.Q3 still needs LPS-164563. The
 scaffold writes the flags, the preflight checks them and the page script uses that key only before the release that
 no longer needs them; without a known release nothing is guessed."""
 
@@ -42,9 +43,13 @@ def test_the_lts_needs_the_data_set_flags():
     assert set(REQUIRED_FLAGS) <= set(required_flags(LTS))
 
 
-@pytest.mark.parametrize("release", [Q3, Q4])
-def test_newer_releases_need_only_the_common_flags(release):
-    assert required_flags(release) == REQUIRED_FLAGS
+def test_q3_needs_the_data_set_manager_flag_only():
+    # 2026.Q3.10 and Q3.11 declare feature.flag.LPS-164563=false (type release) and no longer have LPD-34594 (#533)
+    assert set(required_flags(Q3)) - set(REQUIRED_FLAGS) == {"LPS-164563"}
+
+
+def test_q4_needs_only_the_common_flags():
+    assert required_flags(Q4) == REQUIRED_FLAGS
 
 
 def test_an_unknown_release_gets_no_release_flag():
@@ -71,11 +76,22 @@ def test_scaffold_writes_the_data_set_flags_on_the_lts(workspace):
     assert DATA_SET_FLAGS <= set(changed)
 
 
-def test_scaffold_leaves_the_data_set_flags_out_on_q3(workspace):
+def test_scaffold_writes_only_the_data_set_manager_flag_on_q3(workspace):
     scaffold.ensure_feature_flags(Q3)
     text = properties(workspace)
-    assert not any(flag in text for flag in DATA_SET_FLAGS)
+    assert "feature.flag.LPS-164563=true" in text
+    assert "LPD-34594" not in text
     assert all(f"feature.flag.{flag}=true" in text for flag in REQUIRED_FLAGS)
+
+
+def test_scaffold_removes_a_flag_with_its_earlier_label(workspace):
+    body = "foo=bar\n# Data Set Manager (data sets before 2026.Q3)\nfeature.flag.LPS-164563=true\n"
+    (workspace / "files" / "portal-ext.properties").write_text(body, encoding="utf-8")
+    scaffold.ensure_feature_flags(Q4)
+    text = properties(workspace)
+    assert "LPS-164563" not in text
+    assert "Data Set Manager" not in text
+    assert "foo=bar" in text
 
 
 def test_scaffold_removes_the_data_set_flags_after_an_upgrade(workspace):
@@ -83,7 +99,7 @@ def test_scaffold_removes_the_data_set_flags_after_an_upgrade(workspace):
     (workspace / "files" / "portal-ext.properties").write_text(
         properties(workspace) + "web.server.protocol=https\n", encoding="utf-8"
     )
-    changed = scaffold.ensure_feature_flags(Q3)
+    changed = scaffold.ensure_feature_flags(Q4)
     text = properties(workspace)
     assert not any(flag in text for flag in DATA_SET_FLAGS)
     assert DATA_SET_FLAGS <= set(changed)

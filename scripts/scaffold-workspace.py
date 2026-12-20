@@ -41,6 +41,13 @@ def without_empty_flag_headers(lines):
     return result
 
 
+def is_label_comment(line, label):
+    """True for the comment the scaffold wrote above a release flag: its label, or an earlier label of the same name
+    (the text before " ("), e.g. "# Data Set Manager (data sets before 2026.Q3)" for the label that says 2026.Q4."""
+    name = label.split(" (")[0]
+    return line == f"# {label}" or line.startswith(f"# {name} (")
+
+
 def ensure_feature_flags(release=None):
     """Makes sure every feature flag the Liferay release needs (requirements.required_flags) is set to true in
     files/portal-ext.properties, and removes the flags only older releases need (requirements.RELEASE_FLAGS) once the
@@ -62,7 +69,7 @@ def ensure_feature_flags(release=None):
         key, _, value = line.partition("=")
         flag = key.strip()[len("feature.flag.") :] if key.strip().startswith("feature.flag.") else None
         if known and flag in RELEASE_FLAGS and flag not in required:
-            if kept and kept[-1] == f"# {RELEASE_FLAGS[flag][0]}":
+            if kept and is_label_comment(kept[-1], RELEASE_FLAGS[flag][0]):
                 kept.pop()
             removed.append(flag)
             continue

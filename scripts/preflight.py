@@ -73,7 +73,13 @@ def main():
 
     status, html = liferay.get("/")
     if status != 200 or not isinstance(html, str):
-        sys.exit(f"Error: the home page answered HTTP {status}. Is Liferay up? (`ldm status`, `ldm run`)")
+        hint = (
+            " Right after `ldm run` or a restart, LDM's proxy answers 404 until Liferay has started (minutes on a "
+            "fresh instance): wait and run the preflight again."
+            if status == 404
+            else ""
+        )
+        sys.exit(f"Error: the home page answered HTTP {status}. Is Liferay up? (`ldm status`, `ldm run`){hint}")
 
     version, source = liferay_version.workspace_version()
     if version is None:

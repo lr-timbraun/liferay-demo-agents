@@ -2386,6 +2386,29 @@ def send_utility_page(liferay, path, layout, body):
     return status, data, spec_erc
 
 
+UNPUBLISHED_DRAFT = re.compile(r"^specification '[^']+' has status Draft, expected Approved$")
+
+
+def send_and_verify(send, check, sleep=time.sleep):
+    """(response, problems): sends the page, reads it back and compares.
+
+    A first deploy can read back a specification still in Draft for a moment (P8), so a mismatch is checked again
+    after 5 seconds. The first master page created in a fresh instance keeps its draft specification in Draft,
+    although both specifications were sent Approved: it stays so for minutes, until the page is sent again
+    (#529, 2026.Q4.3, reproduced on fresh instances only). So when the read-back still finds an unpublished draft,
+    the page is sent once more and checked again; any other mismatch is reported as it is."""
+    data = send()
+    problems = check()
+    if problems:
+        sleep(5)
+        problems = check()
+    if any(UNPUBLISHED_DRAFT.match(problem) for problem in problems):
+        print("The page's draft was not published (first master page of a new instance, #529): sending it again.")
+        data = send()
+        problems = check()
+    return data, problems
+
+
 def rename_specifications(specifications, base):
     """The published and draft specification with the ERCs '<base>' and '<base>-draft' (a page created outside
     this script has generated ones, and Liferay refuses a PUT with others)."""
@@ -2819,30 +2842,22 @@ def main():
         if status == 200 and isinstance((current.get("pageSettings") or {}).get("priority"), int):
             body["pageSettings"]["priority"] = current["pageSettings"]["priority"]
     spec_erc = None
-    if page_type == "UtilityPage":
-        status, data, spec_erc = send_utility_page(liferay, path, layout, body)
-    else:
-        status, data = liferay.request("PUT", path, body)
-    if status not in (200, 201):
-        detail = data.get("title") if isinstance(data, dict) else str(data)[:500]
-        sys.exit(f"Error: Liferay rejected the page (HTTP {status}): {detail}")
-    if layout.get("permissions"):
-        set_permissions(liferay, f"{path}/permissions", layout["permissions"], assembler.site["id"])
-    problems = verify(
-        liferay,
-        path,
-        layout,
-        assembler.element_count,
-        assembler.widget_configs,
-        assembler.global_bindings,
-        assembler.site["id"],
-        spec_erc,
-        assembler.empty_messages,
-    )
-    if problems:
-        # A first deploy sometimes reads back a specification still in Draft for a moment (P8): look again once
-        time.sleep(5)
-        problems = verify(
+
+    def send():
+        nonlocal spec_erc
+        if page_type == "UtilityPage":
+            status, data, spec_erc = send_utility_page(liferay, path, layout, body)
+        else:
+            status, data = liferay.request("PUT", path, body)
+        if status not in (200, 201):
+            detail = data.get("title") if isinstance(data, dict) else str(data)[:500]
+            sys.exit(f"Error: Liferay rejected the page (HTTP {status}): {detail}")
+        if layout.get("permissions"):
+            set_permissions(liferay, f"{path}/permissions", layout["permissions"], assembler.site["id"])
+        return data
+
+    def check():
+        return verify(
             liferay,
             path,
             layout,
@@ -2853,6 +2868,8 @@ def main():
             spec_erc,
             assembler.empty_messages,
         )
+
+    data, problems = send_and_verify(send, check)
     if problems:
         print(f"Error: {kind} '{layout['page']}' was sent but does not match the layout:")
         for problem in problems:

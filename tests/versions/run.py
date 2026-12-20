@@ -249,7 +249,7 @@ def setup(runner, version, manifest, args):
     else:
         steps.append(("license", lambda: install_license(runner, args.license), None))
     steps += [
-        ("wait-reachable", runner.wait_reachable, None),
+        # provision-agent-admin.py waits until Liferay answers through LDM's proxy (#523)
         ("agent-admin", [python, suite.REPO / "scripts" / "provision-agent-admin.py"], 600),
     ]
     if args.reuse:

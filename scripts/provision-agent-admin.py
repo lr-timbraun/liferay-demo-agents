@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import env, ldm, tls
+from lda import env, ldm, reachable, tls
 
 AGENT_EMAIL = "shirley.temple@liferay.com"
 
@@ -72,9 +72,33 @@ def basic_auth(email, password):
     return "Basic " + base64.b64encode(f"{email}:{password}".encode()).decode("utf-8")
 
 
-def can_log_in(host, auth_header):
+def login_status(host, auth_header):
+    """The HTTP status of the account's own user: 200 logged in, 401 wrong credentials."""
     code, _ = make_request(f"{host}/o/headless-admin-user/v1.0/my-user-account", auth_header=auth_header)
-    return code == 200
+    return code
+
+
+def can_log_in(host, auth_header):
+    return login_status(host, auth_header) == 200
+
+
+def wait_for_liferay(host, timeout=reachable.BOOT_WAIT):
+    """Waits until Liferay answers through LDM's proxy (#523): right after `ldm run` the proxy answers 404 until the
+    container's health check passes, and a fresh instance runs its site initializers first, which takes minutes.
+    Exits when Liferay doesn't answer within the timeout."""
+    url = f"{host}/"
+    code = reachable.status(url)
+    if code == 200:
+        return
+    print(f"Waiting until Liferay answers at {url} (HTTP {code}; a fresh instance takes several minutes) ...")
+    code, waited = reachable.wait(url, timeout=timeout)
+    if code != 200:
+        print(
+            f"Error: Liferay does not answer at {url} after {waited} s (HTTP {code}). "
+            "Check that it runs (`ldm status`; `ldm logs` shows its start), then run this script again."
+        )
+        sys.exit(1)
+    print(f"Liferay answers (after {waited} s).")
 
 
 def find_agent_user(host, admin_auth):
@@ -246,6 +270,7 @@ def verify_proxy():
 
 def main():
     host = ldm.https_host(env.get_host())
+    wait_for_liferay(host)
 
     # Already provisioned (e.g. a retry after the proxy check failed): only re-verify the proxy
     if env.get_admin_email() == AGENT_EMAIL and can_log_in(host, env.get_auth_headers()["Authorization"]):
@@ -263,8 +288,12 @@ def main():
     admin_auth = basic_auth(admin_email, admin_password)
 
     print(f"Connecting to Liferay instance at {host} as the default administrator...")
-    if not can_log_in(host, admin_auth):
-        print(f"Error: Unable to authenticate as the default administrator '{admin_email}'.")
+    code = login_status(host, admin_auth)
+    if code == 401:
+        print(f"Error: Unable to authenticate as the default administrator '{admin_email}': wrong email or password.")
+        sys.exit(1)
+    if code != 200:
+        print(f"Error: Logging in as the default administrator '{admin_email}' failed with HTTP {code}.")
         sys.exit(1)
     print("Authentication with default administrator successful.")
 
