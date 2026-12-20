@@ -154,7 +154,9 @@ def _run_one(step, execute, restart, run_id="run"):
             "detail": step.get("note", "") + (f" (after {restarts} LDM restart)" if restarts else ""),
         }
     expected = step.get("expect", {}).get("fails_with")
-    expected = [expected] if isinstance(expected, str) else expected or []
+    expected = [
+        str(text).replace("{run}", run_id) for text in ([expected] if isinstance(expected, str) else expected or [])
+    ]
     if expected and all(text in str(output) for text in expected):
         return {"status": PASS, "detail": f"stopped as expected: {expected[-1]}"}
     return {"status": FAIL, "detail": f"exit {code}:\n{tail(output)}"}

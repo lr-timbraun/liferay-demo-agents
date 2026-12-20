@@ -284,12 +284,39 @@ def teardown(runner):
         print(f"    could not remove the workspace cleanly (exit {code}):\n{suite.tail(output)}")
 
 
+def acquire_lock(workspace):
+    """The lock file of a workspace, created; None when another run holds it. Two runs in one workspace take
+    snapshots and restart Liferay under each other (seen in #78)."""
+    lock = LOGS / f"{workspace.name}.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return None
+    os.write(handle, f"{os.getpid()} {datetime.datetime.now().isoformat()}\n".encode())
+    os.close(handle)
+    return lock
+
+
 def run_version(version, manifest, args, env):
     workspace = Path(args.workspace).resolve()
     problems = preconditions(manifest, args, env, workspace)
+    lock = None if problems else acquire_lock(workspace)
+    if not problems and lock is None:
+        problems.append(
+            f"another run uses {workspace} ({LOGS / (workspace.name + '.lock')}); wait for it, or delete the lock "
+            "file if no run is left"
+        )
     if problems:
         print(f"{version.label}: not started:\n  - " + "\n  - ".join(problems))
         return 1
+    try:
+        return _run_version(version, manifest, args, env, workspace)
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def _run_version(version, manifest, args, env, workspace):
     date = datetime.date.today().isoformat()
     log_path = LOGS / f"{version.tag}.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)

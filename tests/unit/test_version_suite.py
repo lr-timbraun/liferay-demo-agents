@@ -227,3 +227,23 @@ def test_run_placeholder_names_a_new_snapshot_per_run():
         run_id="20261220_1900",
     )
     assert calls == [("s", ["take", "--name", "suite_20261220_1900"])]
+
+
+def test_expect_texts_take_the_run_id():
+    expect = {"fails_with": ["The snapshot s_{run} is complete"]}
+    execute, _ = fake({("s", False): 1, ("s", "output"): "The snapshot s_7 is complete: keep it"})
+    results = suite.run_steps([step("s", expect=expect, check=False)], Q4, execute, log=lambda *_: None, run_id="7")
+    assert results[0]["status"] == suite.PASS
+    results = suite.run_steps([step("s", expect=expect, check=False)], Q4, execute, log=lambda *_: None, run_id="8")
+    assert results[0]["status"] == suite.FAIL
+
+
+def test_a_second_run_in_the_same_workspace_is_refused(tmp_path, monkeypatch):
+    import run
+
+    monkeypatch.setattr(run, "LOGS", tmp_path)
+    lock = run.acquire_lock(tmp_path / "versions")
+    assert lock is not None
+    assert run.acquire_lock(tmp_path / "versions") is None
+    lock.unlink()
+    assert run.acquire_lock(tmp_path / "versions") is not None
