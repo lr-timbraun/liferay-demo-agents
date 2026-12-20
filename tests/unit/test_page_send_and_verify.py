@@ -34,9 +34,10 @@ def test_a_draft_still_in_draft_for_a_moment_is_read_again():
     assert (problems, sends, sleeps) == ([], 1, [5])
 
 
-def test_a_draft_left_in_draft_is_sent_again():
+def test_a_draft_left_in_draft_is_sent_again(capsys):
     data, problems, sends, _ = run([[DRAFT], [DRAFT], []])
     assert (problems, sends, data) == ([], 2, {"uuid": "u2"})
+    assert "sending it again" in capsys.readouterr().out
 
 
 def test_a_draft_still_in_draft_after_the_second_send_is_reported():

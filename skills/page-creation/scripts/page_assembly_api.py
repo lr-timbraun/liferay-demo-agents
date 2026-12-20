@@ -2403,6 +2403,7 @@ def send_and_verify(send, check, sleep=time.sleep):
         sleep(5)
         problems = check()
     if any(UNPUBLISHED_DRAFT.match(problem) for problem in problems):
+        print("The page's draft was not published (first master page of a new instance, #529): sending it again.")
         data = send()
         problems = check()
     return data, problems
