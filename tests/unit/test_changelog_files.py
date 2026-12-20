@@ -78,7 +78,9 @@ def test_release_moves_everything_into_a_dated_section():
     assert rn.changelog_section(text, "1.0.0") == "### Fixed\n- A bug."
     manifests = {"gemini-extension.json": "1.1.0", ".claude-plugin/plugin.json": "1.1.0"}
     problems, notes, _ = rn.check("v1.1.0", manifests, text, on_master=True, on_develop=True)
-    assert problems == [] and "- From 367." in notes
+    # Only the suite gate (#189) is left: this test gives no COMPATIBILITY.md.
+    assert problems == ["the tagged commit has no COMPATIBILITY.md: no suite run is recorded"]
+    assert "- From 367." in notes
 
 
 def test_release_refuses_an_existing_version_and_nothing_to_release():

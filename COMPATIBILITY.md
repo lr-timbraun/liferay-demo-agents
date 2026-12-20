@@ -6,7 +6,7 @@ LDA builds demos through Liferay's APIs, and those APIs change between releases.
 
 - LDA supports the **latest two quarterly releases**, plus the **latest LTS release** if it isn't one of those two.
 - Only the **newest patch release** of each is supported. When Liferay ships a new patch release, it replaces the previous one in this list.
-- Before every LDA release, and whenever this list changes, every skill is tested on every supported version (version test suite, [#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)).
+- Before every LDA release, and whenever this list changes, every skill and every build agent is tested on every supported version (version test suite, [#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78); agent test suite, [#467](https://github.com/lr-timbraun/liferay-demo-agents/issues/467)). A release is published only with current, passing runs of both on every supported version ("Suite runs" below).
 
 Other versions may work, but they are not tested. You can still use them: `/lda:init` recommends the supported versions and warns before using another one, and the preflight warns when the instance runs an unsupported version. For an existing workspace, `/lda:resume` recommends an upgrade when its version is no longer supported or a newer patch release is, and `/lda:upgrade` carries it out with a snapshot to fall back on.
 
@@ -48,6 +48,21 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 | `user-permission-management` | Not run yet | Not run yet | Not run yet | |
 | `workspace-snapshots` | Not run yet | Not run yet | Not run yet | |
 
+## Suite runs
+
+The latest run of each test suite on each supported version: the version test suite ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78), "Scripts") runs every skill's scripts, the agent test suite ([#467](https://github.com/lr-timbraun/liferay-demo-agents/issues/467), "Agents") every build agent. Each run records itself here: the date, the LDA version and the commit it tested, and Pass or Fail. A skill that is not available on a version is not a failure.
+
+A release (`vX.Y.Z`) is published only when every row says Pass, the run is at most 7 days older than the tag and tested a commit that is part of the release, and no skill above says Fail on a supported version ([#189](https://github.com/lr-timbraun/liferay-demo-agents/issues/189); `scripts/release-notes.py` checks it). The audit fails when the rows differ from the supported versions.
+
+| Liferay DXP | Suite | Date | LDA | Result |
+| --- | --- | --- | --- | --- |
+| 2026.Q4.3 | Scripts | | | Not run yet |
+| 2026.Q4.3 | Agents | | | Not run yet |
+| 2026.Q3.11 | Scripts | | | Not run yet |
+| 2026.Q3.11 | Agents | | | Not run yet |
+| 2026.Q1.16 LTS | Scripts | | | Not run yet |
+| 2026.Q1.16 LTS | Agents | | | Not run yet |
+
 ## Supported LDM versions
 
 LDA runs every workspace with [Liferay Docker Manager (LDM)](https://github.com/peterrichards-lr/liferay-docker-manager) and relies on its behavior: the project layout, snapshots and restores, and the containers and routes of microservices. Some LDM bugs need workarounds in LDA, so LDA names the LDM versions it works with:
@@ -66,8 +81,8 @@ LDA runs every workspace with [Liferay Docker Manager (LDM)](https://github.com/
 
 When Liferay ships a new patch, quarterly or LTS release:
 
-1. Update the table above by the policy, the version columns of "Results per skill" (with "Not run yet" in the new ones), the list `SUPPORTED_VERSIONS` in `lib/lda/requirements.py` and the Liferay versions of the bug report form (`.github/ISSUE_TEMPLATE/1-bug.yml`) in the same change (the audit fails when they differ).
-2. Run the version test suite on the new versions.
+1. Update the table above by the policy, the version columns of "Results per skill" (with "Not run yet" in the new ones), the rows of "Suite runs" (two per version, "Not run yet"), the list `SUPPORTED_VERSIONS` in `lib/lda/requirements.py` and the Liferay versions of the bug report form (`.github/ISSUE_TEMPLATE/1-bug.yml`) in the same change (the audit fails when they differ).
+2. Run the version test suite and the agent test suite on the new versions.
 3. Record the results here, and open issues for every failure.
 
 A weekly check (`.github/workflows/liferay-releases.yml`) reads the `liferay/dxp` tags on Docker Hub and opens an issue, "Liferay releases changed the supported versions", when a new release changes the list. To run the same comparison locally: `python scripts/check-liferay-releases.py`.
