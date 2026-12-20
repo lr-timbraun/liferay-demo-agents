@@ -18,7 +18,7 @@ SUPPORTED_VERSIONS = [
 # it. TESTED_LDM_VERSION is the newest release a test run passed on: the preflight warns above it, and the weekly
 # check (scripts/check-ldm-releases.py) opens an issue when LDM releases a newer one (lib/lda/ldm_version.py).
 MIN_LDM_VERSION = "2.27.6"  # `ldm deploy` writes OAuth addresses, `ldm undeploy`, consistent snapshots (#402)
-TESTED_LDM_VERSION = "2.27.7"
+TESTED_LDM_VERSION = "2.28.0"
 
 # Feature flags every LDA workspace needs. The scaffold adds them to files/portal-ext.properties; the preflight
 # reads their state from the page's Liferay.FeatureFlags.
