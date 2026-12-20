@@ -10,7 +10,8 @@ Run it from the workspace root after Liferay has booted: at /lda:init and /lda:a
 Liferay does not answer. It reports the Liferay version and warns, without failing, when LDA does not support it
 (COMPATIBILITY.md). It fails when LDM is older than LDA needs and warns when it is newer than the version LDA was
 tested with, and warns when a newer LDA is published (or the check could not run). It checks the admin login, every required feature flag (read from the page's Liferay.FeatureFlags, so it
-proves the flag is active, not only written), the fragment propagation configuration, the APIs the scripts use, search (and the search container's clause limit, which LDM sets too low), the available languages, and for each microservice its container
+proves the flag is active, not only written), the fragment propagation configuration, the Tomcat
+setting that keeps redirects on https behind LDM's proxy, the APIs the scripts use, search (and the search container's clause limit, which LDM sets too low), the available languages, and for each microservice its container
 (stopped, unhealthy or holding routes from before Liferay's start), whether it runs the project's current code, and
 its OAuth scope grants (which Liferay can drop when it starts). It changes nothing.
 Exit code 0: ready. Exit code 1: something is missing; each problem names its fix.
@@ -35,6 +36,7 @@ from lda import (
     search_engine,
     settings,
     tls,
+    tomcat,
 )
 from lda import version as lda_version
 from lda.languages import language_code
@@ -140,6 +142,12 @@ def main():
                 problems.append(
                     f"{path}: {key} should be {value} (now {current or 'missing'}): run the scaffold (/lda:resume)"
                 )
+
+    proxy_problem = tomcat.problem()
+    if proxy_problem:
+        problems.append(proxy_problem)
+    else:
+        print("  ok    Tomcat takes the scheme from LDM's proxy (RemoteIpValve)")
 
     failed = []
     libraries = None
