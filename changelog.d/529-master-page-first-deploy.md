@@ -1,0 +1,2 @@
+### Fixed
+- **First master page on a new Liferay instance** (page-creation): the page script no longer fails with "specification '...-draft' has status Draft, expected Approved" when it builds the first master page of a fresh instance. Liferay kept that page's draft unpublished until the page was sent again; the script now sends it once more when the read-back finds an unpublished draft. Before, the master page failed, and with it every page built on it, until the agent ran the script a second time.
