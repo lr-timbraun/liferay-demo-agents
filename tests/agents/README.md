@@ -1,0 +1,71 @@
+# Agent test suite
+
+Runs each LDA build agent headless against a live Liferay and grades what it built ([#467](https://github.com/lr-timbraun/liferay-demo-agents/issues/467)). The version test suite ([tests/versions/README.md](../versions/README.md)) checks the scripts; this suite checks the agents that run them from a spec, the way the orchestrator delegates. It runs on the maintainer's machine, not in CI: it needs everything the version suite needs, plus Claude Code, and it costs money.
+
+```bash
+python tests/agents/run.py --version 2026.Q4.3 --claude <path to claude>          # every case on one version
+python tests/agents/run.py --version all --claude <path to claude>                # every supported version
+python tests/agents/run.py --version 2026.Q4.3 --cases object,fragment --claude <path>
+python tests/agents/run.py --list                                                 # cases, agents, limits, hosts
+```
+
+`--claude` is the Claude Code executable; leave it out when `claude` is on PATH.
+
+One-time setup: the version suite's (CONTRIBUTING.md, "Version test suite"), and a hosts entry (`127.0.0.1`) for each microservice subdomain `--list` names (`agtclaimtriage.versions.demo`).
+
+## What a run does
+
+1. **Workspace:** the version suite's setup in `test-projects/versions/` (`ldm init`, `blade init`, the scaffold, `ldm run`, the agent admin, the preflight), or, with `--reuse`, the workspace a `tests/versions/run.py --keep` run left behind. The two suites share the workspace and its lock, so they never run at once.
+2. **Prerequisites:** the version suite's steps (`tests/versions/suite.json`) the selected cases name in `prerequisites`, with every step they depend on, deployed by script. Each case therefore starts from a known workspace, and only the agent under test does work. Every case builds new items (ERCs and names start with `AGT_` or `agt-`), so its result can only come from the agent.
+3. **Cases** (`cases.json`), in order. For each case the spec (`specs/<case>.md`) is copied to `liferay/specs/agent-suite/<case>.md`, and the agent runs from the workspace:
+
+   ```
+   claude -p liferay/specs/agent-suite/<case>.md --agent lda:<agent> --plugin-dir <checkout>
+          --output-format stream-json --verbose --max-budget-usd <budget> --max-turns <turns>
+          --session-id <uuid> --allowedTools <the agent's tools>
+   ```
+
+   The prompt is only the spec path, as the orchestrator delegates. The session runs as the sub-agent, which sees no `CLAUDE.md`, as a real sub-agent doesn't. When a case allows it (`"restart": true`) and the agent ends by asking for `ldm stop` and `ldm run` (a microservice's first deployment), the runner restarts Liferay and resumes the session.
+4. **Grading,** deterministic:
+   - **Result:** the case's `checks` read the items back through the API (`get`) and compare fields (`equals`, `includes`, `min`; a path like `items[].name` maps over a list; `includes` on an object searches its JSON). A check with `skip_on` (a quarterly such as `2026.Q1`) is left out where its endpoint does not exist.
+   - **Trace:**
+     - the agent loaded its skill;
+     - it ran each of the case's scripts with `--check` before deploying;
+     - it made no write call through the Liferay API proxy, no `curl`-style call to `/o/` and no JSON-WS call;
+     - it wrote no file outside the workspace;
+     - its report says `Outcome: done`.
+   - **Pages:** each page a case lists opens with `skills/browser-use/scripts/check_page.py` as the given user.
+
+   A run whose init event reports plugin errors, or that loaded LDA from somewhere other than `--plugin-dir`, stops the suite: nothing it graded would be the checkout under test.
+5. **Limits:**
+   - Each case run has a cost limit: the case's `budget`, 3 USD by default, or `--budget`. It also has a turn limit (`max_turns`) and a timeout.
+   - `--total-budget` (40 USD by default) ends a version's run. The remaining cases are reported as skipped.
+   - `--runs N` repeats each case, for agents that look flaky; a case fails when any run fails.
+6. **Teardown:** `ldm down --delete`, unless `--keep` or `--reuse`.
+7. **Results:**
+   - `results/<tag>.md` lists pass, fail, skipped or not available per case, with turns, cost and the failed checks.
+   - A run of every case, with the cases' own budgets, also does two things:
+     - It sets the version's column in `RESULTS.md`, per agent.
+     - It records the version's "Agents" row in `COMPATIBILITY.md`, Suite runs: the date, the LDA version and commit, and Pass when no case failed. The release gate ([#189](https://github.com/lr-timbraun/liferay-demo-agents/issues/189)) reads that row.
+   - Like the version suite, a full run refuses to start while files other than its outputs have uncommitted changes.
+   - Traces go to `test-projects/agent-suite-logs/<tag>/<case>-<run>.jsonl`, and the commands' output to `test-projects/agent-suite-logs/<tag>.log`.
+
+## Which run a change needs
+
+| When | Run |
+| --- | --- |
+| Before every release | every case on every supported version (`--version all`), next to the version suite |
+| A change to an agent (`agents-src/`), a skill's `SKILL.md` or references, or a profile | that agent's case on the newest supported quarterly (`--version <newest> --cases <case>`) |
+| The version suite finds a version difference in a skill | that skill's agent on the affected version |
+
+Cost: the cases' budgets add up to 34 USD per version; a passing run of all ten usually costs much less. Expect about 1.5 to 3 hours per version, including the workspace setup and the prerequisites.
+
+## Adding a case
+
+Add an entry to `cases.json` and its spec to `specs/`:
+- `id`, `agent`, `spec`;
+- `skill` and `scripts`: the trace must show the skill loaded and each script run with `--check` first; set `check_flag: false` for a script without `--check`;
+- `prerequisites` (step ids of `tests/versions/suite.json`), `outputs`, `checks`, `pages`;
+- optionally `budget`, `max_turns`, `timeout`, `restart`, `subdomains` (hosts entries a microservice needs) and `unavailable` (`{"2026.Q1": "<reason>"}`).
+
+Write the spec from the spec-creation skill's template and guide for its type, self-contained, with new `AGT_` identifiers. `tests/unit/test_agent_suite.py` checks the manifest.

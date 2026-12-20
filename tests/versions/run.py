@@ -295,7 +295,8 @@ def teardown(runner):
 
 
 # What a run may change in the checkout; anything else uncommitted means the tested commit is not what ran
-RUN_OUTPUTS = ("COMPATIBILITY.md", "tests/versions/results/")
+# (the agent test suite, tests/agents/run.py, shares this check)
+RUN_OUTPUTS = ("COMPATIBILITY.md", "tests/versions/results/", "tests/agents/results/", "tests/agents/RESULTS.md")
 
 
 def git_head():
