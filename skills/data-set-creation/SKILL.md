@@ -27,7 +27,7 @@ Never create data sets with hand-written API calls: the script handles Liferay's
 
 The object or content structure the data set reads must exist first; the script stops and names it otherwise.
 
-On the 2026.Q1 LTS, data sets exist only behind the Data Set Manager feature flag; the workspace scaffold turns it on there, and the preflight reports it when it is off. A data set that answers 404 on that release means the flag is not active yet: run the preflight, it names the fix. Data sets work the same there, and the page-creation skill uses that release's Data Set fragment by itself.
+Before 2026.Q4 (on the 2026.Q1 LTS and on 2026.Q3), data sets exist only behind the Data Set Manager feature flag; the workspace scaffold turns it on there, and the preflight reports it when it is off. A data set that answers 404 on that release means the flag is not active yet: run the preflight, it names the fix. Data sets work the same there, and the page-creation skill uses the LTS's Data Set fragment by itself.
 
 ## Available Resources
 - Deployment script: `scripts/deploy_data_set.py`
