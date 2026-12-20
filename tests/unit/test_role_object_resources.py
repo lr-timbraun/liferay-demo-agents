@@ -64,3 +64,10 @@ def test_holds_matches_a_grant_reported_by_external_reference_code():
         },
     )
     assert roles.holds(stored, NEWS["className"], "VIEW")
+
+
+def test_add_entry_resource_reported_by_external_reference_code_maps_to_the_id():
+    liferay = FakeLiferay([NEWS])
+    stored = roles.normalize(liferay, role("com.liferay.object#ACME_NEWS", "com.liferay.object#37601"))
+    assert [p["resourceName"] for p in stored["rolePermissions"]] == ["com.liferay.object#37601"] * 2
+    assert liferay.listings == 1

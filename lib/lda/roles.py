@@ -4,9 +4,9 @@ Role files manage custom roles completely. Built-in roles hold hundreds of defau
 not replace, so these helpers only add one: Liferay's roles API adds the permissions a PUT sends and keeps the
 others, and the role's name and titles are sent back unchanged (verified on 2026.Q4.2).
 
-normalize() gives every object resource of a role its definition's className, the name the scripts write and
-compare: the roles API reports an object's resource under other names on some releases (2026.Q1.16:
-ObjectDefinition#<external reference code>, #530).
+normalize() gives every object resource of a role the name the scripts write and compare: the definition's className,
+and com.liferay.object#<id> for adding entries. The roles API reports them under other names on some releases
+(2026.Q1.16: ObjectDefinition#<external reference code> and com.liferay.object#<external reference code>, #530).
 """
 
 from lda.rest import quote
@@ -15,6 +15,8 @@ ROLES = "/o/headless-admin-user/v1.0/roles"
 COMPANY_SCOPE = 1
 OBJECT_DEFINITIONS = "/o/object-admin/v1.0/object-definitions"
 OBJECT_PREFIX = "com.liferay.object.model.ObjectDefinition#"
+# The resource of an object's add-entry permission (ADD_OBJECT_ENTRY), written as com.liferay.object#<id>
+OBJECT_ADD_PREFIX = "com.liferay.object#"
 _aliases = {}
 
 
@@ -45,6 +47,9 @@ def object_aliases(liferay, refresh=False):
             if definition.get("className"):
                 for name in object_resource_names(definition):
                     aliases[name] = definition["className"]
+            if definition.get("id") and definition.get("externalReferenceCode"):
+                add = f"{OBJECT_ADD_PREFIX}{definition['id']}"
+                aliases[f"{OBJECT_ADD_PREFIX}{definition['externalReferenceCode']}"] = add
         if page >= (data.get("lastPage") or 1):
             break
         page += 1
@@ -56,15 +61,18 @@ def object_aliases(liferay, refresh=False):
 
 
 def normalize(liferay, role):
-    """The role (as the roles API returns it) with each object resource under its definition's className. Reads the
+    """The role (as the roles API returns it) with each object resource under the name the scripts use (its
+    definition's className, com.liferay.object#<id> for adding entries). Reads the
     object definitions only when the role has object resources, and again once when it names one not yet known
     (a definition created during the run)."""
     permissions = role.get("rolePermissions") if isinstance(role, dict) else None
     names = {str(p.get("resourceName", "")) for p in permissions or []}
-    if not any(name.startswith(OBJECT_PREFIX) for name in names):
+    objects = {name for name in names if name.startswith((OBJECT_PREFIX, OBJECT_ADD_PREFIX))}
+    if not objects:
         return role
     aliases = object_aliases(liferay)
-    if any(name.startswith(OBJECT_PREFIX) and name not in aliases for name in names):
+    known = set(aliases) | set(aliases.values())
+    if objects - known:
         aliases = object_aliases(liferay, refresh=True)
     return dict(
         role,
