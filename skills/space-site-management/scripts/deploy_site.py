@@ -7,6 +7,9 @@ Creates or updates one site, its Spaces and its design libraries from a site fil
 
 Run it from the workspace root. The file format is documented in references/SITE_FILE_REFERENCE.md.
 Everything is matched by external reference code, so running the same file again updates in place.
+
+A Liferay without design libraries (the 2026.Q1 LTS) skips the file's design libraries: the fragments go into the
+Global site there (create-fragment, #506). The script decides by what the instance offers, not by its release.
 """
 
 import argparse
@@ -16,6 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import design_libraries
 from lda.rest import Liferay, error_text, quote
 
 SITES = "/o/headless-admin-site/v1.0/sites"
@@ -635,8 +639,18 @@ def check_signed_in_view(liferay, erc, signed_in_view, definitions):
     return problems
 
 
+def without_libraries(liferay, spaces):
+    """The Spaces of the file, without its design libraries when this Liferay has none (#506)."""
+    libraries = [space["erc"] for space in spaces if space["type"] == "DesignLibrary"]
+    if not libraries or design_libraries.available(liferay.get):
+        return spaces
+    print(f"Note: {design_libraries.FALLBACK_NOTE}; skipped design library {', '.join(libraries)}.")
+    return [space for space in spaces if space["type"] != "DesignLibrary"]
+
+
 def deploy(liferay, site_body, spaces):
     problems = []
+    spaces = without_libraries(liferay, spaces)
     site_body = dict(site_body)
     host = site_body.pop("virtualHost", None)
     saved = upsert(liferay, SITES, site_body["externalReferenceCode"], site_body, "site")

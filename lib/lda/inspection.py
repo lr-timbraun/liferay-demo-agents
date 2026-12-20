@@ -8,7 +8,7 @@ read of a design library's fragment entries, which no REST API lists (see `libra
 import re
 from pathlib import Path
 
-from lda import plan_status
+from lda import design_libraries, plan_status
 from lda.rest import quote
 
 SITES = "/o/headless-admin-site/v1.0/sites"
@@ -201,8 +201,44 @@ def object_definition(client, erc):
     return lines
 
 
+def _fragment_keys(call, group_id):
+    """{set key: (set name, [fragment keys])} of a group, from JSON-WS: no REST API lists the fragments of a design
+    library's set (the sites/{erc}/fragments paths refuse a library), as in create-fragment's deploy script."""
+    entries = {}
+    for collection in call("fragment.fragmentcollection/get-fragment-collections", groupId=group_id) or []:
+        entries[collection.get("fragmentCollectionKey")] = (
+            collection.get("name"),
+            [
+                e.get("fragmentEntryKey")
+                for e in call(
+                    "fragment.fragmententry/get-fragment-entries",
+                    fragmentCollectionId=collection.get("fragmentCollectionId"),
+                )
+                or []
+            ],
+        )
+    return entries
+
+
+def _global_library(client, erc, call):
+    """What stands in for a design library on a Liferay without design libraries: the Global site's fragments (#506)."""
+    site = design_libraries.global_site(client.get)
+    if site is None:
+        return [f"design library {erc}: this Liferay has no design libraries, and the Global site cannot be read"]
+    lines = [
+        f"design library {erc}: this Liferay has no design libraries; its fragments are in the Global site "
+        f"(id {site['id']}), which every site can use"
+    ]
+    for key, (name, keys) in (_fragment_keys(call, site["id"]) if call else {}).items():
+        listed = f": {', '.join(keys)}" if keys else ""
+        lines.append(f"  fragment set {key} '{name}'{listed}")
+    return lines
+
+
 def library(client, erc, call=None):
     """A design library: fragment sets and keys, Style Books, display page templates, connected sites."""
+    if not design_libraries.available(client.get):
+        return _global_library(client, erc, call)
     status, data = client.get(f"{SPACES}/{quote(erc)}")
     if status != 200:
         return _missing("design library", erc, status)
@@ -211,21 +247,9 @@ def library(client, erc, call=None):
     if connected:
         lines.append("  connected sites: " + ", ".join(c.get("externalReferenceCode", "") for c in connected))
     sets, _ = _items(client, f"{FRAGMENTS}/{quote(erc)}/fragment-sets")
-    # No REST API lists the fragments of a design library's set (the sites/{erc}/fragments paths refuse a
-    # library), so the keys come from JSON-WS, as in create-fragment's deploy script.
-    entries = {}
-    if call and data.get("siteId"):
-        for collection in call("fragment.fragmentcollection/get-fragment-collections", groupId=data["siteId"]) or []:
-            entries[collection.get("fragmentCollectionKey")] = [
-                e.get("fragmentEntryKey")
-                for e in call(
-                    "fragment.fragmententry/get-fragment-entries",
-                    fragmentCollectionId=collection.get("fragmentCollectionId"),
-                )
-                or []
-            ]
+    entries = _fragment_keys(call, data["siteId"]) if call and data.get("siteId") else {}
     for fragment_set in sets or []:
-        keys = entries.get(fragment_set.get("key"))
+        keys = entries.get(fragment_set.get("key"), (None, None))[1]
         listed = f": {', '.join(keys)}" if keys else ""
         lines.append(f"  fragment set {fragment_set.get('key')} '{fragment_set.get('name')}'{listed}")
     books, _ = _items(client, f"{DESIGN}/{quote(erc)}/style-books")
@@ -244,9 +268,10 @@ def fragment(client, library_erc, key, call=None):
     found = [
         line for line in lines if line.startswith("  fragment set ") and re.search(rf"[ :,]{re.escape(key)}(,|$)", line)
     ]
+    place = "the Global site" if "has no design libraries" in lines[0] else f"design library {library_erc}"
     if found:
-        return [f"fragment {key}: deployed in design library {library_erc} ({found[0].strip()})"]
-    return [f"fragment {key}: not found in design library {library_erc}"] + lines
+        return [f"fragment {key}: deployed in {place} ({found[0].strip()})"]
+    return [f"fragment {key}: not found in {place}"] + lines
 
 
 def style_book(client, library_erc, key):

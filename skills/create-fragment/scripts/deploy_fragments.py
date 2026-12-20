@@ -19,6 +19,10 @@ Liferay's Fragment Management API (headless-admin-fragment) can read design libr
 (verified on 2026.Q4.1 and in the master source, 2026-12-03), so the script writes through Liferay's fragment
 services (JSON-WS) and reads back through both.
 
+A Liferay without design libraries (the 2026.Q1 LTS) gets the set in the Global site instead, which every site can
+use (#506); the script decides by what the instance offers, not by its release, and the set's designLibrary stays
+as it is, so the same files deploy into the design library on a release that has them.
+
 Fragment agents run in parallel and often deploy into the same set. Liferay writes a set and the pages a fragment
 propagates to with an optimistic lock (mvccVersion) and rejects the second of two overlapping writes with HTTP 500
 (#440). So a deploy holds the lock file liferay/fragments/<set>/.deploy.lock while it writes (another deploy into the
@@ -34,7 +38,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import identifiers, locks
+from lda import design_libraries, identifiers, locks
 from lda.rest import Liferay, error_text, quote
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "fragment"
@@ -401,6 +405,9 @@ class Deployer:
     def __init__(self, liferay, fragment_set, fragments):
         self.liferay, self.set, self.fragments = liferay, fragment_set, fragments
         self.warnings = []
+        # Where the set goes: the design library, or the Global site on a Liferay without design libraries (#506)
+        self.target = f"design library '{fragment_set['library']}'"
+        self.in_library = True
 
     def call(self, method, soft=False, retry=None, **params):
         """Calls a fragment service. `retry`, for a write, is called once when Liferay fails with HTTP 5xx (another
@@ -425,6 +432,15 @@ class Deployer:
         return data
 
     def library_group(self):
+        if not design_libraries.available(self.liferay.get):
+            site = design_libraries.global_site(self.liferay.get)
+            if site is None:
+                sys.exit(
+                    "Error: the Global site cannot be read, and this Liferay has no design libraries"
+                )  # builder-only
+            self.in_library, self.target = False, "the Global site"
+            print(f"Note: {design_libraries.FALLBACK_NOTE}; design library '{self.set['library']}' is not used here.")
+            return site["id"]
         erc = self.set["library"]
         status, library = self.liferay.get(f"{LIBRARIES}/{quote(erc)}")
         if status != 200:
@@ -502,9 +518,7 @@ class Deployer:
                 # Fragment agents run in parallel and deploy their own fragment: another run may have created the set
                 collection = self.existing(self.group_id)[0].get(self.set["key"])
                 if collection is None:
-                    sys.exit(
-                        f"Error: Liferay refused to create fragment set '{self.set['key']}' in design library '{self.set['library']}'"
-                    )
+                    sys.exit(f"Error: Liferay refused to create fragment set '{self.set['key']}' in {self.target}")
         self.collection_id = collection["fragmentCollectionId"]
         for fragment in self.fragments:
             self.write_fragment(fragment, entries.get(fragment["key"]))
@@ -561,7 +575,7 @@ class Deployer:
         collections, entries = self.existing(self.group_id)
         collection = collections.get(self.set["key"])
         if not collection:
-            return [f"fragment set '{self.set['key']}' is missing from design library '{self.set['library']}'"]
+            return [f"fragment set '{self.set['key']}' is missing from {self.target}"]
         if collection.get("name") != self.set["name"]:
             problems.append(
                 f"fragment set '{self.set['key']}' is named {collection.get('name')!r}, expected {self.set['name']!r}"
@@ -581,6 +595,8 @@ class Deployer:
                     problems.append(f"fragment '{fragment['key']}': Liferay stored a different {field}")
             if normalized(entry.get("configuration") or "") != normalized(fragment["configuration"]):
                 problems.append(f"fragment '{fragment['key']}': Liferay stored a different configuration")
+        if not self.in_library:
+            return problems
         # The Fragment Management API sees the set in the library (what pages and the page editor use)
         status, data = self.liferay.get(
             f"{FRAGMENT_API}/design-libraries/{quote(self.set['library'])}/fragment-sets?pageSize=500"
@@ -703,7 +719,7 @@ def main():
         sys.exit(1)
     keys = ", ".join(f"{f['key']} (id {f.get('id')})" for f in fragments)
     print(
-        f"Fragment set '{fragment_set['key']}' (id {deployer.collection_id}) deployed and verified in design library '{fragment_set['library']}': {keys}. "
+        f"Fragment set '{fragment_set['key']}' (id {deployer.collection_id}) deployed and verified in {deployer.target}: {keys}. "
         "Pages that use these fragments show the new version; do not redeploy them."
     )
 
