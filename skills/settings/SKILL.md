@@ -11,7 +11,7 @@ LDA keeps every setting a workspace needs in one registry (`lib/lda/settings.py`
 | Where | What | Who changes it |
 |---|---|---|
 | `.env` (workspace root) | Liferay URL and admin login, API keys | LDA writes the connection values; the user adds API keys |
-| `files/portal-ext.properties`, `osgi/configs/` | the feature flags and OSGi settings LDA needs | the scaffold (`/lda:resume` refreshes them) |
+| `files/portal-ext.properties`, `osgi/configs/`, `files/tomcat/conf/Catalina/localhost/ROOT.xml` | the feature flags, OSGi settings and Tomcat proxy setting LDA needs | the scaffold (`/lda:resume` refreshes them) |
 | `lda-settings.properties` (workspace root) | choices for this workspace, such as the image provider | the user, through this command; LDA never overwrites the file |
 | `~/.lda/settings.properties` (the user's home folder) | choices and image API keys for every workspace on this machine | the user, through this command (`set --global`) or by hand; LDA never overwrites the file |
 | system environment variables | image API keys | the user, outside LDA |

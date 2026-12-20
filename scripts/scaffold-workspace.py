@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import claude_settings, compaction, ldm, liferay_version, version
+from lda import claude_settings, compaction, ldm, liferay_version, tomcat, version
 from lda import settings as lda_settings
 from lda.requirements import OSGI_CONFIGS, RELEASE_FLAGS, required_flags
 
@@ -130,6 +130,23 @@ def ensure_osgi_configs():
     return changed
 
 
+def ensure_tomcat_proxy():
+    """Makes Tomcat take the scheme from LDM's proxy (lib/lda/tomcat.py, #522). Returns the files that changed."""
+    result = tomcat.ensure_root_context()
+    path = tomcat.ROOT_CONTEXT.as_posix()
+    if result == "unreadable":
+        print(
+            f"Warning: {path} has no </Context>, so the RemoteIpValve could not be added. Add this line inside its "
+            f"<Context> element: {tomcat.VALVE}"
+        )
+        return []
+    if result is None:
+        print(f"{path} already takes the scheme from LDM's proxy")
+        return []
+    print(f"{'Created' if result == 'created' else 'Updated'} {path}: Tomcat takes the scheme from LDM's proxy")
+    return [path]
+
+
 def copy_plugin_owned(source, target):
     """Copies a plugin-owned file into the workspace, replacing the build note meant for plugin developers with a
     note that says the file is replaced on every run."""
@@ -246,12 +263,13 @@ def main():
         host = ldm.get_host(meta)
     print(f"Resolved LIFERAY_HOST: {host}")
 
-    # 2. Feature flags and OSGi configurations LDA needs (lib/lda/requirements.py); they apply after a restart
+    # 2. Feature flags, OSGi configurations (lib/lda/requirements.py) and the Tomcat proxy setting
+    # (lib/lda/tomcat.py) LDA needs; they apply after a restart
     release = liferay_version.parse(args.liferay) if args.liferay else None
     if args.liferay and release is None:
         print(f"Error: --liferay {args.liferay} is no Liferay release (e.g. 2026.q4.3 or 2026.q1.16-lts).")
         sys.exit(1)
-    changed = ensure_feature_flags(release) + ensure_osgi_configs()
+    changed = ensure_feature_flags(release) + ensure_osgi_configs() + ensure_tomcat_proxy()
 
     # 3. Print resolved administrator credentials
     print(f"Resolved default admin credentials from LDM meta: {admin_email}")
