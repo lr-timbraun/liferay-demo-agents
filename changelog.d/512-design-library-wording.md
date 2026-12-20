@@ -1,0 +1,2 @@
+### Changed
+- **Agents on the 2026.Q1 LTS** (`orchestrator`, `fragment-agent`, `site-design-agent`, `spec-creation`): the orchestrator, the agents and the spec guides now say that on a Liferay without design libraries fragments go into the Global site and Style Books into the connected sites, and that this is expected, so agents no longer report it as a mismatch. Specs keep naming the design library on every release.

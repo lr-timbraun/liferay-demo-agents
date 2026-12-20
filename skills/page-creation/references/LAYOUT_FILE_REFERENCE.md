@@ -171,7 +171,7 @@ A site navigation menu, by the ERC of the menu built by the administration-agent
 
 Repeats elements for every item of a saved Collection (CMS content or object entries) or every entry of an object. Use it for any list (news, offers, partners) instead of repeating fragments by hand.
 
-<!-- skill-rule page-creation.cms-lists-via-collection --> **CMS content is always listed through a Collection.** `{"object": "<structure ERC>"}` is refused: Liferay shows a structure's items that way only to administrators. It lists them from every Space connected to the site and drops the view permission a guest or user holds in one Space as soon as another connected Space (always the site's design library) grants none, so guests and most personas see an empty list (verified on 2026.Q4.3). A Collection of the structure (collection-creation skill: the structure, its Spaces, filters and sort order) checks each item and shows guests what they may view.
+<!-- skill-rule page-creation.cms-lists-via-collection --> **CMS content is always listed through a Collection.** `{"object": "<structure ERC>"}` is refused: Liferay shows a structure's items that way only to administrators. It lists them from every Space connected to the site and drops the view permission a guest or user holds in one Space as soon as another connected Space (always the site's design library, on releases that have design libraries) grants none, so guests and most personas see an empty list (verified on 2026.Q4.3). A Collection of the structure (collection-creation skill: the structure, its Spaces, filters and sort order) checks each item and shows guests what they may view.
 
 | Property | Description |
 | --- | --- |
