@@ -41,7 +41,7 @@ The specification must list all pre-existing reusable assets using a single unif
 
 ### 4. Naming
 The names the Site Copy Agent gives everything it specifies, so its specifications fit the rest of the demo:
-*   **Design Library ERC:** the design library (from the site spec) that receives the fragment set, the Style Book and the master page. Fragments, Style Books and master pages live in design libraries, never in the site.
+*   **Design Library ERC:** the design library (from the site spec) that receives the fragment set and the Style Book. Fragments and Style Books live in design libraries, never in the site; the master page is built in the site.
 *   **Fragment Set:** key and display name of the set that receives new fragments.
 *   **Master Page ERC** and **Style Book Key** for the copied site.
 *   **ERC Prefix:** the prefix for new content structures, content items and files (e.g. `ACME_`).

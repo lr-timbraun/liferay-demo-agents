@@ -171,7 +171,8 @@ def validate(data):
     spaces = []
     seen_urls = {site.get("friendlyUrl")}
     entries = [("Space", i, s) for i, s in enumerate(data.get("spaces", []) or [])]
-    # Design libraries hold the fragments, style books, master pages and display page templates the sites use
+    # Design libraries hold the fragments and style books the sites use; master pages and display page templates
+    # stay in each site (#13)
     entries += [("DesignLibrary", i, s) for i, s in enumerate(data.get("designLibraries", []) or [])]
     for kind, index, space in entries:
         library = kind == "DesignLibrary"
