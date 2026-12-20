@@ -277,7 +277,10 @@ def setup(runner, version, manifest, args):
 
 def teardown(runner):
     print("--- teardown")
-    code, output = runner.command(ldm.command("down", "-y", "--delete"), timeout=900)
+    # From the parent folder: LDM refuses to delete the folder it runs in ("Safety Violation")
+    code, output = runner.command(
+        ldm.command("down", "-y", "--delete", runner.workspace.name), timeout=900, cwd=runner.workspace.parent
+    )
     if runner.workspace.exists():
         shutil.rmtree(runner.workspace, ignore_errors=True)
     if code != 0 or runner.workspace.exists():
