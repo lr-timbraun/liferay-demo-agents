@@ -32,7 +32,7 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 | `catalog-management` | Not run yet | Not run yet | Not run yet | |
 | `collection-creation` | Not run yet | Not run yet | Not run yet | |
 | `create-custom-element` | Not run yet | Not run yet | Not run yet | |
-| `create-fragment` | Not run yet | Not run yet | Not run yet | |
+| `create-fragment` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has no design libraries: fragments go into the Global site, which every site can use ([#506](https://github.com/lr-timbraun/liferay-demo-agents/issues/506)). |
 | `data-set-creation` | Not run yet | Not run yet | Not run yet | |
 | `generate-images` | Not run yet | Not run yet | Not run yet | Calls image providers, not Liferay: the Liferay version does not affect it. |
 | `global-css-creation` | Not run yet | Not run yet | Not run yet | |
@@ -42,7 +42,7 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 | `liferay-objects` | Not run yet | Not run yet | Not run yet | |
 | `liferay-workflows` | Not run yet | Not run yet | Not run yet | |
 | `page-creation` | Not run yet | Not run yet | Not run yet | |
-| `space-site-management` | Not run yet | Not run yet | Not run yet | |
+| `space-site-management` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has no design libraries: a site file's `designLibraries` are skipped there ([#506](https://github.com/lr-timbraun/liferay-demo-agents/issues/506)). |
 | `style-book-creation` | Not run yet | Not run yet | Not run yet | |
 | `upgrade` | Not run yet | Not run yet | Not run yet | |
 | `user-permission-management` | Not run yet | Not run yet | Not run yet | |
