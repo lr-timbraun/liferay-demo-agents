@@ -1,5 +1,6 @@
 """Unit tests for scripts/release-notes.py, which the Release workflow runs for every v* tag (#69)."""
 
+import datetime
 import importlib.util
 import pathlib
 
@@ -33,6 +34,41 @@ CHANGELOG = """# Changelog
 MANIFESTS = {"gemini-extension.json": "1.0.0", ".claude-plugin/plugin.json": "1.0.0"}
 DEV = {"gemini-extension.json": "1.1.0-dev.300", ".claude-plugin/plugin.json": "1.1.0-dev.300"}
 
+SUPPORTED = ["2027.Q1.2", "2026.Q4.5", "2026.Q1.18 LTS"]
+TESTED = "abc1234"
+
+
+def compatibility(cells=None, failed_skill=None):
+    """A COMPATIBILITY.md whose Suite runs rows all passed on 2027-01-12, unless cells overrides (version, suite)."""
+    cells = cells or {}
+    rows = []
+    for version in SUPPORTED:
+        for suite in ("Scripts", "Agents"):
+            date, lda, result = cells.get((version, suite), ("2027-01-12", f"1.0.0-dev.540 (`{TESTED}`)", "Pass"))
+            rows.append(f"| {version} | {suite} | {date} | {lda} | {result} |")
+    skill_cells = {version: "Pass (2027-01-12)" for version in SUPPORTED}
+    skill_cells["2026.Q1.18 LTS"] = "Not available (2027-01-12)"
+    if failed_skill:
+        skill_cells[failed_skill] = "Fail (2027-01-12)"
+    return (
+        "# Supported versions\n\n## Results per skill\n\n"
+        f"| Skill | {' | '.join(SUPPORTED)} | Known limits |\n| --- | --- | --- | --- | --- |\n"
+        f"| `liferay-objects` | {' | '.join(skill_cells[v] for v in SUPPORTED)} | |\n\n"
+        "## Suite runs\n\n| Liferay DXP | Suite | Date | LDA | Result |\n| --- | --- | --- | --- | --- |\n"
+        + "\n".join(rows)
+        + "\n\n## Supported LDM versions\n"
+    )
+
+
+def gate(text=None, tag_date=datetime.date(2027, 1, 15), in_release=lambda commit: commit == TESTED):
+    """The keyword arguments of check() for the suite gate of a release."""
+    return {
+        "compatibility": compatibility() if text is None else text,
+        "supported": SUPPORTED,
+        "tag_date": tag_date,
+        "in_release": in_release,
+    }
+
 
 def test_parse_tag():
     assert rn.parse_tag("v1.0.0") == ("1.0.0", None)
@@ -49,7 +85,7 @@ def test_changelog_section_stops_at_next_heading_and_drops_link_definitions():
 
 
 def test_release_passes_with_matching_manifests_on_master():
-    problems, notes, prerelease = rn.check("v1.0.0", MANIFESTS, CHANGELOG, on_master=True, on_develop=False)
+    problems, notes, prerelease = rn.check("v1.0.0", MANIFESTS, CHANGELOG, on_master=True, on_develop=False, **gate())
     assert problems == []
     assert notes == "### Fixed\n\n- A bug."
     assert prerelease is False
@@ -67,10 +103,10 @@ def test_release_fails_off_master_with_wrong_manifest_and_missing_section():
 
 def test_release_needs_a_dated_section_with_entries():
     undated = CHANGELOG.replace("## [1.0.0] - 2027-01-15", "## [1.0.0]")
-    problems, _, _ = rn.check("v1.0.0", MANIFESTS, undated, on_master=True, on_develop=False)
+    problems, _, _ = rn.check("v1.0.0", MANIFESTS, undated, on_master=True, on_develop=False, **gate())
     assert any("has no date" in p for p in problems)
     empty = CHANGELOG.replace("- A bug.", "")
-    problems, _, _ = rn.check("v1.0.0", MANIFESTS, empty, on_master=True, on_develop=False)
+    problems, _, _ = rn.check("v1.0.0", MANIFESTS, empty, on_master=True, on_develop=False, **gate())
     assert any("has no entries" in p for p in problems)
 
 
@@ -105,3 +141,66 @@ def test_release_candidate_notes_include_changelog_files():
 def test_not_a_release_tag():
     problems, notes, _ = rn.check("v1.0", MANIFESTS, CHANGELOG, on_master=True, on_develop=True)
     assert problems and notes is None
+
+
+def release_problems(**kwargs):
+    problems, _, _ = rn.check("v1.0.0", MANIFESTS, CHANGELOG, on_master=True, on_develop=False, **gate(**kwargs))
+    return problems
+
+
+def test_release_refused_without_any_recorded_suite_run():
+    problems, _, _ = rn.check("v1.0.0", MANIFESTS, CHANGELOG, on_master=True, on_develop=False)
+    assert problems == ["the tagged commit has no COMPATIBILITY.md: no suite run is recorded"]
+    problems = release_problems(text="# Supported versions\n")
+    assert problems == ["COMPATIBILITY.md has no '## Suite runs' table: no suite run is recorded"]
+
+
+def test_release_refused_for_a_supported_version_without_a_run():
+    problems = release_problems(text=compatibility({("2026.Q4.5", "Agents"): ("", "", "Not run yet")}))
+    assert problems == ["no recorded run of the Agents suite on 2026.Q4.5"]
+    missing_row = compatibility().replace("| 2027.Q1.2 | Scripts |", "| 2026.Q3.9 | Scripts |")
+    assert release_problems(text=missing_row) == ["no recorded run of the Scripts suite on 2027.Q1.2"]
+
+
+def test_release_refused_for_an_outdated_run():
+    old = ("2027-01-07", f"1.0.0-dev.530 (`{TESTED}`)", "Pass")
+    problems = release_problems(text=compatibility({("2027.Q1.2", "Scripts"): old}))
+    assert len(problems) == 1
+    assert "Scripts suite on 2027.Q1.2 is from 2027-01-07, more than 7 days before the tag (2027-01-15)" in problems[0]
+    seven_days = ("2027-01-08", f"1.0.0-dev.530 (`{TESTED}`)", "Pass")
+    assert release_problems(text=compatibility({("2027.Q1.2", "Scripts"): seven_days})) == []
+
+
+def test_release_refused_for_a_failed_run():
+    failed = ("2027-01-12", f"1.0.0-dev.540 (`{TESTED}`)", "Fail")
+    problems = release_problems(text=compatibility({("2026.Q1.18 LTS", "Agents"): failed}))
+    assert problems == ["the last run of the Agents suite on 2026.Q1.18 LTS (2027-01-12) did not pass: Fail"]
+
+
+def test_release_refused_for_a_failed_skill():
+    problems = release_problems(text=compatibility(failed_skill="2026.Q4.5"))
+    assert len(problems) == 1
+    assert "'Results per skill' says liferay-objects failed on 2026.Q4.5" in problems[0]
+
+
+def test_skill_not_available_is_no_failure():
+    assert "Not available" in compatibility()
+    assert release_problems() == []
+
+
+def test_release_refused_for_a_run_on_a_commit_outside_the_release():
+    problems = release_problems(in_release=lambda commit: False)
+    assert len(problems) == 6
+    assert "tested commit abc1234, which is not part of the release" in problems[0]
+
+
+def test_release_candidate_needs_no_suite_runs():
+    problems, _, _ = rn.check("v1.1.0-rc.1", DEV, CHANGELOG, on_master=False, on_develop=True)
+    assert problems == []
+
+
+def test_supported_labels_from_requirements_source():
+    source = 'X = 1\nSUPPORTED_VERSIONS = [\n    {"version": "2027.Q1.2", "tag": "2027.q1.2", "why": "Latest"},\n]\n'
+    assert rn.supported_labels(source) == ["2027.Q1.2"]
+    assert rn.supported_labels("X = 1\n") is None
+    assert rn.supported_labels((ROOT / "lib" / "lda" / "requirements.py").read_text(encoding="utf-8"))

@@ -2,7 +2,8 @@ name: Release
 
 # Publishes the GitHub Release for a pushed tag (#69). scripts/release-notes.py checks the tag first and fails the run
 # when it doesn't qualify:
-#   vX.Y.Z       on master, both manifests say X.Y.Z, CHANGELOG.md has a dated X.Y.Z section (the notes);
+#   vX.Y.Z       on master, both manifests say X.Y.Z, CHANGELOG.md has a dated X.Y.Z section (the notes), and
+#                COMPATIBILITY.md records current, passing runs of both test suites on every supported version (#189);
 #   vX.Y.Z-rc.N  on develop, both manifests say X.Y.Z-dev.<n>, Unreleased has entries (the notes); a pre-release.
 # A release that already exists gets its notes updated. The default token is enough: only contents are written.
 

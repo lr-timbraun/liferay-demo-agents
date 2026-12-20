@@ -3,8 +3,11 @@
 Checks a release tag and writes its release notes (#69). The GitHub Action .github/workflows/release.yml runs it for
 every pushed v* tag and publishes the GitHub Release only when it passes; maintainers can run it before pushing a tag.
 
-  vX.Y.Z        a release: the tagged commit is on master, both manifests say X.Y.Z, and CHANGELOG.md has a
-                "## [X.Y.Z] - <date>" section with entries. The notes are that section.
+  vX.Y.Z        a release: the tagged commit is on master, both manifests say X.Y.Z, CHANGELOG.md has a
+                "## [X.Y.Z] - <date>" section with entries, and the "Suite runs" table of COMPATIBILITY.md has a
+                passing run of the version test suite and of the agent test suite on every supported Liferay version
+                (SUPPORTED_VERSIONS), at most 7 days older than the tag, on a commit in the tag's history, and no
+                skill fails on a supported version (#189). The notes are the changelog section.
   vX.Y.Z-rc.N   a release candidate: the tagged commit is on develop, both manifests say X.Y.Z-dev.<n> (the release it
                 leads to), and the Unreleased section or changelog.d/ has entries. The notes are the Unreleased section
                 with the changelog.d/ files merged in (#367).
@@ -19,6 +22,8 @@ Exit code 1 and one line per problem when the tag doesn't qualify.
 """
 
 import argparse
+import ast
+import datetime
 import json
 import re
 import subprocess
@@ -27,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import changelog as changelog_files
+from lda import suite_runs
 
 for _stream in (sys.stdout, sys.stderr):  # UTF-8 console output, also on Windows
     if hasattr(_stream, "reconfigure"):
@@ -63,10 +69,31 @@ def has_entries(section):
     return bool(section) and any(line.lstrip().startswith(("- ", "* ")) for line in section.splitlines())
 
 
-def check(tag, manifest_versions, changelog, on_master, on_develop, files=()):
+def supported_labels(requirements_source):
+    """The version labels of SUPPORTED_VERSIONS in the text of lib/lda/requirements.py; None if it has no such list."""
+    for node in ast.parse(requirements_source).body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "SUPPORTED_VERSIONS" for t in node.targets):
+            return [item["version"] for item in ast.literal_eval(node.value)]
+    return None
+
+
+def check(
+    tag,
+    manifest_versions,
+    changelog,
+    on_master,
+    on_develop,
+    files=(),
+    compatibility=None,
+    supported=None,
+    tag_date=None,
+    in_release=None,
+):
     """(problems, notes, prerelease) for a tag, given what the tagged commit holds and where it is.
 
     files: [(name, text)] of the tagged commit's changelog.d/ files, merged into a release candidate's notes.
+    compatibility, supported, tag_date, in_release: for a release, the tagged commit's COMPATIBILITY.md, its supported
+    version labels, the tag's date and a function that says whether a commit is in the tag's history (the suite gate).
     """
     parsed = parse_tag(tag)
     if not parsed:
@@ -86,6 +113,12 @@ def check(tag, manifest_versions, changelog, on_master, on_develop, files=()):
             problems.append(f"CHANGELOG.md's '## [{version}]' heading has no date (## [{version}] - YYYY-MM-DD)")
         elif not has_entries(section):
             problems.append(f"CHANGELOG.md's {version} section has no entries")
+        if compatibility is None:
+            problems.append("the tagged commit has no COMPATIBILITY.md: no suite run is recorded")
+        elif not supported:
+            problems.append("the tagged commit's lib/lda/requirements.py has no SUPPORTED_VERSIONS")
+        else:
+            problems += suite_runs.gate_problems(compatibility, supported, tag_date, in_release)
         return problems, section, False
     if not on_develop:
         problems.append(f"{tag} is not on develop: release candidates are tagged on develop")
@@ -110,6 +143,12 @@ def _is_ancestor(tag, branch):
     return _git("merge-base", "--is-ancestor", f"{tag}^{{commit}}", branch).returncode == 0
 
 
+def _tag_date(tag):
+    """The tag's date: when an annotated tag was made, or the date of a lightweight tag's commit."""
+    shown = _git("for-each-ref", "--format=%(creatordate:short)", f"refs/tags/{tag}").stdout.strip()
+    return datetime.date.fromisoformat(shown) if shown else datetime.date.today()
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description="Check a release tag and write its release notes.")
     parser.add_argument("tag")
@@ -129,6 +168,8 @@ def main(argv):
     for path in sorted(listed.stdout.split(), key=lambda p: changelog_files.sort_key(Path(p).name)):
         if path.endswith(".md") and Path(path).name != "README.md":
             files.append((Path(path).name, _git("show", f"{args.tag}:{path}").stdout))
+    compatibility = _git("show", f"{args.tag}:COMPATIBILITY.md")
+    requirements = _git("show", f"{args.tag}:lib/lda/requirements.py")
     problems, notes, prerelease = check(
         args.tag,
         manifests,
@@ -136,6 +177,10 @@ def main(argv):
         on_master=_is_ancestor(args.tag, f"{args.remote}/master"),
         on_develop=_is_ancestor(args.tag, f"{args.remote}/develop"),
         files=files,
+        compatibility=compatibility.stdout if compatibility.returncode == 0 else None,
+        supported=supported_labels(requirements.stdout) if requirements.returncode == 0 else None,
+        tag_date=_tag_date(args.tag),
+        in_release=lambda commit: _is_ancestor(commit, args.tag),
     )
     if problems:
         for problem in problems:
