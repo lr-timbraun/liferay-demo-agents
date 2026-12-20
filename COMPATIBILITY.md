@@ -33,7 +33,7 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 | `collection-creation` | Not run yet | Not run yet | Not run yet | |
 | `create-custom-element` | Not run yet | Not run yet | Not run yet | |
 | `create-fragment` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has no design libraries: fragments go into the Global site, which every site can use ([#506](https://github.com/lr-timbraun/liferay-demo-agents/issues/506)). |
-| `data-set-creation` | Not run yet | Not run yet | Not run yet | |
+| `data-set-creation` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has data sets only behind the Data Set Manager flag (`LPS-164563`, with `LPD-34594`); the scaffold turns both on there, and pages use that release's Data Set fragment ([#507](https://github.com/lr-timbraun/liferay-demo-agents/issues/507)). |
 | `generate-images` | Not run yet | Not run yet | Not run yet | Calls image providers, not Liferay: the Liferay version does not affect it. |
 | `global-css-creation` | Not run yet | Not run yet | Not run yet | |
 | `global-js-creation` | Not run yet | Not run yet | Not run yet | |

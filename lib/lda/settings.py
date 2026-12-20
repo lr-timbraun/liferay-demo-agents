@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from lda import env
-from lda.requirements import OSGI_CONFIGS, REQUIRED_FLAGS
+from lda.requirements import OSGI_CONFIGS, required_flags
 
 WORKSPACE_FILE = Path("lda-settings.properties")
 GLOBAL_NAME = "settings.properties"
@@ -383,9 +383,17 @@ def osgi_value(path, key):
     return None
 
 
+def workspace_flags(root="."):
+    """{flag: label} of every flag the workspace's Liferay release needs: the running container's image or the LDM
+    project's tag decides about the flags only older releases need (requirements.RELEASE_FLAGS)."""
+    from lda import liferay_version
+
+    return required_flags(liferay_version.workspace_version(root)[0])
+
+
 def missing_flags(path=PROPERTIES):
     written = written_flags(path)
-    return [flag for flag in REQUIRED_FLAGS if written.get(flag) != "true"]
+    return [flag for flag in workspace_flags() if written.get(flag) != "true"]
 
 
 def wrong_osgi(directory=OSGI_DIR):
@@ -417,9 +425,8 @@ def display_value(setting):
         value, origin = choice(setting.key)
         return (f"{value} ({origin})" if value else "not set"), f"{WORKSPACE_FILE} or global file"
     if setting.key == "liferay.flags":
-        missing = missing_flags()
-        done = len(REQUIRED_FLAGS) - len(missing)
-        return f"{done} of {len(REQUIRED_FLAGS)} written", str(PROPERTIES)
+        missing, total = missing_flags(), len(workspace_flags())
+        return f"{total - len(missing)} of {total} written", str(PROPERTIES)
     if setting.key == "liferay.osgi":
         wrong = wrong_osgi()
         total = sum(len(values) for values in OSGI_CONFIGS.values())
