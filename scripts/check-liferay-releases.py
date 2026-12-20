@@ -72,11 +72,12 @@ def issue_body(current, wanted, today):
         lines += ["Drop out:", *(f"- {item['version']}" for item in dropped), ""]
     lines += [
         "**What to do**",
-        "- [ ] Update `SUPPORTED_VERSIONS` in `lib/lda/requirements.py` and both tables of `COMPATIBILITY.md` "
-        '(the supported versions and the columns of "Results per skill", "Not run yet" in new columns) and the '
-        "Liferay versions of the bug report form (`.github/ISSUE_TEMPLATE/1-bug.yml`), in one pull request; the "
+        "- [ ] Update `SUPPORTED_VERSIONS` in `lib/lda/requirements.py` and the tables of `COMPATIBILITY.md` "
+        '(the supported versions, the columns of "Results per skill" and the rows of "Suite runs", "Not run yet" '
+        "in new ones) and the Liferay versions of the bug report form (`.github/ISSUE_TEMPLATE/1-bug.yml`), in one pull request; the "
         "audit checks that they agree.",
-        "- [ ] Run the version test suite (#78) on the new versions and record the results in `COMPATIBILITY.md`.",
+        "- [ ] Run the version test suite (#78) and the agent test suite (#467) on the new versions; they record "
+        "their results in `COMPATIBILITY.md`.",
         "- [ ] Open an issue for every failure.",
         "",
         "**Done when**",

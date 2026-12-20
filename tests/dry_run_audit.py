@@ -33,7 +33,9 @@ from lda import (
     markdown_links,
     page_catalog,
     registry,
+    requirements,
     skill_rules,
+    suite_runs,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -876,7 +878,8 @@ def check_scaffold_paths(r):
 def check_supported_versions(r):
     """COMPATIBILITY.md lists exactly the supported Liferay versions of lib/lda/requirements.py, and its
     'Results per skill' table has a column for each of them and a row for each skill with scripts (#76), and its
-    'Supported LDM versions' table names MIN_LDM_VERSION and TESTED_LDM_VERSION (#209)."""
+    'Supported LDM versions' table names MIN_LDM_VERSION and TESTED_LDM_VERSION (#209), and its 'Suite runs'
+    table has one row per supported version and test suite, with cells the release check can read (#189)."""
     check = "Supported Liferay and LDM versions"
     text = read(ROOT / "COMPATIBILITY.md")
     skills = {p.parent.parent.name for p in SKILLS_DIR.glob("*/scripts/*.py")} - liferay_version.LOCAL_SKILLS
@@ -884,6 +887,7 @@ def check_supported_versions(r):
         liferay_version.compatibility_problems(text)
         + liferay_version.results_problems(text, skills)
         + ldm_version.compatibility_problems(text)
+        + suite_runs.problems(text, [item["version"] for item in requirements.SUPPORTED_VERSIONS])
     )
     for problem in problems:
         r.error(check, "COMPATIBILITY.md", problem)
