@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import access_policies, guest, languages, names, personas
+from lda.languages import language_id
 from lda.rest import Liferay, error_text, quote
 
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
@@ -86,10 +87,6 @@ RESERVED_FIELDS = {
     "keywords",
     "taxonomyCategoryIds",
 }
-
-
-def underscore(language):
-    return language.replace("-", "_")
 
 
 def system_name(erc):
@@ -410,7 +407,7 @@ class Deployer:
     def i18n(self, value):
         if isinstance(value, str):
             value = {self.default: value}
-        return {underscore(k): v for k, v in value.items()}
+        return {language_id(k): v for k, v in value.items()}
 
     def field_body(self, field):
         business_type, db_type = FIELD_TYPES[field["type"]]
@@ -435,7 +432,7 @@ class Deployer:
         settings["maximumFileSize"] = 100
         return {
             "name": FILE_FIELD,
-            "label": {underscore(self.default): "File"},
+            "label": {language_id(self.default): "File"},
             "businessType": "Attachment",
             "DBType": "Long",
             "required": True,
@@ -622,7 +619,7 @@ class Deployer:
             if "urlTitle" in item:
                 # Sent on every save: an item saved without it gets the URL title derived from its title again.
                 url_titles = self.i18n(item["urlTitle"])
-                body["friendlyUrlPath"] = url_titles[underscore(self.default)]
+                body["friendlyUrlPath"] = url_titles[language_id(self.default)]
                 body["friendlyUrlPath_i18n"] = url_titles
             if self.kind == "file":
                 body[FILE_FIELD] = self.image_value(existing.get(FILE_FIELD), item["file"])
@@ -630,7 +627,7 @@ class Deployer:
                 field = self.fields[name]
                 if field["type"] in TRANSLATABLE and field.get("translated"):
                     translations = self.i18n(value)
-                    body[name] = translations[underscore(self.default)]
+                    body[name] = translations[language_id(self.default)]
                     body[f"{name}_i18n"] = translations
                 elif field["type"] == "image":
                     body[name] = self.image_value(existing.get(name), value)

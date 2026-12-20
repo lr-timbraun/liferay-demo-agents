@@ -77,3 +77,29 @@ def test_page_url_finds_the_chinese_url_of_a_chinese_site():
     assert assembler.page_url("x", "acme-belt") == "/chuansongdai"
     assembler.language = "en-US"
     assert assembler.page_url("x", "acme-belt") == "/belt"
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        ("zh_CN", "zh-CN"),
+        ("zh-Hans-CN", "zh-CN"),
+        ("zh-Hant-TW", "zh-TW"),
+        ("en_US", "en-US"),
+        ("en-US", "en-US"),
+        ("sr_RS_latin", "sr-RS-latin"),
+        ("ca-ES-VALENCIA", "ca-ES-VALENCIA"),
+    ],
+)
+def test_language_code(key, expected):
+    """#505: the site API returns a site's locales as codes (zh-CN), its _i18n maps as tags (zh-Hans-CN)."""
+    assert languages.language_code(key) == expected
+
+
+def test_by_language_id_turns_spec_and_tag_keys_into_ids():
+    """#496: what LDA sends is keyed by language IDs, whichever spelling the file or API gave."""
+    assert languages.by_language_id({"en-US": "a", "zh-Hans-CN": "b", "de_DE": "c"}) == {
+        "en_US": "a",
+        "zh_CN": "b",
+        "de_DE": "c",
+    }

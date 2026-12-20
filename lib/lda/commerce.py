@@ -12,6 +12,7 @@ listed it is the only record of how it was set up (restore_payment_methods). Tra
 import json
 from pathlib import Path
 
+from lda.languages import language_id
 from lda.rest import error_text, quote
 
 CHANNEL = "/o/headless-commerce-admin-channel/v1.0"
@@ -19,10 +20,6 @@ CHANNEL = "/o/headless-commerce-admin-channel/v1.0"
 
 class CommerceError(Exception):
     pass
-
-
-def underscore(language):
-    return language.replace("-", "_")
 
 
 def channel_group_id(liferay, channel_id):
@@ -60,8 +57,8 @@ def save_payment_methods(liferay, group_id, methods, default_language):
 
     def i18n(value):
         if isinstance(value, dict):
-            return {underscore(k): v for k, v in value.items()}
-        return {underscore(default_language): value or ""}
+            return {language_id(k): v for k, v in value.items()}
+        return {language_id(default_language): value or ""}
 
     for method in methods:
         engine = method["engine"]

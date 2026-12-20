@@ -26,6 +26,8 @@ import subprocess
 import zipfile
 from pathlib import Path
 
+from lda.languages import by_language_id
+
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 OBJECT_METHODS = {"GET"} | WRITE_METHODS
 OAUTH_TYPES = {"oAuthApplicationUserAgent", "oAuthApplicationHeadlessServer"}
@@ -366,11 +368,6 @@ def descriptor_entries(descriptor_text, entry_type):
     )
 
 
-def _i18n(value):
-    """{"en-US": ...} as Liferay's object admin API takes it ({"en_US": ...})."""
-    return {k.replace("-", "_"): v for k, v in value.items()}
-
-
 def validation_rule_problems(rules, descriptor_text):
     """Problems of an object-validation-rules.json list against the project's objectValidationRule entries."""
     if not isinstance(rules, list):
@@ -414,9 +411,9 @@ def validation_rule_body(rule):
     return {
         "active": True,
         "engine": f"function#{rule['rule']}",
-        "errorLabel": _i18n(rule["errorMessage"]),
+        "errorLabel": by_language_id(rule["errorMessage"]),
         "externalReferenceCode": rule["externalReferenceCode"],
-        "name": _i18n(rule["label"]),
+        "name": by_language_id(rule["label"]),
         "outputType": "fullValidation",
         "script": "",
     }

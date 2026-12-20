@@ -51,6 +51,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import client_extensions, commerce, ldm, tls
+from lda.languages import by_language_id
 from lda.microservices import (
     STACKS,
     add_source_hash,
@@ -871,14 +872,14 @@ def main():
         body = {
             "active": True,
             "name": action["name"],
-            "label": {k.replace("-", "_"): v for k, v in (action.get("label") or {"en-US": action["name"]}).items()},
+            "label": by_language_id(action.get("label") or {"en-US": action["name"]}),
             "objectActionTriggerKey": action["trigger"],
             "objectActionExecutorKey": f"function#{action['action']}",
             "conditionExpression": action.get("condition") or "",
             "parameters": {},
         }
         if action.get("errorMessage"):
-            body["errorMessage"] = {k.replace("-", "_"): v for k, v in action["errorMessage"].items()}
+            body["errorMessage"] = by_language_id(action["errorMessage"])
         status, existing = liferay.get(f"{OBJECTS}/{definition['id']}/object-actions?pageSize=200")
         match = next((a for a in (existing or {}).get("items", []) if a.get("name") == action["name"]), None)
         if match:

@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import roles as lda_roles
+from lda.languages import language_id
 from lda.rest import Liferay, error_text, quote
 
 USER_API = "/o/headless-admin-user/v1.0"
@@ -491,7 +492,7 @@ class Deployer:
                 "emailAddress": user["email"],
                 "alternateName": user["screenName"],
                 "jobTitle": user.get("jobTitle", ""),
-                "languageId": user.get("language", default_language).replace("-", "_"),
+                "languageId": language_id(user.get("language", default_language)),
             }
             if user.get("birthDate"):
                 body["birthDate"] = f"{user['birthDate']}T00:00:00Z"

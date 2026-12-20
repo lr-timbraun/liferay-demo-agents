@@ -28,7 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import client_extensions, names, page_catalog, personas, roles
 from lda import rest as lda_rest
-from lda.languages import by_language_id, language_id
+from lda.languages import by_language_id, language_code, language_id
 
 API = "/o/headless-admin-site/v1.0"
 VIEWPORTS = ["Desktop", "Tablet", "LandscapeMobile", "PortraitMobile"]
@@ -2139,7 +2139,7 @@ class Assembler:
             if self.site is None:
                 self.error("layout", f"site '{layout.get('site')}' does not exist")
                 return None
-            self.language = self.site.get("defaultLanguageId", "en_US").replace("_", "-")
+            self.language = language_code(self.site.get("defaultLanguageId", "en_US"))
             self.languages = [self.language]
             if self.site.get("inheritLocales"):
                 self.inherits_locales = True
@@ -2364,7 +2364,7 @@ def empty_message_keys(messages):
     """emptyCollectionConfig.message_i18n keyed by Java locale (en_US), not language tag (en-US): Liferay stores the
     keys as sent, and the page looks the message up by locale, so with en-US keys it shows its own "No Results Found"
     (verified on 2026.Q4.3, LayoutStructureRenderer._renderEmptyState)."""
-    return {language.replace("-", "_"): text for language, text in messages.items()}
+    return by_language_id(messages)
 
 
 def stored_empty_messages(elements):

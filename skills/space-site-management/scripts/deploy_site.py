@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda.languages import language_id
 from lda.rest import Liferay, error_text, quote
 
 SITES = "/o/headless-admin-site/v1.0/sites"
@@ -95,10 +96,6 @@ def languages_of(item, where, problems):
     return default, languages
 
 
-def underscore(language):
-    return language.replace("-", "_")
-
-
 def check_erc(value, where, problems):
     if not isinstance(value, str) or not ERC.match(value) or value.startswith("L_"):
         problems.add(
@@ -155,8 +152,8 @@ def validate(data):
         "membershipType": membership,
         # Explicit languages: a site that inherits them can report a wrong default language.
         "inheritLocales": False,
-        "defaultLanguageId": underscore(default),
-        "locales": [underscore(lang) for lang in languages],
+        "defaultLanguageId": language_id(default),
+        "locales": [language_id(lang) for lang in languages],
     }
     if "virtualHost" in site:
         host = site["virtualHost"]
@@ -251,8 +248,8 @@ def validate(data):
                 "friendlyURL": url,
                 "settings": {
                     "useCustomLanguages": True,
-                    "defaultLanguageId": underscore(s_default),
-                    "availableLanguageIds": [underscore(lang) for lang in s_languages],
+                    "defaultLanguageId": language_id(s_default),
+                    "availableLanguageIds": [language_id(lang) for lang in s_languages],
                 },
             }
         connected = []
@@ -686,10 +683,10 @@ def deploy(liferay, site_body, spaces):
             problems.append(
                 f"site friendly URL is {site.get('friendlyUrlPath')}, expected {site_body['friendlyUrlPath']}"
             )
-        stored = sorted(lang.replace("-", "_") for lang in site.get("locales") or [])
+        stored = sorted(language_id(lang) for lang in site.get("locales") or [])
         if stored != sorted(site_body["locales"]):
             problems.append(f"site languages are {stored}, expected {sorted(site_body['locales'])}")
-        if (site.get("defaultLanguageId") or "").replace("-", "_") != site_body["defaultLanguageId"]:
+        if language_id(site.get("defaultLanguageId") or "") != site_body["defaultLanguageId"]:
             problems.append(
                 f"site default language is {site.get('defaultLanguageId')}, expected {site_body['defaultLanguageId']}"
             )
