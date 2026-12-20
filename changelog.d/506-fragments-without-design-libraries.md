@@ -1,0 +1,2 @@
+### Fixed
+- **Fragments on the 2026.Q1 LTS** (`create-fragment`, `space-site-management`, `page-creation`): the LTS has no design libraries, so site files with `designLibraries` failed and no fragment could be deployed. On a Liferay without design libraries the site script now skips them, fragments are deployed into the Global site, which every site can use, and pages find them there; the preflight no longer reports the missing Fragment Management API. Releases with design libraries work as before.

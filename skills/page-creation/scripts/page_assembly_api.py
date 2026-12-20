@@ -26,7 +26,7 @@ from pathlib import Path
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import client_extensions, names, page_catalog, personas, roles
+from lda import client_extensions, design_libraries, names, page_catalog, personas, roles
 from lda import rest as lda_rest
 from lda.languages import by_language_id, language_code, language_id
 
@@ -336,10 +336,14 @@ class Liferay:
         return self.cached("company", lambda: str(self.jsonws("/user/get-current-user")["companyId"]))
 
     def design_libraries(self, site_erc):
-        """The design libraries connected to a site, as [(group id, library ERC)]."""
+        """The design libraries connected to a site, as [(group id, library ERC)]. On a Liferay without design
+        libraries (the 2026.Q1 LTS) the Global site, which holds the fragments there (#506)."""
 
         def load():
             found = []
+            if not design_libraries.available(lambda path: self.request("GET", path)):
+                site = design_libraries.global_site(lambda path: self.request("GET", path))
+                return [(site["id"], site["erc"])] if site else []
             status, data = self.request("GET", f"{SPACES}?pageSize=500")
             for library in (data or {}).get("items", []) if status == 200 else []:
                 if library.get("type") != "DesignLibrary":
@@ -1552,13 +1556,18 @@ class Assembler:
                     self.error(
                         where,
                         f"custom fragment '{key}' exists in {source['path']} but is not in a design library connected "
-                        f"to site '{self.layout['site']}'; deploy the fragments first (deploy_fragments.py)",
+                        f"to site '{self.layout['site']}' (or the Global site, on a Liferay without design libraries); "
+                        "deploy the fragments first (deploy_fragments.py)",  # builder-only
                     )
                 else:
                     reference = {
                         "fragmentReferenceType": "FragmentItemExternalReference",
                         "externalReferenceCode": found[0],
-                        "scope": {"externalReferenceCode": found[1], "type": "AssetLibrary"},
+                        # A design library is an AssetLibrary scope; the Global site (no design libraries) a Site
+                        "scope": {
+                            "externalReferenceCode": found[1],
+                            "type": "Site" if found[1] == design_libraries.GLOBAL_ERC else "AssetLibrary",
+                        },
                     }
             instance["fragmentReference"] = reference
             # Liferay renders the copy of the fragment code stored on the page. The copy starts as the fragment's

@@ -22,10 +22,22 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import env, images, ldm, ldm_version, liferay_version, mcp, microservices, search_engine, settings, tls
+from lda import (
+    design_libraries,
+    env,
+    images,
+    ldm,
+    ldm_version,
+    liferay_version,
+    mcp,
+    microservices,
+    search_engine,
+    settings,
+    tls,
+)
 from lda import version as lda_version
 from lda.languages import language_code
-from lda.requirements import OPTIONAL_FLAGS, OSGI_CONFIGS, REQUIRED_APIS, REQUIRED_FLAGS
+from lda.requirements import DESIGN_LIBRARY_APIS, OPTIONAL_FLAGS, OSGI_CONFIGS, REQUIRED_APIS, REQUIRED_FLAGS
 from lda.rest import Liferay
 
 PROPERTIES = settings.PROPERTIES
@@ -123,12 +135,19 @@ def main():
                 )
 
     failed = []
+    libraries = None
     for label, path in REQUIRED_APIS:
         status, _ = liferay.get(path)
         if status == 200:
             print(f"  ok    API {label}")
-        else:
-            failed.append((label, status))
+            continue
+        if label in DESIGN_LIBRARY_APIS:
+            if libraries is None:
+                libraries = design_libraries.available(liferay.get)
+            if not libraries:
+                print(f"  info  API {label} is not on this Liferay: {design_libraries.FALLBACK_NOTE}")
+                continue
+        failed.append((label, status))
     if failed and (api_down or len(failed) == len(REQUIRED_APIS)):
         problems.append(
             "pages answer but the /o/ APIs return 404: Liferay probably started before search was ready. "

@@ -61,3 +61,7 @@ REQUIRED_APIS = [
     ("Workflow", "/o/headless-admin-workflow/v1.0/openapi.json"),
     ("Commerce catalog", "/o/headless-commerce-admin-catalog/v1.0/openapi.json"),
 ]
+
+# APIs that only a Liferay with design libraries has. Without design libraries (the 2026.Q1 LTS) the scripts use
+# the Global site and the fragment services instead (#506), so the preflight does not count them as missing there.
+DESIGN_LIBRARY_APIS = {"Fragment Management"}
