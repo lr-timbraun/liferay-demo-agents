@@ -260,3 +260,24 @@ def test_a_second_run_in_the_same_workspace_is_refused(tmp_path, monkeypatch):
     assert run.acquire_lock(tmp_path / "versions") is None
     lock.unlink()
     assert run.acquire_lock(tmp_path / "versions") is not None
+
+
+def test_a_full_run_is_recorded_in_suite_runs():
+    text = (ROOT / "COMPATIBILITY.md").read_text(encoding="utf-8")
+    setup = [{"id": "ldm-init", "skill": "workspace", "status": suite.PASS, "detail": ""}]
+    passed = [{"id": "a", "skill": "x", "status": suite.PASS}, {"id": "b", "skill": "x", "status": suite.UNAVAILABLE}]
+    updated = suite.record_run(text, LTS, "2026-12-20", "1.0.0-dev.570", "0123456789abcdef", setup, passed)
+    row = next(line for line in updated.splitlines() if line.startswith("| 2026.Q1.16 LTS | Scripts |"))
+    assert row == "| 2026.Q1.16 LTS | Scripts | 2026-12-20 | 1.0.0-dev.570 (`0123456789ab`) | Pass |"
+    assert next(line for line in updated.splitlines() if line.startswith("| 2026.Q1.16 LTS | Agents |")) == next(
+        line for line in text.splitlines() if line.startswith("| 2026.Q1.16 LTS | Agents |")
+    )
+
+
+def test_a_failed_step_or_setup_makes_the_run_fail():
+    setup_ok = [{"id": "ldm-init", "skill": "workspace", "status": suite.PASS}]
+    setup_failed = [{"id": "ldm-init", "skill": "workspace", "status": suite.FAIL}]
+    one_failed = [{"id": "a", "skill": "x", "status": suite.PASS}, {"id": "b", "skill": "x", "status": suite.FAIL}]
+    assert suite.run_result(setup_ok, one_failed) == "Fail"
+    assert suite.run_result(setup_failed, []) == "Fail"
+    assert suite.run_result(setup_ok, [{"id": "a", "skill": "x", "status": suite.SKIPPED}]) == "Pass"

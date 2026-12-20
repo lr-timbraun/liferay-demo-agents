@@ -28,9 +28,14 @@ A step's status is pass, fail, skipped or not available. A skill's status in a r
 
 import json
 import re
+import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+if str(REPO / "lib") not in sys.path:
+    sys.path.insert(0, str(REPO / "lib"))
+from lda import suite_runs  # noqa: E402
+
 MANIFEST = Path(__file__).resolve().parent / "suite.json"
 RESULTS = Path(__file__).resolve().parent / "results"
 
@@ -295,6 +300,23 @@ def update_compatibility(text, version, date, ldm_version, results):
             cells[column] = f"{date}, LDM {ldm_version or 'unknown'}: {summary(results)}"
             body[index] = _join(cells) + ("\n" if line.endswith("\n") else "")
     return text[:start] + "".join(body) + text[end:]
+
+
+SUITE = "Scripts"  # this suite's name in the "Suite runs" table of COMPATIBILITY.md (#189)
+
+
+def run_result(setup, results):
+    """Pass when nothing failed, in the workspace setup or a step; a step that is not available is no failure. A run
+    whose steps never started (setup failed) is a Fail."""
+    if not results or any(r["status"] == FAIL for r in [*setup, *results]):
+        return suite_runs.FAIL
+    return suite_runs.PASS
+
+
+def record_run(text, version, date, lda_version, commit, setup, results):
+    """COMPATIBILITY.md with this full run in "Suite runs", the table the release gate reads (#189): the version's
+    "Scripts" row gets the date, the LDA version and commit that ran, and Pass or Fail."""
+    return suite_runs.record(text, version.label, SUITE, date, lda_version, commit, run_result(setup, results))
 
 
 def report_path(version, results_dir=RESULTS):

@@ -18,7 +18,7 @@ One-time setup (CONTRIBUTING.md, "Version test suite"):
 2. **Workspace:** the same steps `/lda:init` takes, without prompts, in `test-projects/versions/`: `ldm init`, `blade init`, `scripts/scaffold-workspace.py`, `ldm run`, `scripts/provision-agent-admin.py` and `scripts/preflight.py`. Then the fixture folders are copied into the workspace where a demo keeps such files (`stage` in `suite.json`).
 3. **Steps** (`steps` in `suite.json`), in dependency order. Each runs a skill's script from the workspace root, `--check` first for a deploy. The deploy reads its result back and fails on a mismatch. The steps cover every fixture, a new fragment, custom element, global CSS, global JS and Python microservice from the skills' templates (`--new`), `check_page.py` as guest and as the buyer persona, a snapshot taken and restored, the microservice's check after the restart, and `upgrade_workspace.py --status`.
 4. **Teardown:** `ldm down --delete`, unless `--keep`.
-5. **Results:** `results/<tag>.md` (pass, fail, skipped or not available per step and skill, the error tail of each failure, the Liferay and LDM versions, the date) and the version's cells in `COMPATIBILITY.md`. Reports of versions that are no longer supported are deleted. The full output of every command goes to `test-projects/version-suite-logs/<tag>.log`.
+5. **Results:** `results/<tag>.md` (pass, fail, skipped or not available per step and skill, the error tail of each failure, the Liferay and LDM versions, the date) and, in `COMPATIBILITY.md`, the version's cells in "Results per skill" and its "Scripts" row in "Suite runs": the date, the LDA version and commit that ran, and Pass when nothing failed (a step that is not available is no failure). The release gate ([#189](https://github.com/lr-timbraun/liferay-demo-agents/issues/189)) reads that row. A full run refuses to start while files other than its outputs have uncommitted changes, so the recorded commit is what ran. Reports of versions that are no longer supported are deleted. The full output of every command goes to `test-projects/version-suite-logs/<tag>.log`.
 
 A step whose dependency did not pass is skipped. A step listed as `unavailable` for a quarterly release (`"2026.Q1": "<reason and the skill reference that documents it>"`) is reported as not available on every patch of that release instead of being run.
 
@@ -28,7 +28,7 @@ A step whose dependency did not pass is skipped. A step listed as `unavailable` 
 | --- | --- |
 | `--keep` | Leave the workspace running after the run. |
 | `--reuse` | Run in the kept workspace: no init, no teardown; it repairs the microservices' routes (#158) before the preflight. With `--steps`, reruns a step after a fix. |
-| `--steps a,b` | Only these steps; the others are reported as skipped and `COMPATIBILITY.md` is not changed. |
+| `--steps a,b` | Only these steps; the others are reported as skipped and `COMPATIBILITY.md` is not changed (no Suite runs entry). |
 | `--license <file>` | The DXP activation key, copied into the workspace's `osgi/modules/`; needed when `~/.ldm/common/` has none. |
 | `--ldm <path>` | Use this `ldm` binary instead of the one on PATH: its folder goes first on PATH for every command. This tests a new LDM release before you install it. |
 | `--workspace <dir>` | Another folder than `test-projects/versions/`. |

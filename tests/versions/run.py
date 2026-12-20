@@ -38,6 +38,7 @@ import suite
 
 sys.path.insert(0, str(suite.REPO / "lib"))
 from lda import ldm, liferay_version, tls  # noqa: E402
+from lda import version as lda_version  # noqa: E402
 
 LOGS = suite.REPO / "test-projects" / "version-suite-logs"
 
@@ -170,6 +171,12 @@ def preconditions(manifest, args, env, workspace):
                 f"{len(others)} Liferay containers already run ({', '.join(others)}); at most {args.max_running} "
                 "fit into Docker's memory. Stop one, or pass --max-running."
             )
+    changed = [] if args.steps else uncommitted_changes()
+    if changed:
+        problems.append(
+            "a full run records the commit it tested (COMPATIBILITY.md, Suite runs), but these files have uncommitted "
+            f"changes: {', '.join(changed[:5])}{' ...' if len(changed) > 5 else ''}. Commit them, or run with --steps."
+        )
     if not args.license and not common_license():
         problems.append(
             "no DXP license: pass --license <activation key .xml>, or put the key into LDM's common folder "
@@ -287,6 +294,26 @@ def teardown(runner):
         print(f"    could not remove the workspace cleanly (exit {code}):\n{suite.tail(output)}")
 
 
+# What a run may change in the checkout; anything else uncommitted means the tested commit is not what ran
+RUN_OUTPUTS = ("COMPATIBILITY.md", "tests/versions/results/")
+
+
+def git_head():
+    result = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=suite.REPO, capture_output=True, text=True, encoding="utf-8", timeout=30
+    )
+    return result.stdout.strip() if result.returncode == 0 else "unknown"
+
+
+def uncommitted_changes():
+    """Paths with uncommitted changes in the checkout, other than the run's own outputs."""
+    result = subprocess.run(
+        ["git", "status", "--porcelain"], cwd=suite.REPO, capture_output=True, text=True, encoding="utf-8", timeout=30
+    )
+    paths = [line[3:].strip().strip('"') for line in result.stdout.splitlines() if line.strip()]
+    return [path for path in paths if not path.startswith(RUN_OUTPUTS)]
+
+
 def acquire_lock(workspace):
     """The lock file of a workspace, created; None when another run holds it. Two runs in one workspace take
     snapshots and restart Liferay under each other (seen in #78)."""
@@ -324,6 +351,8 @@ def _run_version(version, manifest, args, env, workspace):
     log_path = LOGS / f"{version.tag}.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log_path.write_text(f"Version test suite, {version.label}, {date}\n", encoding="utf-8")
+    # The LDA version and commit this run tests, read before anything runs (the release gate checks the commit)
+    tested_version, tested_commit = lda_version.label(), git_head()
     runner = Runner(workspace, env, log_path, manifest["host"])
     ldm_release = ldm_version(runner)
     print(f"=== {version.label} with LDM {ldm_release or 'unknown'} in {workspace} (log: {log_path})")
@@ -345,13 +374,17 @@ def _run_version(version, manifest, args, env, workspace):
         stale.unlink()
         print(f"Removed {stale.relative_to(suite.REPO)}: its version is no longer supported.")
     print(f"Report: {path.relative_to(suite.REPO)}")
-    if results and not args.steps:
+    if not args.steps:
         compatibility = suite.REPO / "COMPATIBILITY.md"
         text = compatibility.read_text(encoding="utf-8")
-        compatibility.write_text(
-            suite.update_compatibility(text, version, date, ldm_release, results), encoding="utf-8"
+        if results:
+            text = suite.update_compatibility(text, version, date, ldm_release, results)
+        text = suite.record_run(text, version, date, tested_version, tested_commit, setup_results, results)
+        compatibility.write_text(text, encoding="utf-8")
+        outcome = suite.run_result(setup_results, results)
+        print(
+            f"COMPATIBILITY.md: recorded {version.label} {suite.SUITE}: {outcome} ({tested_version}, {tested_commit})"
         )
-        print("COMPATIBILITY.md: updated the results of " + version.label)
     if ldm_release and suite.counts(results)[suite.FAIL] == 0 and results:
         tested = liferay_version_tuple(ldm_release) > liferay_version_tuple(_tested_ldm())
         if tested:
