@@ -244,8 +244,15 @@ def setup(runner, version, manifest, args):
     steps += [
         ("wait-reachable", runner.wait_reachable, None),
         ("agent-admin", [python, suite.REPO / "scripts" / "provision-agent-admin.py"], 600),
-        ("preflight", [python, suite.REPO / "scripts" / "preflight.py"], 600),
     ]
+    if args.reuse:
+        # A kept workspace was restarted since its microservices were deployed: LDM broke their routes (#158),
+        # which the preflight reports. Repair them first, as the preflight says.
+        deploy = suite.REPO / "skills" / "liferay-microservices" / "scripts" / "deploy_microservice.py"
+        for project in sorted(runner.workspace.glob("liferay/client-extensions/*/LCP.json")):
+            folder = project.parent.relative_to(runner.workspace).as_posix()
+            steps.append((f"repair-{project.parent.name}", [python, deploy, folder, "--verify"], 900))
+    steps.append(("preflight", [python, suite.REPO / "scripts" / "preflight.py"], 600))
     results = []
     for name, argv, timeout in steps:
         print(f"--- {name}")

@@ -10,7 +10,7 @@ python tests/versions/run.py --list                    # the steps, in order
 
 One-time setup (CONTRIBUTING.md, "Version test suite"):
 - add `versions.demo` and `acmeclaimsactions.versions.demo` to your hosts file;
-- put a DXP activation key (`activation-key-*.xml`) into LDM's common folder `~/.ldm/common/`, from where LDM copies it into every project it starts, or pass it with `--license` on every run. Without a key, every page redirects to license activation.
+- put a DXP activation key (`activation-key-*.xml`) into LDM's common folder `~/.ldm/common/`, from where LDM copies it into every project it starts, or pass it with `--license` on every run. Without a key, every page redirects to license activation. LDM copies everything else in that folder (portal properties, OSGi configurations) into the suite's workspace too, so keep it to what every project should get.
 
 ## What a run does
 
@@ -27,7 +27,7 @@ A step whose dependency did not pass is skipped. A step listed as `unavailable` 
 | Option | Effect |
 | --- | --- |
 | `--keep` | Leave the workspace running after the run. |
-| `--reuse` | Run in the kept workspace: no init, no teardown. With `--steps`, reruns a step after a fix. |
+| `--reuse` | Run in the kept workspace: no init, no teardown; it repairs the microservices' routes (#158) before the preflight. With `--steps`, reruns a step after a fix. |
 | `--steps a,b` | Only these steps; the others are reported as skipped and `COMPATIBILITY.md` is not changed. |
 | `--license <file>` | The DXP activation key, copied into the workspace's `osgi/modules/`; needed when `~/.ldm/common/` has none. |
 | `--ldm <path>` | Use this `ldm` binary instead of the one on PATH: its folder goes first on PATH for every command. This tests a new LDM release before you install it. |
