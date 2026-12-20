@@ -12,13 +12,13 @@ Other versions may work, but they are not tested. You can still use them: `/lda:
 
 ## Supported versions
 
-As of 2026-12-10:
+As of 2026-12-20:
 
 | Liferay DXP | Docker image | Why it is supported | Last full test run |
 | --- | --- | --- | --- |
 | 2026.Q4.3 | `liferay/dxp:2026.q4.3` | Latest quarterly release | Not run yet |
-| 2026.Q3.10 | `liferay/dxp:2026.q3.10` | Previous quarterly release | Not run yet |
-| 2026.Q1.15 LTS | `liferay/dxp:2026.q1.15-lts` | Latest LTS release | Not run yet |
+| 2026.Q3.11 | `liferay/dxp:2026.q3.11` | Previous quarterly release | Not run yet |
+| 2026.Q1.16 LTS | `liferay/dxp:2026.q1.16-lts` | Latest LTS release | Not run yet |
 
 During development, the skills were checked live on 2026.Q4.0, 2026.Q4.1 and 2026.Q4.2; until v1.0.0, this list follows Liferay's releases without a full test run each time. The full test run on every supported version happens before the release ([#189](https://github.com/lr-timbraun/liferay-demo-agents/issues/189)). The first full test runs will show whether 2026.Q3 and the 2026.Q1 LTS release have every feature LDA needs (the Page Management API, design libraries, the new CMS and the MCP Server). Where a feature is missing on a version, the affected skills will be listed as not available on it.
 
@@ -26,7 +26,7 @@ During development, the skills were checked live on 2026.Q4.0, 2026.Q4.1 and 202
 
 One row per skill whose scripts call Liferay, one column per supported version. The version test suite ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)) fills in each cell with pass, fail or not available and the date of the run; "Known limits" names what a skill can't do on a version. The audit fails when a skill with scripts has no row or the columns differ from the supported versions.
 
-| Skill | 2026.Q4.3 | 2026.Q3.10 | 2026.Q1.15 LTS | Known limits |
+| Skill | 2026.Q4.3 | 2026.Q3.11 | 2026.Q1.16 LTS | Known limits |
 | --- | --- | --- | --- | --- |
 | `browser-use` | Not run yet | Not run yet | Not run yet | |
 | `catalog-management` | Not run yet | Not run yet | Not run yet | |
@@ -66,7 +66,7 @@ LDA runs every workspace with [Liferay Docker Manager (LDM)](https://github.com/
 
 When Liferay ships a new patch, quarterly or LTS release:
 
-1. Update the table above by the policy, the version columns of "Results per skill" (with "Not run yet" in the new ones), and the list `SUPPORTED_VERSIONS` in `lib/lda/requirements.py` in the same change (the audit fails when they differ).
+1. Update the table above by the policy, the version columns of "Results per skill" (with "Not run yet" in the new ones), the list `SUPPORTED_VERSIONS` in `lib/lda/requirements.py` and the Liferay versions of the bug report form (`.github/ISSUE_TEMPLATE/1-bug.yml`) in the same change (the audit fails when they differ).
 2. Run the version test suite on the new versions.
 3. Record the results here, and open issues for every failure.
 

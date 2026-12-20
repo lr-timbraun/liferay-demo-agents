@@ -196,3 +196,23 @@ def test_results_table_columns_follow_supported_versions():
 
 def test_results_table_missing():
     assert lv.results_problems("## Supported versions\n", {"x"}) == ["no '## Results per skill' section"]
+
+
+BUG_FORM = ROOT / ".github" / "ISSUE_TEMPLATE" / "1-bug.yml"
+
+
+def test_the_bug_form_offers_the_supported_versions(monkeypatch):
+    monkeypatch.undo()  # the repository's own list, not the fixture's
+    assert lv.bug_template_problems(BUG_FORM.read_text(encoding="utf-8")) == []
+
+
+def test_a_stale_version_in_the_bug_form_is_found(monkeypatch):
+    """#510: the form still offered 2026.Q4.2 after the list had moved to 2026.Q4.3."""
+    monkeypatch.undo()
+    current = lv.SUPPORTED_VERSIONS[0]["version"]
+    text = BUG_FORM.read_text(encoding="utf-8").replace(f"- {current}\n", "- 2026.Q4.2\n")
+    assert lv.bug_template_problems(text)
+
+
+def test_a_form_without_the_dropdown_is_reported():
+    assert lv.bug_template_problems("name: Bug\n") == ["no 'liferay-version' dropdown with options"]

@@ -195,6 +195,21 @@ def compatibility_problems(text):
     return problems
 
 
+def bug_template_problems(text):
+    """Where the Liferay version choices of the bug report form (.github/ISSUE_TEMPLATE/1-bug.yml) differ from
+    SUPPORTED_VERSIONS. The form lists the supported versions first, in order, then its other choices. An empty list
+    when they match."""
+    block = re.search(r"id: liferay-version\n(?:.*\n)*?\s*options:\n((?:\s+- .*\n)+)", text)
+    if not block:
+        return ["no 'liferay-version' dropdown with options"]
+    options = [line.strip()[2:].strip() for line in block.group(1).splitlines()]
+    found = [option for option in options if parse(option)]
+    expected = [item["version"] for item in SUPPORTED_VERSIONS]
+    if found != expected:
+        return [f"the Liferay version choices are {found}, lib/lda/requirements.py SUPPORTED_VERSIONS has {expected}"]
+    return []
+
+
 #: Skills whose scripts don't call Liferay, so they get no row in "Results per skill".
 LOCAL_SKILLS = {"demo-planning", "spec-creation"}
 
