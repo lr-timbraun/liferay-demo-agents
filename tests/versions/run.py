@@ -91,10 +91,10 @@ class Runner:
         return code == 0, output + more + wait
 
     def wait_reachable(self, timeout=1800):
-        """(0, message) once Liferay's API answers through LDM's proxy, else (1, message). `ldm run` reports Liferay
+        """(0, message) once the home page answers 200 through LDM's proxy, else (1, message). `ldm run` reports Liferay
         ready before the container's health check passes, and the proxy routes to it only after that; on a fresh
         instance the first request also runs the built-in site initializers, which takes minutes (#78)."""
-        url = f"https://{self.host}/o/headless-admin-user/v1.0/openapi.json"
+        url = f"https://{self.host}/"  # the home page: a guest gets 403 from the APIs
         started = time.monotonic()
         status = http_status(url, self.host)
         while status != 200 and time.monotonic() - started < timeout:
