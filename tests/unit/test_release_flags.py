@@ -31,6 +31,11 @@ LTS = liferay_version.parse("2026.q1.16-lts")
 Q3 = liferay_version.parse("2026.q3.11")
 Q4 = liferay_version.parse("2026.q4.3")
 DATA_SET_FLAGS = {"LPS-164563", "LPD-34594"}
+CMS_FLAGS = {"LPD-17564", "LPD-11235", "LPD-34594"}  # the CMS with Spaces (#524)
+
+
+def test_the_lts_needs_the_cms_flags():
+    assert CMS_FLAGS <= set(required_flags(LTS))
 
 
 def test_the_lts_needs_the_data_set_flags():

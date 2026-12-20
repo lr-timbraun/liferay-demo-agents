@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import access_policies, guest, languages, names, personas
+from lda import access_policies, cms, guest, languages, names, personas
 from lda.languages import language_id
 from lda.rest import Liferay, error_text, quote
 
@@ -39,6 +39,8 @@ FILE_FIELD = "file"
 EXTENSION = re.compile(r"^[a-z0-9]+$")
 # A CMS structure lives in Spaces; without acceptAllGroups, Spaces refuse its items.
 SPACE_SETTINGS = {"domain": "space", "acceptAllGroups": "true"}
+# The earlier CMS API of the 2026.Q1 LTS (lda.cms) has no domain setting and refuses a structure that sends it.
+EARLIER_SPACE_SETTINGS = {"acceptAllGroups": "true"}
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"}
 # Guests reach a Space's list of approved items (/scopes/<Space ERC>/approved) only through a default Service Access
 # Policy entry; without it Liferay answers 403 before it checks any permission. The entry opens the method, the
@@ -367,13 +369,13 @@ def stored_settings(definition):
     return {s["name"]: s.get("value") for s in definition.get("objectDefinitionSettings") or []}
 
 
-def definition_changes(definition):
+def definition_changes(definition, space_settings=None):
     """The PATCH that lets a stored structure take URL titles, puts it in the CMS "New" menu, keeps versions of its
     items and keeps it a Space structure, or {} when it already does. The PATCH always carries every setting:
     Liferay replaces objectDefinitionSettings with the list it is sent, and a PATCH without it deletes them all
     (domain and acceptAllGroups included)."""
     settings = stored_settings(definition)
-    wanted = {**settings, **SPACE_SETTINGS}
+    wanted = {**settings, **(SPACE_SETTINGS if space_settings is None else space_settings)}
     if (
         definition.get("enableFriendlyURLCustomization")
         and definition.get("enableObjectEntryDraft")
@@ -398,6 +400,7 @@ class Deployer:
         self.default = data.get("defaultLanguage", "en-US")
         self.languages = data.get("languages", [self.default])
         self.structure = data["structure"]
+        self._space_settings = None
         self.fields = {f["name"]: f for f in self.structure["fields"]}
         self.kind = self.structure.get("kind", "content")
         self.category_ids = {}
@@ -442,6 +445,13 @@ class Deployer:
             "objectFieldSettings": [{"name": k, "value": v} for k, v in settings.items()],
         }
 
+    @property
+    def space_settings(self):
+        """The structure settings that make it a Space structure on this Liferay (asked once)."""
+        if self._space_settings is None:
+            self._space_settings = EARLIER_SPACE_SETTINGS if cms.earlier_api(self.liferay.get) else SPACE_SETTINGS
+        return self._space_settings
+
     def call(self, method, path, body=None, what=""):
         status, data = self.liferay.request(method, path, body)
         if status not in (200, 201, 204):
@@ -452,6 +462,12 @@ class Deployer:
 
     def deploy_structure(self):
         s = self.structure
+        if self.space_settings is EARLIER_SPACE_SETTINGS and s["titleField"] != "title":
+            print(
+                f"Warning: [liferay-content.lts-title-field] this Liferay's CMS lists items by a field named 'title'; "
+                f"the items of '{s['erc']}' (title field '{s['titleField']}') appear there as \"Untitled Asset\". "
+                "Pages and Collections show the right title."
+            )
         erc = s["erc"]
         status, definition = self.liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(erc)}")
         if status != 200:
@@ -474,7 +490,7 @@ class Deployer:
                 "titleObjectFieldName": s["titleField"],
                 "enableLocalization": any(f.get("translated") for f in s["fields"]),
                 "enableCategorization": True,
-                "objectDefinitionSettings": [{"name": k, "value": v} for k, v in SPACE_SETTINGS.items()],
+                "objectDefinitionSettings": [{"name": k, "value": v} for k, v in self.space_settings.items()],
                 "objectFields": [self.field_body(f) for f in s["fields"]]
                 + ([self.file_field_body()] if self.kind == "file" else []),
             }
@@ -518,7 +534,7 @@ class Deployer:
                     "PATCH", f"/o/object-admin/v1.0/object-fields/{field_id}", changes, f"updating field '{name}'"
                 )
                 print(f"Field '{name}' of structure '{erc}': {', '.join(f'{k} {v}' for k, v in changes.items())}.")
-            changes = definition_changes(definition)
+            changes = definition_changes(definition, self.space_settings)
             if changes:
                 self.call("PATCH", f"{OBJECTS}/{definition['id']}", changes, f"updating structure '{erc}'")
                 print(
@@ -754,7 +770,7 @@ class Deployer:
         if not self.definition.get("enableFriendlyURLCustomization"):
             problems.append("the structure does not take URL titles (enableFriendlyURLCustomization is off)")
         settings = stored_settings(self.definition)
-        for key, value in SPACE_SETTINGS.items():
+        for key, value in self.space_settings.items():
             if str(settings.get(key)).lower() != value:
                 problems.append(f"the structure setting {key} is {settings.get(key)!r}, expected {value!r}")
         space = self.data["space"]

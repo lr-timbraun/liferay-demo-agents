@@ -21,6 +21,8 @@ Text values (names, descriptions) are a plain string in the default language or 
 
 One entry per Space the site uses.
 
+On the 2026.Q1 LTS the script detects the earlier CMS API and creates a Space through the API, then sets its names, languages and friendly URL through JSON-WS: that API rejects every Space update. The file is the same on every release.
+
 | Property | Required | Description |
 | --- | --- | --- |
 | `erc` | yes | Space ERC. |

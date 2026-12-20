@@ -37,12 +37,12 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 | `generate-images` | Not run yet | Not run yet | Not run yet | Calls image providers, not Liferay: the Liferay version does not affect it. |
 | `global-css-creation` | Not run yet | Not run yet | Not run yet | |
 | `global-js-creation` | Not run yet | Not run yet | Not run yet | |
-| `liferay-content` | Not run yet | Not run yet | Not run yet | |
+| `liferay-content` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has the CMS only behind its flags (`LPD-17564`, with `LPD-11235` and `LPD-34594`); the scaffold turns them on there. Turn them on before Liferay's first start: on an instance whose flags came later, the CMS app stayed without pages after restarts (Spaces and content still deploy, pages show them); the preflight warns. That CMS lists a structure's items by a field named `title` and shows other items as "Untitled Asset" ([#524](https://github.com/lr-timbraun/liferay-demo-agents/issues/524)). |
 | `liferay-microservices` | Not run yet | Not run yet | Not run yet | |
 | `liferay-objects` | Not run yet | Not run yet | Not run yet | |
 | `liferay-workflows` | Not run yet | Not run yet | Not run yet | |
 | `page-creation` | Not run yet | Not run yet | Not run yet | Master pages and display page templates are deployed into the site on every version. 2026.Q4 design libraries can hold display page templates, but only through the UI and only with the Blank master; 2026.Q3 design libraries cannot hold them; 2026.Q1 LTS has no design libraries ([#13](https://github.com/lr-timbraun/liferay-demo-agents/issues/13)). |
-| `space-site-management` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has no design libraries: a site file's `designLibraries` are skipped there ([#506](https://github.com/lr-timbraun/liferay-demo-agents/issues/506)). |
+| `space-site-management` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has no design libraries: a site file's `designLibraries` are skipped there ([#506](https://github.com/lr-timbraun/liferay-demo-agents/issues/506)). Its earlier CMS API rejects every Space update through REST: names, languages and the friendly URL are set through JSON-WS there ([#524](https://github.com/lr-timbraun/liferay-demo-agents/issues/524)). |
 | `style-book-creation` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has no design libraries: a Style Book goes into each site its design library is connected to in the site files ([#511](https://github.com/lr-timbraun/liferay-demo-agents/issues/511)). |
 | `upgrade` | Not run yet | Not run yet | Not run yet | |
 | `user-permission-management` | Not run yet | Not run yet | Not run yet | |
