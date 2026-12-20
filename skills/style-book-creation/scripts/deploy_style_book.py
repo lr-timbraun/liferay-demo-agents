@@ -144,7 +144,9 @@ def site_copy(liferay, book, site_erc):
         status, data = liferay.jsonws(method, **params)
         if status != 200 or (isinstance(data, dict) and ("exception" in data or "error" in data)):
             message = (data.get("exception") or data.get("error")) if isinstance(data, dict) else data
-            sys.exit(f"Error: Liferay rejected {method} for site '{site_erc}' (HTTP {status}): {error_text(message)}")
+            sys.exit(
+                f"Error: Liferay rejected {method} for site '{site_erc}' (HTTP {status}): {error_text(message)}"
+            )  # builder-only
         return data
 
     def fetch():
@@ -183,9 +185,11 @@ def site_copy(liferay, book, site_erc):
     problems = []
     for field, expected in (("name", book["name"]), ("styleBookEntryKey", book["key"]), ("themeId", book["themeId"])):
         if stored.get(field) != expected:
-            problems.append(f"site '{site_erc}': {field} is {stored.get(field)!r}, expected {expected!r}")
+            problems.append(
+                f"site '{site_erc}': {field} is {stored.get(field)!r}, expected {expected!r}"
+            )  # builder-only
     if stored_tokens(stored.get("frontendTokensValues")) != book["tokens"]:
-        problems.append(f"site '{site_erc}': Liferay stored different token values")
+        problems.append(f"site '{site_erc}': Liferay stored different token values")  # builder-only
     return stored, problems
 
 
