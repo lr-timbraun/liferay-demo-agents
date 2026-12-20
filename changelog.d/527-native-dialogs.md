@@ -1,0 +1,2 @@
+### Added
+- **Native browser dialogs in browser tests** (`browser-use`): a `dialog` action accepts or dismisses the browser's own confirm, alert or prompt and checks its text, and a `dialog` expectation checks that one appeared. A dialog that no action answers is still dismissed, but `browse.py`, `run_tests.py`, the outline and the test report now name it instead of the step failing silently. `draft_tests.py` drafts the action for click paths that say to confirm.

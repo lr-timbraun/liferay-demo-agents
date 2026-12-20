@@ -41,6 +41,9 @@ Each action is an object with one key. After every action the library waits unti
 | `hover`, `scroll` | `{"hover": "Products"}` | Hovers over, or scrolls to, the target. |
 | `wait` | `{"wait": {"text": "Ready"}}`, `{"wait": {"gone": {"text": "Loading"}}}`, `{"wait": 2}` | Waits for a target, for a target to go away, or a number of seconds (last resort). Add `"timeout": 60` for slow steps. |
 | `login` | `{"login": "max.keller@prospect.com"}` | Continues as another user at the same URL, without the UI (a scene's start, a persona change the storyboard shows no sign-in for). |
+| `dialog` | `{"dialog": "accept"}`, `{"dialog": {"accept": true, "text": "Archive this ticket?"}}` | Says how the next native browser dialog (`confirm`, `alert`, `prompt`) is answered: `"accept"`, `"dismiss"`, or an object with `accept`, optionally `text` (part of the message, checked) and `value` (what a prompt gets). Put it **before** the action that opens the dialog. The step fails when no native dialog appears, or when its message lacks `text`; then the dialog is dismissed, so an unexpected question is never confirmed. |
+
+**Native dialogs.** Some Liferay actions ask with the browser's own dialog, not a dialog in the page: for example a data set action with a confirmation. The outline cannot show such a dialog, and a target cannot click it. Without a `dialog` action the library dismisses it, which cancels the action that opened it. The step's output names it (`a confirm dialog "Archive this ticket?" was dismissed`), the outline lists it under `## native dialogs`, and the test report lists it under *Dismissed Browser Dialogs*. A dialog in the page (`.modal`, `role=dialog`) is clicked like any other element (`"in": "modal"`).
 
 ### Liferay UI Actions
 | Action | Example | Does |
@@ -77,6 +80,7 @@ Each expectation waits up to the step's timeout (15 s by default) and fails with
 | `url` | `{"url": "/web/acme/claims"}` | The URL contains the text. |
 | `title` | `{"title": "Claims"}` | The page title contains the text. |
 | `value` | `{"value": {"label": "Asset ID"}, "equals": "PUMP-704B"}` | The field holds the value. |
+| `dialog` | `{"dialog": "Archive this ticket?"}` | A native browser dialog whose message contains the text appeared after the step began. |
 | `request` | `{"request": "/o/c/claims", "method": "POST", "status": 200}` | A request whose URL contains the text was answered with the status (any 2xx when left out) after the step began. Use it for what a custom element or form sends. |
 | `signed_in` | `{"signed_in": true}` | Someone is signed in (or, with false, nobody). |
 | `no_errors` | `{"no_errors": true}`, `{"no_errors": {"ignore": ["/o/analytics"]}}` | No error message is visible, no portlet failed, no script error was thrown and no Liferay API call (`/o/`) failed since the step began. |
