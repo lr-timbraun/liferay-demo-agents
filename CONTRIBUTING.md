@@ -283,6 +283,7 @@ These rules keep LDA's agents reliable. The audit enforces some of them; reviews
 - Version 1.0.0 covers generally available core features only: no deprecated features and no add-ons. Features that need a feature flag are listed in `lib/lda/requirements.py`.
 - Taxonomy (vocabularies, categories, tags) lives in the CMS group, outside any Space, and is made available to all Spaces or to chosen ones: only then does the CMS editor offer it (#291). Commerce product categories are the exception: they live in the Global site, where the storefront opens their category pages (#392). Fragments, style books, master pages and display page templates go into design libraries, not into sites.
 - Demo content goes into CMS content structures in Spaces; objects are for business records.
+- Liferay spells a language three ways (language ID `zh_CN`, code `zh-CN`, BCP 47 tag `zh-Hans-CN`) and mixes them, even within one response. Convert and compare language keys only with `lib/lda/languages.py`, whose docstring lists which API takes and returns which spelling: send language IDs, compare by language ID, key spec files and messages by code. Never swap `-` and `_` yourself; the audit fails on it (#505).
 
 ### Decisions
 
