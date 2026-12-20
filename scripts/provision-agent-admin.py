@@ -192,70 +192,52 @@ def verify_proxy():
             env=proc_env,
         )
 
-        # A. Send standard MCP 'initialize' JSON-RPC message
-        init_req = (
-            json.dumps(
-                {
-                    "jsonrpc": "2.0",
-                    "method": "initialize",
-                    "params": {
-                        "protocolVersion": "2024-11-05",
-                        "capabilities": {},
-                        "clientInfo": {"name": "scaffold-verifier", "version": "1.0.0"},
-                    },
-                    "id": 1,
-                }
-            )
-            + "\n"
+        def send(message):
+            proc.stdin.write(json.dumps(message) + "\n")
+            proc.stdin.flush()
+
+        # A. initialize: the proxy forwards it to Liferay's MCP server (#492) with the .env login
+        send(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "scaffold-verifier", "version": "1.0.0"},
+                },
+            }
         )
-
-        proc.stdin.write(init_req)
-        proc.stdin.flush()
-
-        init_res_line = proc.stdout.readline()
-        init_res = json.loads(init_res_line)
-
+        init_res = json.loads(proc.stdout.readline())
         if "error" in init_res:
+            proc.terminate()
             print(f"Error: MCP Proxy initialization failed: {init_res['error'].get('message')}")
             sys.exit(1)
+        send({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
-        # B. Send standard MCP 'tools/call' JSON-RPC message to execute 'liferay_get_openapis'
-        call_req = (
-            json.dumps(
-                {
-                    "jsonrpc": "2.0",
-                    "method": "tools/call",
-                    "params": {"name": "liferay_get_openapis", "arguments": {}},
-                    "id": 2,
-                }
-            )
-            + "\n"
-        )
-
-        proc.stdin.write(call_req)
-        proc.stdin.flush()
-
-        call_res_line = proc.stdout.readline()
-        call_res = json.loads(call_res_line)
-
-        # Close the subprocess cleanly
+        # B. tools/list: the tools Liferay's MCP server offers the agent admin
+        send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        list_res = json.loads(proc.stdout.readline())
         proc.terminate()
 
-        if "error" in call_res:
-            print(f"Error: MCP Proxy failed to execute tool: {call_res['error'].get('message')}")
+        if "error" in list_res:
+            print(f"Error: MCP Proxy could not list Liferay's tools: {list_res['error'].get('message')}")
             sys.exit(1)
-
-        # Parse the content returned by 'liferay_get_openapis'
-        content = call_res.get("result", {}).get("content", [])
-        if content and content[0].get("type") == "text":
-            text_val = content[0].get("text", "")
-            # A successful response from the proxy includes standard OpenAPI categories/links
-            if "headless-delivery" in text_val or "headless-admin-user" in text_val or "services" in text_val:
-                print("Liferay API Proxy verification successful! Proxy is active, authenticated, and communicating.")
-                return
-
-        print("Error: MCP Proxy returned an unexpected response schema during verification.")
-        sys.exit(1)
+        tools = (list_res.get("result") or {}).get("tools")
+        if not isinstance(tools, list):
+            print("Error: MCP Proxy returned an unexpected response schema during verification.")
+            sys.exit(1)
+        if tools:
+            print(f"Liferay API Proxy verification successful! It reaches Liferay's MCP server ({len(tools)} tools).")
+        else:
+            # The 2026.Q1 LTS: its earlier MCP server cannot reach Liferay from the container, so the proxy offers
+            # no tools there; agents use the skill scripts (#492)
+            print(
+                "Liferay API Proxy is active. This Liferay version's MCP server offers no usable tools, "
+                "so agents use the skill scripts."
+            )
+        return
 
     except Exception as e:
         print(f"Error: Failed to verify connection via MCP Proxy: {e}")

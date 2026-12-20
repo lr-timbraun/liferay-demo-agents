@@ -29,7 +29,7 @@ Execute this protocol for the current project. If the user supplied arguments wi
      * **CRITICAL:** When booting, you MUST run this command in the foreground and wait for it to exit. Do NOT background the process or use background execution constructs. The command takes 2-5 minutes as LDM blocks until Liferay's health checks pass, so allow it a timeout of at least 10 minutes (if your shell tool accepts a timeout, set it explicitly; short default timeouts will kill the boot).
 
 4. Native Proxy Tool Verification:
-   - Once the boot process is complete and Liferay is active, the extension's statically loaded Liferay API Proxy tools (`liferay_get_openapis`, `liferay_get_openapi`, `liferay_call_http_endpoint`) are already active and will automatically connect and route requests to your local container using the active credentials inside `.env` with no restarts or manual MCP registration required!
+   - Once the boot process is complete and Liferay is active, the extension's Liferay API proxy is already active: it forwards the agents' MCP calls to Liferay's MCP server (`/o/mcp`) with the credentials in `.env`, with no restart or manual MCP registration. On the 2026.Q1 LTS it offers no tools, and agents use the skill scripts.
 
 5. Preflight (read-only):
    - From the project root, run `python "<extension_root>/scripts/preflight.py"`. It checks the admin login, every required feature flag (active, not only written), the fragment propagation setting, the APIs the builder scripts use, search (including the search container's clause limit) and the available languages.

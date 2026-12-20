@@ -52,7 +52,7 @@ EXPECTED = {
     ("SessionStart", "startup|resume"): lambda out: (
         "/lda:resume" in _context(out) and f"is {ROOT.as_posix()}." in _context(out)
     ),
-    ("PreToolUse", "Bash|PowerShell|mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint"): lambda out: (
+    ("PreToolUse", "Bash|PowerShell|mcp__plugin_lda_liferay-api-proxy__postToolSetToolSetNameToolInvoke"): lambda out: (
         f"{ROOT.as_posix()}/scripts/inspect_state.py" in _context(out)
     ),
     ("PreToolUse", "Agent"): lambda out: json.loads(out)["hookSpecificOutput"]["permissionDecision"] == "deny",

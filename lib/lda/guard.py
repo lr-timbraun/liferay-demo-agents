@@ -8,7 +8,8 @@ hook adds to the model's context. It never blocks: the call runs as before.
 import re
 from pathlib import Path
 
-PROXY_TOOL = "liferay_call_http_endpoint"
+# The tool of Liferay's MCP server that runs a Liferay API operation, which the proxy forwards to (#492)
+PROXY_TOOL = "postToolSetToolSetNameToolInvoke"
 
 # Python run from inline code: a heredoc or stdin (`python -`, `python - <<EOF`, `python <<EOF`), or `python -c`
 _INLINE_PYTHON = re.compile(r"(?<![\w.-])(?:python3?|py)(?:\.exe)?\s+(?:-[a-zA-Z]+\s+)*(?:-c\b|-(?=\s|$|<)|<<)", re.I)
