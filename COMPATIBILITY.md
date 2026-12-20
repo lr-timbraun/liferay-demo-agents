@@ -43,7 +43,7 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 | `liferay-workflows` | Not run yet | Not run yet | Not run yet | |
 | `page-creation` | Not run yet | Not run yet | Not run yet | |
 | `space-site-management` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has no design libraries: a site file's `designLibraries` are skipped there ([#506](https://github.com/lr-timbraun/liferay-demo-agents/issues/506)). |
-| `style-book-creation` | Not run yet | Not run yet | Not run yet | |
+| `style-book-creation` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has no design libraries: a Style Book goes into each site its design library is connected to in the site files ([#511](https://github.com/lr-timbraun/liferay-demo-agents/issues/511)). |
 | `upgrade` | Not run yet | Not run yet | Not run yet | |
 | `user-permission-management` | Not run yet | Not run yet | Not run yet | |
 | `workspace-snapshots` | Not run yet | Not run yet | Not run yet | |
