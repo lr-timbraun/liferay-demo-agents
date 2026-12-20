@@ -406,7 +406,7 @@ class Deployer:
         self.liferay, self.set, self.fragments = liferay, fragment_set, fragments
         self.warnings = []
         # Where the set goes: the design library, or the Global site on a Liferay without design libraries (#506)
-        self.target = f"design library '{fragment_set['library']}'"
+        self.target = f"design library '{fragment_set.get('library')}'"
         self.in_library = True
 
     def call(self, method, soft=False, retry=None, **params):
