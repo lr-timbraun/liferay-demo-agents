@@ -91,7 +91,7 @@ def test_restore_is_ldm_restore(monkeypatch, ok):
 def test_wait_reachable_waits_for_the_proxy(monkeypatch):
     answers = iter([404, 404, 200])
     monkeypatch.setattr(sn, "guest_status", lambda url: next(answers))
-    monkeypatch.setattr(sn.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(sn.reachable.time, "sleep", lambda seconds: None)
     monkeypatch.setattr("lda.env.get_host", lambda: "https://acme.demo")
     report = sn.Report()
     assert sn.wait_reachable(report) is True
@@ -99,8 +99,8 @@ def test_wait_reachable_waits_for_the_proxy(monkeypatch):
 
 def test_wait_reachable_gives_up(monkeypatch):
     monkeypatch.setattr(sn, "guest_status", lambda url: 404)
-    monkeypatch.setattr(sn.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(sn.time, "time", iter(range(0, 100000, 100)).__next__)
+    monkeypatch.setattr(sn.reachable.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(sn.reachable.time, "time", iter(range(0, 100000, 100)).__next__)
     monkeypatch.setattr("lda.env.get_host", lambda: "https://acme.demo")
     report = sn.Report()
     assert sn.wait_reachable(report, timeout=900) is False and "HTTP 404" in report.failed[0][2]
