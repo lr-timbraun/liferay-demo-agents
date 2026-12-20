@@ -343,3 +343,39 @@ def test_the_default_workspace_lies_outside_the_checkout():
     import run as versions_run
 
     assert not agents.inside(versions_run.WORKSPACE, agents.REPO)
+
+
+def test_chained_check_and_deploy_in_one_command_count_in_order(tmp_path):
+    workspace = tmp_path / "ws"
+    case = dict(CASE, scripts=["deploy_fragments.py"], skill="create-fragment")
+    lines = [
+        init(ROOT),
+        tool("Skill", skill="lda:create-fragment"),
+        tool("PowerShell", command='python "C:\\x\\deploy_fragments.py" f/agt --new --name "AGT"'),
+        tool(
+            "PowerShell",
+            command='$s="C:\\x\\deploy_fragments.py"; python $s f/agt --check; if ($?) { python $s f/agt }',
+        ),
+        result(),
+    ]
+    assert failed(agents.grade_trace(agents.parse_trace(lines), case, workspace)) == []
+    bash = [
+        init(ROOT),
+        tool("Skill", skill="create-fragment"),
+        tool("Bash", command="S=/x/deploy_fragments.py; python $S f --check && python ${S} f"),
+        result(),
+    ]
+    assert failed(agents.grade_trace(agents.parse_trace(bash), case, workspace)) == []
+
+
+def test_a_deploy_chained_before_its_check_still_fails(tmp_path):
+    case = dict(CASE, scripts=["deploy_fragments.py"], skill="create-fragment")
+    lines = [
+        init(ROOT),
+        tool("Skill", skill="create-fragment"),
+        tool("Bash", command="python deploy_fragments.py f; python deploy_fragments.py f --check"),
+        result(),
+    ]
+    assert "ran deploy_fragments.py --check first" in failed(
+        agents.grade_trace(agents.parse_trace(lines), case, tmp_path)
+    )

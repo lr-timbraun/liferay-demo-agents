@@ -277,14 +277,47 @@ def _command(call):
     return str(call["input"].get("command", "")) if call["name"] in SHELL_TOOLS else ""
 
 
+_PS_ASSIGN = re.compile(r"\$(\w+)\s*=\s*[\"']([^\"']*)[\"']")
+_SH_ASSIGN = re.compile(r"(?:^|[\s;])(\w+)=([\"']?)([^\s;\"']+)\2")
+_BRACED = re.compile(r"\$\{(\w+)\}")
+_SEPARATORS = re.compile(r";|&&|\|\||\{|\}|\n")
+SCAFFOLD_FLAGS = ("--new",)  # creates a project or file from the skill's template: neither a check nor a deploy
+
+
+def _variables(command):
+    """Simple variable assignments in a command ($s="...\\deploy.py" or S=/x/deploy.py), as agents write a long
+    script path once and use it twice."""
+    values = {name: value for name, value in _PS_ASSIGN.findall(command)}
+    values.update({name: value for name, _, value in _SH_ASSIGN.findall(command)})
+    return values
+
+
+def _expand(part, values):
+    for name in sorted(values, key=len, reverse=True):
+        part = re.sub(rf"\$\{{?{name}\}}?(?!\w)", lambda _m, v=values[name]: v, part)
+    return part
+
+
 def _script_runs(calls, script):
-    """Indexes of the shell calls that run the script with --check, and of those that run it without."""
+    """Positions of the script's runs with --check and of its other runs (deploys, --verify), in the order they
+    happen: a call can chain several (`... --check; if ($?) { ... }`), so each part of a command counts on its own.
+    Runs with --new (a template) count as neither."""
     checks, deploys = [], []
     for index, call in enumerate(calls):
         command = _command(call)
-        if script not in command:
+        if not command:
             continue
-        (checks if re.search(r"(^|\s)--check(\s|$)", command) else deploys).append(index)
+        values = _variables(command)
+        for part_index, raw in enumerate(_SEPARATORS.split(_BRACED.sub(r"$\1", command))):
+            if re.match(r"\s*(\$\w+\s*=|\w+=)", raw):
+                continue  # the assignment of a path to a variable, not a run
+            part = _expand(raw, values)
+            if script not in part:
+                continue
+            if any(re.search(rf"(^|\s){flag}(\s|$)", part) for flag in SCAFFOLD_FLAGS):
+                continue
+            position = (index, part_index)
+            (checks if re.search(r"(^|\s)--check(\s|$)", part) else deploys).append(position)
     return checks, deploys
 
 
