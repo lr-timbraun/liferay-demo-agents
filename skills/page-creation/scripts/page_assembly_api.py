@@ -26,7 +26,7 @@ from pathlib import Path
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import client_extensions, design_libraries, names, page_catalog, personas, roles
+from lda import client_extensions, design_libraries, liferay_version, names, page_catalog, personas, roles
 from lda import rest as lda_rest
 from lda.languages import by_language_id, language_code, language_id
 
@@ -188,6 +188,19 @@ LOAD_TYPES = {"default", "async", "defer"}
 WORKSPACE_CET_PREFIX = "LXC:"
 CLIENT_EXTENSION_WIDGET = "com_liferay_client_extension_web_internal_portlet_ClientExtensionEntryPortlet"
 DATA_SET_RENDERER = "com.liferay.frontend.data.set.fragment.web.internal.fragment.renderer.FDSFragmentRenderer"
+# Before 2026.Q2 (the 2026.Q1 LTS) the Data Set fragment has another key and renders only while the Data Set Manager
+# flag is on (lib/lda/requirements.py, RELEASE_FLAGS). The Page Management API stores an unknown key without an error
+# and the page shows an empty block, so the key follows the workspace's release (#507).
+DATA_SET_RENDERER_BEFORE_Q2 = (
+    "com.liferay.frontend.data.set.admin.web.internal.fragment.renderer.FDSAdminFragmentRenderer"
+)
+
+
+def data_set_renderer(release):
+    """The Data Set fragment's key on `release` (a liferay_version.Version, or None for the current key)."""
+    return DATA_SET_RENDERER_BEFORE_Q2 if release is not None and release.quarterly < (2026, 2) else DATA_SET_RENDERER
+
+
 # The renderer's own configuration (fds/configuration.json in Liferay). For renderer fragments the Page
 # Management API reads the field definitions from the request; without them it drops every value.
 DATA_SET_CONFIGURATION = json.dumps(
@@ -1954,7 +1967,7 @@ class Assembler:
         instance = {
             "fragmentReference": {
                 "fragmentReferenceType": "DefaultFragmentReference",
-                "defaultFragmentKey": DATA_SET_RENDERER,
+                "defaultFragmentKey": data_set_renderer(liferay_version.workspace_version()[0]),
             },
             "configuration": DATA_SET_CONFIGURATION,
             "fragmentConfigurationFieldValues": {

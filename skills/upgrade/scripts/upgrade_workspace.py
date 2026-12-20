@@ -333,7 +333,9 @@ def upgrade(args):
         return 1
 
     section("2. Workspace settings")
-    report.add(run(python_script(SCAFFOLD, "--mode", "activate")), "scaffold settings (flags, OSGi configs)")
+    # The flags of the target release: some only older releases need (lib/lda/requirements.py, RELEASE_FLAGS)
+    scaffold = python_script(SCAFFOLD, "--mode", "activate", "--liferay", target.tag)
+    report.add(run(scaffold), "scaffold settings (flags, OSGi configs)")
     previous = read_product()
     changed = write_product(target)
     report.add(True, str(GRADLE_PROPERTIES), f"{previous} -> {target.blade}" if changed else "already set")
