@@ -331,3 +331,15 @@ def test_results_table_sets_one_version_column():
 
 def test_the_suite_name_is_a_suite_runs_suite():
     assert agents.SUITE in suite_runs.SUITES
+
+
+def test_a_workspace_inside_the_plugin_folder_is_recognized(tmp_path):
+    # Claude Code refuses an agent's writes inside the plugin folder it loads, so the run refuses such a workspace
+    assert agents.inside(tmp_path / "test-projects" / "versions", tmp_path)
+    assert not agents.inside(tmp_path.parent / "elsewhere", tmp_path)
+
+
+def test_the_default_workspace_lies_outside_the_checkout():
+    import run as versions_run
+
+    assert not agents.inside(versions_run.WORKSPACE, agents.REPO)

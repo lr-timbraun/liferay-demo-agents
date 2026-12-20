@@ -15,7 +15,7 @@ One-time setup: the version suite's (CONTRIBUTING.md, "Version test suite"), and
 
 ## What a run does
 
-1. **Workspace:** the version suite's setup in `test-projects/versions/` (`ldm init`, `blade init`, the scaffold, `ldm run`, the agent admin, the preflight), or, with `--reuse`, the workspace a `tests/versions/run.py --keep` run left behind. The two suites share the workspace and its lock, so they never run at once.
+1. **Workspace:** the version suite's setup in `~/lda-test-workspaces/versions/` (`ldm init`, `blade init`, the scaffold, `ldm run`, the agent admin, the preflight), or, with `--reuse`, the workspace a `tests/versions/run.py --keep` run left behind. The two suites share the workspace and its lock, so they never run at once. The workspace must lie outside the checkout under test: Claude Code refuses an agent's writes inside the plugin folder it loads (`--plugin-dir`) as edits of a sensitive file, and the run refuses to start there.
 2. **Prerequisites:** the version suite's steps (`tests/versions/suite.json`) the selected cases name in `prerequisites`, with every step they depend on, deployed by script. Each case therefore starts from a known workspace, and only the agent under test does work. Every case builds new items (ERCs and names start with `AGT_` or `agt-`), so its result can only come from the agent.
 3. **Cases** (`cases.json`), in order. For each case the spec (`specs/<case>.md`) is copied to `liferay/specs/agent-suite/<case>.md`, and the agent runs from the workspace:
 

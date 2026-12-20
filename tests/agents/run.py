@@ -63,6 +63,11 @@ def preconditions(manifest, cases, args, env, workspace, claude):
     )
     if not claude:
         problems.append("Claude Code not found: pass --claude <path to claude>, or put `claude` on PATH")
+    if agents.inside(workspace, args.plugin_dir):
+        problems.append(
+            f"the workspace {workspace} is inside the plugin folder {args.plugin_dir}: Claude Code refuses an agent's "
+            "writes there as edits of a sensitive file. Use a workspace outside the checkout (--workspace)."
+        )
     return problems
 
 
@@ -295,7 +300,7 @@ def main(argv=None):
     parser.add_argument("--claude", help="the Claude Code executable (default: `claude` on PATH)")
     parser.add_argument("--plugin-dir", default=str(agents.REPO), help="the LDA checkout to test (default: this one)")
     parser.add_argument(
-        "--workspace", default=str(agents.REPO / "test-projects" / "versions"), help="the workspace folder"
+        "--workspace", default=str(versions.WORKSPACE), help=f"the workspace folder (default {versions.WORKSPACE})"
     )
     parser.add_argument("--keep", action="store_true", help="leave the workspace running afterwards")
     parser.add_argument("--reuse", action="store_true", help="run in an existing workspace: no init and no teardown")
