@@ -23,6 +23,24 @@ LOCAL_RULES = """# Project Rules
 """
 
 
+FLAG_HEADER = "# Feature flags required by Liferay Demo Agents (LDA)"
+
+
+def without_empty_flag_headers(lines):
+    """The lines without an LDA flag header that no longer heads a flag (its flags were removed), and without the
+    blank line before it."""
+    result = []
+    for index, line in enumerate(lines):
+        following = next((rest for rest in lines[index + 1 :] if rest.strip()), "")
+        heads_flags = following.startswith(("# ", "feature.flag.")) and following != FLAG_HEADER
+        if line == FLAG_HEADER and not heads_flags:
+            if result and not result[-1].strip():
+                result.pop()
+            continue
+        result.append(line)
+    return result
+
+
 def ensure_feature_flags(release=None):
     """Makes sure every feature flag the Liferay release needs (requirements.required_flags) is set to true in
     files/portal-ext.properties, and removes the flags only older releases need (requirements.RELEASE_FLAGS) once the
@@ -39,14 +57,14 @@ def ensure_feature_flags(release=None):
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             lines = f.read().splitlines()
-    found, changed, kept = set(), [], []
+    found, changed, removed, kept = set(), [], [], []
     for line in lines:
         key, _, value = line.partition("=")
         flag = key.strip()[len("feature.flag.") :] if key.strip().startswith("feature.flag.") else None
         if known and flag in RELEASE_FLAGS and flag not in required:
             if kept and kept[-1] == f"# {RELEASE_FLAGS[flag][0]}":
                 kept.pop()
-            changed.append(flag)
+            removed.append(flag)
             continue
         if flag in required:
             found.add(flag)
@@ -54,22 +72,25 @@ def ensure_feature_flags(release=None):
                 line = f"feature.flag.{flag}=true"
                 changed.append(flag)
         kept.append(line)
-    lines = kept
+    lines = without_empty_flag_headers(kept)
     missing = [flag for flag in required if flag not in found]
     if missing:
         lines.append("")
-        lines.append("# Feature flags required by Liferay Demo Agents (LDA)")
+        lines.append(FLAG_HEADER)
         for flag in missing:
             lines.append(f"# {required[flag]}")
             lines.append(f"feature.flag.{flag}=true")
         changed.extend(missing)
-    if changed:
+    if changed or removed:
         with open(path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
+    if changed:
         print(f"Set required feature flags in {path}: {', '.join(changed)}")
-    else:
+    if removed:
+        print(f"Removed feature flags this Liferay release does not need from {path}: {', '.join(removed)}")
+    if not changed and not removed:
         print(f"All required feature flags are already set in {path}")
-    return changed
+    return changed + removed
 
 
 def ensure_osgi_configs():

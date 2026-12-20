@@ -86,6 +86,24 @@ def test_scaffold_removes_the_data_set_flags_after_an_upgrade(workspace):
     assert all(f"feature.flag.{flag}=true" in text for flag in REQUIRED_FLAGS)
 
 
+def test_scaffold_round_trip_leaves_no_empty_header(workspace, capsys):
+    for release in (LTS, Q4, LTS, Q4, LTS):
+        scaffold.ensure_feature_flags(release)
+    text = properties(workspace)
+    assert text.count(scaffold.FLAG_HEADER) == 2  # the common flags' block and the release flags' block
+    assert "\n\n\n" not in text
+    scaffold.ensure_feature_flags(Q4)
+    assert properties(workspace).count(scaffold.FLAG_HEADER) == 1
+    assert "Removed feature flags this Liferay release does not need" in capsys.readouterr().out
+
+
+def test_scaffold_keeps_a_header_the_user_wrote_elsewhere(workspace):
+    body = "# Feature flags required by Liferay Demo Agents (LDA)\n# Note\nfoo=bar\n"
+    (workspace / "files" / "portal-ext.properties").write_text(body, encoding="utf-8")
+    scaffold.ensure_feature_flags(Q4)
+    assert properties(workspace).startswith(body)
+
+
 def test_scaffold_without_a_known_release_keeps_release_flags(workspace):
     (workspace / "files" / "portal-ext.properties").write_text("feature.flag.LPS-164563=true\n", encoding="utf-8")
     scaffold.ensure_feature_flags()
