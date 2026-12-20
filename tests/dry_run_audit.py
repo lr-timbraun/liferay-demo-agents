@@ -863,7 +863,11 @@ def check_supported_versions(r):
     )
     for problem in problems:
         r.error(check, "COMPATIBILITY.md", problem)
-    if not problems:
+    template = ROOT / ".github" / "ISSUE_TEMPLATE" / "1-bug.yml"
+    template_problems = liferay_version.bug_template_problems(read(template))
+    for problem in template_problems:
+        r.error(check, rel(template), problem)
+    if not problems and not template_problems:
         r.ok(check)
 
 

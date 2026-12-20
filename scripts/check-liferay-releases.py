@@ -73,8 +73,9 @@ def issue_body(current, wanted, today):
     lines += [
         "**What to do**",
         "- [ ] Update `SUPPORTED_VERSIONS` in `lib/lda/requirements.py` and both tables of `COMPATIBILITY.md` "
-        '(the supported versions and the columns of "Results per skill", "Not run yet" in new columns), in one '
-        "pull request; the audit checks that they agree.",
+        '(the supported versions and the columns of "Results per skill", "Not run yet" in new columns) and the '
+        "Liferay versions of the bug report form (`.github/ISSUE_TEMPLATE/1-bug.yml`), in one pull request; the "
+        "audit checks that they agree.",
         "- [ ] Run the version test suite (#78) on the new versions and record the results in `COMPATIBILITY.md`.",
         "- [ ] Open an issue for every failure.",
         "",
