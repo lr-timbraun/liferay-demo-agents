@@ -2850,7 +2850,8 @@ def main():
     print(
         f"{kind} '{layout['page']}'"
         + (f" (uuid {page_uuid})" if page_uuid else "")
-        + f" deployed and published ({assembler.element_count} elements)."
+        # Every page type goes into the site itself, never into a design library (#13): say where
+        + f" deployed and published ({assembler.element_count} elements) in the site '{layout['site']}'."
     )
     site_url = f"{liferay.host}/web{assembler.site.get('friendlyUrlPath', '')}"
     if page_type == "ContentPage":
