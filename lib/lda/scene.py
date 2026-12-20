@@ -125,7 +125,7 @@ def validate(data, where="scene"):
                 problems.append(f"{here}, action {i + 1}: unknown action '{next(iter(action))}'")
             else:
                 ((name, arg),) = action.items()
-                check = liferay_ui.ARG_CHECKS.get(name)
+                check = lb.ARG_CHECKS.get(name) or liferay_ui.ARG_CHECKS.get(name)
                 problems += [f"{here}, action {i + 1}: {problem}" for problem in (check(arg) if check else [])]
         expectations = step.get("expect", [])
         if not isinstance(expectations, list):
@@ -286,6 +286,13 @@ def draft_actions(row, user):
             guessed.append("upload: name the file field (label) if the page has more than one")
     # With a URL to open, the bold labels name the page, not something to click
     clicks = [] if goto else [{"click": label} for label in labels]
+    if CONFIRM_WORDS.search(text):
+        # "Click **Archive** and confirm": the answer to a browser's own confirm comes before the click (#527)
+        actions.append({"dialog": "accept"})
+        guessed.append(
+            "dialog: keep it when the confirmation is the browser's own dialog (the outline lists it under native "
+            "dialogs); when it is a dialog in the page, click its button instead and remove this action"
+        )
     if fill_actions:
         # "Fill in the form and click **Submit**": the fields first, then the buttons
         actions.extend(fill_actions + clicks)
@@ -326,6 +333,8 @@ def draft_page_editor(text, labels):
         )
     return None
 
+
+CONFIRM_WORDS = re.compile(r"\bconfirm(s|ed|ing|ation)?\b", re.I)
 
 MENU_WORDS = {
     "user_menu": ("user menu", "personal menu", "avatar"),
@@ -432,7 +441,8 @@ class Runner:
         except Exception as error:
             problems.append(f"no screenshot: {error}")
         status = "failed" if problems else "passed"
-        self._record(data, step, status, seconds, problems, shot.as_posix(), session.api_calls(mark))
+        dialogs = session.dialogs(mark)
+        self._record(data, step, status, seconds, problems, shot.as_posix(), session.api_calls(mark), dialogs)
         if problems:
             self.out(f"FAIL scene {data['scene']} step {step['step']} ({seconds} s): " + " | ".join(problems))
             self.out(f"     screenshot {shot.as_posix()}, URL {session.page.url}")
@@ -440,9 +450,11 @@ class Runner:
                 self.out(session.outline())
         else:
             self.out(f"PASS scene {data['scene']} step {step['step']} ({seconds} s) {step['receipt']}")
+        for note in session.dialog_notes(mark):
+            self.out(f"     note: {note}")
         return not problems
 
-    def _record(self, data, step, status, seconds, problems, shot, api_calls=()):
+    def _record(self, data, step, status, seconds, problems, shot, api_calls=(), dialogs=()):
         self.results.append(
             {
                 "scene": data["scene"],
@@ -455,6 +467,7 @@ class Runner:
                 "screenshot": shot,
                 "allowed": step.get("allow", {}),
                 "api_calls": list(api_calls),
+                "dialogs": list(dialogs),
             }
         )
 
@@ -510,6 +523,12 @@ def report(results, receipts, started, host):
         lines.append("Calls that answered 4xx or 5xx, or failed, while the step's expectations still passed:")
         lines.append("")
         lines += [f"- Step {step}: {lb.describe_call(c)}" for step, c in quiet]
+    dismissed = [(r["step"], d) for r in results for d in r.get("dialogs", []) if not d.get("asked")]
+    if dismissed:
+        lines += ["", "## Dismissed Browser Dialogs", ""]
+        lines.append("Native dialogs no `dialog` action answered; each was dismissed, which cancels what opened it:")
+        lines.append("")
+        lines += [f'- Step {step}: {d["type"]} "{d["message"]}"' for step, d in dismissed]
     slow = [r for r in results if r["status"] == "passed" and r["seconds"] >= SLOW]
     lines += ["", "## Wait Times", ""]
     if slow:

@@ -243,7 +243,8 @@ class Session:
         self.timeout = browser.timeout
         self.context = None
         self.page = None
-        self.events = []  # (kind, detail): console, pageerror, response, token, call
+        self.events = []  # (kind, detail): console, pageerror, response, token, call, dialog
+        self.dialog_answers = []  # how the next native dialogs are answered ({"dialog": ...} actions), in order
         self._calls = {}  # id(request) -> (request, its "call" detail), until the answer arrives
         self._signed_in_origins = set()
 
@@ -291,11 +292,56 @@ class Session:
             self.goto(where)
 
     def _listen(self, page):
+        page.on("dialog", self._dialog)
         page.on("console", lambda m: m.type == "error" and self.events.append(("console", m.text[:300])))
         page.on("pageerror", lambda e: self.events.append(("pageerror", str(e)[:300])))
         page.on("request", self._request)
         page.on("response", self._response)
         page.on("requestfailed", self._request_failed)
+
+    def _dialog(self, dialog):
+        """Answers a native dialog (alert, confirm, prompt, beforeunload) and records it (#527). The next answer a
+        {"dialog": ...} action set applies; without one the dialog is dismissed, as Playwright does by itself, but
+        the record names it. A message that does not contain the answer's text is dismissed: an unexpected question
+        is never confirmed."""
+        try:
+            message = dialog.message or ""
+            answer = self.dialog_answers.pop(0) if self.dialog_answers else None
+            accept = bool(answer and answer["accept"])
+            mismatch = bool(answer and answer.get("text") and answer["text"].lower() not in message.lower())
+            if mismatch:
+                accept = False
+            detail = {
+                "type": dialog.type,
+                "message": message[:300],
+                "answer": "accepted" if accept else "dismissed",
+                "asked": answer is not None,
+            }
+            if mismatch:
+                detail["expected"] = answer["text"]
+            self.events.append(("dialog", detail))
+            if accept:
+                value = answer.get("value")
+                dialog.accept(str(value)) if value is not None and dialog.type == "prompt" else dialog.accept()
+            else:
+                dialog.dismiss()
+        except Exception:
+            pass  # a dialog of a closed page
+
+    def dialogs(self, mark=0):
+        """The native dialogs since the mark: type, message, answer ('accepted' or 'dismissed'), asked (a dialog
+        action said how to answer it) and, when its message did not match, the text the action expected."""
+        return self.events_since(mark, "dialog")
+
+    def dialog_notes(self, mark=0):
+        """One line per native dialog that was dismissed although no action asked for that: they used to pass
+        silently, and the step's action was cancelled without a trace."""
+        return [
+            f'a {d["type"]} dialog "{d["message"]}" was dismissed (add {{"dialog": "accept"}} before the action '
+            "that opens it)"
+            for d in self.dialogs(mark)
+            if not d["asked"]
+        ]
 
     def _request(self, request):
         """An API call is recorded when its request starts, so it belongs to the step that made it even when its
@@ -565,6 +611,7 @@ class Session:
         """Run actions in order; raises LookupError or BrowserError at the first that fails."""
         from lda import liferay_ui
 
+        mark = None  # set at the first action that runs: a bad argument is refused before the page is touched
         for index, action in enumerate(actions):
             if not isinstance(action, dict) or len(action) != 1:
                 raise ValueError(f"action {index + 1}: must be an object with one key, e.g. {{'click': 'Save'}}")
@@ -572,9 +619,12 @@ class Session:
             handler = ACTIONS.get(name) or liferay_ui.ACTIONS.get(name)
             if handler is None:
                 raise ValueError(f"action {index + 1}: unknown action '{name}'")
-            problems = liferay_ui.ARG_CHECKS.get(name, lambda arg: [])(arg)
+            problems = (ARG_CHECKS.get(name) or liferay_ui.ARG_CHECKS.get(name, lambda arg: []))(arg)
             if problems:
                 raise ValueError(f"action {index + 1} ({name}): {'; '.join(problems)}")
+            if mark is None:
+                mark = self.mark()
+                self.dialog_answers = []
             try:
                 handler(self, arg, timeout or self.timeout)
             except (LookupError, BrowserError) as error:
@@ -583,6 +633,24 @@ class Session:
                 first = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
                 raise LookupError(f"action {index + 1} ({name}): {first}") from None
             self.ready()
+        if mark is not None:
+            self._check_dialogs(actions, mark, timeout or self.timeout)
+
+    def _check_dialogs(self, actions, mark, timeout):
+        """After a run: every dialog an action asked for appeared and matched its text."""
+        index = next((i for i, a in enumerate(actions) if isinstance(a, dict) and "dialog" in a), None)
+        if index is None:
+            return
+        _poll(lambda: not self.dialog_answers, min(timeout, 5))
+        where = f"action {index + 1} (dialog)"
+        for d in self.dialogs(mark):
+            if d.get("expected"):
+                raise LookupError(  # builder-only
+                    f'{where}: a {d["type"]} dialog said "{d["message"]}", not "{d["expected"]}"; it was dismissed'
+                )
+        if self.dialog_answers:
+            self.dialog_answers = []
+            raise LookupError(f"{where}: no native dialog appeared after it")  # builder-only
 
     # --- expectations --------------------------------------------------------------------------------------
 
@@ -671,6 +739,10 @@ class Session:
         if max_lines and len(lines) > max_lines:
             hidden = len(lines) - max_lines
             lines = lines[:max_lines] + [f"... {hidden} more lines (--full-outline to see all, --in to narrow)"]
+        seen = self.dialogs()
+        if seen:
+            lines.append("## native dialogs")
+            lines += [f'- {d["type"]} "{d["message"]}": {d["answer"]}' for d in seen[-5:]]
         who = self.user if self.signed_in() or self.user == GUEST else f"{self.user} (NOT signed in)"
         head = [f"URL: {page.url}", f"Title: {page.title()}", f"User: {who}"]
         return "\n".join(head + lines)
@@ -793,6 +865,31 @@ def _wait(session, arg, timeout):
     session.find({k: v for k, v in arg.items() if k != "timeout"}, limit)
 
 
+def dialog_answer(arg):
+    """{"accept": bool, "text": str or None, "value": str or None} for a dialog action's argument."""
+    if arg in ("accept", "dismiss"):
+        return {"accept": arg == "accept", "text": None, "value": None}
+    return {"accept": bool(arg["accept"]), "text": arg.get("text"), "value": arg.get("value")}
+
+
+def check_dialog(arg):
+    """Problems with a dialog action's argument (scene files are checked before a browser starts)."""
+    if arg in ("accept", "dismiss"):
+        return []
+    if not isinstance(arg, dict) or not isinstance(arg.get("accept"), bool) or set(arg) - {"accept", "text", "value"}:
+        return ['dialog takes "accept", "dismiss" or {"accept": true|false, "text": "...", "value": "..."}']
+    if "text" in arg and (not isinstance(arg["text"], str) or not arg["text"].strip()):
+        return ["dialog: 'text' must be part of the dialog's message"]
+    if "value" in arg and not isinstance(arg["value"], (str, int, float)):
+        return ["dialog: 'value' is the text a prompt gets"]
+    return []
+
+
+def _dialog_action(session, arg, timeout):
+    """How the next native dialog (confirm, alert, prompt) is answered; put it before the action that opens it."""
+    session.dialog_answers.append(dialog_answer(arg))
+
+
 def _login(session, user, timeout):
     """Continue as another user without the UI (scene start states, switching personas between steps)."""
     session.switch(user)
@@ -811,6 +908,12 @@ ACTIONS = {
     "scroll": _scroll,
     "wait": _wait,
     "login": _login,
+    "dialog": _dialog_action,
+}
+
+# What a core action's argument must look like (liferay_ui.ARG_CHECKS has the Liferay UI actions')
+ARG_CHECKS = {
+    "dialog": check_dialog,
 }
 
 
@@ -1065,7 +1168,20 @@ def _expect_no_errors(session, e, since, timeout):
     return "errors: " + "; ".join(found[:5]) if found else None
 
 
+def _expect_dialog(session, e, since, timeout):
+    """A native dialog whose message contains the text appeared after the step began."""
+    want = str(e["dialog"])
+    if _poll(lambda: any(want.lower() in d["message"].lower() for d in session.dialogs(since)), timeout):
+        return None
+    seen = session.dialogs(since)
+    if not seen:
+        return f'no native dialog appeared (expected one saying "{want}")'
+    said = ", ".join(f'"{d["message"]}"' for d in seen[-3:])
+    return f'no native dialog said "{want}"; seen: {said}'
+
+
 EXPECTATIONS = {
+    "dialog": _expect_dialog,
     "text": _expect_text,
     "no_text": _expect_no_text,
     "visible": _expect_visible,

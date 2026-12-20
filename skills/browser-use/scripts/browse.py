@@ -89,6 +89,8 @@ def main():
                     failed = True
                 if expectations and not failed:
                     print(f"OK: {len(expectations)} expectation(s) hold")
+            for note in session.dialog_notes(start):
+                print(f"NOTE: {note}")
             if args.checks:
                 findings = ux_checks.run(session)
                 for finding in findings:
