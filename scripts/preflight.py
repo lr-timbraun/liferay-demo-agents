@@ -37,7 +37,7 @@ from lda import (
 )
 from lda import version as lda_version
 from lda.languages import language_code
-from lda.requirements import DESIGN_LIBRARY_APIS, OPTIONAL_FLAGS, OSGI_CONFIGS, REQUIRED_APIS, REQUIRED_FLAGS
+from lda.requirements import DESIGN_LIBRARY_APIS, OPTIONAL_FLAGS, OSGI_CONFIGS, REQUIRED_APIS, required_flags
 from lda.rest import Liferay
 
 PROPERTIES = settings.PROPERTIES
@@ -112,7 +112,7 @@ def main():
     restart = False
     if not flags:
         problems.append("the page shows no Liferay.FeatureFlags, so the flags cannot be checked")
-    for flag, label in REQUIRED_FLAGS.items():
+    for flag, label in required_flags(version).items():
         if flags.get(flag) == "true":
             print(f"  ok    flag {flag} {label}")
         elif written.get(flag) == "true":

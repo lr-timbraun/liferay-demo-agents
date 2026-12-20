@@ -30,6 +30,26 @@ REQUIRED_FLAGS = {
     "LPD-63311": "MCP Server",
 }
 
+# Flags only older releases need: flag -> (label, the first quarterly that no longer needs it). The scaffold writes them
+# and the preflight checks them only on a release before that quarterly (required_flags). The 2026.Q1 LTS has data
+# sets only behind these two flags; 2026.Q3 and later have them without (#507). LPS-164563 needs LPD-34594.
+RELEASE_FLAGS = {
+    "LPS-164563": ("Data Set Manager (data sets before 2026.Q3)", (2026, 3)),
+    "LPD-34594": ("Root Object Definitions (needed by the Data Set Manager before 2026.Q3)", (2026, 3)),
+}
+
+
+def required_flags(version=None):
+    """{flag: label} of every flag a workspace on `version` (a liferay_version.Version) needs. Without a version only
+    the flags every release needs: a release flag's effect on another release is unknown, so it is never guessed."""
+    flags = dict(REQUIRED_FLAGS)
+    if version is not None:
+        for flag, (label, until) in RELEASE_FLAGS.items():
+            if version.quarterly < until:
+                flags[flag] = label
+    return flags
+
+
 # Flags only some demos use: the preflight reports them, the scaffold does not add them.
 OPTIONAL_FLAGS = {
     "LPS-178642": "API Builder",

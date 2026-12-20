@@ -28,7 +28,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import claude_settings, env, images, settings
-from lda.requirements import REQUIRED_FLAGS
 
 
 def show():
@@ -78,7 +77,7 @@ def check_liferay():
             "writes them), then restart Liferay"
         )
     else:
-        print(f"  ok    all {len(REQUIRED_FLAGS)} required feature flags written in {settings.PROPERTIES}")
+        print(f"  ok    all {len(settings.workspace_flags())} required feature flags written in {settings.PROPERTIES}")
     for name, key, value, current in settings.wrong_osgi():
         problems.append(
             f"{settings.OSGI_DIR / name}: {key} should be {value} (now {current or 'missing'}): run /lda:resume"
