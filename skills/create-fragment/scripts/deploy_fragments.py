@@ -518,7 +518,9 @@ class Deployer:
                 # Fragment agents run in parallel and deploy their own fragment: another run may have created the set
                 collection = self.existing(self.group_id)[0].get(self.set["key"])
                 if collection is None:
-                    sys.exit(f"Error: Liferay refused to create fragment set '{self.set['key']}' in {self.target}")
+                    sys.exit(
+                        f"Error: Liferay refused to create fragment set '{self.set['key']}' in {self.target}"
+                    )  # builder-only
         self.collection_id = collection["fragmentCollectionId"]
         for fragment in self.fragments:
             self.write_fragment(fragment, entries.get(fragment["key"]))

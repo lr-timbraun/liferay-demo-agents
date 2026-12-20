@@ -1557,7 +1557,7 @@ class Assembler:
                         where,
                         f"custom fragment '{key}' exists in {source['path']} but is not in a design library connected "
                         f"to site '{self.layout['site']}' (or the Global site, on a Liferay without design libraries); "
-                        "deploy the fragments first (deploy_fragments.py)",
+                        "deploy the fragments first (deploy_fragments.py)",  # builder-only
                     )
                 else:
                     reference = {

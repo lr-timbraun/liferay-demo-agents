@@ -76,7 +76,6 @@
   "skills/create-fragment/scripts/deploy_fragments.py": [
     "--name is required: the fragment's name in the page editor",
     "Error: '{}' is an asset library of type {}, not a design library",
-    "Error: Liferay refused to create fragment set '{}' in design library '{}'",
     "Error: Liferay rejected {} (HTTP {}): {}",
     "Error: cannot read the group of design library '{}' (HTTP {}): {}",
     "Error: design library '{}' does not exist; deploy the site file that creates it first",
@@ -412,7 +411,6 @@
     "client extension '{}' is not a customElement in ./liferay/client-extensions/",
     "configuration field '{}' has type '{}', which is not supported",
     "could not read the page's permissions back (HTTP {})",
-    "custom fragment '{}' exists in {} but is not in a design library connected to site '{}'; deploy the fragments first (deploy_fragments.py)",
     "data set '{}' does not exist; deploy it first (data-set-creation skill)",
     "duplicate id '{}'",
     "duplicate id '{}'",
