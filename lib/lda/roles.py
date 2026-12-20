@@ -3,12 +3,75 @@
 Role files manage custom roles completely. Built-in roles hold hundreds of default permissions that a file must
 not replace, so these helpers only add one: Liferay's roles API adds the permissions a PUT sends and keeps the
 others, and the role's name and titles are sent back unchanged (verified on 2026.Q4.2).
+
+normalize() gives every object resource of a role its definition's className, the name the scripts write and
+compare: the roles API reports an object's resource under other names on some releases (2026.Q1.16:
+ObjectDefinition#<external reference code>, #530).
 """
 
 from lda.rest import quote
 
 ROLES = "/o/headless-admin-user/v1.0/roles"
 COMPANY_SCOPE = 1
+OBJECT_DEFINITIONS = "/o/object-admin/v1.0/object-definitions"
+OBJECT_PREFIX = "com.liferay.object.model.ObjectDefinition#"
+_aliases = {}
+
+
+def object_resource_names(definition):
+    """Every name the roles API may report for an object definition's resource: its className, and
+    ObjectDefinition#<id> and ObjectDefinition#<external reference code>."""
+    names = {definition["className"]}
+    for key in ("id", "externalReferenceCode"):
+        if definition.get(key) not in (None, ""):
+            names.add(f"{OBJECT_PREFIX}{definition[key]}")
+    return names
+
+
+def object_aliases(liferay, refresh=False):
+    """{resource name: className} for every object definition of the instance, read once per client and run. An
+    unreadable listing gives {}: the names then stay as the roles API reports them."""
+    cached = getattr(liferay, "_lda_object_aliases", None)
+    if cached is not None and not refresh:
+        return cached
+    aliases, page = {}, 1
+    while True:
+        status, data = liferay.get(
+            f"{OBJECT_DEFINITIONS}?pageSize=200&page={page}&fields=id,externalReferenceCode,className"
+        )
+        if status != 200 or not isinstance(data, dict):
+            break
+        for definition in data.get("items") or []:
+            if definition.get("className"):
+                for name in object_resource_names(definition):
+                    aliases[name] = definition["className"]
+        if page >= (data.get("lastPage") or 1):
+            break
+        page += 1
+    try:
+        liferay._lda_object_aliases = aliases
+    except AttributeError:
+        pass
+    return aliases
+
+
+def normalize(liferay, role):
+    """The role (as the roles API returns it) with each object resource under its definition's className. Reads the
+    object definitions only when the role has object resources, and again once when it names one not yet known
+    (a definition created during the run)."""
+    permissions = role.get("rolePermissions") if isinstance(role, dict) else None
+    names = {str(p.get("resourceName", "")) for p in permissions or []}
+    if not any(name.startswith(OBJECT_PREFIX) for name in names):
+        return role
+    aliases = object_aliases(liferay)
+    if any(name.startswith(OBJECT_PREFIX) and name not in aliases for name in names):
+        aliases = object_aliases(liferay, refresh=True)
+    return dict(
+        role,
+        rolePermissions=[
+            dict(p, resourceName=aliases.get(p.get("resourceName"), p.get("resourceName"))) for p in permissions
+        ],
+    )
 
 
 def find(liferay, name):
@@ -22,7 +85,7 @@ def find(liferay, name):
     status, full = liferay.get(f"{ROLES}/{found['id']}")
     if status != 200:
         raise SystemExit(f"Error: cannot read role '{name}' (HTTP {status}).")
-    return full
+    return normalize(liferay, full)
 
 
 def company_id(stored):

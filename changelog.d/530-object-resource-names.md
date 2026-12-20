@@ -1,0 +1,2 @@
+### Fixed
+- **Permission checks on 2026.Q1.16** (`space-site-management`, `liferay-content`, `user-permission-management`, `liferay-objects`, `page-creation`): Liferay 2026.Q1.16 reports an object's or CMS structure's permissions under its external reference code; the scripts now recognize every name Liferay uses, so a Space's or structure's guest view, a role file with object permissions and a demo user's object access verify in one run instead of failing after a correct deploy, and a role file no longer removes the object permissions it has just granted.
