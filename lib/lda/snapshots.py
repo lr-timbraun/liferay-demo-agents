@@ -12,12 +12,9 @@ Checked live with LDM 2.28.0 (#57, #81, #402, #415, #466).
 
 import json
 import subprocess
-import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
-from lda import tls
+from lda import reachable
 from lda.ldm import command as ldm_command
 
 BOOT_TIMEOUT = 3600  # the database upgrade of a large demo can take a long time
@@ -135,29 +132,17 @@ def read_meta():
 
 
 def guest_status(url):
-    request = urllib.request.Request(url, headers={"User-Agent": "lda-upgrade-check"})
-    try:
-        with urllib.request.urlopen(request, timeout=60, context=tls.context_for(url)) as response:
-            return response.status
-    except urllib.error.HTTPError as error:
-        return error.code
-    except (urllib.error.URLError, OSError):
-        return None
+    return reachable.status(url)
 
 
 def wait_reachable(report, timeout=900):
-    """Waits until the home page answers through LDM's proxy. `ldm run` reports Liferay ready before the container's
-    health check passes, and the proxy routes to it only after that, so the first requests can get the proxy's 404
-    for a few minutes (seen after the database upgrade)."""
+    """Waits until the home page answers through LDM's proxy (lda.reachable): `ldm run` reports Liferay ready before
+    the proxy routes to it, so the first requests can get the proxy's 404 for minutes (seen after the database
+    upgrade)."""
     from lda import env
 
     url = env.get_host().rstrip("/") + "/"
-    start = time.time()
-    status = guest_status(url)
-    while status != 200 and time.time() - start < timeout:
-        time.sleep(10)
-        status = guest_status(url)
-    waited = int(time.time() - start)
+    status, waited = reachable.wait(url, timeout=timeout, probe=lambda u: guest_status(u))
     return report.add(
         status == 200,
         f"Liferay reachable at {url}",
