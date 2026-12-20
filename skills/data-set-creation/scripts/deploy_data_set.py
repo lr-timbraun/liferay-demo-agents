@@ -42,6 +42,25 @@ RENDERERS = [
     "quantitySelector",
 ]
 TARGETS = ["link", "modal", "sidePanel"]
+# List and card slots show a field's REST value as text: Liferay applies no renderer there (rendererName on the
+# section is stored but ignored, 2026.Q4.3, #528). Dates show as ISO strings, booleans as nothing, and a picklist's
+# {key, name} object breaks the whole data set (React error #31).
+RAW_SLOT_TYPES = {
+    "Date": "shows as an ISO string such as 2027-01-15T00:00:00.000Z",
+    "DateTime": "shows as an ISO string such as 2026-12-20T17:58:56Z",
+    "Boolean": "shows nothing",
+    "Picklist": "breaks the whole data set (its value is a {key, name} object)",
+    "MultiselectPicklist": "breaks the whole data set (its value is a list of {key, name} objects)",
+    "Object": "breaks the whole data set (its value is an object, not text); use one of its fields, e.g. "
+    "'status.label' or 'creator.name'",
+}
+RAW_SLOT_SYSTEM_FIELDS = {
+    "dateCreated": "DateTime",
+    "dateModified": "DateTime",
+    "datePublished": "DateTime",
+    "status": "Object",
+    "creator": "Object",
+}
 CHILDREN = ["TableSections", "ListSections", "CardsSections", "SelectionFilters", "DateFilters", "Sorts", "Actions"]
 
 
@@ -200,6 +219,28 @@ def validate(data):
     return p
 
 
+def slot_problems(data, definition):
+    """[data-set-creation.slot-field-types] List and card slots whose field Liferay shows raw, empty or broken, by the
+    source's object definition. Dotted fields other than a picklist's .name/.key (related entries) are not checked."""
+    types = {f.get("name"): f.get("businessType") for f in (definition or {}).get("objectFields") or []}
+    problems = []
+    for view in ("list", "cards"):
+        for slot, field in (data.get(view) or {}).items():
+            name, _, sub = str(field).partition(".")
+            # System fields first: a definition lists them under other names or types (status as Text)
+            kind = RAW_SLOT_SYSTEM_FIELDS.get(name) or types.get(name)
+            if kind not in RAW_SLOT_TYPES or (sub and kind == "Picklist" and sub in ("name", "key")):
+                continue
+            if sub and kind not in ("Picklist", "MultiselectPicklist"):  # status.label, creator.name: text
+                continue
+            problems.append(
+                f"{view}.{slot}: [data-set-creation.slot-field-types] '{field}' ({kind}) {RAW_SLOT_TYPES[kind]}: "
+                "list and card slots apply no renderer. Use a text field (one the entries fill with the formatted value), "
+                "'<picklist>.name', or show the field in a table column with a renderer"
+            )
+    return problems
+
+
 def cms_endpoint(source):
     """The list a data set over CMS content reads.
 
@@ -228,6 +269,7 @@ class Deployer:
         status, definition = self.liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(erc)}")
         if status != 200:
             sys.exit(f"Error: '{erc}' does not exist; deploy the object or content structure first.")
+        self.definition = definition
         application = (
             definition["restContextPath"][2:]
             if definition["restContextPath"].startswith("/o/")
@@ -330,7 +372,14 @@ class Deployer:
 
     def deploy(self):
         d = self.data
+        self.definition = None
         application, endpoint, schema = self.resolve_source()
+        problems = slot_problems(d, self.definition)
+        if problems:
+            print("Error: nothing was sent; the list or card view would not show these fields readably:")
+            for problem in problems:
+                print(f"  - {problem}")
+            sys.exit(1)
         children = self.children()
         path = f"{DATA_SETS}/by-external-reference-code/{quote(self.erc)}"
 

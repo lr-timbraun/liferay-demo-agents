@@ -27,7 +27,7 @@ Name the file after the data set: `liferay/specs/data-sets/<slug>-spec.md`. The 
 ### 3. Visualization Modes
 One row per mode the data set offers: `table`, `list` or `cards`, and which one opens by default. A mode is offered only when it has fields.
 *   **Table:** its columns are listed in section 4.
-*   **List and Cards:** the field shown in each slot: `title`, `description`, `image` (an image URL or attachment field) and `symbol` (a Lexicon icon field). Leave unused slots `-`.
+*   **List and Cards:** the field shown in each slot: `title`, `description`, `image` (an image URL or attachment field) and `symbol` (a Lexicon icon field). Leave unused slots `-`. Slots show the value as it is, with no renderer: use text or number fields, a picklist's label as `<field>.name`, or a related entry's field. Never a date, date-time or boolean field, or a picklist itself: dates show as `2027-01-15T00:00:00.000Z`, booleans as nothing, and a picklist breaks the data set. When a card should show a date or a yes/no, the object needs a text field its entries fill with the formatted value (name it in the object spec), or the field goes into a table column. <!-- covers data-set-creation.slot-field-types -->
 
 ### 4. Table Columns
 One row per column, in display order: field name (case-sensitive, as the REST source returns it; picklist fields as `<field>.name` for the label or `<field>.key` for the key; related fields as `<relationshipName>.<field>`), label per language, renderer, and sortable. Each field appears in at most one column. <!-- covers data-set-creation.one-column-per-field -->
