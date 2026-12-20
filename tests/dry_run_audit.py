@@ -16,6 +16,7 @@ import ast
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -352,18 +353,23 @@ def check_page_layouts(r):
     else:
         r.ok(check)
     script = page_catalog.SKILL_DIR / "scripts" / "page_assembly_api.py"
-    for layout in sorted((page_catalog.SKILL_DIR / "templates").glob("*.layout.json")):
-        result = subprocess.run(
-            [sys.executable, str(script), str(layout), "--check"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-        )
-        if result.returncode == 0:
-            r.ok(check)
-        else:
-            r.error(check, rel(layout), " ".join((result.stdout + result.stderr).split()))
+    with tempfile.TemporaryDirectory() as workspace:
+        # The master page example uses the site's custom header and footer (#497), which the page script finds in
+        # the workspace's liferay/fragments/: the fixtures hold them.
+        fragments = ROOT / "tests" / "fixtures" / "create-fragment"
+        shutil.copytree(fragments, Path(workspace) / "liferay" / "fragments")
+        for layout in sorted((page_catalog.SKILL_DIR / "templates").glob("*.layout.json")):
+            result = subprocess.run(
+                [sys.executable, str(script), str(layout), "--check"],
+                cwd=workspace,
+                capture_output=True,
+                text=True,
+                stdin=subprocess.DEVNULL,
+            )
+            if result.returncode == 0:
+                r.ok(check)
+            else:
+                r.error(check, rel(layout), " ".join((result.stdout + result.stderr).split()))
 
 
 def check_skill_usage(r):

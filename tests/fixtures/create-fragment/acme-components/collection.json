@@ -1,0 +1,5 @@
+{
+  "name": "Acme Components",
+  "description": "Acme's site header and footer",
+  "designLibrary": "ACME_DESIGN"
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Acme Footer",
+  "htmlPath": "index.html",
+  "cssPath": "index.css",
+  "configurationPath": "configuration.json"
+}

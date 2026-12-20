@@ -121,12 +121,13 @@ Columns. Each module is one column.
 
 A built-in fragment from [BUILTIN_CATALOG.md](BUILTIN_CATALOG.md) or a custom fragment from the workspace (`liferay/fragments/<set>/<key>/`). A custom fragment's key is always its folder name; Liferay ignores a `fragmentEntryKey` in `fragment.json`. Custom fragments must be deployed before the page, into a design library connected to the page's site (the script finds them there by key). The page starts with a copy of the fragment's current code, and Liferay updates that copy on every page whenever the fragment is imported again (fragment propagation is switched on in every LDA workspace). A changed fragment therefore never needs its pages redeployed: import the fragment, and every page shows the new version.
 
+A master page's header and footer are custom fragments (create-fragment skill, "The Site Header"). The script refuses Liferay's navigation bar and footer fragments (`NAVIGATION_BARS-*`, `FOOTERS-*`): their links are static, so signed-in users would still see "Sign In" and no sign-out.
+
 | Property | Description |
 | --- | --- |
 | `editables` | `{"<editable id>": value}`. Value formats per editable type are below. |
 | `config` | `{"<configuration field>": value}`. Select values must be one of the field's options. Checkbox values are `true`/`false`; text fields can be [Text values](#text-values). URL fields take `{"page": "<page ERC>"}` for a page of this site, or an external URL (see [Links](#links)). Navigation menu fields (`navigationMenuSelector`, e.g. in a custom header) take `{"menu": "<navigation menu ERC>"}`; the menu may be deployed after the page (the script warns). |
 | `dropZones` | For fragments with drop zones (tabs, accordion, dropdown, custom fragments with `<lfr-drop-zone>`): `{"<drop zone id>": [elements]}`. Tabs use `"1"`, `"2"`, ... per tab. |
-| `menu` | For fragments with an embedded navigation widget (the catalog lists them under *Embedded widgets*: the `header` and `footer-nav` fragments): the ERC of the site navigation menu it shows, e.g. `"menu": "ACME_MAIN_MENU"`. Without `menu` the widget shows the site's page tree. As with a Menu Display, the menu may be deployed after the page (the script warns). |
 | `style`, `cssClasses` | See [Styles](#styles). |
 
 Editable values by type (the type of every editable is listed in the catalog, or read from the custom fragment's HTML):

@@ -14,16 +14,25 @@
       "elements": [
         {
           "id": "header-bar",
-          "fragment": "NAVIGATION_BARS-header-dark",
-          "editables": {"01-logo": {"file": "images/acme-logo.svg", "alt": "Acme"}}
+          "fragment": "acme-header",
+          "editables": {"logo": {"file": "images/acme-logo.svg", "alt": "Acme"}},
+          "config": {"navigationMenu": {"menu": "ACME_MAIN_NAVIGATION"}}
         }
       ]
     },
     {"id": "content", "type": "DropZone"},
     {
       "id": "footer",
-      "fragment": "FOOTERS-footer-nav-dark",
-      "editables": {"02-copy": {"en-US": "(c) Acme Corporation", "de-DE": "(c) Acme GmbH"}}
+      "type": "Container",
+      "tag": "Footer",
+      "style": {"backgroundColor": "brandColor1"},
+      "elements": [
+        {
+          "id": "footer-bar",
+          "fragment": "acme-footer",
+          "editables": {"copy": {"en-US": "(c) Acme Corporation", "de-DE": "(c) Acme GmbH"}}
+        }
+      ]
     }
   ]
 }

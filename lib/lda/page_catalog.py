@@ -26,6 +26,17 @@ SOURCE_REPOSITORY = "liferay/liferay-portal"
 SOURCE_BASE = "modules/apps/fragment/fragment-collection-contributor"
 SOURCE_MODULES = ["basic-component", "featured-content", "navigation-bars", "footers", "inputs"]
 
+# Liferay's navigation bar and footer fragments. Their link editables are static (a "Sign In" link that signed-in
+# users still see, no sign-out), so a site's header and footer are custom fragments (create-fragment skill, "The Site
+# Header"). The catalog leaves them out and the page script refuses them (#497); the data file keeps them so the
+# refusal can name the rule instead of calling them unknown.
+SITE_SHELL_PREFIXES = ("NAVIGATION_BARS-", "FOOTERS-")
+
+
+def site_shell(key):
+    """Whether a built-in fragment key is one of Liferay's navigation bars or footers."""
+    return key.startswith(SITE_SHELL_PREFIXES)
+
 
 # Liferay's commerce product fragments (collection "commerce-product", FragmentRenderer classes in
 # commerce-product-content-web). A renderer's key is its class name. They show the product of a product display page
@@ -166,10 +177,12 @@ def render_markdown():
         "",
         "Use the key in a layout element's `fragment` property. Editable ids go in `editables`, configuration fields in `config`. "
         "Ids containing `${...}` are templates: `${index}-02-title` means `1-02-title`, `2-02-title`, and so on. "
-        "*Embedded widgets* `nav` is a navigation widget: the element's `menu` sets the navigation menu it shows (default: the page tree).",
+        "Liferay's navigation bar and footer fragments are not listed and the script refuses them: their links are static "
+        '(a "Sign In" that signed-in users still see, no sign-out), so a master page\'s header and footer are custom '
+        'fragments (create-fragment skill, "The Site Header").',
         "",
-        "| Key | Editables (id: type) | Configuration (field: type) | Drop zones | Embedded widgets |",
-        "| --- | --- | --- | --- | --- |",
+        "| Key | Editables (id: type) | Configuration (field: type) | Drop zones |",
+        "| --- | --- | --- | --- |",
     ]
 
     def editables_and_config(fragment):
@@ -186,12 +199,11 @@ def render_markdown():
 
     fragments = sorted(data["fragments"].items())
     for key, fragment in fragments:
-        if "fieldTypes" in fragment:
+        if "fieldTypes" in fragment or site_shell(key):
             continue
         editables, config = editables_and_config(fragment)
         zones = ", ".join(f"`{z}`" for z in fragment["dropZones"]) or "-"
-        embedded = ", ".join(f"`{w}`" for w in fragment.get("widgets", [])) or "-"
-        lines.append(f"| `{key}` | {editables} | {config} | {zones} | {embedded} |")
+        lines.append(f"| `{key}` | {editables} | {config} | {zones} |")
     lines += [
         "",
         "## Form Fragments",

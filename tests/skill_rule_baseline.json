@@ -358,8 +358,6 @@
     "'link' must be an object with one target ('page', 'content', 'document', 'file' or 'href')",
     "'listStyle' must be 'Grid', 'FlexColumn' or 'FlexRow'",
     "'menu' must be the navigation menu's external reference code",
-    "'menu' must be the navigation menu's external reference code",
-    "'menu' only applies to fragments with an embedded navigation widget; '{}' has none",
     "'message' only goes with 'page' or alone, not with '{}'",
     "'object' must be the object definition's external reference code",
     "'page' must be the external reference code of a content page",
