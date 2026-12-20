@@ -318,11 +318,11 @@ def upsert_space_earlier(liferay, erc, body):
     if status != 200:
         status, data = liferay.request("POST", SPACES, cms.space_create_body(body))
         if status not in (200, 201):
-            sys.exit(f"Error: Liferay rejected space '{erc}' (HTTP {status}): {error_text(data)}")
+            sys.exit(f"Error: Liferay rejected space '{erc}' (HTTP {status}): {error_text(data)}")  # builder-only
         action = "created"
     status, result = liferay.jsonws("depot.depotentry/update-depot-entry", **cms.depot_update_params(data["id"], body))
     if status != 200 or (isinstance(result, dict) and result.get("exception")):
-        sys.exit(
+        sys.exit(  # builder-only
             f"Error: Liferay rejected the names and languages of space '{erc}' (HTTP {status}): {error_text(result)}"
         )
     if body.get("friendlyURL"):
@@ -781,7 +781,7 @@ def deploy(liferay, site_body, spaces):
             if sorted(settings.get("availableLanguageIds") or []) != sorted(wanted["availableLanguageIds"]) or (
                 settings.get("defaultLanguageId") != wanted["defaultLanguageId"]
             ):
-                problems.append(
+                problems.append(  # builder-only
                     f"space '{erc}' languages are {settings.get('availableLanguageIds')} (default "
                     f"{settings.get('defaultLanguageId')}), expected {wanted['availableLanguageIds']} (default "
                     f"{wanted['defaultLanguageId']})"
