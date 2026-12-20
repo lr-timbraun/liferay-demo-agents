@@ -215,3 +215,15 @@ def test_reports_of_dropped_versions_are_stale(tmp_path):
         (tmp_path / name).write_text("x", encoding="utf-8")
     stale = [p.name for p in suite.stale_reports([Q4, LTS], tmp_path)]
     assert stale == ["2026.q1.15-lts.md", "2026.q3.10.md"]
+
+
+def test_run_placeholder_names_a_new_snapshot_per_run():
+    execute, calls = fake({})
+    suite.run_steps(
+        [step("s", args=["take", "--name", "suite_{run}"], check=False)],
+        Q4,
+        execute,
+        log=lambda *_: None,
+        run_id="20261220_1900",
+    )
+    assert calls == [("s", ["take", "--name", "suite_20261220_1900"])]

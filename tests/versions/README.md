@@ -8,11 +8,13 @@ python tests/versions/run.py --version all             # every supported version
 python tests/versions/run.py --list                    # the steps, in order
 ```
 
-One-time setup: add `versions.demo` and `acmeclaimsactions.versions.demo` to your hosts file (CONTRIBUTING.md, "Version test suite").
+One-time setup (CONTRIBUTING.md, "Version test suite"):
+- add `versions.demo` and `acmeclaimsactions.versions.demo` to your hosts file;
+- put a DXP activation key (`activation-key-*.xml`) into LDM's common folder `~/.ldm/common/`, from where LDM copies it into every project it starts, or pass it with `--license` on every run. Without a key, every page redirects to license activation.
 
 ## What a run does
 
-1. **Preconditions:** `ldm`, `docker` and `blade` are on PATH, the host names resolve, Docker answers, and fewer than `--max-running` (default 2) Liferay containers run.
+1. **Preconditions:** `ldm`, `docker` and `blade` are on PATH, the host names resolve, Docker answers, a DXP activation key is available, and fewer than `--max-running` (default 2) Liferay containers run.
 2. **Workspace:** the same steps `/lda:init` takes, without prompts, in `test-projects/versions/`: `ldm init`, `blade init`, `scripts/scaffold-workspace.py`, `ldm run`, `scripts/provision-agent-admin.py` and `scripts/preflight.py`. Then the fixture folders are copied into the workspace where a demo keeps such files (`stage` in `suite.json`).
 3. **Steps** (`steps` in `suite.json`), in dependency order. Each runs a skill's script from the workspace root, `--check` first for a deploy. The deploy reads its result back and fails on a mismatch. The steps cover every fixture, a new fragment, custom element, global CSS, global JS and Python microservice from the skills' templates (`--new`), `check_page.py` as guest and as the buyer persona, a snapshot taken and restored, the microservice's check after the restart, and `upgrade_workspace.py --status`.
 4. **Teardown:** `ldm down --delete`, unless `--keep`.
@@ -27,6 +29,7 @@ A step whose dependency did not pass is skipped. A step listed as `unavailable` 
 | `--keep` | Leave the workspace running after the run. |
 | `--reuse` | Run in the kept workspace: no init, no teardown. With `--steps`, reruns a step after a fix. |
 | `--steps a,b` | Only these steps; the others are reported as skipped and `COMPATIBILITY.md` is not changed. |
+| `--license <file>` | The DXP activation key, copied into the workspace's `osgi/modules/`; needed when `~/.ldm/common/` has none. |
 | `--ldm <path>` | Use this `ldm` binary instead of the one on PATH: its folder goes first on PATH for every command. This tests a new LDM release before you install it. |
 | `--workspace <dir>` | Another folder than `test-projects/versions/`. |
 | `--max-running <n>` | How many Liferay containers fit into Docker's memory (default 2). |

@@ -9,6 +9,7 @@ its skill's script, check the key pages in a browser, take and restore a snapsho
                                                               and the preflight), no teardown.
   python tests/versions/run.py --version 2026.Q4.3 --steps site,object   Only these steps (no COMPATIBILITY.md update).
   python tests/versions/run.py --version 2026.Q4.3 --ldm <path to an ldm binary>   Test another LDM release.
+  python tests/versions/run.py --version 2026.Q4.3 --license <activation key .xml>   Without a key in ~/.ldm/common.
   python tests/versions/run.py --list                        The steps of suite.json, in order.
 
 A run writes tests/versions/results/<tag>.md, deletes the reports of versions that are no longer supported, and
@@ -169,11 +170,37 @@ def preconditions(manifest, args, env, workspace):
                 f"{len(others)} Liferay containers already run ({', '.join(others)}); at most {args.max_running} "
                 "fit into Docker's memory. Stop one, or pass --max-running."
             )
+    if not args.license and not common_license():
+        problems.append(
+            "no DXP license: pass --license <activation key .xml>, or put the key into LDM's common folder "
+            f"({LDM_COMMON}), from where LDM copies it into every project. Without one, every page redirects to "
+            "license activation and the browser checks fail."
+        )
     if workspace.exists() and not args.reuse:
         problems.append(f"{workspace} exists: remove it, or pass --reuse to run in it")
     if args.reuse and not (workspace / "meta").is_file():
         problems.append(f"--reuse: {workspace} is not an LDM project")
     return problems
+
+
+LDM_COMMON = Path.home() / ".ldm" / "common"
+
+
+def common_license():
+    """A DXP activation key in LDM's global common folder, which LDM copies into every project it starts."""
+    keys = sorted(LDM_COMMON.glob("activation-key*.xml")) if LDM_COMMON.is_dir() else []
+    return keys[0] if keys else None
+
+
+def install_license(runner, license_file):
+    """(0, message): copies the activation key into the workspace's osgi/modules, where Liferay picks it up at start
+    and, in a running instance, within seconds. Without --license, LDM's common folder provides it."""
+    if not license_file:
+        return 0, f"from LDM's common folder ({common_license()})"
+    target = runner.workspace / "osgi" / "modules"
+    target.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(license_file, target / Path(license_file).name)
+    return 0, f"copied into {target.relative_to(runner.workspace)}"
 
 
 def ldm_version(runner):
@@ -209,8 +236,11 @@ def setup(runner, version, manifest, args):
                 ],
                 300,
             ),
+            ("license", lambda: install_license(runner, args.license), None),
             ("ldm-run", ldm.command("run"), 1800),
         ]
+    else:
+        steps.append(("license", lambda: install_license(runner, args.license), None))
     steps += [
         ("wait-reachable", runner.wait_reachable, None),
         ("agent-admin", [python, suite.REPO / "scripts" / "provision-agent-admin.py"], 600),
@@ -265,7 +295,8 @@ def run_version(version, manifest, args, env):
     results = []
     if all(r["status"] == suite.PASS for r in setup_results):
         only = set(args.steps.split(",")) if args.steps else None
-        results = suite.run_steps(manifest["steps"], version, runner.script, runner.restart, only=only)
+        run_id = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        results = suite.run_steps(manifest["steps"], version, runner.script, runner.restart, only=only, run_id=run_id)
     if not args.keep and not args.reuse and workspace.exists():
         teardown(runner)
 
@@ -315,6 +346,7 @@ def main(argv=None):
     parser.add_argument("--reuse", action="store_true", help="run in an existing workspace: no init and no teardown")
     parser.add_argument("--steps", help="only these step ids, comma-separated (the report only, no COMPATIBILITY.md)")
     parser.add_argument("--ldm", help="the ldm binary to use instead of the one on PATH")
+    parser.add_argument("--license", help="the DXP activation key (.xml), unless LDM's common folder has one")
     parser.add_argument(
         "--max-running", type=int, default=2, help="Liferay containers that fit into Docker (default 2)"
     )
@@ -344,6 +376,8 @@ def main(argv=None):
         if not liferay_version.is_supported(wanted):
             parser.error(f"'{args.version}' is not a supported version: {liferay_version.supported_labels()}")
         versions = [next(v for v in supported if v.key == wanted.key)]
+    if args.license and not Path(args.license).is_file():
+        parser.error(f"--license: {args.license} is not a file")
     if args.ldm and not Path(args.ldm).is_file():
         parser.error(f"--ldm: {args.ldm} is not a file")
     if args.steps:

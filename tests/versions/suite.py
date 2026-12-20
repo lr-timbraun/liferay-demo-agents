@@ -9,7 +9,8 @@ The manifest (suite.json) has three keys:
            id           unique name
            skill        the skill folder the step tests (its row in COMPATIBILITY.md, "Results per skill")
            script       the script, relative to the repository root, run with the workspace as working directory
-           args         its arguments
+           args         its arguments; "{run}" becomes the run's id (its start time), for names that must be new
+                        in every run, such as a snapshot's
            after        ids of the steps it needs: when one of them did not pass, the step is skipped
            check        run the script with --check first (default true; false for --new, check_page and the like)
            expect       {"fails_with": "<text>" or ["<text>", ...]}: a failure whose output contains the text (every
@@ -98,7 +99,7 @@ def tail(output, lines=TAIL_LINES):
     return "\n".join(str(output or "").rstrip().splitlines()[-lines:])
 
 
-def run_steps(steps, version, execute, restart=None, only=None, log=print):
+def run_steps(steps, version, execute, restart=None, only=None, log=print, run_id="run"):
     """Run the manifest's steps for a Version and return one result per step, in order.
 
     execute(step, args) runs the step's script with these arguments and returns (exit code, output); restart() runs
@@ -126,15 +127,15 @@ def run_steps(steps, version, execute, restart=None, only=None, log=print):
             result.update(status=SKIPPED, detail="needs " + ", ".join(f"{m} ({status_of.get(m)})" for m in missing))
         else:
             log(f"--- {step['id']} ({step['skill']})")
-            result.update(_run_one(step, execute, restart))
+            result.update(_run_one(step, execute, restart, run_id))
             log(f"    {result['status']}" + (f": {result['detail'].splitlines()[-1]}" if result["detail"] else ""))
         status_of[step["id"]] = result["status"]
         results.append(result)
     return results
 
 
-def _run_one(step, execute, restart):
-    args = [str(arg) for arg in step.get("args", [])]
+def _run_one(step, execute, restart, run_id="run"):
+    args = [str(arg).replace("{run}", run_id) for arg in step.get("args", [])]
     if step.get("check", True):
         code, output = execute(step, [*args, "--check"])
         if code != 0:
