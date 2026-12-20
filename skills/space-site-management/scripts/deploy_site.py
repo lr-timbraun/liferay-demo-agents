@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import design_libraries
+from lda import roles as lda_roles
 from lda.languages import language_id
 from lda.rest import Liferay, error_text, quote
 
@@ -680,6 +681,7 @@ def deploy(liferay, site_body, spaces):
     if guest_spaces:
         company_id = company_id_of(liferay)
         status, guest = liferay.get(f"{ROLES}/by-external-reference-code/{GUEST}")
+        guest = lda_roles.normalize(liferay, guest) if status == 200 else guest
         if status != 200:
             sys.exit(f"Error: the Guest role cannot be read (HTTP {status}).")
         groups = {
@@ -738,6 +740,7 @@ def deploy(liferay, site_body, spaces):
                 problems.append(f"{label} '{erc}' is not connected to site '{site_erc}'")
     if guest_spaces:
         status, guest = liferay.get(f"{ROLES}/by-external-reference-code/{GUEST}")
+        guest = lda_roles.normalize(liferay, guest) if status == 200 else guest
         if status != 200:
             problems.append("the Guest role cannot be read back")
         else:

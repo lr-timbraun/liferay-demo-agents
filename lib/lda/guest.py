@@ -12,6 +12,7 @@ removed by without_guest(), so they don't keep items visible after `guestView` i
 
 import json
 
+from lda import roles
 from lda.rest import error_text, quote
 
 ROLES = "/o/headless-admin-user/v1.0/roles"
@@ -153,7 +154,7 @@ class GuestRule:
         status, role = self.liferay.get(f"{ROLES}/by-external-reference-code/{GUEST}")
         if status != 200:
             raise SystemExit(f"Error: cannot read the Guest role (HTTP {status}).")
-        self.role = role
+        self.role = roles.normalize(self.liferay, role)
 
     def held(self, resource_name, group_id):
         return {

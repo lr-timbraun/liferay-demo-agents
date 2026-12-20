@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import roles
 from lda.rest import Liferay, error_text, quote
 
 ROLES = "/o/headless-admin-user/v1.0/roles"
@@ -321,9 +322,11 @@ def deploy(liferay, data, remove_items=False):
     }
     if exists:
         status, role = liferay.request("PUT", f"{ROLES}/by-external-reference-code/{quote(erc)}", body)
+        role = roles.normalize(liferay, role) if status in (200, 201) else role
         action = "updated"
     else:
         status, role = liferay.request("POST", ROLES, body)
+        role = roles.normalize(liferay, role) if status in (200, 201) else role
         action = "created"
     if status not in (200, 201):
         widgets = sorted({p["resource"] for p in data.get("permissions") or [] if p["resource"].startswith("widget:")})
@@ -354,6 +357,8 @@ def deploy(liferay, data, remove_items=False):
         print(f"Removed {action_id} on {resource_name} (not in the file).")
 
     status, role = liferay.get(f"{ROLES}/by-external-reference-code/{quote(erc)}")
+
+    role = roles.normalize(liferay, role) if status in (200, 201) else role
     if status != 200:
         return ["the role cannot be read back"]
     stored = stored_permissions(role)
@@ -363,6 +368,7 @@ def deploy(liferay, data, remove_items=False):
     if remove_items and any(removable_item_resource(name) for name in item_grants(role)):
         problems += remove_item_grants(liferay, role, company_id)
         status, role = liferay.get(f"{ROLES}/by-external-reference-code/{quote(erc)}")
+        role = roles.normalize(liferay, role) if status in (200, 201) else role
         if status != 200:
             return problems + ["the role cannot be read back after removing per-item grants"]
         left = [name for name in item_grants(role) if removable_item_resource(name)]

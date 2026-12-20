@@ -1025,6 +1025,7 @@ def object_access_problems(liferay, data):
         status, role = liferay.get(f"{USER_API}/roles/by-external-reference-code/{quote(erc)}")
         if status != 200:
             continue
+        role = lda_roles.normalize(liferay, role)
         actions = {}
         for permission in role.get("rolePermissions") or []:
             name = permission.get("resourceName", "")
