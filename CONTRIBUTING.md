@@ -252,6 +252,12 @@ A live test means running the changed script, or for an agent or instruction cha
 
 Clean up what your test created, or use a test workspace you can reset with an LDM snapshot.
 
+### Version test suite
+
+`tests/versions/run.py` builds a fresh LDM workspace on a supported Liferay version, deploys every fixture in `tests/fixtures/` with its skill's script, checks the key pages in a browser, takes and restores a snapshot, then removes the workspace. It writes `tests/versions/results/<tag>.md` and fills in the version's cells in `COMPATIBILITY.md`. How to run it, the steps and the manifest are described in [tests/versions/README.md](tests/versions/README.md).
+
+One-time setup: the suite's workspace answers at `versions.demo`, and its microservice at `acmeclaimsactions.versions.demo`. Add both host names to your hosts file (`127.0.0.1`), so that no run needs an administrator prompt. Put a DXP activation key into LDM's common folder `~/.ldm/common/`, or pass it with `--license`. A run needs about 8 GB of Docker memory and refuses to start while two other Liferay containers run.
+
 ## Engineering rules
 
 These rules keep LDA's agents reliable. The audit enforces some of them; reviews enforce the rest.
