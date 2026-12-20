@@ -1,8 +1,10 @@
 """Unit tests for the Liferay API proxy (index.js) as Claude Code and Gemini CLI run it: a JSON-RPC server on stdio
-(#476). Each test starts the real index.js with Node in a workspace whose .env points at a stub HTTP server on
-localhost standing in for Liferay, writes protocol messages and reads the answers by id.
+that forwards every MCP message to Liferay's MCP server at /o/mcp (#476, #492). Each test starts the real index.js
+with Node in a workspace whose .env points at a stub MCP server on localhost, writes protocol messages and reads the
+answers by id.
 """
 
+import base64
 import http.server
 import json
 import pathlib
@@ -17,35 +19,66 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PLUGIN_VERSION = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
 
+EARLIER_TOOLS = ["call-http-endpoint", "get-openapi", "get-openapis"]
+
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")
 
 
-# --- a stub Liferay ----------------------------------------------------------------------------------------------
+# --- a stub of Liferay's MCP server --------------------------------------------------------------------------------
 
 
-class StubLiferay(http.server.BaseHTTPRequestHandler):
-    """/json answers JSON, /text plain text, /fail HTTP 500; every request is recorded."""
+class StubMCP(http.server.BaseHTTPRequestHandler):
+    """POST /o/mcp: answers like Liferay's server. `mode` switches it: json (default), sse, off (404), refuse (401),
+    broken (HTTP 500, not JSON), earlier (the 2026.Q1 LTS server: SSE and its three tools). Every request is
+    recorded with its headers and parsed body."""
 
+    mode = "json"
+    session_id = None
     requests = []
 
-    def answer(self):
+    def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
-        body = self.rfile.read(length).decode("utf-8") if length else ""
-        StubLiferay.requests.append((self.command, self.path, self.headers.get("Authorization"), body))
-        if self.path.startswith("/fail"):
-            status, kind, data = 500, "application/json", json.dumps({"title": "boom"})
-        elif self.path.startswith("/text"):
-            status, kind, data = 200, "text/plain", "plain text"
-        else:
-            status, kind, data = 200, "application/json", json.dumps({"path": self.path, "body": body})
-        payload = data.encode("utf-8")
+        message = json.loads(self.rfile.read(length).decode("utf-8"))
+        StubMCP.requests.append((self.path, dict(self.headers), message))
+        if self.path != "/o/mcp" or StubMCP.mode == "off":
+            return self.reply(404, "text/plain", "")
+        if StubMCP.mode == "refuse":
+            return self.reply(401, "text/plain", "", {"WWW-Authenticate": 'Bearer realm="mcp"'})
+        if StubMCP.mode == "broken":
+            return self.reply(500, "text/html", "<html>boom</html>")
+        if "id" not in message:
+            return self.reply(202, "application/json", "")
+        answer = {"jsonrpc": "2.0", "id": message["id"], "result": self.result(message)}
+        extra = {"Mcp-Session-Id": StubMCP.session_id} if StubMCP.session_id else {}
+        if StubMCP.mode in ("sse", "earlier"):
+            return self.reply(200, "text/event-stream", f"event: message\ndata: {json.dumps(answer)}\n\n", extra)
+        return self.reply(200, "application/json", json.dumps(answer), extra)
+
+    def result(self, message):
+        method = message["method"]
+        if method == "initialize":
+            return {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {"tools": {"listChanged": True}},
+                "serverInfo": {"name": "Java SDK MCP Server", "version": "0.15.0"},
+            }
+        if method == "tools/list" and StubMCP.mode == "earlier":
+            return {"tools": [{"name": name, "inputSchema": {"type": "object"}} for name in EARLIER_TOOLS]}
+        if method == "tools/list":
+            return {"tools": [{"name": "getToolSetsPage", "inputSchema": {"type": "object"}}]}
+        if method == "tools/call":
+            return {"content": [{"type": "text", "text": json.dumps(message["params"], ensure_ascii=False)}]}
+        return {}
+
+    def reply(self, status, kind, body, headers=None):
+        payload = body.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", kind)
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
-
-    do_GET = do_POST = do_PUT = do_DELETE = do_PATCH = answer
 
     def log_message(self, *args):
         pass
@@ -53,7 +86,7 @@ class StubLiferay(http.server.BaseHTTPRequestHandler):
 
 @pytest.fixture(scope="module")
 def liferay():
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), StubLiferay)
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), StubMCP)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield httpd.server_address[1]
     httpd.shutdown()
@@ -95,9 +128,6 @@ class Proxy:
         self.send(message)
         return self.next()
 
-    def tool(self, id, name, arguments=None):
-        return self.call(id, "tools/call", {"name": name, "arguments": arguments or {}})
-
     def alive(self):
         """True when the process still answers (a crash would end it)."""
         return self.call("alive", "ping") == {"jsonrpc": "2.0", "id": "alive", "result": {}}
@@ -110,44 +140,155 @@ class Proxy:
             self.process.kill()
 
 
-@pytest.fixture
-def proxy(tmp_path, liferay):
-    (tmp_path / "meta").write_text(json.dumps({"host_name": "localhost"}), encoding="utf-8")
-    (tmp_path / ".env").write_text(
-        f"LIFERAY_HOST=http://localhost:{liferay}\nLIFERAY_ADMIN_EMAIL_ADDRESS=agent@example.com\n"
+def workspace_for(folder, port, host_name="localhost"):
+    (folder / "meta").write_text(json.dumps({"host_name": host_name}), encoding="utf-8")
+    (folder / ".env").write_text(
+        f"LIFERAY_HOST=http://localhost:{port}\nLIFERAY_ADMIN_EMAIL_ADDRESS=agent@example.com\n"
         "LIFERAY_ADMIN_PASSWORD=pa$$=word\n",
         encoding="utf-8",
     )
-    StubLiferay.requests.clear()
-    running = Proxy(tmp_path)
+    return folder
+
+
+@pytest.fixture
+def proxy(tmp_path, liferay):
+    StubMCP.mode, StubMCP.session_id = "json", None
+    StubMCP.requests.clear()
+    running = Proxy(workspace_for(tmp_path, liferay))
     yield running
     running.close()
+
+
+INIT = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}
 
 
 def text_of(answer):
     return answer["result"]["content"][0]["text"]
 
 
-# --- protocol ----------------------------------------------------------------------------------------------------
+# --- forwarding ----------------------------------------------------------------------------------------------------
 
 
-def test_initialize_reports_the_plugins_version(proxy):
-    answer = proxy.call(1, "initialize", {"protocolVersion": "2024-11-05", "capabilities": {}})
-    assert answer["result"]["serverInfo"] == {"name": "liferay-demo-agents-proxy", "version": PLUGIN_VERSION}
-    assert answer["result"]["capabilities"] == {"tools": {}}
+def test_initialize_is_forwarded_and_names_the_proxy(proxy):
+    answer = proxy.call(1, "initialize", INIT)
+    assert answer["result"]["serverInfo"] == {
+        "name": "liferay-demo-agents-proxy",
+        "version": f"{PLUGIN_VERSION} (Java SDK MCP Server 0.15.0)",
+    }
+    assert answer["result"]["capabilities"] == {"tools": {"listChanged": True}}
+    path, headers, message = StubMCP.requests[-1]
+    assert path == "/o/mcp" and message == {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": INIT}
+    assert headers["Authorization"] == "Basic " + base64.b64encode(b"agent@example.com:pa$$=word").decode()
+    assert "text/event-stream" in headers["Accept"]
 
 
-def test_ping_and_tools_list(proxy):
+def test_later_requests_carry_the_protocol_version_and_session(proxy):
+    StubMCP.session_id = "s-123"
+    proxy.call(1, "initialize", INIT)
+    assert "MCP-Protocol-Version" not in StubMCP.requests[-1][1]
+    proxy.call(2, "tools/list")
+    headers = StubMCP.requests[-1][1]
+    assert headers["MCP-Protocol-Version"] == "2025-06-18" and headers["Mcp-Session-Id"] == "s-123"
+
+
+def test_tools_come_from_liferay(proxy):
+    tools = proxy.call(1, "tools/list")["result"]["tools"]
+    assert [t["name"] for t in tools] == ["getToolSetsPage"]
+
+
+def test_a_tool_call_is_forwarded_unchanged(proxy):
+    params = {"name": "postToolSetToolSetNameToolInvoke", "arguments": {"toolSetName": "x", "body": {"title": "ü"}}}
+    answer = proxy.call(1, "tools/call", params)
+    assert json.loads(text_of(answer)) == params
+
+
+def test_an_sse_answer_is_unwrapped(proxy):
+    StubMCP.mode = "sse"
     assert proxy.call(1, "ping") == {"jsonrpc": "2.0", "id": 1, "result": {}}
-    tools = proxy.call(2, "tools/list")["result"]["tools"]
-    assert [t["name"] for t in tools] == ["liferay_get_openapis", "liferay_get_openapi", "liferay_call_http_endpoint"]
-    call = tools[2]["inputSchema"]
-    assert call["properties"]["method"]["enum"] == ["GET", "POST", "PUT", "DELETE", "PATCH"]
-    assert call["required"] == ["endpointPath", "method"]
 
 
-def test_unknown_method(proxy):
-    assert proxy.call(1, "resources/list")["error"]["code"] == -32601
+@pytest.mark.parametrize("method", ["notifications/initialized", "notifications/cancelled"])
+def test_notifications_are_forwarded_and_never_answered(proxy, method):
+    proxy.send({"jsonrpc": "2.0", "method": method, "params": {}})
+    assert proxy.call(9, "ping")["id"] == 9  # the notification got no answer
+    # The proxy forwards both at once: the notification may still be on its way, and in either order
+    deadline = time.monotonic() + 5
+    while len(StubMCP.requests) < 2 and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert sorted(m["method"] for _, _, m in StubMCP.requests) == sorted([method, "ping"])
+
+
+# --- the earlier server of the 2026.Q1 LTS ---------------------------------------------------------------------------
+
+
+def test_a_server_that_also_has_other_tools_keeps_them(proxy):
+    """Only the earlier server's own tools are dropped: the check is by tool, not by release."""
+    StubMCP.mode = "json"
+    assert [t["name"] for t in proxy.call(1, "tools/list")["result"]["tools"]] == ["getToolSetsPage"]
+
+
+def test_the_earlier_server_gets_no_tools(proxy):
+    """Its tools call Liferay through the public host name, which an LDM container cannot reach (#492)."""
+    StubMCP.mode = "earlier"
+    assert proxy.call(1, "tools/list")["result"]["tools"] == []
+
+
+@pytest.mark.parametrize("name", EARLIER_TOOLS)
+def test_a_call_to_an_earlier_server_tool_is_refused_without_sending_it(proxy, name):
+    StubMCP.mode = "earlier"
+    answer = proxy.call(1, "tools/call", {"name": name, "arguments": {}})
+    assert answer["result"]["isError"] is True
+    assert "(2026.Q1 LTS) has the earlier MCP server" in text_of(answer) and "skill scripts" in text_of(answer)
+    assert StubMCP.requests == []
+
+
+# --- when Liferay's server cannot answer ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "mode, expected",
+    [
+        ("off", "switched off. Run the preflight"),
+        ("refuse", "refused the login in .env (HTTP 401)"),
+        ("broken", "answered HTTP 500"),
+    ],
+)
+def test_a_server_problem_is_a_tool_error_for_tool_calls_and_an_error_otherwise(proxy, mode, expected):
+    StubMCP.mode = mode
+    tool = proxy.call(1, "tools/call", {"name": "getToolSetsPage", "arguments": {}})
+    assert tool["result"]["isError"] is True and expected in text_of(tool)
+    other = proxy.call(2, "tools/list")
+    assert other["error"]["code"] == -32603 and expected in other["error"]["message"]
+    proxy.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+    StubMCP.mode = "json"
+    assert proxy.alive()  # and the notification got no answer
+
+
+def test_without_env_the_proxy_says_to_initialize(tmp_path):
+    running = Proxy(tmp_path)
+    try:
+        answer = running.call(1, "tools/call", {"name": "getToolSetsPage", "arguments": {}})
+        assert answer["result"]["isError"] is True and "/lda:init" in text_of(answer)
+    finally:
+        running.close()
+
+
+def test_the_host_guard_applies_before_anything_is_sent(tmp_path, liferay):
+    StubMCP.requests.clear()
+    running = Proxy(workspace_for(tmp_path, liferay, host_name="acme.demo"))
+    try:
+        (tmp_path / ".env").write_text(
+            "LIFERAY_HOST=https://shared.example.com\nLIFERAY_ADMIN_EMAIL_ADDRESS=a@b.c\nLIFERAY_ADMIN_PASSWORD=x\n",
+            encoding="utf-8",
+        )
+        answer = running.call(1, "initialize", INIT)
+        assert "not this LDM project's host (acme.demo)" in answer["error"]["message"]
+        assert StubMCP.requests == []
+    finally:
+        running.close()
+
+
+# --- protocol robustness (#476) -------------------------------------------------------------------------------------
 
 
 def test_parse_error_keeps_the_proxy_running(proxy):
@@ -157,19 +298,13 @@ def test_parse_error_keeps_the_proxy_running(proxy):
 
 
 @pytest.mark.parametrize("line", ["null", "42", '"text"', "[]", '{"jsonrpc": "2.0", "id": 7}'])
-def test_a_message_that_is_not_a_request_is_refused_without_a_crash(proxy, line):
+def test_a_message_that_is_not_a_request_is_refused_locally(proxy, line):
     proxy.write(line + "\n")
     answer = proxy.next()
     assert answer["error"]["code"] == -32600
     assert answer["id"] == (7 if "id" in line else None)
+    assert StubMCP.requests == []
     assert proxy.alive()
-
-
-@pytest.mark.parametrize("method", ["notifications/initialized", "notifications/cancelled", "anything/else"])
-def test_notifications_are_never_answered(proxy, method):
-    proxy.send({"jsonrpc": "2.0", "method": method, "params": {}})
-    # the next answer belongs to the ping: the notification got none
-    assert proxy.call(9, "ping")["id"] == 9
 
 
 def test_two_messages_in_one_chunk_and_one_message_in_pieces(proxy):
@@ -184,15 +319,7 @@ def test_two_messages_in_one_chunk_and_one_message_in_pieces(proxy):
 
 def test_a_character_split_between_chunks_survives(proxy):
     message = json.dumps(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "liferay_call_http_endpoint",
-                "arguments": {"endpointPath": "/json", "method": "POST", "payload": {"title": "Grüße"}},
-            },
-        },
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "t", "arguments": {"title": "Grüße"}}},
         ensure_ascii=False,
     ).encode("utf-8")
     cut = message.index("ü".encode()) + 1  # inside the two bytes of ü
@@ -200,88 +327,34 @@ def test_a_character_split_between_chunks_survives(proxy):
     time.sleep(0.1)
     proxy.write(message[cut:] + b"\n")
     proxy.next()
-    assert json.loads(StubLiferay.requests[-1][3]) == {"title": "Grüße"}
+    assert StubMCP.requests[-1][2]["params"]["arguments"]["title"] == "Grüße"
 
 
-# --- tools/call ---------------------------------------------------------------------------------------------------
+# --- helpers ------------------------------------------------------------------------------------------------------
 
 
-def test_tools_call_without_params_is_refused_without_a_crash(proxy):
-    answer = proxy.call(1, "tools/call")
-    assert answer["error"]["code"] == -32602
-    assert proxy.alive()
-
-
-def test_an_unknown_tool(proxy):
-    answer = proxy.tool(1, "liferay_delete_everything")
-    assert answer["error"] == {"code": -32602, "message": "Unknown tool: liferay_delete_everything"}
-
-
-@pytest.mark.parametrize(
-    "name, arguments, named",
-    [
-        ("liferay_get_openapi", None, "'endpointPath'"),
-        ("liferay_call_http_endpoint", {"method": "GET"}, "'endpointPath'"),
-        ("liferay_call_http_endpoint", {"endpointPath": "/json"}, "'method'"),
-        ("liferay_call_http_endpoint", {"endpointPath": "/json", "method": "TRACE"}, "'method'"),
-    ],
-)
-def test_missing_or_wrong_arguments_name_the_argument(proxy, name, arguments, named):
-    answer = proxy.call(1, "tools/call", {"name": name, **({"arguments": arguments} if arguments else {})})
-    assert answer["result"]["isError"] is True
-    assert named in text_of(answer)
-    assert StubLiferay.requests == []
-
-
-def test_a_call_reaches_liferay_with_the_admin_login(proxy):
-    answer = proxy.tool(
-        1, "liferay_call_http_endpoint", {"endpointPath": "json/items", "method": "put", "payload": {"a": 1}}
+def node(script, *args, cwd=None):
+    result = subprocess.run(
+        ["node", "-e", script, str(ROOT / "index.js"), *args], cwd=cwd, capture_output=True, text=True, timeout=30
     )
-    assert json.loads(text_of(answer)) == {"path": "/json/items", "body": '{"a":1}'}
-    method, path, auth, _ = StubLiferay.requests[-1]
-    assert (method, path) == ("PUT", "/json/items")
-    import base64
-
-    assert auth == "Basic " + base64.b64encode(b"agent@example.com:pa$$=word").decode()
+    assert result.returncode == 0, result.stderr
+    return result.stdout.strip()
 
 
-def test_get_openapis_and_get_openapi(proxy):
-    assert json.loads(text_of(proxy.tool(1, "liferay_get_openapis")))["path"] == "/o/api"
-    answer = proxy.tool(2, "liferay_get_openapi", {"endpointPath": "/o/headless-delivery/v1.0/openapi.json"})
-    assert json.loads(text_of(answer))["path"] == "/o/headless-delivery/v1.0/openapi.json"
-
-
-def test_a_non_json_answer(proxy):
-    answer = proxy.tool(1, "liferay_call_http_endpoint", {"endpointPath": "/text", "method": "GET"})
-    assert json.loads(text_of(answer)) == {"rawText": "plain text", "message": "Response was not JSON"}
-
-
-def test_an_http_error_is_a_tool_error(proxy):
-    answer = proxy.tool(1, "liferay_call_http_endpoint", {"endpointPath": "/fail", "method": "DELETE"})
-    assert answer["result"]["isError"] is True
-    assert "HTTP 500" in text_of(answer) and "boom" in text_of(answer)
-
-
-def test_without_env_the_tool_says_to_initialize(tmp_path):
-    running = Proxy(tmp_path)
-    try:
-        answer = running.tool(1, "liferay_get_openapis")
-        assert answer["result"]["isError"] is True and "/lda:init" in text_of(answer)
-    finally:
-        running.close()
+def test_sse_messages_are_parsed():
+    script = """
+const p = require(process.argv[1]);
+const body = 'event: message\\ndata: {"jsonrpc":"2.0","id":1,"result":{}}\\n\\nid: 2\\ndata: {"jsonrpc":"2.0",\\ndata: "id":2,"result":{}}\\n\\n';
+console.log(JSON.stringify(p.messagesOf({ headers: { 'content-type': 'text/event-stream' }, body })));
+"""
+    assert json.loads(node(script)) == [
+        {"jsonrpc": "2.0", "id": 1, "result": {}},
+        {"jsonrpc": "2.0", "id": 2, "result": {}},
+    ]
 
 
 def test_plugin_version_falls_back_to_the_gemini_manifest(tmp_path):
     (tmp_path / "gemini-extension.json").write_text('{"version": "9.9.9"}', encoding="utf-8")
     script = "const p = require(process.argv[1]); console.log(p.pluginVersion(process.argv[2]));"
-    result = subprocess.run(
-        ["node", "-e", script, str(ROOT / "index.js"), str(tmp_path)], capture_output=True, text=True, timeout=30
-    )
-    assert result.stdout.strip() == "9.9.9"
-    result = subprocess.run(
-        ["node", "-e", script, str(ROOT / "index.js"), str(tmp_path / "nothing")],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert result.stdout.strip() == "unknown"
+    assert node(script, str(tmp_path)) == "9.9.9"
+    assert node(script, str(tmp_path / "nothing")) == "unknown"

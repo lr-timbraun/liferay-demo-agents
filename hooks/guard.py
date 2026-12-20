@@ -3,7 +3,7 @@
 Claude Code hook that warns the orchestrator about ad-hoc code (#407), registered in hooks/hooks.json:
 
   python "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"    PreToolUse (Bash, PowerShell, the API proxy's
-                                                    liferay_call_http_endpoint): when the orchestrator, not a
+                                                    postToolSetToolSetNameToolInvoke): when the orchestrator, not a
                                                     sub-agent, runs inline Python, calls the Liferay API or sends
                                                     an HTTP request to Liferay, adds a reminder of the inspect
                                                     script, Delegate Diagnoses and fixes in their sources.

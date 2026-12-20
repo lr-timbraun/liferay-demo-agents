@@ -12,7 +12,7 @@ from lda import guard
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOK = ROOT / "hooks" / "guard.py"
-PROXY = "mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint"
+PROXY = "mcp__plugin_lda_liferay-api-proxy__postToolSetToolSetNameToolInvoke"
 
 
 @pytest.fixture

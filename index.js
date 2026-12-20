@@ -144,13 +144,14 @@ const CERTIFICATE_ERRORS = new Set([
     'UNABLE_TO_GET_ISSUER_CERT', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'
 ]);
 
-// 3. Pure Node.js HTTP/HTTPS Client (zero-dependency, Basic Auth, TLS as above)
-function makeHttpRequest(config, endpointPath, method = 'GET', payload = null) {
+// 3. Pure Node.js HTTP/HTTPS Client (zero-dependency, Basic Auth, the host guard and TLS as above)
+// Resolves {status, headers, body} for any answer Liferay gives; rejects only when no answer comes: no .env, the
+// host guard refuses, the certificate fails or the connection fails.
+function rawRequest(config, endpointPath, method = 'GET', payload = null, extraHeaders = {}) {
     return new Promise((resolve, reject) => {
         if (!config) {
             return reject(new Error("No active local .env configuration found. This project might not be initialized yet. Run '/lda:init' first."));
         }
-        
         const problem = hostProblem(config.host, config.allowRemoteHost);
         if (problem) {
             return reject(new Error(problem));
@@ -159,69 +160,67 @@ function makeHttpRequest(config, endpointPath, method = 'GET', payload = null) {
         // Normalize endpoint path to avoid double slashes
         const normalizedPath = '/' + endpointPath.replace(/^\//, '');
         const targetUrlStr = `${config.host}${normalizedPath}`;
-        
         let parsedUrl;
         try {
             parsedUrl = new URL(targetUrlStr);
         } catch (e) {
             return reject(new Error(`Invalid target URL: ${targetUrlStr}`));
         }
-        
+
         const isHttps = parsedUrl.protocol === 'https:';
         const client = isHttps ? https : http;
-        
-        const authHeader = 'Basic ' + Buffer.from(`${config.email}:${config.password}`).toString('base64');
-        
         const options = {
             method: method.toUpperCase(),
             hostname: parsedUrl.hostname,
             port: parsedUrl.port || (isHttps ? 443 : 80),
             path: parsedUrl.pathname + parsedUrl.search,
             headers: {
-                'Authorization': authHeader,
+                'Authorization': 'Basic ' + Buffer.from(`${config.email}:${config.password}`).toString('base64'),
                 'Accept': 'application/json',
-                'User-Agent': 'Liferay-Demo-Agents-Proxy'
+                'User-Agent': 'Liferay-Demo-Agents-Proxy',
+                ...extraHeaders
             }
         };
         if (isHttps) {
             Object.assign(options, tlsOptions(parsedUrl.hostname));
         }
-        
+
         let bodyData = null;
-        if (payload) {
+        if (payload !== null && payload !== undefined) {
             bodyData = typeof payload === 'string' ? payload : JSON.stringify(payload);
             options.headers['Content-Type'] = 'application/json';
             options.headers['Content-Length'] = Buffer.byteLength(bodyData);
         }
-        
+
         const req = client.request(options, (res) => {
-            let data = '';
-            res.on('data', (chunk) => { data += chunk; });
-            res.on('end', () => {
-                if (res.statusCode >= 200 && res.statusCode < 300) {
-                    try {
-                        resolve(JSON.parse(data));
-                    } catch (e) {
-                        resolve({ rawText: data, message: "Response was not JSON" });
-                    }
-                } else {
-                    reject(new Error(`Liferay returned HTTP ${res.statusCode}: ${data}`));
-                }
-            });
+            const chunks = [];
+            res.on('data', (chunk) => chunks.push(chunk));
+            res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
         });
-        
         req.on('error', (e) => {
             if (CERTIFICATE_ERRORS.has(e.code)) {
                 return reject(new Error(`The certificate of ${parsedUrl.hostname} could not be verified (${e.code}). LDA checks certificates against the system's CAs, and those of the local LDM project's host (meta host_name) also against mkcert's root CA. Check that LIFERAY_HOST in .env is the LDM project's URL.`));
             }
             reject(new Error(`Failed to connect to Liferay at ${config.host}. Ensure LDM containers are running and healthy. Details: ${e.message}`));
         });
-        
         if (bodyData) {
             req.write(bodyData);
         }
         req.end();
     });
+}
+
+// A REST call that resolves the parsed JSON answer (or its text) and rejects on an HTTP error
+async function makeHttpRequest(config, endpointPath, method = 'GET', payload = null) {
+    const res = await rawRequest(config, endpointPath, method, payload);
+    if (res.status < 200 || res.status >= 300) {
+        throw new Error(`Liferay returned HTTP ${res.status}: ${res.body}`);
+    }
+    try {
+        return JSON.parse(res.body);
+    } catch (e) {
+        return { rawText: res.body, message: 'Response was not JSON' };
+    }
 }
 
 // 4. Stdio Model Context Protocol (MCP) JSON-RPC Server
@@ -238,7 +237,29 @@ function pluginVersion(root = __dirname) {
     return 'unknown';
 }
 
-const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'];
+// The proxy forwards every MCP message to Liferay's MCP server and writes its answers back (#492). It adds what
+// only it can do: the login and host from .env, read at every message (so a refreshed .env needs no restart), the
+// host guard and TLS above, and refusing messages that are not JSON-RPC requests before they leave the machine.
+const MCP_PATH = '/o/mcp';
+const mcpSession = { protocolVersion: null, sessionId: null };
+
+// The MCP server of the 2026.Q1 LTS, the one release LDA supports from before the current server (2026.Q3), offers
+// exactly these tools. They call Liferay's REST API through the public host name, which an LDM container resolves
+// to itself, where nothing listens on that port: every call fails (verified on 2026.Q1.15). The proxy recognizes that
+// server by these tool names, not by the release, offers no tools there and says why; agents use the skill scripts
+// (#492). A server with other tools, such as the one a later LTS ships, is forwarded as usual.
+const EARLIER_SERVER_TOOLS = new Set(['get-openapis', 'get-openapi', 'call-http-endpoint']);
+const EARLIER_SERVER_PROBLEM = "This Liferay version (2026.Q1 LTS) has the earlier MCP server, whose tools cannot reach " +
+    'Liferay from inside an LDM container, so the Liferay API proxy offers no tools here. Use the skill scripts instead.';
+
+// Drops the earlier server's tools from a tools/list result; true when it was the earlier server
+function dropEarlierServerTools(result) {
+    if (!result || !Array.isArray(result.tools)) return false;
+    const kept = result.tools.filter((tool) => !(tool && EARLIER_SERVER_TOOLS.has(tool.name)));
+    const earlier = kept.length < result.tools.length;
+    result.tools = kept;
+    return earlier;
+}
 
 let buffer = '';
 
@@ -260,6 +281,10 @@ function startServer() {
     });
 }
 
+function writeMessage(message) {
+    process.stdout.write(JSON.stringify(message) + '\n');
+}
+
 function sendResponse(id, result, error = null) {
     const response = { jsonrpc: '2.0', id };
     if (error) {
@@ -267,47 +292,89 @@ function sendResponse(id, result, error = null) {
     } else {
         response.result = result;
     }
-    process.stdout.write(JSON.stringify(response) + '\n');
+    writeMessage(response);
 }
 
-function toolText(res) {
-    return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
-}
-
-function toolError(message) {
-    // A tool error goes back to the model as a result, so it can correct the call
-    return { isError: true, content: [{ type: 'text', text: `Error calling Liferay tool: ${message}` }] };
-}
-
-// The endpoint path argument, or throws with a message that names the argument
-function endpointPathOf(args) {
-    const endpointPath = args.endpointPath;
-    if (typeof endpointPath !== 'string' || !endpointPath.trim()) {
-        throw new Error("argument 'endpointPath' is required: a Liferay path such as '/o/headless-delivery/v1.0/openapi.json'");
+// The JSON-RPC messages in an answer of the MCP server: a JSON body (one message or a batch) or an SSE stream
+function messagesOf(res) {
+    const type = String(res.headers['content-type'] || '').toLowerCase();
+    const body = res.body || '';
+    if (!body.trim()) return [];
+    if (type.includes('text/event-stream')) {
+        const messages = [];
+        for (const event of body.split(/\r?\n\r?\n/)) {
+            const data = event.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).replace(/^ /, '')).join('\n');
+            if (data.trim()) messages.push(JSON.parse(data));
+        }
+        return messages;
     }
-    return endpointPath.trim();
+    const parsed = JSON.parse(body);
+    return Array.isArray(parsed) ? parsed : [parsed];
 }
 
-async function callTool(params) {
-    const name = params.name;
-    const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
-    const config = getLiferayConfig();
+// Why the MCP server gave no JSON-RPC answer, for the person and the model
+function httpProblem(res, host) {
+    if (res.status === 404) {
+        return `Liferay's MCP server does not answer at ${host}${MCP_PATH} (HTTP 404): it is switched off. Run the preflight ` +
+            `(scripts/preflight.py), which names the fix.`;
+    }
+    if (res.status === 401 || res.status === 403) {
+        return `Liferay's MCP server refused the login in .env (HTTP ${res.status}). /lda:resume refreshes the agent admin's credentials.`;
+    }
+    return `Liferay's MCP server answered HTTP ${res.status}: ${String(res.body || '').slice(0, 500)}`;
+}
+
+// Answers a request that could not reach the MCP server; a tool call gets a tool error the model can read
+function replyFailure(req, message) {
+    if (req.id === undefined) return;  // a notification is never answered
+    if (req.method === 'tools/call') {
+        sendResponse(req.id, { isError: true, content: [{ type: 'text', text: `Error calling Liferay tool: ${message}` }] });
+    } else {
+        sendResponse(req.id, null, { code: -32603, message });
+    }
+}
+
+async function forward(req, config = getLiferayConfig()) {
+    if (req.method === 'tools/call' && req.params && EARLIER_SERVER_TOOLS.has(req.params.name)) {
+        replyFailure(req, EARLIER_SERVER_PROBLEM);
+        return;
+    }
+    const headers = { 'Accept': 'application/json, text/event-stream' };
+    if (mcpSession.protocolVersion && req.method !== 'initialize') headers['MCP-Protocol-Version'] = mcpSession.protocolVersion;
+    if (mcpSession.sessionId) headers['Mcp-Session-Id'] = mcpSession.sessionId;
+    let res;
     try {
-        if (name === 'liferay_get_openapis') {
-            return toolText(await makeHttpRequest(config, '/o/api', 'GET'));
-        }
-        if (name === 'liferay_get_openapi') {
-            return toolText(await makeHttpRequest(config, endpointPathOf(args), 'GET'));
-        }
-        // liferay_call_http_endpoint
-        const endpointPath = endpointPathOf(args);
-        const httpMethod = typeof args.method === 'string' ? args.method.toUpperCase() : '';
-        if (!HTTP_METHODS.includes(httpMethod)) {
-            throw new Error(`argument 'method' must be one of ${HTTP_METHODS.join(', ')}`);
-        }
-        return toolText(await makeHttpRequest(config, endpointPath, httpMethod, args.payload));
+        res = await rawRequest(config, MCP_PATH, 'POST', req, headers);
     } catch (err) {
-        return toolError(err.message);
+        replyFailure(req, err.message);
+        return;
+    }
+    if (res.headers['mcp-session-id']) mcpSession.sessionId = res.headers['mcp-session-id'];
+    let messages;
+    try {
+        messages = messagesOf(res);
+    } catch (e) {
+        replyFailure(req, httpProblem(res, config.host));
+        return;
+    }
+    if (!messages.length) {
+        if (res.status >= 400) replyFailure(req, httpProblem(res, config.host));
+        return;  // 202 for a notification
+    }
+    for (const message of messages) {
+        if (req.method === 'initialize' && message && message.id === req.id && message.result) {
+            mcpSession.protocolVersion = message.result.protocolVersion || null;
+            // Name the proxy and the plugin's version; keep Liferay's server in the version for diagnosis
+            const upstream = message.result.serverInfo || {};
+            message.result.serverInfo = {
+                name: 'liferay-demo-agents-proxy',
+                version: `${pluginVersion()} (${upstream.name || 'Liferay MCP server'} ${upstream.version || ''})`.replace(/ \)$/, ')')
+            };
+        }
+        if (req.method === 'tools/list' && message && message.id === req.id && dropEarlierServerTools(message.result)) {
+            process.stderr.write(`liferay-demo-agents-proxy: ${EARLIER_SERVER_PROBLEM}\n`);
+        }
+        writeMessage(message);
     }
 }
 
@@ -324,107 +391,16 @@ async function handleRequest(line) {
         sendResponse(req && typeof req === 'object' && 'id' in req ? req.id : null, null, { code: -32600, message: 'Invalid Request' });
         return;
     }
-
-    const { method, id } = req;
-    const params = req.params && typeof req.params === 'object' ? req.params : {};
-    // A notification (no id) is never answered, whatever its method
-    const reply = (result, error) => {
-        if (id !== undefined) sendResponse(id, result, error);
-    };
-
     try {
-        if (method === 'initialize') {
-            reply({
-                protocolVersion: '2024-11-05',
-                capabilities: { tools: {} },
-                serverInfo: { name: 'liferay-demo-agents-proxy', version: pluginVersion() }
-            });
-            return;
-        }
-
-        if (method.startsWith('notifications/')) {
-            return;
-        }
-
-        if (method === 'ping') {
-            reply({});
-            return;
-        }
-
-        if (method === 'tools/list') {
-            reply({
-                tools: [
-                    {
-                        name: 'liferay_get_openapis',
-                        description: 'Queries Liferay\'s central headless API directory and returns all available services, categories, and their endpoints.',
-                        inputSchema: {
-                            type: 'object',
-                            properties: {},
-                            required: []
-                        }
-                    },
-                    {
-                        name: 'liferay_get_openapi',
-                        description: 'Fetches the complete OpenAPI JSON schema for a specific Liferay REST service endpoint (e.g. \'/o/headless-delivery/v1.0/openapi.json\'). Useful to discover schemas and properties.',
-                        inputSchema: {
-                            type: 'object',
-                            properties: {
-                                endpointPath: {
-                                    type: 'string',
-                                    description: 'The exact endpoint OpenAPI path suffix (e.g., \'/o/headless-delivery/v1.0/openapi.json\').'
-                                }
-                            },
-                            required: ['endpointPath']
-                        }
-                    },
-                    {
-                        name: 'liferay_call_http_endpoint',
-                        description: 'Executes a standard HTTP request (GET, POST, PUT, DELETE, PATCH) against a specific Liferay REST endpoint with an optional JSON payload. Enables full dynamic control of Liferay resources (like creating/updating pages or schema mappings).',
-                        inputSchema: {
-                            type: 'object',
-                            properties: {
-                                endpointPath: {
-                                    type: 'string',
-                                    description: 'The target Liferay REST endpoint URL path suffix (e.g., \'/o/headless-delivery/v1.0/sites/{siteId}/site-pages\').'
-                                },
-                                method: {
-                                    type: 'string',
-                                    enum: HTTP_METHODS,
-                                    description: 'The HTTP method to execute.'
-                                },
-                                payload: {
-                                    type: 'object',
-                                    description: 'An optional JSON object mapping to the request body payload.'
-                                }
-                            },
-                            required: ['endpointPath', 'method']
-                        }
-                    }
-                ]
-            });
-            return;
-        }
-
-        if (method === 'tools/call') {
-            if (typeof params.name !== 'string' || !TOOL_NAMES.includes(params.name)) {
-                reply(null, { code: -32602, message: `Unknown tool: ${params.name}` });
-                return;
-            }
-            reply(await callTool(params));
-            return;
-        }
-
-        reply(null, { code: -32601, message: `Method not found: ${method}` });
+        await forward(req);
     } catch (err) {
         // Never let one message take the proxy down for the rest of the session
-        reply(null, { code: -32603, message: `Internal error: ${err.message}` });
+        replyFailure(req, `Internal error: ${err.message}`);
     }
 }
-
-const TOOL_NAMES = ['liferay_get_openapis', 'liferay_get_openapi', 'liferay_call_http_endpoint'];
 
 if (require.main === module) {
     startServer();
 }
 
-module.exports = { mkcertCaRootCandidates, mkcertCaFile, localHosts, isLocalHost, tlsOptions, hostProblem, getLiferayConfig, makeHttpRequest, pluginVersion };
+module.exports = { mkcertCaRootCandidates, mkcertCaFile, localHosts, isLocalHost, tlsOptions, hostProblem, getLiferayConfig, rawRequest, makeHttpRequest, pluginVersion, messagesOf, dropEarlierServerTools, EARLIER_SERVER_TOOLS };
