@@ -46,7 +46,7 @@ Who works in a Space (Space members and roles) belongs to the Users & Accounts s
 A Space's content review (all items in the Space go through approval) is not part of this specification: the administration-agent cannot build it. Plan it in a Workflow specification (`WORKFLOW_SPEC_GUIDE.md`) whose **Applies To** lists the Space's structures with the Space's ERC, and leave it out of the Space block here.
 
 ### 4. Design Libraries
-The design library holds the custom fragments and Style Books the site's pages use (and, later, master pages and display page templates). Normally one per demo, created by the main site spec and connected to every site that uses its fragments.
+The design library holds the custom fragments and Style Books the site's pages use. Master pages and display page templates are built in the site itself, never in the design library. Normally one per demo, created by the main site spec and connected to every site that uses its fragments.
 *   **Design Library Name:** per language, e.g. `Acme Design`.
 *   **Design Library ERC:** written like the Site ERC (uppercase letters, digits, `_`, never the `L_` prefix), e.g. `ACME_DESIGN`. Fragment specs name it for their fragment set.
 *   **Created Here:** `yes`, or `connect only` when another site spec creates it.

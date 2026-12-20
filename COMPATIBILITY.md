@@ -41,7 +41,7 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 | `liferay-microservices` | Not run yet | Not run yet | Not run yet | |
 | `liferay-objects` | Not run yet | Not run yet | Not run yet | |
 | `liferay-workflows` | Not run yet | Not run yet | Not run yet | |
-| `page-creation` | Not run yet | Not run yet | Not run yet | |
+| `page-creation` | Not run yet | Not run yet | Not run yet | Master pages and display page templates are deployed into the site on every version. 2026.Q4 design libraries can hold display page templates, but only through the UI and only with the Blank master; 2026.Q3 design libraries cannot hold them; 2026.Q1 LTS has no design libraries ([#13](https://github.com/lr-timbraun/liferay-demo-agents/issues/13)). |
 | `space-site-management` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has no design libraries: a site file's `designLibraries` are skipped there ([#506](https://github.com/lr-timbraun/liferay-demo-agents/issues/506)). |
 | `style-book-creation` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has no design libraries: a Style Book goes into each site its design library is connected to in the site files ([#511](https://github.com/lr-timbraun/liferay-demo-agents/issues/511)). |
 | `upgrade` | Not run yet | Not run yet | Not run yet | |

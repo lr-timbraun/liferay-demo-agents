@@ -1,6 +1,6 @@
 # Layout File Reference
 
-A layout file describes exactly one page: a content page, a master page, or a display page template. `scripts/page_assembly_api.py` turns it into a Page Management API request, deploys it, and reads it back to verify it. Every rule Liferay imposes on that request (both page specifications, element positions and parents, experience codes, publication status, fragment code copies) is handled by the script; the layout file holds only design decisions.
+A layout file describes exactly one page: a content page, a master page, or a display page template. Every one is deployed into the site named in the file, never into a design library (see the page-creation skill). `scripts/page_assembly_api.py` turns it into a Page Management API request, deploys it, and reads it back to verify it. Every rule Liferay imposes on that request (both page specifications, element positions and parents, experience codes, publication status, fragment code copies) is handled by the script; the layout file holds only design decisions.
 
 Layout files live in `liferay/specs/pages/<page>.layout.json`. Working examples: `templates/content-page.layout.json`, `templates/master-page.layout.json` and `templates/display-page-template.layout.json`.
 

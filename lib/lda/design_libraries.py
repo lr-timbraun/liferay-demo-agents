@@ -1,6 +1,7 @@
 """Whether Liferay has design libraries, and where design items go when it has none (#506).
 
-Design libraries hold a demo's fragments, style books, master pages and display page templates. Liferay releases
+Design libraries hold a demo's fragments and style books; master pages and display page templates stay in the
+site (#13). Liferay releases
 without them (the 2026.Q1 LTS: its asset library types are AssetLibrary, Project and Space) get the fragments in
 the Global site instead, which every site can use. The scripts decide by what the instance offers, never by its
 release name, so a later release with design libraries uses them.
