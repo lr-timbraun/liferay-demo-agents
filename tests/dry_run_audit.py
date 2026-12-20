@@ -698,6 +698,30 @@ def check_language_keys(r):
     r.ok(check)
 
 
+# A program list that names LDM by its bare name (#516): on Windows, Python then finds only ldm.exe, never an ldm.cmd.
+BARE_LDM = re.compile(r"""\[\s*(['"])ldm\1\s*[,\]]""")
+
+
+def bare_ldm_calls(source):
+    """Line numbers that start LDM from a bare ["ldm", ...] list instead of lda.ldm.command()."""
+    return [n for n, line in enumerate(source.splitlines(), 1) if BARE_LDM.search(line)]
+
+
+def check_ldm_calls(r):
+    """Scripts start LDM only through lda.ldm.command(), which resolves it the way a terminal does (#516)."""
+    check = "LDM calls"
+    for path in python_files():
+        if "tests" in path.relative_to(ROOT).parts:
+            continue
+        for lineno in bare_ldm_calls(read(path)):
+            r.error(
+                check,
+                f"{rel(path)}:{lineno}",
+                'starts LDM from a bare ["ldm", ...] list: use lda.ldm.command(...), or Windows finds only ldm.exe',
+            )
+    r.ok(check)
+
+
 def check_python(r):
     """Every script compiles, imports cleanly, finds lib/lda the standard way, and only calls lda.env functions that exist."""
     check = "Python scripts"
@@ -943,6 +967,7 @@ CHECKS = [
     ("Root context files", check_root_context_files),
     ("Python scripts", check_python),
     ("Language keys", check_language_keys),
+    ("LDM calls", check_ldm_calls),
     ("Linters vs templates", check_linters),
     ("Script discoverability", check_unreferenced_scripts),
     ("Scaffold paths", check_scaffold_paths),

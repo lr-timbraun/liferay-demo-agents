@@ -11,6 +11,7 @@ from pathlib import Path
 
 if not __package__:  # run as a script: make the lda package importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lda.ldm import command as ldm_command  # noqa: E402
 from lda.requirements import MIN_LDM_VERSION, TESTED_LDM_VERSION  # noqa: E402
 
 # A release version: `2.27.4`, `v2.27.4`, `ldm 2.27.4`. Pre-releases (`2.27.4-pre.1`) don't count as releases.
@@ -37,7 +38,7 @@ def installed():
     """The installed LDM version from `ldm --version`, and a reason when it can't be read: (version, "") or
     (None, reason)."""
     try:
-        result = subprocess.run(["ldm", "--version"], capture_output=True, text=True, timeout=60)
+        result = subprocess.run(ldm_command("--version"), capture_output=True, text=True, timeout=60)
     except FileNotFoundError:
         return None, "ldm is not on PATH"
     except subprocess.TimeoutExpired:

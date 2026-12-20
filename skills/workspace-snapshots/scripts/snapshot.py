@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda.ldm import command as ldm_command
 from lda.snapshots import (
     BOOT_TIMEOUT,
     Report,
@@ -61,7 +62,7 @@ def take(name):
     # LDM stopped Liferay for the snapshot and started it again, also when the snapshot failed, without waiting until
     # it is ready: the home page answers long before every API does
     if report.add(
-        run(["ldm", "wait", "-y", "--timeout", str(BOOT_TIMEOUT)], timeout=BOOT_TIMEOUT + 60), "Liferay ready"
+        run(ldm_command("wait", "-y", "--timeout", str(BOOT_TIMEOUT)), timeout=BOOT_TIMEOUT + 60), "Liferay ready"
     ) and wait_reachable(report):
         # The restart is where Liferay can come up before search or drop OAuth scope grants
         section("Preflight")
@@ -80,12 +81,12 @@ def restore_snapshot(name):
         return 1
     report = Report()
     section(f"Restore {name}")
-    report.add(run(["ldm", "stop", "-y"]), "project stopped")
+    report.add(run(ldm_command("stop", "-y")), "project stopped")
     if not restore(report, name):
         report.summary("Restore failed")
         return 1
     section("Liferay")
-    if report.add(run(["ldm", "run", "-y"], timeout=BOOT_TIMEOUT), "ldm run") and wait_reachable(report):
+    if report.add(run(ldm_command("run", "-y"), timeout=BOOT_TIMEOUT), "ldm run") and wait_reachable(report):
         section("Preflight")
         report.add(run([sys.executable, PREFLIGHT], timeout=600), "preflight")
     report.summary(f"Restore {name}")

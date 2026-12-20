@@ -274,6 +274,7 @@ These rules keep LDA's agents reliable. The audit enforces some of them; reviews
 - Scripts print what they created or changed, with Liferay's ids next to the ERCs, and exit with a non-zero code on any failure. Never report success after a partial failure.
 - Identifiers that scripts or generated code create at run time (file names, ERCs of new entries, folder names) must not collide when an action is repeated ([#60](https://github.com/lr-timbraun/liferay-demo-agents/issues/60)).
 - Every script imports the shared library `lib/lda` with the standard header line and writes UTF-8 output, so it works on a Windows console.
+- Scripts start LDM only with `lda.ldm.command(...)`. Python starts a program named in a list without a shell, and on Windows that finds only `ldm.exe`, never the `ldm.cmd` that LDM's upgrade can leave on PATH; the helper resolves LDM the way a terminal does. The audit fails on a bare `["ldm", ...]` list (#516).
 - Credentials come only from the workspace's `.env`, read through `lda.env`. Never print, log or commit them.
 
 ### Liferay

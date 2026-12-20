@@ -37,6 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import client_extensions, liferay_version
+from lda.ldm import command as ldm_command
 from lda.snapshots import (
     BOOT_TIMEOUT,
     Report,
@@ -339,8 +340,8 @@ def upgrade(args):
 
     section(f"3. Liferay {target.label} with database upgrade")
     # LDM changes the image only of a stopped project; the snapshot of step 1 replaces its own backup
-    report.add(run(["ldm", "stop", "-y"]), "project stopped")
-    command = ["ldm", "run", "--tag", target.tag, "--upgrade-db", "--no-backup-on-upgrade", "-y"]
+    report.add(run(ldm_command("stop", "-y")), "project stopped")
+    command = ldm_command("run", "--tag", target.tag, "--upgrade-db", "--no-backup-on-upgrade", "-y")
     if not report.add(run(command, timeout=BOOT_TIMEOUT), f"ldm run --tag {target.tag} --upgrade-db"):
         report.summary("Upgrade failed", on_failure=rollback_hint(snapshot))
         return 1
@@ -367,13 +368,13 @@ def rollback(args):
     changed = write_product(source)
     report.add(True, str(GRADLE_PROPERTIES), f"{PRODUCT_KEY}={source.blade}" if changed else "already set")
     section("2. Restore")
-    report.add(run(["ldm", "stop", "-y"]), "project stopped")
+    report.add(run(ldm_command("stop", "-y")), "project stopped")
     if not restore(report, args.rollback):
         report.summary("Rollback failed")
         return 1
     section(f"3. Liferay {source.label}")
-    run(["ldm", "stop", "-y"])  # restore may leave containers running; the image changes only when stopped
-    command = ["ldm", "run", "--tag", source.tag, "--no-upgrade-db", "-y"]
+    run(ldm_command("stop", "-y"))  # restore may leave containers running; the image changes only when stopped
+    command = ldm_command("run", "--tag", source.tag, "--no-upgrade-db", "-y")
     if not report.add(run(command, timeout=BOOT_TIMEOUT), f"ldm run --tag {source.tag}"):
         report.summary("Rollback failed")
         return 1

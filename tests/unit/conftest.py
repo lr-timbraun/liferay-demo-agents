@@ -15,3 +15,21 @@ def no_git_environment(monkeypatch):
     repository config (#490)."""
     for name in [n for n in os.environ if n.startswith("GIT_")]:
         monkeypatch.delenv(name)
+
+
+@pytest.fixture(autouse=True)
+def ldm_by_name(monkeypatch):
+    """Lets lda.ldm.command() name LDM as plain `ldm`, whatever this machine has installed, so tests compare argument
+    lists without the local install path. test_ldm_command.py undoes it to test the resolution itself (#516)."""
+    import sys
+    from pathlib import Path
+
+    lib = str(Path(__file__).resolve().parents[2] / "lib")
+    if lib not in sys.path:
+        sys.path.insert(0, lib)
+    from lda import ldm
+
+    which = ldm.shutil.which
+    monkeypatch.setattr(
+        ldm.shutil, "which", lambda name, *args, **kwargs: None if name == "ldm" else which(name, *args, **kwargs)
+    )
