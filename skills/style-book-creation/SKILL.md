@@ -39,6 +39,8 @@ python <skill_dir>/scripts/deploy_style_book.py liferay/stylebooks/{stylebook-ke
 
 The script checks every token (name, CSS variable, color and length values) against the Classic theme's token definition (`data/classic-tokens.json`), creates or updates the Style Book in the design library and reads it back. Success ends with `deployed and verified`; any other outcome is a failure: fix the files and run it again, or report the script's message.
 
+Some Liferay releases (the 2026.Q1 LTS) have no design libraries. There the script prints a note and puts the Style Book into each site that the site files connect its design library to (`connectedSites`); success then says `deployed and verified in site(s) ...`. That is the expected result, not a mismatch: keep `designLibrary` in `style-book.json` as the spec names it, and pages pick the Style Book by its key as usual.
+
 To change the Style Book, edit the files and run the script again. Pages that use it show the change at once; they are never redeployed for it.
 
 ## 4. The Site's Default Style Book

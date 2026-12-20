@@ -80,7 +80,7 @@ One entry per design library the site uses. A design library holds the custom fr
 | `name`, `description` | created libraries | Text values in the site's languages. |
 | `connectedSites` | no | `[{"site": "<site ERC>"}]`: the sites whose pages use the library's fragments. Default: only this file's site. |
 
-On a Liferay without design libraries (the 2026.Q1 LTS) the script prints a note and skips this section: fragments go into the Global site there, which every site can use (create-fragment skill). Keep the section in the file; on a release with design libraries the same file creates them.
+On a Liferay without design libraries (the 2026.Q1 LTS) the script prints a note and skips this section: fragments go into the Global site there, which every site can use (create-fragment skill), and Style Books into each site in `connectedSites` (style-book-creation skill). Keep the section in the file, with its `connectedSites`; on a release with design libraries the same file creates them.
 
 ## Behavior
 
