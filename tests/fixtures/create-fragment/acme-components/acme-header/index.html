@@ -1,0 +1,38 @@
+<div class="acme-header">
+  <div class="container d-flex align-items-center">
+    <a class="acme-header__home" href="${themeDisplay.getScopeGroup().getDisplayURL(themeDisplay)}">
+      <img class="acme-header__logo" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="" data-lfr-editable-id="logo" data-lfr-editable-type="image">
+    </a>
+    <nav class="acme-header__nav">
+      <ul class="acme-header__items">
+      [#if navigationMenuObject?? && navigationMenuObject.navItems??]
+        [#list navigationMenuObject.navItems as navItem]
+          <li class="acme-header__item ${navItem.isSelected()?then('acme-header__item--active', '')}">
+          [#if navItem.hasChildren()]
+            <button class="acme-header__toggle" type="button" aria-haspopup="true">${navItem.getName()}</button>
+            <ul class="acme-header__submenu">
+            [#list navItem.getChildren() as child]
+              <li><a href="${child.getURL()}" ${child.getTarget()}>${child.getName()}</a></li>
+            [/#list]
+            </ul>
+          [#else]
+            <a href="${navItem.getURL()}" ${navItem.getTarget()}>${navItem.getName()}</a>
+          [/#if]
+          </li>
+        [/#list]
+      [/#if]
+      </ul>
+    </nav>
+    <div class="acme-header__language">
+      [@liferay_portlet["runtime"] portletName="com_liferay_site_navigation_language_web_portlet_SiteNavigationLanguagePortlet" /]
+    </div>
+    <div class="acme-header__account">
+    [#if themeDisplay.isSignedIn()]
+      <span class="acme-header__user">${themeDisplay.getUser().getFirstName()}</span>
+      <a class="acme-header__sign-out" href="${themeDisplay.getURLSignOut()}">${languageUtil.get(locale, "sign-out")}</a>
+    [#else]
+      <a class="acme-header__sign-in" href="${themeDisplay.getURLSignIn()}">${languageUtil.get(locale, "sign-in")}</a>
+    [/#if]
+    </div>
+  </div>
+</div>

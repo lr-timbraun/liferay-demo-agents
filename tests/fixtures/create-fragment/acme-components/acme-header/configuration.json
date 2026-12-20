@@ -1,0 +1,9 @@
+{
+  "fieldSets": [
+    {
+      "fields": [
+        {"name": "navigationMenu", "label": "Navigation Menu", "type": "navigationMenuSelector"}
+      ]
+    }
+  ]
+}
