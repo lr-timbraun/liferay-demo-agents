@@ -145,9 +145,18 @@ def main():
             if libraries is None:
                 libraries = design_libraries.available(liferay.get)
             if not libraries:
-                print(f"  info  API {label} is not on this Liferay: {design_libraries.FALLBACK_NOTE}")
+                print(f"  info  API {label} is not on this Liferay, which has no design libraries")
                 continue
         failed.append((label, status))
+    if libraries is None:
+        libraries = design_libraries.available(liferay.get)
+    if not libraries:
+        # The Design Libraries flag can be on (2026.Q1 LTS) without the release having design libraries (#506)
+        print(
+            "  info  design libraries: not on this Liferay, whatever its flag says (no DesignLibrary asset library "
+            "type). Fragments go into the Global site, Style Books into the sites a site file connects the design "
+            "library to; that is expected"
+        )
     if failed and (api_down or len(failed) == len(REQUIRED_APIS)):
         problems.append(
             "pages answer but the /o/ APIs return 404: Liferay probably started before search was ready. "

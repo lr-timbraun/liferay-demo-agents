@@ -52,6 +52,8 @@ The design library holds the custom fragments and Style Books the site's pages u
 *   **Created Here:** `yes`, or `connect only` when another site spec creates it.
 *   **Connected Sites:** every site ERC whose pages use its fragments (at least this site).
 
+Write this section on every Liferay release. On one without design libraries (the 2026.Q1 LTS) the site script skips it, fragments go into the Global site and Style Books into each **Connected Site**, so the list of connected sites matters there too.
+
 ### 5. Instance Settings
 Include these only in the demo's main site spec, and only when the demo needs them; `None` otherwise. They apply to the whole instance. <!-- covers space-site-management.one-instance-file -->
 *   **Landing Page:** where users land after signing in, e.g. `/web/acme/dashboard`.
