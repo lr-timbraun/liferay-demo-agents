@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import personas
+from lda.languages import by_language_id
 from lda.rest import Liferay, error_text, quote
 
 DATA_SETS = "/o/data-set-admin/data-sets"
@@ -52,7 +53,7 @@ def i18n(value):
     """Child labels: a string (default language) or a map per language -> Liferay's {en_US: ...}."""
     if isinstance(value, str):
         return {"en_US": value}
-    return {k.replace("-", "_"): v for k, v in value.items()}
+    return by_language_id(value)
 
 
 def label_problems(value, where):

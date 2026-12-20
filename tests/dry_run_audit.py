@@ -669,6 +669,35 @@ def python_files():
             yield path
 
 
+# A hand-written swap of - and _ (#505). Language keys go through lib/lda/languages.py; another swap says why on its line.
+SEPARATOR_SWAP = re.compile(r"""\.replace\(\s*(['"])[-_]\1\s*,\s*(['"])[-_]\2\s*\)""")
+NOT_A_LANGUAGE = "# not a language key"
+LANGUAGES_MODULE = ROOT / "lib" / "lda" / "languages.py"
+
+
+def separator_swaps(source):
+    """Line numbers that swap - and _ without the NOT_A_LANGUAGE marker."""
+    return [
+        n for n, line in enumerate(source.splitlines(), 1) if SEPARATOR_SWAP.search(line) and NOT_A_LANGUAGE not in line
+    ]
+
+
+def check_language_keys(r):
+    """Language keys are converted only through lda.languages, never by swapping - and _ (#505, #496)."""
+    check = "Language keys"
+    for path in python_files():
+        if path == LANGUAGES_MODULE or "tests" in path.relative_to(ROOT).parts:
+            continue
+        for lineno in separator_swaps(read(path)):
+            r.error(
+                check,
+                f"{rel(path)}:{lineno}",
+                "swaps - and _ by hand: convert language keys with lda.languages (language_id, by_language_id, "
+                f"language_code); for anything else, say so with '{NOT_A_LANGUAGE}' on the line",
+            )
+    r.ok(check)
+
+
 def check_python(r):
     """Every script compiles, imports cleanly, finds lib/lda the standard way, and only calls lda.env functions that exist."""
     check = "Python scripts"
@@ -909,6 +938,7 @@ CHECKS = [
     ("Changelog files", check_changelog_files),
     ("Root context files", check_root_context_files),
     ("Python scripts", check_python),
+    ("Language keys", check_language_keys),
     ("Linters vs templates", check_linters),
     ("Script discoverability", check_unreferenced_scripts),
     ("Scaffold paths", check_scaffold_paths),

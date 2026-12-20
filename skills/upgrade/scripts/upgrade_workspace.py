@@ -106,7 +106,7 @@ def write_product(version):
 
 def snapshot_name(version, now=None):
     stamp = (now or datetime.datetime.now()).strftime("%Y%m%d_%H%M%S")
-    return f"pre_upgrade_{version.tag.replace('.', '_').replace('-', '_')}_{stamp}"
+    return f"pre_upgrade_{version.tag.replace('.', '_').replace('-', '_')}_{stamp}"  # not a language key
 
 
 def snapshot_version(name):

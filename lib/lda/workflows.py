@@ -193,7 +193,7 @@ def default_transition(transition):
 
 def erc_of(name):
     """The workflow definition's ERC, derived from its name (claim-approval -> CLAIM_APPROVAL)."""
-    return name.upper().replace("-", "_")
+    return name.upper().replace("-", "_")  # not a language key
 
 
 def link_erc(name, space, structure):

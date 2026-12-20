@@ -36,6 +36,7 @@ from lda import (
     tls,
 )
 from lda import version as lda_version
+from lda.languages import language_code
 from lda.requirements import DESIGN_LIBRARY_APIS, OPTIONAL_FLAGS, OSGI_CONFIGS, REQUIRED_APIS, REQUIRED_FLAGS
 from lda.rest import Liferay
 
@@ -232,11 +233,11 @@ def main():
             print(f"  ok    microservice {project.name}: current code, every OAuth scope granted")
 
     available = page_dict(html, "available") or {}
-    languages = sorted(code.replace("_", "-") for code in available)
+    languages = sorted(language_code(code) for code in available)
     print(f"  info  available languages: {', '.join(languages) or 'unknown'}")
     if args.languages:
         for language in (item.strip() for item in args.languages.split(",") if item.strip()):
-            if language not in languages:
+            if language_code(language) not in languages:
                 problems.append(
                     f"language {language} is not available in the instance (Instance Settings > Localization)"
                 )

@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import access_policies, commerce, guest, personas
+from lda.languages import language_id
 from lda.rest import Liferay, error_text, quote
 
 CATALOG = "/o/headless-commerce-admin-catalog/v1.0"
@@ -75,10 +76,6 @@ SKU_SIGNATURES = (
     "com.liferay.headless.commerce.delivery.catalog.internal.resource.v1_0.SkuResourceImpl#getChannelProductSku",
 )
 DATE_TIME = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?Z?)?$")
-
-
-def underscore(language):
-    return language.replace("-", "_")
 
 
 class Problems(list):
@@ -631,9 +628,9 @@ class Deployer:
         if value is None:
             return None
         return (
-            {underscore(self.default): value}
+            {language_id(self.default): value}
             if isinstance(value, str)
-            else {underscore(k): v for k, v in value.items()}
+            else {language_id(k): v for k, v in value.items()}
         )
 
     def call(self, method, path, body=None, what="", ok=(200, 201, 204)):
@@ -666,7 +663,7 @@ class Deployer:
                 "externalReferenceCode": c["erc"],
                 "name": c["name"],
                 "currencyCode": self.currency,
-                "defaultLanguageId": underscore(self.default),
+                "defaultLanguageId": language_id(self.default),
             },
             f"saving catalog '{c['erc']}'",
         )
