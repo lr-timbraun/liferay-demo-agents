@@ -103,7 +103,9 @@ Read a record back by the id or ERC the create call returns, not by the name you
 
 ## 8. CMS Items in Widgets
 
-Custom elements and fragments that list or show CMS content (items of a content structure or file type in a Space) call `/o/c/<plural>` like any object. Four things differ. Verified on 2026.Q4.3:
+Custom elements and fragments that list or show CMS content (items of a content structure or file type in a Space) call `/o/c/<plural>` like any object. Five things differ. Verified on 2026.Q4.3:
+
+- **REST name from the ERC.** <!-- skill-rule api-usage.cms-rest-name --> `<plural>` is the structure's ERC without underscores, in lower case and made plural the way Liferay does it (`s` gets `es`, a final `y` becomes `ies`, anything else gets `s`): `ACME_NEWS_ARTICLE` is `/o/c/acmenewsarticles`, `ACME_NEWS` is `/o/c/acmenewses`, `ACME_CATEGORY` is `/o/c/acmecategories`. Never derive it from the structure's display name (`News Article` is not `/o/c/newsarticles`): that path answers 404. `deploy_custom_element.py` and `deploy_fragments.py` warn about a call with one of the workspace's Spaces as scope whose name is none of the workspace's structures. Verified on 2026.Q1.16.
 
 - **Lists per Space, never per site.** <!-- skill-rule api-usage.cms-lists-per-space --> List a structure's items with a Space as scope, `/o/c/<plural>/scopes/<Space ERC>/approved`, for every user: guests, personas and administrators alike. Never use the site as scope (its ERC, `scopeGroupId`, `Liferay.ThemeDisplay.getScopeGroupId()`). A list that spans several Spaces makes one call per Space and merges the results. The reason is a Liferay bug (#499): with a site as scope, a user who may view the items in one connected Space but not in every Space connected to the site gets an empty list. Most sites have such a Space (the design library, or a Space for internal content). An administrator sees every item either way, so an admin's check does not show the problem: check a list as a guest or a persona. `deploy_custom_element.py` and `deploy_fragments.py` warn about a call to one of the workspace's CMS structures whose scope is a site. Site-scoped objects (business records) are listed per site as before; Collections and Collection Displays on pages are not affected (page-creation skill).
 
@@ -112,7 +114,7 @@ Custom elements and fragments that list or show CMS content (items of a content 
 - **Images for guests.** An image or attachment field has `link.href` and `fileURL`. For a guest `link.href` is empty (`""`) even when the guest may see the file, while `fileURL` (absolute, with `imageThumbnail=1`; the image opens without it too) opens. Widgets that show images to guests use `fileURL`. An empty `link.href` doesn't mean the guest lacks a permission. Which items guests may see at all is set by the structure's `guestView` (liferay-content skill).
 
 ```js
-const response = await Liferay.Util.fetch(`/o/c/newsarticles/scopes/${spaceErc}/approved`);
+const response = await Liferay.Util.fetch(`/o/c/acmenewsarticles/scopes/${spaceErc}/approved`);   // ACME_NEWS_ARTICLE
 const {items} = await response.json();
 for (const item of items) {
   const image = item.heroImage?.fileURL;   // never item.heroImage.link.href: empty for guests

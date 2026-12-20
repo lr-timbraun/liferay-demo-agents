@@ -76,7 +76,7 @@ def workspace(tmp_path):
     )
     (tmp_path / "liferay" / "sites").mkdir(parents=True)
     (tmp_path / "liferay" / "sites" / "acme.json").write_text(
-        json.dumps({"site": {"erc": "ACME_SITE"}}), encoding="utf-8"
+        json.dumps({"site": {"erc": "ACME_SITE"}, "spaces": [{"erc": "ACME_NEWSROOM"}]}), encoding="utf-8"
     )
     return cms.workspace_cms_names(tmp_path), cms.workspace_site_ercs(tmp_path)
 
@@ -101,6 +101,23 @@ def test_cms_list_per_space_and_site_objects_pass(tmp_path):
         "src/b.js": "fetch(`/o/c/acmeorders/scopes/${Liferay.ThemeDisplay.getScopeGroupId()}`)",
     }
     assert cms.site_scope_warnings(sources, names, sites) == []
+
+
+def test_guessed_rest_name_with_a_space_scope_warns(tmp_path):
+    names, _ = workspace(tmp_path)
+    spaces = cms.workspace_space_ercs(tmp_path)
+    assert spaces == {"ACME_NEWSROOM"}
+    sources = {"src/App.jsx": "x\nfetch(`/o/c/news/scopes/ACME_NEWSROOM/approved?pageSize=6`)"}
+    [warning] = cms.rest_name_warnings(sources, names, spaces)
+    assert warning.startswith("src/App.jsx:2: [api-usage.cms-rest-name] '/c/news'")
+    assert "/c/acmenewses" in warning
+    held = {"src/App.jsx": "const SPACE_ERC = 'ACME_NEWSROOM';\nfetch(`/o/c/news/scopes/${SPACE_ERC}/approved`)"}
+    assert len(cms.rest_name_warnings(held, names, spaces)) == 1
+    right = {"src/App.jsx": "fetch(`/o/c/acmenewses/scopes/ACME_NEWSROOM/approved`)"}
+    assert cms.rest_name_warnings(right, names, spaces) == []
+    # an object or a scope that is no Space of the workspace is not checked
+    other = {"src/App.jsx": "fetch(`/o/c/acmeorders/scopes/ACME_SITE`)"}
+    assert cms.rest_name_warnings(other, names, spaces) == []
 
 
 def test_cms_app_without_pages_is_reported():

@@ -706,16 +706,15 @@ def main():
         sys.exit(1)
     keys = ", ".join(f["key"] for f in fragments)
     upload_warnings = identifiers.upload_warnings({f"{f['key']}/index.js": f["js"] for f in fragments if f.get("js")})
-    upload_warnings += cms.site_scope_warnings(
-        {
-            f"{f['key']}/{name}": f[field]
-            for f in fragments
-            for field, name in (("html", "index.html"), ("js", "index.js"))
-            if f.get(field)
-        },
-        cms.workspace_cms_names(),
-        cms.workspace_site_ercs(),
-    )
+    sources = {
+        f"{f['key']}/{name}": f[field]
+        for f in fragments
+        for field, name in (("html", "index.html"), ("js", "index.js"))
+        if f.get(field)
+    }
+    cms_names = cms.workspace_cms_names()
+    upload_warnings += cms.site_scope_warnings(sources, cms_names, cms.workspace_site_ercs())
+    upload_warnings += cms.rest_name_warnings(sources, cms_names, cms.workspace_space_ercs())
     for warning in upload_warnings:
         print(f"Warning: {warning}")
     if args.check:

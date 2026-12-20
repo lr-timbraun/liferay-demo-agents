@@ -1,2 +1,3 @@
 ### Changed
 - **CMS lists per Space** (`api-usage`, `create-custom-element`, `create-fragment`): custom elements and fragments list CMS content per Space (`/o/c/<plural>/scopes/<Space ERC>/approved`), one call per Space, never with the site as scope, which comes back empty for guests and most personas while an admin sees every item. `deploy_custom_element.py` and `deploy_fragments.py` warn about a CMS list with a site as scope.
+- **CMS REST names** (`api-usage`, `spec-creation`): the guides say how a CMS structure's REST name follows from its ERC (`ACME_NEWS_ARTICLE` is `/o/c/acmenewsarticles`), and `deploy_custom_element.py` and `deploy_fragments.py` warn about a Space-scoped call whose name is none of the workspace's structures.

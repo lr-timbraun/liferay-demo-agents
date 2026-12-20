@@ -66,6 +66,7 @@ def to_locale_map(texts):
 # ---- Lists of CMS content: per Space, never per site (#503) ------------------------------------------------------
 
 CMS_LIST_RULE = "[api-usage.cms-lists-per-space]"
+REST_NAME_RULE = "[api-usage.cms-rest-name]"
 GUIDE = 'api-usage API_USAGE_GUIDE.md, "CMS Items in Widgets"'
 # /c/<plural>/scopes/<scope>, with or without /o in front; the scope runs up to the next / ? quote or backtick
 _SCOPED_CALL = re.compile(r"/c/([a-z0-9]+)/scopes/([^/?'\"`\s]+)")
@@ -110,6 +111,47 @@ def workspace_site_ercs(root="."):
         if isinstance(site, dict) and isinstance(site.get("erc"), str):
             ercs.add(site["erc"])
     return ercs
+
+
+def workspace_space_ercs(root="."):
+    """The ERCs of the Spaces the workspace's site files create (liferay/sites/**/*.json, "spaces")."""
+    ercs = set()
+    folder = Path(root, "liferay", "sites")
+    for path in sorted(folder.rglob("*.json")) if folder.is_dir() else []:
+        try:
+            spaces = json.loads(path.read_text(encoding="utf-8")).get("spaces")
+        except (OSError, ValueError, AttributeError):
+            continue
+        for space in spaces if isinstance(spaces, list) else []:
+            if isinstance(space, dict) and isinstance(space.get("erc"), str):
+                ercs.add(space["erc"])
+    return ercs
+
+
+def rest_name_warnings(sources, cms_names, space_ercs):
+    """Warnings for calls with one of the workspace's Spaces as scope (or a variable, in a file that quotes a Space
+    ERC) whose REST name is none of the workspace's CMS structures: a name guessed from the structure's display name
+    ('/c/newsarticles' for ACME_NEWS_ARTICLE) answers 404, and the widget shows only its error state.
+    sources: {path: text}."""
+    warnings = []
+    if not cms_names:
+        return warnings
+    for path, text in sources.items():
+        # a Space ERC the code quotes, e.g. const SPACE_ERC = 'ACME_NEWSROOM', for a scope held in a variable
+        quoted = any(re.search(rf"['\"`]{re.escape(erc)}['\"`]", text) for erc in space_ercs)
+        for match in _SCOPED_CALL.finditer(text):
+            plural, scope = match.groups()
+            space = scope in space_ercs or (quoted and scope.startswith("${"))
+            if space and plural not in cms_names:
+                line = text.count("\n", 0, match.start()) + 1
+                known = ", ".join(f"/c/{name}" for name in sorted(cms_names))
+                warnings.append(
+                    f"{path}:{line}: {REST_NAME_RULE} '/c/{plural}' is not the REST name of a CMS structure in the "
+                    f"workspace, so the call answers 404. The REST name is the structure's ERC without underscores, in "
+                    f"lower case and plural (ACME_NEWS_ARTICLE -> acmenewsarticles); the workspace's structures: "
+                    f"{known} ({GUIDE})"
+                )
+    return warnings
 
 
 def site_scope_warnings(sources, cms_names, site_ercs):

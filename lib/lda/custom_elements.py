@@ -161,12 +161,13 @@ def upload_warnings(project):
 
 
 def cms_scope_warnings(workspace, project):
-    """Warnings for src/ code that lists a CMS structure's items with a site as scope (#503)."""
+    """Warnings for src/ code that lists a CMS structure's items with a site as scope or
+    with a REST name no CMS structure of the workspace has (#503)."""
     project = Path(project)
-    return cms.site_scope_warnings(
-        {path.relative_to(project).as_posix(): text for path, text in _sources(project).items()},
-        cms.workspace_cms_names(workspace),
-        cms.workspace_site_ercs(workspace),
+    sources = {path.relative_to(project).as_posix(): text for path, text in _sources(project).items()}
+    names = cms.workspace_cms_names(workspace)
+    return cms.site_scope_warnings(sources, names, cms.workspace_site_ercs(workspace)) + cms.rest_name_warnings(
+        sources, names, cms.workspace_space_ercs(workspace)
     )
 
 
