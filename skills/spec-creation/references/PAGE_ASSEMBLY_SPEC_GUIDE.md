@@ -14,7 +14,7 @@ Name the file after the page: `liferay/specs/pages/<page-erc>-spec.md`. In a sit
 
 ### 1. Page Identity
 *   **Page Type:** `Master Page`, `Content Page`, `Display Page Template` or `Utility Page`. A utility page also names its kind (`Login`, `CreateAccount`, `ForgotPassword`, `Error`, `ErrorCode404`, `ErrorCode500`, `ErrorCode503`, `CookiePolicy`, `TermsOfUse`) and whether it is the site's default page of that kind; a sign-in page holds the Sign In widget.
-*   **Site ERC:** External Reference Code of the destination site.
+*   **Site ERC:** External Reference Code of the destination site. Every page type is built in the site itself, master pages and display page templates too: never name a design library as the place a page is stored.
 *   **Page ERC:** Stable External Reference Code of this page (letters, digits, `-`, `_`). <!-- covers page-creation.page-erc-format -->
 *   **Page Name:** Name per language, when the demo uses more than one; at most 255 characters. <!-- covers page-creation.page-name-rules -->
 *   **Friendly URL (content pages):** URL path per language, starting with `/`, in lowercase letters, digits and `-` (`/about-us`). Liferay refuses its reserved words as the first segment (`/web`, `/page`, `/group`, `/user`, `/c`, `/o`, and anything starting with `/api` or `/widget`), one-letter first segments (`/w`), URLs of only digits (`/2027`), `/-/`, spaces and `&`. <!-- covers page-creation.friendly-url-slash --> <!-- covers page-creation.friendly-url-rules -->
