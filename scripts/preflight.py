@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import (
+    cms,
     design_libraries,
     env,
     images,
@@ -156,6 +157,13 @@ def main():
             "  info  design libraries: not on this Liferay, whatever its flag says (no DesignLibrary asset library "
             "type). Fragments go into the Global site, Style Books into the sites a site file connects the design "
             "library to; that is expected"
+        )
+    if cms.earlier_api(liferay.get) and cms.cms_app_missing(liferay.get):
+        # 2026.Q1 LTS whose CMS flag came after the first start (#524)
+        print(
+            "  warn  the CMS app has no pages (it answers 404): this Liferay's CMS flag was turned on after its first "
+            "start, and Liferay sets the app up only then. Spaces and content still deploy and pages show them; a "
+            "demo that edits content in the CMS needs a workspace started fresh with the flags in place"
         )
     if failed and (api_down or len(failed) == len(REQUIRED_APIS)):
         problems.append(

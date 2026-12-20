@@ -101,3 +101,14 @@ def test_cms_list_per_space_and_site_objects_pass(tmp_path):
         "src/b.js": "fetch(`/o/c/acmeorders/scopes/${Liferay.ThemeDisplay.getScopeGroupId()}`)",
     }
     assert cms.site_scope_warnings(sources, names, sites) == []
+
+
+def test_cms_app_without_pages_is_reported():
+    answers = {
+        cms.CMS_SITE: (200, {"id": 37369}),
+        "/o/headless-delivery/v1.0/sites/37369/site-pages?pageSize=1": (200, {"totalCount": 0, "items": []}),
+    }
+    assert cms.cms_app_missing(lambda path: answers[path])
+    answers["/o/headless-delivery/v1.0/sites/37369/site-pages?pageSize=1"] = (200, {"totalCount": 14})
+    assert not cms.cms_app_missing(lambda path: answers[path])
+    assert not cms.cms_app_missing(lambda path: (404, None))

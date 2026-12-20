@@ -130,3 +130,19 @@ def site_scope_warnings(sources, cms_names, site_ercs):
                     f"List per Space: /o/c/{plural}/scopes/<Space ERC>/approved, one call per Space ({GUIDE})"
                 )
     return warnings
+
+
+# ---- The CMS app on the earlier API ------------------------------------------------------------------------------
+
+CMS_SITE = "/o/headless-admin-user/v1.0/sites/by-friendly-url-path/cms"
+
+
+def cms_app_missing(get):
+    """True when the CMS site exists but has no pages, so the CMS app answers 404. Seen on the 2026.Q1 LTS when its
+    CMS flag was turned on after Liferay's first start: Liferay sets the app up at first start, and restarts did not
+    (#524). Spaces and content still deploy and pages show them. False when it cannot tell."""
+    status, site = get(CMS_SITE)
+    if status != 200 or not isinstance(site, dict) or not site.get("id"):
+        return False
+    status, pages = get(f"/o/headless-delivery/v1.0/sites/{site['id']}/site-pages?pageSize=1")
+    return status == 200 and isinstance(pages, dict) and pages.get("totalCount", 1) == 0

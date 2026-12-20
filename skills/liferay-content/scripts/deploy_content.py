@@ -462,6 +462,12 @@ class Deployer:
 
     def deploy_structure(self):
         s = self.structure
+        if self.space_settings is EARLIER_SPACE_SETTINGS and s["titleField"] != "title":
+            print(
+                f"Warning: [liferay-content.lts-title-field] this Liferay's CMS lists items by a field named 'title'; "
+                f"the items of '{s['erc']}' (title field '{s['titleField']}') appear there as \"Untitled Asset\". "
+                "Pages and Collections show the right title."
+            )
         erc = s["erc"]
         status, definition = self.liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(erc)}")
         if status != 200:
