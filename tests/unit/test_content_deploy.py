@@ -292,3 +292,15 @@ def test_an_existing_field_becomes_indexed_when_the_file_makes_it_searchable():
     assert problems == [] and updates == {9: ("eventOn", {"indexed": True})}
     _, updates = deploy_content.plan_field_updates("ACME_NEWS_ARTICLE", [dict(field, searchable=False)], stored, True)
     assert updates == {}
+
+
+def test_earlier_cms_api_structure_needs_no_domain():
+    # #524: the 2026.Q1 LTS refuses the domain setting, so a structure there is complete with acceptAllGroups only.
+    definition = {
+        "enableFriendlyURLCustomization": True,
+        "enableObjectEntryDraft": True,
+        "enableObjectEntryVersioning": True,
+        "objectDefinitionSettings": settings(acceptAllGroups="true"),
+    }
+    assert deploy_content.definition_changes(definition, deploy_content.EARLIER_SPACE_SETTINGS) == {}
+    assert deploy_content.definition_changes(definition) != {}

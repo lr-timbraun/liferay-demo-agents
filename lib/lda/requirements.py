@@ -32,10 +32,14 @@ REQUIRED_FLAGS = {
 
 # Flags only older releases need: flag -> (label, the first quarterly that no longer needs it). The scaffold writes them
 # and the preflight checks them only on a release before that quarterly (required_flags). The 2026.Q1 LTS has data
-# sets only behind these two flags; 2026.Q3 and later have them without (#507). LPS-164563 needs LPD-34594.
+# sets (#507) and the new CMS with Spaces (#524) only behind these flags; 2026.Q3 and later have both without them.
+# LPS-164563 needs LPD-34594; LPD-17564 needs LPD-34594 and LPD-11235. A label is also the comment the scaffold writes
+# above its flag and looks for when it removes the flag: change it only together with that.
 RELEASE_FLAGS = {
     "LPS-164563": ("Data Set Manager (data sets before 2026.Q3)", (2026, 3)),
     "LPD-34594": ("Root Object Definitions (needed by the Data Set Manager before 2026.Q3)", (2026, 3)),
+    "LPD-17564": ("CMS (Spaces and CMS content before 2026.Q3)", (2026, 3)),
+    "LPD-11235": ("Enhanced Rich Text Editor (needed by the CMS before 2026.Q3)", (2026, 3)),
 }
 
 

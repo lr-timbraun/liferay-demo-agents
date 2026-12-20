@@ -10,6 +10,8 @@ Everything is matched by external reference code, so running the same file again
 
 A Liferay without design libraries (the 2026.Q1 LTS) skips the file's design libraries: the fragments go into the
 Global site there (create-fragment, #506). The script decides by what the instance offers, not by its release.
+The same LTS has the earlier CMS API (lda.cms, #524): Spaces are created through the API and get their names,
+languages and friendly URL through JSON-WS there.
 """
 
 import argparse
@@ -19,7 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import design_libraries
+from lda import cms, design_libraries
 from lda import roles as lda_roles
 from lda.languages import language_id
 from lda.rest import Liferay, error_text, quote
@@ -305,6 +307,43 @@ def upsert(liferay, collection, erc, body, label):
     )
     print(f"{label.capitalize()} '{erc}' ({ids}) {action}.")
     return data
+
+
+def upsert_space_earlier(liferay, erc, body):
+    """Creates or updates a Space on the earlier CMS API of the 2026.Q1 LTS (lda.cms). The API creates it only without
+    settings and friendly URL and rejects every update, so JSON-WS sets the names, descriptions and languages
+    (depot.depotentry/update-depot-entry) and the friendly URL (group/update-friendly-url): no REST route works there."""
+    status, data = liferay.get(f"{SPACES}/{quote(erc)}")
+    action = "updated"
+    if status != 200:
+        status, data = liferay.request("POST", SPACES, cms.space_create_body(body))
+        if status not in (200, 201):
+            sys.exit(f"Error: Liferay rejected space '{erc}' (HTTP {status}): {error_text(data)}")
+        action = "created"
+    status, result = liferay.jsonws("depot.depotentry/update-depot-entry", **cms.depot_update_params(data["id"], body))
+    if status != 200 or (isinstance(result, dict) and result.get("exception")):
+        sys.exit(
+            f"Error: Liferay rejected the names and languages of space '{erc}' (HTTP {status}): {error_text(result)}"
+        )
+    if body.get("friendlyURL"):
+        status, result = liferay.jsonws(
+            "group/update-friendly-url", groupId=data["siteId"], friendlyURL=body["friendlyURL"]
+        )
+        if status != 200 or (isinstance(result, dict) and result.get("exception")):
+            sys.exit(
+                f"Error: [space-site-management.unique-friendly-urls] Liferay rejected friendly URL '{body['friendlyURL']}' "
+                f"of space '{erc}' (HTTP {status}): {error_text(result)}; another site or Space may use it"
+            )
+    print(f"Space '{erc}' (id {data.get('id')}, group {data.get('siteId')}) {action}.")
+    return data
+
+
+def space_friendly_url(liferay, stored, earlier):
+    """The friendly URL of a Space read back: the API has it, the earlier one only the Space's group (JSON-WS)."""
+    if not earlier:
+        return stored.get("friendlyURL")
+    status, group = liferay.jsonws("group/get-group", groupId=stored.get("siteId"))
+    return group.get("friendlyURL") if status == 200 and isinstance(group, dict) else None
 
 
 def set_virtual_host(liferay, site, host):
@@ -650,6 +689,9 @@ def without_libraries(liferay, spaces):
 def deploy(liferay, site_body, spaces):
     problems = []
     spaces = without_libraries(liferay, spaces)
+    earlier = any(space["create"] and space["type"] == "Space" for space in spaces) and cms.earlier_api(liferay.get)
+    if earlier:
+        print(f"Note: {cms.EARLIER_NOTE}; Spaces get their names, languages and friendly URLs through JSON-WS.")
     site_body = dict(site_body)
     host = site_body.pop("virtualHost", None)
     saved = upsert(liferay, SITES, site_body["externalReferenceCode"], site_body, "site")
@@ -658,7 +700,9 @@ def deploy(liferay, site_body, spaces):
     for space in spaces:
         erc = space["erc"]
         label = space["label"]
-        if space["create"]:
+        if space["create"] and earlier and space["type"] == "Space":
+            upsert_space_earlier(liferay, erc, space["body"])
+        elif space["create"]:
             upsert(liferay, SPACES, erc, space["body"], label)
         elif liferay.get(f"{SPACES}/{quote(erc)}")[0] != 200:
             sys.exit(
@@ -729,9 +773,18 @@ def deploy(liferay, site_body, spaces):
         if stored.get("type") != space["type"]:
             problems.append(f"{label} '{erc}' has type {stored.get('type')}, expected {space['type']}")
         if space["create"] and space["type"] == "Space":
-            if stored.get("friendlyURL") != space["body"]["friendlyURL"]:
+            url = space_friendly_url(liferay, stored, earlier)
+            if url != space["body"]["friendlyURL"]:
+                problems.append(f"space '{erc}' friendly URL is {url}, expected {space['body']['friendlyURL']}")
+            wanted = space["body"]["settings"]
+            settings = stored.get("settings") or {}
+            if sorted(settings.get("availableLanguageIds") or []) != sorted(wanted["availableLanguageIds"]) or (
+                settings.get("defaultLanguageId") != wanted["defaultLanguageId"]
+            ):
                 problems.append(
-                    f"space '{erc}' friendly URL is {stored.get('friendlyURL')}, expected {space['body']['friendlyURL']}"
+                    f"space '{erc}' languages are {settings.get('availableLanguageIds')} (default "
+                    f"{settings.get('defaultLanguageId')}), expected {wanted['availableLanguageIds']} (default "
+                    f"{wanted['defaultLanguageId']})"
                 )
         status, sites = liferay.get(f"{SPACES}/{quote(erc)}/connected-sites?pageSize=200")
         connected = {s.get("externalReferenceCode") for s in (sites or {}).get("items", [])} if status == 200 else set()
