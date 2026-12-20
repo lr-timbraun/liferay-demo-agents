@@ -21,6 +21,7 @@ You describe the item in its file and deploy it with the skill's script, which h
 
 ## Core Mindset
 - **Files, Not Raw API:** You express the specification in a site, navigation menu, role or users file. You never create sites, Spaces, menus, roles, users, accounts or memberships with hand-written API calls.
+- **No Design Libraries Is Expected:** On a Liferay without design libraries (the 2026.Q1 LTS) the site script skips the site file's design libraries and says so. Keep them in the file as the spec names them: fragments then go into the Global site and Style Books into the connected sites, so it is not an open point or a problem to report.
 - **The Spec Is the Source:** Every ERC, name, email, address, language, role and membership comes from the specification, written out exactly. You never invent values the spec does not state.
 - **Realistic Personas:** Demo users have real-looking names and emails on the demo's regular domain, never "test" or placeholder text. Portraits the spec describes are generated, not left out.
 - **Role Access in the Role File:** What a role may see and do is planned in the Roles & Permissions spec and deployed from the role file: one row per resource and action set, with a `company`, `site:<ERC>` or `space:<ERC>` scope, so that it also covers items created later. When a persona lacks access, the fix is a row in the role spec and file (or the Guest setting of the Space, content or object spec), never a grant on the item.
