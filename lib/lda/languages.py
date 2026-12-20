@@ -1,22 +1,28 @@
 """Language keys: the only place LDA converts between Liferay's spellings of a language.
 
-Liferay spells one language three ways, and mixes them even within one response (2026.Q4.3):
+Liferay spells one language three ways, and mixes them even within one response:
 
-- Language ID, `zh_CN`, `en_US`: Liferay's own key. The object admin API, sites and Spaces, users, data sets,
-  navigation menus, CMS and object entries and commerce all take it. Page element settings in the layout structure
-  (a Collection Display's empty message) take only this form: other keys are stored but never shown (#496).
+- Language ID, `zh_CN`, `en_US`: Liferay's own key. Every API LDA writes to takes it. Page element settings in the
+  layout structure (a Collection Display's empty message) take only this form: other keys are stored but never shown
+  (#496).
 - Language code, `zh-CN`, `en-US`: the language ID with hyphens. LDA's spec files use it, and the site API returns a
   site's `locales` in it.
-- BCP 47 tag, `zh-Hans-CN`, `en-US`: the keys of the `_i18n` maps headless APIs return (a site's `name_i18n`).
-  Chinese carries a script subtag, so the tag is not always the code. Checked live for all of Liferay's default
-  languages: every other tag is the code, variants included (sr-RS-latin, ca-ES-VALENCIA).
+- BCP 47 tag, `zh-Hans-CN`, `en-US`: the keys of some `_i18n` maps. Chinese carries a script subtag, so the tag is
+  not always the code. Checked live for all of Liferay's default languages: every other tag is the code, variants
+  included (sr-RS-latin, ca-ES-VALENCIA).
 
-| Surface (2026.Q4.3) | Takes | Returns |
+What each API takes and returns, checked with Chinese on 2026.Q4.3 (#505):
+
+| API | LDA sends | Liferay returns |
 | --- | --- | --- |
-| Object admin API (labels, picklists, validation rules, actions) | language IDs or codes; drops `zh-Hans-CN` | IDs |
-| Site API (headless-admin-site) | `defaultLanguageId` and `locales` as IDs | `defaultLanguageId` as ID, `locales` as codes, `_i18n` as tags |
-| Layout structure element settings (`message_i18n`) | IDs only (#496) | IDs |
-| Other headless `_i18n` maps (CMS and object entries, commerce) | IDs | tags |
+| Object admin (labels, picklists, validation rules, actions) | IDs (codes work too; `zh-Hans-CN` is dropped silently) | IDs |
+| Sites and Spaces (headless-admin-site) | IDs | for a site: `defaultLanguageId` as ID, `locales` as codes, `name_i18n` as tags |
+| Navigation menus (headless-admin-site) | IDs | tags |
+| Layout structure element settings (`message_i18n`) | IDs only | IDs |
+| CMS and object entries (`/o/c/...`) | IDs | IDs |
+| Data sets (data-set-admin) | IDs | IDs |
+| Commerce catalog (headless-commerce-admin-catalog) | IDs | IDs |
+| User accounts (`languageId`) | ID | ID |
 | `Liferay.Language.available` (preflight) | - | IDs |
 
 So LDA sends language IDs (`language_id`, `by_language_id`), compares stored maps with files by language ID
