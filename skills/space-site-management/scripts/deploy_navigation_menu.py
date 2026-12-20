@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda.languages import by_language_id
 from lda.rest import Liferay, error_text, quote
 
 SITE_API = "/o/headless-admin-site/v1.0/sites"
@@ -178,7 +179,7 @@ def without(items, ercs):
 def i18n(value):
     if isinstance(value, str):
         return {"en_US": value}
-    return {k.replace("-", "_"): v for k, v in value.items()}
+    return by_language_id(value)
 
 
 class Deployer:
