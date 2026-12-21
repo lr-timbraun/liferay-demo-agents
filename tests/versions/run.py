@@ -86,6 +86,10 @@ class Runner:
             [sys.executable, suite.REPO / step["script"], *args], timeout=step.get("timeout", suite.DEFAULT_TIMEOUT)
         )
 
+    def exists(self, path):
+        """Whether a path relative to the workspace exists (a scaffold step's "creates")."""
+        return (self.workspace / path).exists()
+
     def restart(self):
         code, output = self.command(ldm.command("stop"), timeout=600)
         if code != 0:
@@ -367,7 +371,15 @@ def _run_version(version, manifest, args, env, workspace):
     if all(r["status"] == suite.PASS for r in setup_results):
         only = set(args.steps.split(",")) if args.steps else None
         run_id = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        results = suite.run_steps(manifest["steps"], version, runner.script, runner.restart, only=only, run_id=run_id)
+        results = suite.run_steps(
+            manifest["steps"],
+            version,
+            runner.script,
+            runner.restart,
+            only=only,
+            run_id=run_id,
+            exists=runner.exists,
+        )
     if not args.keep and not args.reuse and workspace.exists():
         teardown(runner)
 

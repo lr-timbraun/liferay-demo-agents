@@ -415,3 +415,45 @@ def test_a_command_check_passes_only_on_exit_code_zero():
     assert agents.grade_command(entry, 0, "PASSED") == ("the scene passes", True, "")
     name, passed, detail = agents.grade_command(entry, 1, "FAIL scene 1 step 4\nFAILED: 3 of 4 steps passed")
     assert not passed and "exit 1" in detail and "step 4" in detail
+
+
+def test_a_reused_workspace_with_the_scaffolds_runs_the_prerequisites(tmp_path):
+    """#568: after a version suite run with --keep, the scaffold folders exist; the scripts refuse --new for them,
+    so the prerequisites must count those steps as done instead of running them."""
+    steps = suite.load_manifest()["steps"]
+    for entry in steps:
+        if entry.get("creates"):
+            (tmp_path / entry["creates"]).mkdir(parents=True)
+    calls = []
+
+    def execute(entry, args):
+        calls.append(entry["id"])
+        if "--new" in args and entry.get("creates") and (tmp_path / entry["creates"]).exists():
+            return 1, f"Error: {entry['creates']} already exists; edit it, or choose another fragment key"
+        return 0, ""
+
+    needed = agents.prerequisite_closure(agents.load_cases()["cases"], steps)
+    results = suite.run_steps(
+        steps, Q4, execute, only=needed, log=lambda *_: None, exists=lambda path: (tmp_path / path).exists()
+    )
+    assert [r["id"] for r in results if r["status"] == suite.FAIL] == []
+    assert not any(entry_id.endswith("-new") for entry_id in calls)
+    assert {r["id"] for r in results if r["status"] == suite.PASS} == needed
+
+
+def test_a_reuse_run_in_which_no_case_ran_records_nothing():
+    case = [{"status": agents.FAIL}]
+    assert agents.records_results(None, None, False, False, case)
+    assert agents.records_results(None, None, False, True, case)
+    assert not agents.records_results(None, None, False, True, [])
+    assert agents.records_results(None, None, False, False, [])
+    assert not agents.records_results("object", None, False, False, case)
+    assert not agents.records_results(None, 2.0, False, False, case)
+    assert not agents.records_results(None, None, True, False, case)
+
+
+def test_the_report_says_when_no_case_ran():
+    setup = [{"id": "prerequisite fragment-new", "status": agents.FAIL, "detail": "exit 1:\nalready exists"}]
+    text = agents.render_report(Q4, "2.28.0", "2026-12-20", setup, [], 0.0, ROOT)
+    assert "No case ran: the workspace setup or a prerequisite failed" in text
+    assert "### prerequisite fragment-new" in text

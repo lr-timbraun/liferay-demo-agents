@@ -149,6 +149,26 @@ def test_only_runs_the_selected_steps_and_counts_the_others_as_done():
     assert {call[0] for call in calls} == {"a", "c"}
 
 
+def test_a_scaffold_whose_folder_exists_counts_as_done_without_running():
+    steps = [step("new", creates="liferay/x", check=False), step("deploy", after=["new"])]
+    results, calls = run(steps, exists=lambda path: path == "liferay/x")
+    assert [r["status"] for r in results] == [suite.PASS, suite.PASS]
+    assert "liferay/x exists already" in results[0]["detail"]
+    assert [call[0] for call in calls] == ["deploy", "deploy"]
+
+
+def test_a_scaffold_whose_folder_is_missing_runs():
+    results, calls = run([step("new", creates="liferay/x", check=False)], exists=lambda path: False)
+    assert results[0]["status"] == suite.PASS
+    assert calls == [("new", [])]
+
+
+def test_every_scaffold_step_names_the_folder_it_creates():
+    for entry in suite.load_manifest()["steps"]:
+        if "--new" in entry.get("args", []):
+            assert entry.get("creates"), f"{entry['id']} runs --new without 'creates'"
+
+
 def test_a_selected_dependency_that_fails_still_skips():
     results, _ = run([step("a"), step("b", after=["a"])], only={"a", "b"}, codes={("a", False): 1})
     assert [r["status"] for r in results] == [suite.FAIL, suite.SKIPPED]

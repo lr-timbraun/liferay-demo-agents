@@ -16,7 +16,7 @@ One-time setup: the version suite's (CONTRIBUTING.md, "Version test suite"), and
 ## What a run does
 
 1. **Workspace:** the version suite's setup in `~/lda-test-workspaces/versions/` (`ldm init`, `blade init`, the scaffold, `ldm run`, the agent admin, the preflight), or, with `--reuse`, the workspace a `tests/versions/run.py --keep` run left behind. The two suites share the workspace and its lock, so they never run at once. The workspace must lie outside the checkout under test: Claude Code refuses an agent's writes inside the plugin folder it loads (`--plugin-dir`) as edits of a sensitive file, and the run refuses to start there.
-2. **Prerequisites:** the version suite's steps (`tests/versions/suite.json`) the selected cases name in `prerequisites`, with every step they depend on, deployed by script. Each case therefore starts from a known workspace, and only the agent under test does work. Every case builds new items (ERCs and names start with `AGT_` or `agt-`), so its result can only come from the agent.
+2. **Prerequisites:** the version suite's steps (`tests/versions/suite.json`) the selected cases name in `prerequisites`, with every step they depend on, deployed by script. Each case therefore starts from a known workspace, and only the agent under test does work. In a reused workspace, a scaffold step (`--new`) whose folder exists already counts as done instead of running ([#568](https://github.com/lr-timbraun/liferay-demo-agents/issues/568)). Every case builds new items (ERCs and names start with `AGT_` or `agt-`), so its result can only come from the agent.
 3. **Cases** (`cases.json`), in order. For each case the spec (`specs/<case>.md`) is copied to `liferay/specs/agent-suite/<case>.md`. Before each run, the case's `files` are copied into the workspace and its `before` scripts run there (the test agent's case stages a storyboard, `storyboards/test.md`, as `liferay/specs/DEMO_PLAN.md` and drafts its scene fresh with `draft_tests.py`). Then the agent runs from the workspace:
 
    ```
@@ -47,6 +47,7 @@ One-time setup: the version suite's (CONTRIBUTING.md, "Version test suite"), and
    - A run of every case, with the cases' own budgets, also does two things:
      - It sets the version's column in `RESULTS.md`, per agent.
      - It records the version's "Agents" row in `COMPATIBILITY.md`, Suite runs: the date, the LDA version and commit, and Pass when no case failed. The release gate ([#189](https://github.com/lr-timbraun/liferay-demo-agents/issues/189)) reads that row.
+   - A `--reuse` run whose setup or prerequisites fail runs no case and records neither: the report says that no case ran and lists the setup failures.
    - Like the version suite, a full run refuses to start while files other than its outputs have uncommitted changes.
    - Traces go to `test-projects/agent-suite-logs/<tag>/<case>-<run>.jsonl`, and the commands' output to `test-projects/agent-suite-logs/<tag>.log`.
 

@@ -556,6 +556,8 @@ def render_report(version, ldm_version, date, setup, cases, total_cost, plugin_d
             + " |"
         )
     failed_setup = [r for r in setup if r["status"] == FAIL]
+    if failed_setup and not cases:
+        lines += ["", "No case ran: the workspace setup or a prerequisite failed (below)."]
     if failed_setup:
         lines += ["", "## Setup failures", ""]
         for result in failed_setup:
@@ -565,6 +567,15 @@ def render_report(version, ldm_version, date, setup, cases, total_cost, plugin_d
 
 def report_path(version, results_dir=RESULTS):
     return Path(results_dir) / f"{version.tag}.md"
+
+
+def records_results(selected, budget, fatal, reuse, cases):
+    """Whether a run sets RESULTS.md and the "Agents" row of COMPATIBILITY.md: a run of every case with the cases'
+    own budgets that the plugin check did not stop. A --reuse run in which no case ran is left out: its setup failed
+    in a workspace another run left behind, which says nothing about the agents (#568)."""
+    if selected or budget is not None or fatal:
+        return False
+    return not (reuse and not cases)
 
 
 def run_result(setup, cases):
