@@ -190,3 +190,40 @@ def test_items_without_a_name_in_a_site_language_are_found():
         },
     ]
     assert menu.missing_names(stored, ["en_US", "de_DE"]) == ["A", "D"]
+
+
+class LtsLiferay(FakeLiferay):
+    """The 2026.Q1 LTS: the category has no friendlyUrlPath; the category page answers at the given paths (#578)."""
+
+    def __init__(self, pages):
+        super().__init__([])
+        self.pages = pages
+
+    def get(self, path, headers=None):
+        if path in self.pages:
+            return 200, "<html>"
+        status, data = super().get(path, headers)
+        if isinstance(data, dict):
+            data = {k: v for k, v in data.items() if not (k == "friendlyUrlPath" and "taxonomy-categories" in path)}
+        return status, data
+
+
+def test_product_category_url_without_friendly_url_path_is_its_name():
+    deployer = menu.Deployer(LtsLiferay({"/web/acme/g/valves"}), menu_file())
+    entry = deployer.build({"type": "productCategory", "category": "ACME_CAT_VALVES"})
+    assert entry["navigationMenuItemSettings"]["url"] == "/web/acme/g/valves"
+
+
+def test_product_category_url_that_does_not_answer_is_refused():
+    deployer = menu.Deployer(LtsLiferay(set()), menu_file())
+    try:
+        deployer.build({"type": "productCategory", "category": "ACME_CAT_VALVES"})
+    except SystemExit as stop:
+        assert "does not answer at /web/acme/g/valves" in str(stop)
+    else:
+        raise AssertionError("the item was built without a working URL")
+
+
+def test_friendly_url_title_normalizes_like_liferay():
+    assert menu.friendly_url_title("Ball Valves & Fittings") == "ball-valves-fittings"
+    assert menu.friendly_url_title("Schläuche (DN 50)") == "schlauche-dn-50"
