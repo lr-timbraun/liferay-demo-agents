@@ -380,9 +380,13 @@
       ],
       "checks": [
         {
-          "name": "the definition exists by its ERC (derived from its name) and is published",
-          "get": "/o/headless-admin-workflow/v1.0/workflow-definitions/by-external-reference-code/AGT_TWO_STEP_REVIEW",
+          "name": "the definition exists with its ERC (derived from its name) and is published",
+          "get": "/o/headless-admin-workflow/v1.0/workflow-definitions/by-name/agt-two-step-review",
           "expect": [
+            {
+              "path": "externalReferenceCode",
+              "equals": "AGT_TWO_STEP_REVIEW"
+            },
             {
               "path": "name",
               "equals": "agt-two-step-review"
@@ -395,7 +399,7 @@
         },
         {
           "name": "the stored definition has both review tasks with their roles, the creator's revise task and the approval notification",
-          "get": "/o/headless-admin-workflow/v1.0/workflow-definitions/by-external-reference-code/AGT_TWO_STEP_REVIEW",
+          "get": "/o/headless-admin-workflow/v1.0/workflow-definitions/by-name/agt-two-step-review",
           "expect": [
             {
               "path": "content",
