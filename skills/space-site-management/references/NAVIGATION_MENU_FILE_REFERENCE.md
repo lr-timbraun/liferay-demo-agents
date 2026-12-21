@@ -19,6 +19,8 @@ Labels are a plain string in the default language or a map per language: `{"en-U
 
 Every item may have an `erc` (otherwise it is derived from its target or label) and `children` (items nested below it).
 
+A `label` is a string or a map of translations (`{"en-US": "...", "de-DE": "..."}`). A string is the name in every language of the site; a map gives a site language it lacks the text of the site's default language. The script writes a name for each site language and fails when a stored item lacks one: Liferay shows "URL" for a link without a name in the visitor's language.
+
 | `type` | Properties | Renders as |
 | --- | --- | --- |
 | `page` | `page` (page ERC), `label` (optional; default: the page's own name in each language) | A link to the page. Follows the page's view permissions. |
@@ -26,7 +28,7 @@ Every item may have an `erc` (otherwise it is derived from its target or label) 
 | `submenu` | `label`, `children` | A heading without a link that groups its children (a dropdown in a horizontal menu). |
 | `content` | CMS content: `structure` (content structure ERC), `item` (item ERC), `space` (Space ERC). Object entry: `object` (object ERC), `item` (entry ERC), and `site` for a site-scoped object. Both: `label`. | A link to the item's display page; a display page template for the structure or object must exist on the site. | <!-- skill-rule space-site-management.menu-content-item -->
 | `product` | `product` (product ERC from a catalog file), `label` (optional; default: the product's own name in each language) | A link to the product's page (`/web/<site>/p/<product URL>`). | <!-- skill-rule space-site-management.menu-product-item -->
-| `productCategory` | `category` (a category ERC from a product categories file, catalog-management), `label` (optional; default: the category's name in its default language; give a map for other languages) | A link to the category's storefront page (`/web/<site>/g/<category>`), the channel's `categoryDisplayPage`, which lists the category's products. Liferay's own category item would link the category's display page template instead, which answers 404 for product categories, so the script saves the item as a link to that path. Redeploy the menu when the site's friendly URL or the category's name changes. |
+| `productCategory` | `category` (a category ERC from a product categories file, catalog-management), `label` (optional; default: the category's own name in each language) | A link to the category's storefront page (`/web/<site>/g/<category>`), the channel's `categoryDisplayPage`, which lists the category's products. Liferay's own category item would link the category's display page template instead, which answers 404 for product categories, so the script saves the item as a link to that path. Redeploy the menu when the site's friendly URL or the category's name changes. |
 
 **Product items need a product display page template.** Liferay links a product item only when the menu's site has a default display page template for products: a page-creation layout file with `"displays": "L_COMMERCE_PRODUCT"` and `"default": true`, deployed before the menu. The channel's product display page setting does not count. Without the template, the item has no link and Liferay hides it from menus. The script then warns; the menu is still saved, and the links appear as soon as the template exists. <!-- skill-rule space-site-management.menu-product-display-page -->
 

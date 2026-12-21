@@ -35,8 +35,8 @@ class Liferay:
         """A client without credentials: Liferay treats its calls as a visitor who is not signed in."""
         return Liferay(guest=True)
 
-    def request(self, method, path, body=None, form=None, files=None):
-        headers = {"Accept": "application/json"}
+    def request(self, method, path, body=None, form=None, files=None, headers=None):
+        headers = {"Accept": "application/json", **(headers or {})}
         if self._auth:
             headers["Authorization"] = self._auth
         data = None
@@ -71,8 +71,8 @@ class Liferay:
                 f"Error: cannot reach Liferay at {self.host} ({error.reason}). Is the instance running?"
             ) from None
 
-    def get(self, path):
-        return self.request("GET", path)
+    def get(self, path, headers=None):
+        return self.request("GET", path, headers=headers)
 
     def jsonws(self, method_path, **params):
         """Calls a JSON-WS service method; Liferay matches the method by its full parameter set."""

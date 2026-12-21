@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda.languages import by_language_id
+from lda.languages import by_language_id, language_id
 from lda.rest import Liferay, error_text, quote
 
 SITE_API = "/o/headless-admin-site/v1.0/sites"
@@ -24,6 +24,7 @@ OBJECTS = "/o/object-admin/v1.0/object-definitions"
 PRODUCTS = "/o/headless-commerce-admin-catalog/v1.0/products"
 PRODUCT_CLASS = "com.liferay.commerce.product.model.CPDefinition"
 TAXONOMY = "/o/headless-admin-taxonomy/v1.0"
+ALL_LANGUAGES = {"X-Accept-All-Languages": "true"}  # without it, headless APIs return only one language's name
 ERC = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
 ROLES = {"primary": "Primary", "secondary": "Secondary", "social": "Social", "none": None}
@@ -176,10 +177,31 @@ def without(items, ercs):
     ]
 
 
-def i18n(value):
+def i18n(value, languages):
+    """A label as a translation map for every site language (#545): a string is the same text in each, and a map
+    gives a language it lacks its default text. Liferay shows "URL" for a URL item without a name in a language."""
     if isinstance(value, str):
-        return {"en_US": value}
-    return by_language_id(value)
+        return {language: value for language in languages}
+    return {**names(value, languages, ""), **by_language_id(value)}
+
+
+def names(translations, languages, fallback):
+    """A name in each site language (languages[0] is the site's default): the given translations, and for a language
+    they lack, the default language's text (or the first one)."""
+    found = by_language_id(translations)
+    default = found.get(languages[0]) or next(iter(found.values()), fallback)
+    return {language: found.get(language) or default for language in languages}
+
+
+def missing_names(items, languages):
+    """The ERCs of stored items with a custom name that lacks one of the site's languages."""
+    missing = []
+    for item in items or []:
+        stored = by_language_id(item.get("name_i18n"))
+        if item.get("useCustomName") and any(not stored.get(language) for language in languages):
+            missing.append(item.get("externalReferenceCode"))
+        missing.extend(missing_names(item.get("navigationMenuItems"), languages))
+    return missing
 
 
 class Deployer:
@@ -189,9 +211,9 @@ class Deployer:
         self.cache = {}
         self.warnings = []
 
-    def require(self, path, what):
+    def require(self, path, what, headers=None):
         if path not in self.cache:
-            status, body = self.liferay.get(path)
+            status, body = self.liferay.get(path, headers=headers) if headers else self.liferay.get(path)
             if status != 200:
                 sys.exit(
                     f"Error: [space-site-management.menu-targets-exist] {what} does not exist; deploy it before this menu."
@@ -203,7 +225,7 @@ class Deployer:
         kind = item["type"]
         entry = {"externalReferenceCode": item_erc(self.data["erc"], item)}
         if item.get("label"):
-            entry["name_i18n"] = i18n(item["label"])
+            entry["name_i18n"] = i18n(item["label"], self.languages())
             entry["useCustomName"] = True
         if kind == "page":
             self.require(
@@ -255,13 +277,18 @@ class Deployer:
             product = self.require(
                 f"{PRODUCTS}/by-externalReferenceCode/{quote(item['product'])}", f"product '{item['product']}'"
             )
-            names = product.get("name") or {}
+            translations = by_language_id(product.get("name"))
             title = (
                 item["label"]
                 if isinstance(item.get("label"), str)
-                else names.get("en_US") or next(iter(names.values()), item["product"])
+                else translations.get(self.default_language()) or next(iter(translations.values()), item["product"])
             )
-            # The product ERC is resolved company-wide: no scope. Without a label the item shows the product's own name.
+            if not item.get("label"):
+                # Liferay shows a product item's title, one name for every language (2026.Q4.3): the item gets the
+                # product's name in each site language instead (#545).
+                entry["name_i18n"] = names(translations, self.languages(), item["product"])
+                entry["useCustomName"] = True
+            # The product ERC is resolved company-wide: no scope.
             entry.update(
                 type=PRODUCT_CLASS,
                 navigationMenuItemSettings={
@@ -277,13 +304,19 @@ class Deployer:
             category = self.require(
                 f"{TAXONOMY}/sites/{site['id']}/taxonomy-categories/by-external-reference-code/{quote(item['category'])}",
                 f"product category '{item['category']}' (catalog-management's categories.json, in the Global site)",
+                headers=ALL_LANGUAGES,
             )
             # Liferay's own category item links the category's display page template (/v/<vocabulary>/<category>),
             # which answers 404 for a product category (2026.Q4.3). The storefront opens it at the commerce
             # category URL, /g/<category> (Liferay's default separator), on the channel's category page; the item
             # links that path in this site.
             if not item.get("label"):
-                entry["name_i18n"] = {"en_US": category.get("name") or item["category"]}
+                # A URL item has no name of its own: without one in a language, Liferay shows "URL" there (#545)
+                entry["name_i18n"] = names(
+                    category.get("name_i18n") or {self.default_language(): category.get("name")},
+                    self.languages(),
+                    item["category"],
+                )
                 entry["useCustomName"] = True
             entry.update(
                 type="url",
@@ -298,6 +331,20 @@ class Deployer:
 
     def global_site(self):
         return self.require("/o/headless-admin-user/v1.0/sites/by-friendly-url-path/global", "the Global site")
+
+    def site(self):
+        return self.require(f"{SITE_API}/{quote(self.data['site'])}", f"site '{self.data['site']}'")
+
+    def default_language(self):
+        return language_id(self.site().get("defaultLanguageId") or "en_US")
+
+    def languages(self):
+        """The site's languages as language IDs, its default language first."""
+        found = [self.default_language()]
+        for code in self.site().get("locales") or []:
+            if language_id(code) not in found:
+                found.append(language_id(code))
+        return found
 
     def site_path(self):
         return self.require(f"{SITE_API}/{quote(self.data['site'])}", f"site '{self.data['site']}'")["friendlyUrlPath"]
@@ -374,6 +421,11 @@ class Deployer:
             problems.append("the stored item tree differs from the file")
         elif products(stored.get("navigationMenuItems")) != products(self.sent["navigationMenuItems"]):
             problems.append("a stored product item links another product than the file")  # builder-only
+        missing = missing_names(stored.get("navigationMenuItems"), self.languages())
+        if missing:
+            problems.append(
+                f"items without a name in every site language ({', '.join(self.languages())}): {', '.join(missing)}"
+            )  # builder-only
         role = ROLES[self.data.get("role", "none")]
         if role and stored.get("navigationType") != role:
             problems.append(f"the menu's role is {stored.get('navigationType')}, expected {role}")
