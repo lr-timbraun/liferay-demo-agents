@@ -33,6 +33,7 @@
 
     {"id": "data-set", "skill": "data-set-creation", "script": "skills/data-set-creation/scripts/deploy_data_set.py", "args": ["liferay/data-sets/acme/data-set.json"], "after": ["object"]},
     {"id": "collection", "skill": "collection-creation", "script": "skills/collection-creation/scripts/deploy_collection.py", "args": ["liferay/collections/acme/collection.json"], "after": ["content"]},
+    {"id": "collection-rules", "skill": "collection-creation", "script": "skills/collection-creation/scripts/deploy_collection.py", "args": ["liferay/collections/acme/collection-rules.json"], "after": ["content"], "unavailable": {"2026.Q3": "filters by structure fields and dates need 2026.Q4; earlier releases filter Collections only by tags, categories and keywords (#567, collection-creation COLLECTION_FILE_REFERENCE.md)", "2026.Q1": "filters by structure fields and dates need 2026.Q4; earlier releases filter Collections only by tags, categories and keywords (#567, collection-creation COLLECTION_FILE_REFERENCE.md)"}},
     {"id": "manual-collection", "skill": "collection-creation", "script": "skills/collection-creation/scripts/deploy_collection.py", "args": ["liferay/collections/acme/manual-collection.json"], "after": ["content"]},
     {"id": "news-collection", "skill": "collection-creation", "script": "skills/collection-creation/scripts/deploy_collection.py", "args": ["liferay/collections/acme/news-collection.json"], "after": ["content"]},
 

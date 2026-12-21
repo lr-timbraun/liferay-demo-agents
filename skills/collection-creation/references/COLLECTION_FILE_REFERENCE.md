@@ -54,6 +54,8 @@ An item must match every rule; there is no "or" between rules. `field` is a fiel
 
 <!-- skill-rule collection-creation.filterable-fields --> Attachments (images, files), relationships, aggregations, formulas, auto-increment, encrypted, email and location fields cannot filter or sort a Collection.
 
+<!-- skill-rule collection-creation.filters-by-version --> **Before 2026.Q4 (2026.Q3, the 2026.Q1 LTS), a Collection filters only by `tags`, `categories` and `keywords`.** Those releases store rules in an older model that has no rules for fields of the structure or object, common fields or dates; they would ignore such rules without an error and list every item. On those releases the script refuses such a rule before saving anything and writes the others in the older model. Sorting works as described below. Filter by a tag or category the items carry instead (#567).
+
 <!-- skill-rule collection-creation.searchable-fields --> **A field of the structure or object filters and sorts only when it is searchable (indexed):** otherwise Liferay finds nothing, without an error. Text and boolean fields of CMS content structures always are; a date, date and time, integer or decimal field needs `"searchable": true` in the content file (liferay-content skill), an object field `"indexed": true` in the definition file (liferay-objects skill). Mark only the fields a Collection uses. The script checks this before saving anything and names the file to change.
 
 ## Sorting
