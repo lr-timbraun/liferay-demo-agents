@@ -1,0 +1,2 @@
+### Fixed
+- **Workflows deploy on 2026.Q3 and the 2026.Q1 LTS** (`liferay-workflows`): `deploy_workflow.py` failed there with HTTP 404, because those releases can't read or write a workflow definition by its external reference code. Where those endpoints are missing, the script now finds the definition by its name and deploys it by name, keeping its ERC; a second run still changes nothing, and `--verify` works the same.

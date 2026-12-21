@@ -200,6 +200,33 @@ def link_erc(name, space, structure):
     return f"{erc_of(name)}_{space}_{structure}"
 
 
+# ---- the definition API (#565) -------------------------------------------------------------------------------------
+# 2026.Q4 reads and writes a definition by its ERC (GET and PUT .../workflow-definitions/by-external-reference-code/
+# {erc}). 2026.Q3 and the 2026.Q1 LTS have neither: there a definition is read by its name (.../by-name/{name}) and
+# deployed with POST .../workflow-definitions/deploy, which keeps the externalReferenceCode of the body and makes a
+# redeploy the next version of the same definition (checked on 2026.Q1.16 LTS). Their link endpoints are the same.
+
+OPENAPI = f"{WORKFLOW}/openapi.json"
+BY_ERC = "/v1.0/workflow-definitions/by-external-reference-code/{externalReferenceCode}"
+
+
+def has_erc_endpoints(get):
+    """True when Liferay reads and writes a definition by its ERC. `get(path)` returns (status, data).
+
+    Decided by what the instance offers, never by its release name. An unreadable API counts as available, so the
+    script keeps its usual path and reports the real error there."""
+    status, data = get(OPENAPI)
+    if status != 200 or not isinstance(data, dict) or not isinstance(data.get("paths"), dict):
+        return True
+    operations = data["paths"].get(BY_ERC) or {}
+    return "get" in operations and "put" in operations
+
+
+def deploy_body(xml, name, erc, title):
+    """The body of POST .../workflow-definitions/deploy, where Liferay has no endpoints by ERC."""
+    return {"content": xml, "name": name, "externalReferenceCode": erc, "title_i18n": title, "active": True}
+
+
 # ---- workflow links (#255) -----------------------------------------------------------------------------------------
 # Liferay has no API to delete a workflow definition link, and a PUT never changes a link's version: a link switched to
 # another workflow keeps the old version number, and new items then wait without a task (checked on 2026.Q4.3).

@@ -527,3 +527,106 @@ def test_two_folders_linking_one_structure_are_refused(tmp_path):
     only(deploy_workflow.Deployer(None, folder, tmp_path).claimed_elsewhere(), "blog-fast-track")
     other = FakeFolder("blog-review", [{"structure": "L_CMS_BASIC_WEB_CONTENT", "space": "ACME_SPACE"}])
     assert deploy_workflow.Deployer(None, other, tmp_path).claimed_elsewhere() == []
+
+
+# ---- the definition API without endpoints by ERC (#565) ------------------------------------------------------------
+
+BY_ERC_PATH = "/v1.0/workflow-definitions/by-external-reference-code/{externalReferenceCode}"
+
+
+def openapi(by_erc):
+    paths = {
+        "/v1.0/workflow-definitions/by-name/{name}": {"get": {}},
+        "/v1.0/workflow-definitions/deploy": {"post": {}},
+    }
+    if by_erc:
+        paths[BY_ERC_PATH] = {"get": {}, "put": {}}
+    return 200, {"paths": paths}
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (openapi(True), True),
+        (openapi(False), False),
+        ((200, {"paths": {BY_ERC_PATH: {"get": {}}}}), False),  # read by ERC, but no PUT
+        ((404, None), True),  # unreadable: keep the usual path, which reports the real error
+        ((200, "not json"), True),
+    ],
+)
+def test_has_erc_endpoints(answer, expected):
+    assert workflows.has_erc_endpoints(lambda path: answer) is expected
+
+
+class OlderWorkflowApi:
+    """A 2026.Q3 / 2026.Q1 LTS workflow API: no definition endpoints by ERC (they answer 404), POST /deploy instead."""
+
+    def __init__(self, stored=None):
+        self.stored, self.calls = stored, []
+
+    def get(self, path):
+        if path.endswith("/openapi.json"):
+            return openapi(False)
+        if "/workflow-definitions/by-external-reference-code/" in path and "/workflow-definition-links" not in path:
+            return 404, {"status": "NOT_FOUND"}
+        if "/workflow-definitions/by-name/" in path:
+            return (200, self.stored) if self.stored else (404, {"status": "NOT_FOUND"})
+        return 200, {"items": []}
+
+    def request(self, method, path, body=None):
+        self.calls.append((method, path))
+        if "/by-external-reference-code/" in path:
+            return 404, {"status": "NOT_FOUND"}
+        if method == "POST" and path.endswith("/workflow-definitions/deploy"):
+            version = int(self.stored["version"]) + 1 if self.stored else 1
+            # Liferay answers with the definition as JSON, as 2026.Q4 does (checked on 2026.Q1.16 LTS)
+            content = json.dumps(stored_form(workflows.parse(body["content"], workflows.Problems())))
+            self.stored = dict(body, id=42, version=str(version), content=content)
+            return 200, self.stored
+        return 200, body
+
+
+def template_folder(tmp_path):
+    folder = tmp_path / "sample-approval"
+    folder.mkdir()
+    (folder / "workflow.xml").write_text(TEMPLATE, encoding="utf-8")
+    (folder / "workflow.json").write_text(json.dumps(SETTINGS), encoding="utf-8")
+    return deploy_workflow.Workflow(folder)
+
+
+def test_older_api_deploys_by_name(tmp_path, capsys):
+    wf = template_folder(tmp_path)
+    api = OlderWorkflowApi()
+    deploy_workflow.Deployer(api, wf, tmp_path).deploy()
+    assert api.calls == [("POST", f"{workflows.WORKFLOW}/workflow-definitions/deploy")]
+    assert api.stored["externalReferenceCode"] == wf.erc and api.stored["name"] == wf.name
+    assert "created and published (id 42, version 1)" in capsys.readouterr().out
+
+
+def test_older_api_second_run_changes_nothing(tmp_path, capsys):
+    wf = template_folder(tmp_path)
+    api = OlderWorkflowApi()
+    deploy_workflow.Deployer(api, wf, tmp_path).deploy()
+    api.calls.clear()
+    deploy_workflow.Deployer(api, wf, tmp_path).deploy()
+    assert api.calls == []
+    assert "is unchanged" in capsys.readouterr().out
+
+
+def test_older_api_takes_over_a_definition_with_another_erc(tmp_path, capsys):
+    wf = template_folder(tmp_path)
+    api = OlderWorkflowApi({"id": 42, "name": wf.name, "externalReferenceCode": "OTHER", "version": "3",
+                            "content": json.dumps(stored_form(workflows.parse(TEMPLATE, workflows.Problems()))), "title_i18n": SETTINGS["title"], "active": True})  # fmt: skip
+    deployer = deploy_workflow.Deployer(api, wf, tmp_path)
+    assert deployer.stored() is None  # by name, but not the folder's ERC
+    deployer.deploy()
+    assert api.stored["externalReferenceCode"] == wf.erc and api.stored["version"] == "4"
+    assert "gets the ERC" in capsys.readouterr().out
+
+
+def test_older_api_verifies(tmp_path):
+    wf = template_folder(tmp_path)
+    api = OlderWorkflowApi()
+    deployer = deploy_workflow.Deployer(api, wf, tmp_path)
+    deployer.deploy()
+    assert deployer.verify()[0] == []
