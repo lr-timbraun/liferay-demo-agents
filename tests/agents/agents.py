@@ -3,7 +3,8 @@
 Each case of cases.json runs one LDA build agent headless (`claude -p <spec path> --agent lda:<agent>`) in a
 workspace where the version suite (#78) has deployed the case's prerequisites, then grades it deterministically:
 
-- result: what the spec asks for exists in Liferay, read back through the API (checks);
+- result: what the spec asks for exists in Liferay, read back through the API (checks), or a script run on what the
+  agent wrote passes (commands; a case can stage files and run scripts before the agent with files and before);
 - trace: the agent loaded its skill, ran each of its scripts with --check before deploying, called no write API and
   no JSON-WS directly, wrote no file outside the workspace, and ended with "Outcome: done";
 - pages: the pages a case lists open in the browser (check_page.py).
@@ -50,6 +51,9 @@ CASE_KEYS = {
     "timeout",
     "unavailable",
     "restart",
+    "files",
+    "before",
+    "commands",
     "note",
 }
 EXPECT_KINDS = ("equals", "includes", "min")
@@ -110,6 +114,21 @@ def case_problems(manifest, steps, repo=REPO, supported_quarterlies=None):
                     problems.append(
                         f"{name}: check '{check.get('name')}': each expect has a path and one of {EXPECT_KINDS}"
                     )
+        for source, target in case.get("files", {}).items():
+            if not (repo / source).is_file():
+                problems.append(f"{name}: files: {source} does not exist")
+            if Path(target).is_absolute() or ".." in Path(target).parts:
+                problems.append(f"{name}: files: {target} must be a path inside the workspace")
+        for key in ("before", "commands"):
+            for entry in case.get(key, []):
+                if not isinstance(entry, dict) or not (repo / str(entry.get("script", ""))).is_file():
+                    problems.append(
+                        f"{name}: {key}: no script {entry.get('script') if isinstance(entry, dict) else entry}"
+                    )
+                elif not isinstance(entry.get("args", []), list):
+                    problems.append(f"{name}: {key}: 'args' of {entry['script']} must be a list")
+                elif key == "commands" and not entry.get("name"):
+                    problems.append(f"{name}: commands: {entry['script']} has no 'name'")
         for page in case.get("pages", []):
             if not str(page.get("path", "")).startswith("/") or not page.get("as"):
                 problems.append(f"{name}: a page needs a path and 'as'")
@@ -217,6 +236,27 @@ def merge_traces(first, second):
 
 def case_budget(case, override=None):
     return float(override if override is not None else case.get("budget", DEFAULT_BUDGET))
+
+
+def script_command(entry, python=sys.executable, repo=REPO):
+    """The command line of a 'before' or 'commands' entry: a repository script with its arguments."""
+    return [python, str(repo / entry["script"]), *[str(arg) for arg in entry.get("args", [])]]
+
+
+def stage_files(case, workspace, repo=REPO):
+    """Copies a case's 'files' (repository path -> workspace path) into the workspace; returns the targets."""
+    targets = []
+    for source, target in case.get("files", {}).items():
+        path = Path(workspace) / target
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((repo / source).read_bytes())
+        targets.append(path)
+    return targets
+
+
+def grade_command(entry, code, output):
+    """(check, passed, detail) for a result check that runs a script: it passes on exit code 0."""
+    return (entry["name"], code == 0, "" if code == 0 else f"exit {code}: {suite.tail(output, 8)}")
 
 
 # --- the trace -----------------------------------------------------------------------------------------------------

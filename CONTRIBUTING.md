@@ -261,7 +261,7 @@ One-time setup: the suite's workspace answers at `versions.demo`, and its micros
 ### Agent test suite
 
 `tests/agents/run.py` runs each build agent headless (`claude -p <spec> --agent lda:<agent>`) in the version suite's workspace, after deploying the prerequisites its case names, and grades what it built:
-- the result, read back through the API;
+- the result, read back through the API, or for the test agent, its completed scene run with `run_tests.py`;
 - the trace: its skill loaded, its scripts run with `--check` first, no direct API writes or JSON-WS;
 - the pages it lists.
 

@@ -16,3 +16,4 @@ Written by `tests/agents/run.py`; do not edit by hand, except to add a column wh
 | custom-element-agent | Not run yet | Not run yet | Not run yet |
 | commerce-agent | Not run yet | Not run yet | Not run yet |
 | microservice-agent | Not run yet | Not run yet | Not run yet |
+| test-agent | Not run yet | Not run yet | Not run yet |
