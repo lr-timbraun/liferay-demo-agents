@@ -730,6 +730,16 @@ class Deployer:
             body = {"externalReferenceCode": tax["erc"], "name": self.i18n(tax["name"])}
             if tax.get("description") is not None:
                 body["description"] = self.i18n(tax["description"])
+            if not self.tax_categories_writable():
+                # The headless API is read-only here (2026.Q3, 2026.Q1 LTS): JSON-WS is the only API that writes (#566)
+                try:
+                    tax_id, _ = commerce.save_tax_category(
+                        self.liferay, self.company_id(), tax["erc"], body["name"], body.get("description")
+                    )
+                except commerce.CommerceError as error:
+                    sys.exit(f"Error: {error}")
+                self.tax_category_ids[tax["erc"]] = tax_id
+                continue
             path = f"{TAX_CATEGORIES}/by-externalReferenceCode/{quote(tax['erc'])}"
             if self.liferay.get(path)[0] == 200:
                 saved = self.call("PATCH", path, body, f"updating tax category '{tax['erc']}'")
@@ -840,6 +850,21 @@ class Deployer:
             f"Service Access Policy '{SKU_POLICY}' lets guests read SKUs on product pages"
             + (f" ({done})." if done else " (already in place).")
         )
+
+    def sku_has(self, prop):
+        """Whether this Liferay's Sku schema defines a property; an unreadable schema counts as yes."""
+        if not hasattr(self, "_sku_props"):
+            status, data = self.liferay.get(f"{CATALOG}/openapi.json")
+            try:
+                self._sku_props = set(data["components"]["schemas"]["Sku"]["properties"]) if status == 200 else None
+            except (KeyError, TypeError):
+                self._sku_props = None
+        return self._sku_props is None or prop in self._sku_props
+
+    def tax_categories_writable(self):
+        if not hasattr(self, "_tax_writable"):
+            self._tax_writable = commerce.tax_categories_writable(self.liferay.get)
+        return self._tax_writable
 
     def company_id(self):
         if not hasattr(self, "_company_id"):
@@ -1067,6 +1092,9 @@ class Deployer:
             for field, target in (("gtin", "gtin"), ("mpn", "manufacturerPartNumber"), ("weight", "weight")):
                 if sku.get(field) is not None:
                     body[target] = sku[field]
+            if not self.sku_has("productExternalReferenceCode"):
+                # 2026.Q3 and the 2026.Q1 LTS refuse the property (HTTP 400, #566); the path names the product anyway
+                del body["productExternalReferenceCode"]
             # PUT by ERC returns 404 for a new SKU; POST under the product creates or updates it by ERC.
             self.call("POST", f"{path}/skus", body, f"saving SKU '{sku['sku']}'")
 
@@ -1205,6 +1233,8 @@ class Deployer:
                     "name": price_list["name"],
                     "type": price_list.get("type", "price-list"),
                     "catalogExternalReferenceCode": self.data["catalog"]["erc"],
+                    # 2026.Q3 and the 2026.Q1 LTS require the id and ignore the ERC ("catalogId must not be null", #566)
+                    "catalogId": self.catalog_id,
                     "currencyCode": self.currency,
                     "priority": price_list.get("priority", 0),
                     "netPrice": price_list.get("net", True),
@@ -1659,7 +1689,14 @@ class Deployer:
                         f"payment method '{method['engine']}' is {'active' if stored.get('active') else 'inactive'}, expected the opposite"
                     )
         for tax in self.data.get("taxCategories") or []:
-            if self.liferay.get(f"{TAX_CATEGORIES}/by-externalReferenceCode/{quote(tax['erc'])}")[0] != 200:
+            if not self.tax_categories_writable():
+                try:
+                    found = commerce.tax_category_by_erc(self.liferay, self.company_id(), tax["erc"])
+                except commerce.CommerceError as error:
+                    found, problems = None, problems + [str(error)]
+                if found is None:
+                    problems.append(f"tax category '{tax['erc']}' cannot be read back")  # builder-only
+            elif self.liferay.get(f"{TAX_CATEGORIES}/by-externalReferenceCode/{quote(tax['erc'])}")[0] != 200:
                 problems.append(f"tax category '{tax['erc']}' cannot be read back")  # builder-only
         for product in self.data.get("products") or []:
             status, configuration = self.liferay.get(
