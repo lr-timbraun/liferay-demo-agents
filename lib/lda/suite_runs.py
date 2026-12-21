@@ -21,7 +21,17 @@ SECTION = "Suite runs"
 HEADER = ["Liferay DXP", "Suite", "Date", "LDA", "Result"]
 SUITES = ["Scripts", "Agents"]
 PASS, FAIL, NOT_RUN = "Pass", "Fail", "Not run yet"
-MAX_AGE_DAYS = 7
+MAX_AGE_DAYS = 7  # Liferay patches and LDM releases change under a run, even when the code does not
+# What may change between a tested commit and the release tag (#553): the suites' results and the release's version and
+# changelog. Any other file changed after a run is code the suites did not test.
+RELEASE_FILES = (
+    "COMPATIBILITY.md",
+    "CHANGELOG.md",
+    "gemini-extension.json",
+    ".claude-plugin/plugin.json",
+    "tests/agents/RESULTS.md",
+)
+RELEASE_FOLDERS = ("changelog.d/", "tests/versions/results/", "tests/agents/results/")
 
 _DATE = re.compile(r"^\d{4}-\d\d-\d\d$")
 _LDA = re.compile(r"^(?P<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?) \(`(?P<commit>[0-9a-f]{7,40})`\)$")
@@ -134,10 +144,17 @@ def failed_skills(text, supported):
     return failed
 
 
-def gate_problems(text, supported, tag_date, in_release):
+def untested_changes(paths):
+    """The changed paths that are not results or release files: code a suite run on the older commit did not test."""
+    return [path for path in paths if path not in RELEASE_FILES and not path.startswith(RELEASE_FOLDERS)]
+
+
+def gate_problems(text, supported, tag_date, in_release, changed_since=None):
     """Why a release tagged on tag_date (a date) may not be published: every supported version needs a Pass of every
     suite, at most MAX_AGE_DAYS older than the tag, on a commit in_release(commit) accepts (the tested code is part of
-    the release), and no skill may have failed on it. An empty list when the release may go out."""
+    the release) and after which changed_since(commit) (the paths that differ between it and the tag) lists nothing
+    but results and release files (#553), and no skill may have failed on it. An empty list when the release may go
+    out."""
     found = rows(text)
     if found is None:
         return [f"COMPATIBILITY.md has no '## {SECTION}' table: no suite run is recorded"]
@@ -168,6 +185,14 @@ def gate_problems(text, supported, tag_date, in_release):
                 issues.append(f"the run of the {what} names no commit: {row['lda']!r}")
             elif not in_release(row["commit"]):
                 issues.append(f"the run of the {what} tested commit {row['commit']}, which is not part of the release")
+            elif changed_since is not None:
+                untested = untested_changes(changed_since(row["commit"]))
+                if untested:
+                    shown = ", ".join(untested[:5]) + (f" and {len(untested) - 5} more" if len(untested) > 5 else "")
+                    issues.append(
+                        f"the run of the {what} tested commit {row['commit']}, but the release changes code after it "
+                        f"({shown}): run the suite again on the release's code"
+                    )
     for skill, version in failed_skills(text, supported):
         issues.append(f"'Results per skill' says {skill} failed on {version}: fix it, or document it as not available")
     return issues
