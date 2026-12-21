@@ -52,7 +52,7 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 
 The latest run of each test suite on each supported version: the version test suite ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78), "Scripts") runs every skill's scripts, the agent test suite ([#467](https://github.com/lr-timbraun/liferay-demo-agents/issues/467), "Agents") every build agent. Each run records itself here: the date, the LDA version and the commit it tested, and Pass or Fail. A skill that is not available on a version is not a failure.
 
-A release (`vX.Y.Z`) is published only when every row says Pass, the run is at most 7 days older than the tag and tested a commit that is part of the release, and no skill above says Fail on a supported version ([#189](https://github.com/lr-timbraun/liferay-demo-agents/issues/189); `scripts/release-notes.py` checks it). The audit fails when the rows differ from the supported versions.
+A release (`vX.Y.Z`) is published only when every row says Pass, the run is at most 7 days older than the tag and tested a commit that is part of the release, after which nothing but results, the changelog and the version changed, and no skill above says Fail on a supported version ([#189](https://github.com/lr-timbraun/liferay-demo-agents/issues/189); `scripts/release-notes.py` checks it). The audit fails when the rows differ from the supported versions.
 
 | Liferay DXP | Suite | Date | LDA | Result |
 | --- | --- | --- | --- | --- |
