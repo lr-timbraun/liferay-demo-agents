@@ -269,7 +269,13 @@ def _run_version(version, steps_manifest, cases, args, env, claude, workspace):
         run_id = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         print(f"--- prerequisites: {len(needed)} steps")
         prerequisites = suite.run_steps(
-            steps_manifest["steps"], version, runner.script, runner.restart, only=needed, run_id=run_id
+            steps_manifest["steps"],
+            version,
+            runner.script,
+            runner.restart,
+            only=needed,
+            run_id=run_id,
+            exists=runner.exists,
         )
         failed = [r for r in prerequisites if r["status"] == suite.FAIL]
         setup_results += [dict(r, id=f"prerequisite {r['id']}") for r in failed]
@@ -286,6 +292,8 @@ def _run_version(version, steps_manifest, cases, args, env, claude, workspace):
     path.write_text(report, encoding="utf-8")
     print(f"Report: {path.relative_to(agents.REPO)}")
     full = not args.cases and args.budget is None and not fatal
+    if not records:
+        print("No case ran: the workspace setup or a prerequisite failed (see the report).")
     if full:
         table = agents.RESULTS_TABLE.read_text(encoding="utf-8")
         agents.RESULTS_TABLE.write_text(agents.update_results_table(table, version, date, records), encoding="utf-8")

@@ -27,7 +27,7 @@ A step whose dependency did not pass is skipped. A step listed as `unavailable` 
 | Option | Effect |
 | --- | --- |
 | `--keep` | Leave the workspace running after the run. |
-| `--reuse` | Run in the kept workspace: no init, no teardown; it repairs the microservices' routes (#158) before the preflight. With `--steps`, reruns a step after a fix. |
+| `--reuse` | Run in the kept workspace: no init, no teardown; it repairs the microservices' routes (#158) before the preflight. A scaffold step (`--new`) whose folder (`creates` in `suite.json`) exists already counts as done instead of running, because the scripts refuse to overwrite a scaffold ([#568](https://github.com/lr-timbraun/liferay-demo-agents/issues/568)). With `--steps`, reruns a step after a fix. |
 | `--steps a,b` | Only these steps; the others are reported as skipped and `COMPATIBILITY.md` is not changed (no Suite runs entry). |
 | `--license <file>` | The DXP activation key, copied into the workspace's `osgi/modules/`; needed when `~/.ldm/common/` has none. |
 | `--ldm <path>` | Use this `ldm` binary instead of the one on PATH: its folder goes first on PATH for every command. This tests a new LDM release before you install it. |

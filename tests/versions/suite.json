@@ -38,7 +38,7 @@
 
     {"id": "style-book", "skill": "style-book-creation", "script": "skills/style-book-creation/scripts/deploy_style_book.py", "args": ["liferay/stylebooks/acme-style"], "after": ["site"]},
     {"id": "header-footer", "skill": "create-fragment", "script": "skills/create-fragment/scripts/deploy_fragments.py", "args": ["liferay/fragments/acme-components"], "after": ["site"]},
-    {"id": "fragment-new", "skill": "create-fragment", "script": "skills/create-fragment/scripts/deploy_fragments.py", "args": ["liferay/fragments/acme-components/suite-teaser", "--new", "--name", "Suite Teaser"], "check": false, "after": ["header-footer"]},
+    {"id": "fragment-new", "skill": "create-fragment", "script": "skills/create-fragment/scripts/deploy_fragments.py", "args": ["liferay/fragments/acme-components/suite-teaser", "--new", "--name", "Suite Teaser"], "check": false, "creates": "liferay/fragments/acme-components/suite-teaser", "after": ["header-footer"]},
     {"id": "fragment", "skill": "create-fragment", "script": "skills/create-fragment/scripts/deploy_fragments.py", "args": ["liferay/fragments/acme-components/suite-teaser"], "after": ["fragment-new"]},
     {"id": "master-page", "skill": "page-creation", "script": "skills/page-creation/scripts/page_assembly_api.py", "args": ["liferay/specs/pages/master-page.layout.json"], "after": ["style-book", "header-footer"]},
 
@@ -54,13 +54,13 @@
 
     {"id": "workflow", "skill": "liferay-workflows", "script": "skills/liferay-workflows/scripts/deploy_workflow.py", "args": ["liferay/workflows/sample-approval"], "after": ["content", "users"]},
 
-    {"id": "custom-element-new", "skill": "create-custom-element", "script": "skills/create-custom-element/scripts/deploy_custom_element.py", "args": ["--new", "suite-element"], "check": false, "after": []},
+    {"id": "custom-element-new", "skill": "create-custom-element", "script": "skills/create-custom-element/scripts/deploy_custom_element.py", "args": ["--new", "suite-element"], "check": false, "creates": "liferay/client-extensions/suite-element", "after": []},
     {"id": "custom-element", "skill": "create-custom-element", "script": "skills/create-custom-element/scripts/deploy_custom_element.py", "args": ["suite-element"], "after": ["custom-element-new"], "timeout": 900},
-    {"id": "global-css-new", "skill": "global-css-creation", "script": "skills/global-css-creation/scripts/deploy_global_css.py", "args": ["--new", "suite-css"], "check": false},
+    {"id": "global-css-new", "skill": "global-css-creation", "script": "skills/global-css-creation/scripts/deploy_global_css.py", "args": ["--new", "suite-css"], "check": false, "creates": "liferay/client-extensions/suite-css"},
     {"id": "global-css", "skill": "global-css-creation", "script": "skills/global-css-creation/scripts/deploy_global_css.py", "args": ["suite-css"], "after": ["global-css-new"], "timeout": 900},
-    {"id": "global-js-new", "skill": "global-js-creation", "script": "skills/global-js-creation/scripts/deploy_global_js.py", "args": ["--new", "suite-js"], "check": false},
+    {"id": "global-js-new", "skill": "global-js-creation", "script": "skills/global-js-creation/scripts/deploy_global_js.py", "args": ["--new", "suite-js"], "check": false, "creates": "liferay/client-extensions/suite-js"},
     {"id": "global-js", "skill": "global-js-creation", "script": "skills/global-js-creation/scripts/deploy_global_js.py", "args": ["suite-js"], "after": ["global-js-new"], "timeout": 900},
-    {"id": "microservice-new", "skill": "liferay-microservices", "script": "skills/liferay-microservices/scripts/deploy_microservice.py", "args": ["--new", "acme-claims-actions", "--stack", "python"], "check": false},
+    {"id": "microservice-new", "skill": "liferay-microservices", "script": "skills/liferay-microservices/scripts/deploy_microservice.py", "args": ["--new", "acme-claims-actions", "--stack", "python"], "check": false, "creates": "liferay/client-extensions/acme-claims-actions"},
     {"id": "microservice", "skill": "liferay-microservices", "script": "skills/liferay-microservices/scripts/deploy_microservice.py", "args": ["liferay/client-extensions/acme-claims-actions"], "after": ["microservice-new", "object"], "restart": true, "timeout": 1800},
 
     {"id": "page-partners-guest", "skill": "browser-use", "script": "skills/browser-use/scripts/check_page.py", "args": ["/web/acme/partners", "--as", "guest"], "check": false, "after": ["content-page", "navigation-menu"]},

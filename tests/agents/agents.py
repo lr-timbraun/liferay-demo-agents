@@ -556,6 +556,8 @@ def render_report(version, ldm_version, date, setup, cases, total_cost, plugin_d
             + " |"
         )
     failed_setup = [r for r in setup if r["status"] == FAIL]
+    if failed_setup and not cases:
+        lines += ["", "No case ran: the workspace setup or a prerequisite failed (below)."]
     if failed_setup:
         lines += ["", "## Setup failures", ""]
         for result in failed_setup:

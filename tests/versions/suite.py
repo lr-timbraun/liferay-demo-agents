@@ -13,6 +13,9 @@ The manifest (suite.json) has three keys:
                         in every run, such as a snapshot's
            after        ids of the steps it needs: when one of them did not pass, the step is skipped
            check        run the script with --check first (default true; false for --new, check_page and the like)
+           creates      the workspace path a scaffold step (--new) creates: when it exists, the step counts as done
+                        instead of running, so the steps run again in a reused workspace (#568); the scripts still
+                        refuse to overwrite a scaffold
            expect       {"fails_with": "<text>" or ["<text>", ...]}: a failure whose output contains the text (every
                         text of the list) counts as a pass: a step that stops where the deploy order says it does, or
                         whose only problem is a known bug with an issue of its own
@@ -44,7 +47,20 @@ PASS, FAIL, SKIPPED, UNAVAILABLE = "pass", "fail", "skipped", "not available"
 SEVERITY = [FAIL, SKIPPED, UNAVAILABLE, PASS]
 LABELS = {PASS: "Pass", FAIL: "Fail", SKIPPED: "Skipped", UNAVAILABLE: "Not available"}
 
-STEP_KEYS = {"id", "skill", "script", "args", "after", "check", "expect", "restart", "timeout", "unavailable", "note"}
+STEP_KEYS = {
+    "id",
+    "skill",
+    "script",
+    "args",
+    "after",
+    "check",
+    "creates",
+    "expect",
+    "restart",
+    "timeout",
+    "unavailable",
+    "note",
+}
 QUARTERLY = re.compile(r"^\d{4}\.Q[1-4]$")
 DEFAULT_TIMEOUT = 600
 TAIL_LINES = 15
@@ -88,6 +104,8 @@ def manifest_problems(manifest, repo=REPO, supported_quarterlies=None):
             problems.append(f"{where}: the script {step['script']} does not exist")
         if not isinstance(step.get("args", []), list):
             problems.append(f"{where}: 'args' must be a list")
+        if "creates" in step and not (isinstance(step["creates"], str) and step["creates"]):
+            problems.append(f"{where}: 'creates' must be a workspace path")
         for dependency in step.get("after", []):
             if dependency not in seen:
                 problems.append(f"{where}: 'after' names '{dependency}', which is not an earlier step")
@@ -104,13 +122,14 @@ def tail(output, lines=TAIL_LINES):
     return "\n".join(str(output or "").rstrip().splitlines()[-lines:])
 
 
-def run_steps(steps, version, execute, restart=None, only=None, log=print, run_id="run"):
+def run_steps(steps, version, execute, restart=None, only=None, log=print, run_id="run", exists=None):
     """Run the manifest's steps for a Version and return one result per step, in order.
 
     execute(step, args) runs the step's script with these arguments and returns (exit code, output); restart() runs
     `ldm stop` and `ldm run` and returns (ok, output). Both are given by the caller, so that this logic runs without
     Liferay. With `only` (a set of ids) the other steps are reported as skipped ("not selected") and count as done
     for the selected steps that depend on them: that reruns steps in a workspace where the others already ran.
+    exists(path) says whether a workspace path exists: a step whose "creates" path exists passes without running.
     """
     results = []
     status_of = {}
@@ -130,6 +149,10 @@ def run_steps(steps, version, execute, restart=None, only=None, log=print, run_i
             result.update(status=SKIPPED, detail="not selected")
         elif missing:
             result.update(status=SKIPPED, detail="needs " + ", ".join(f"{m} ({status_of.get(m)})" for m in missing))
+        elif step.get("creates") and exists is not None and exists(step["creates"]):
+            # A scaffold that a run before this one created, in a reused workspace: done, and not overwritten
+            result["detail"] = f"{step['creates']} exists already: not created again"
+            log(f"--- {step['id']} ({step['skill']}): {result['detail']}")
         else:
             log(f"--- {step['id']} ({step['skill']})")
             result.update(_run_one(step, execute, restart, run_id))
