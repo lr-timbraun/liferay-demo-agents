@@ -60,13 +60,31 @@ def compatibility(cells=None, failed_skill=None):
     )
 
 
-def gate(text=None, tag_date=datetime.date(2027, 1, 15), in_release=lambda commit: commit == TESTED):
+RELEASE_ONLY = [
+    "COMPATIBILITY.md",
+    "CHANGELOG.md",
+    "changelog.d/189-release-gate.md",
+    "gemini-extension.json",
+    ".claude-plugin/plugin.json",
+    "tests/versions/results/2026.q4.5.md",
+    "tests/agents/results/2026.q4.5.md",
+    "tests/agents/RESULTS.md",
+]
+
+
+def gate(
+    text=None,
+    tag_date=datetime.date(2027, 1, 15),
+    in_release=lambda commit: commit == TESTED,
+    changed_since=lambda commit: RELEASE_ONLY,
+):
     """The keyword arguments of check() for the suite gate of a release."""
     return {
         "compatibility": compatibility() if text is None else text,
         "supported": SUPPORTED,
         "tag_date": tag_date,
         "in_release": in_release,
+        "changed_since": changed_since,
     }
 
 
@@ -204,3 +222,21 @@ def test_supported_labels_from_requirements_source():
     assert rn.supported_labels(source) == ["2027.Q1.2"]
     assert rn.supported_labels("X = 1\n") is None
     assert rn.supported_labels((ROOT / "lib" / "lda" / "requirements.py").read_text(encoding="utf-8"))
+
+
+def test_release_with_only_results_and_release_files_after_the_runs_passes():
+    assert release_problems(changed_since=lambda commit: RELEASE_ONLY) == []
+
+
+def test_release_refused_when_code_changed_after_the_tested_commit():
+    changed = [*RELEASE_ONLY, "skills/liferay-objects/scripts/deploy_entries.py", "lib/lda/rest.py"]
+    problems = release_problems(changed_since=lambda commit: changed)
+    assert len(problems) == 6  # every run tested the old code
+    assert "tested commit abc1234, but the release changes code after it" in problems[0]
+    assert "skills/liferay-objects/scripts/deploy_entries.py, lib/lda/rest.py" in problems[0]
+    assert "run the suite again" in problems[0]
+
+
+def test_a_commit_outside_the_release_is_reported_before_its_changes():
+    problems = release_problems(in_release=lambda commit: False, changed_since=lambda commit: ["lib/lda/rest.py"])
+    assert all("not part of the release" in p for p in problems)

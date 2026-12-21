@@ -6,8 +6,9 @@ every pushed v* tag and publishes the GitHub Release only when it passes; mainta
   vX.Y.Z        a release: the tagged commit is on master, both manifests say X.Y.Z, CHANGELOG.md has a
                 "## [X.Y.Z] - <date>" section with entries, and the "Suite runs" table of COMPATIBILITY.md has a
                 passing run of the version test suite and of the agent test suite on every supported Liferay version
-                (SUPPORTED_VERSIONS), at most 7 days older than the tag, on a commit in the tag's history, and no
-                skill fails on a supported version (#189). The notes are the changelog section.
+                (SUPPORTED_VERSIONS), at most 7 days older than the tag, on a commit in the tag's history after which
+                only results and release files changed (#553), and no skill fails on a supported version (#189). The
+                notes are the changelog section.
   vX.Y.Z-rc.N   a release candidate: the tagged commit is on develop, both manifests say X.Y.Z-dev.<n> (the release it
                 leads to), and the Unreleased section or changelog.d/ has entries. The notes are the Unreleased section
                 with the changelog.d/ files merged in (#367).
@@ -88,12 +89,14 @@ def check(
     supported=None,
     tag_date=None,
     in_release=None,
+    changed_since=None,
 ):
     """(problems, notes, prerelease) for a tag, given what the tagged commit holds and where it is.
 
     files: [(name, text)] of the tagged commit's changelog.d/ files, merged into a release candidate's notes.
-    compatibility, supported, tag_date, in_release: for a release, the tagged commit's COMPATIBILITY.md, its supported
-    version labels, the tag's date and a function that says whether a commit is in the tag's history (the suite gate).
+    compatibility, supported, tag_date, in_release, changed_since: for a release, the tagged commit's COMPATIBILITY.md,
+    its supported version labels, the tag's date, a function that says whether a commit is in the tag's history and one
+    that lists the paths that differ between a commit and the tag (the suite gate).
     """
     parsed = parse_tag(tag)
     if not parsed:
@@ -118,7 +121,7 @@ def check(
         elif not supported:
             problems.append("the tagged commit's lib/lda/requirements.py has no SUPPORTED_VERSIONS")
         else:
-            problems += suite_runs.gate_problems(compatibility, supported, tag_date, in_release)
+            problems += suite_runs.gate_problems(compatibility, supported, tag_date, in_release, changed_since)
         return problems, section, False
     if not on_develop:
         problems.append(f"{tag} is not on develop: release candidates are tagged on develop")
@@ -141,6 +144,11 @@ def _git(*args):
 
 def _is_ancestor(tag, branch):
     return _git("merge-base", "--is-ancestor", f"{tag}^{{commit}}", branch).returncode == 0
+
+
+def _changed_files(commit, tag):
+    """The paths that differ between a tested commit and the tag (#553)."""
+    return _git("diff", "--name-only", commit, f"{tag}^{{commit}}").stdout.split()
 
 
 def _tag_date(tag):
@@ -181,6 +189,7 @@ def main(argv):
         supported=supported_labels(requirements.stdout) if requirements.returncode == 0 else None,
         tag_date=_tag_date(args.tag),
         in_release=lambda commit: _is_ancestor(commit, args.tag),
+        changed_since=lambda commit: _changed_files(commit, args.tag),
     )
     if problems:
         for problem in problems:
