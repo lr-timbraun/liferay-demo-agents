@@ -129,6 +129,9 @@ def case_problems(manifest, steps, repo=REPO, supported_quarterlies=None):
                     problems.append(f"{name}: {key}: 'args' of {entry['script']} must be a list")
                 elif key == "commands" and not entry.get("name"):
                     problems.append(f"{name}: commands: {entry['script']} has no 'name'")
+                for release in entry.get("skip_on", []) if isinstance(entry, dict) else []:
+                    if not suite.QUARTERLY.match(release):
+                        problems.append(f"{name}: {key}: skip_on '{release}' is no quarterly release")
         for page in case.get("pages", []):
             if not str(page.get("path", "")).startswith("/") or not page.get("as"):
                 problems.append(f"{name}: a page needs a path and 'as'")
@@ -480,10 +483,11 @@ def expectation_problem(data, expect):
     return f"{expect} has no kind"
 
 
-def checks_for(case, version):
-    """The case's result checks that apply to the version (a check can skip quarterlies without its endpoint)."""
+def checks_for(case, version, key="checks"):
+    """The case's result checks ("checks", or the scripts of "commands") that apply to the version: an entry can
+    skip quarterlies where its endpoint or the way it reads the result does not exist."""
     release = suite.quarterly(version)
-    return [check for check in case.get("checks", []) if release not in check.get("skip_on", [])]
+    return [entry for entry in case.get(key, []) if release not in entry.get("skip_on", [])]
 
 
 def grade_check(get, check):
