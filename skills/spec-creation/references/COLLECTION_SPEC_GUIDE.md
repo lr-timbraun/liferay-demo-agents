@@ -33,6 +33,7 @@ Dynamic only: one row per rule; an item must match all of them (there is no "or"
     *   date, date and time, integer, decimal: `eq`, `not-eq`, `gt`, `ge`, `lt`, `le`, `between` (two values); dates as `2027-03-15` (`2027-03-15 09:00`) or relative: `now`, `past-day`, `past-24-hours`, `past-week`, `past-month`, `past-year`, `next-month`, `last-year`;
     *   text: `contains` or `not-contains` with match, the value one or more terms (a quoted phrase is one term);
     *   picklist, tags, categories, keywords: `contains` or `not-contains` with match, the value a list of picklist keys, tag names, category ERCs, or terms.
+*   **Liferay before 2026.Q4** (2026.Q3, the 2026.Q1 LTS): rules on `tags`, `categories` and `keywords` only; a rule on a field of the structure or object, a common field or a date needs 2026.Q4. For a demo on an earlier release, choose the items by tags or categories. <!-- covers collection-creation.filters-by-version -->
 *   **Searchable fields:** every date, date and time, integer or decimal field of a CMS content structure that the Collection filters or sorts by must be marked searchable in the content structure's spec; every field of an object, indexed in the object's spec. Name these fields here too, so the spec of the structure or object can be checked. <!-- covers collection-creation.searchable-fields -->
 
 ### 4. Sort Order

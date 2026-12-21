@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import liferay_version
 from lda.rest import Liferay, error_text, quote
 
 OBJECTS = "/o/object-admin/v1.0/object-definitions"
@@ -56,6 +57,14 @@ TAXONOMY_FIELDS = {
     "categories": ("assetCategories", "asset-categories"),
     "keywords": ("keywords", "text"),
 }
+# Before 2026.Q4 (2026.Q3, the 2026.Q1 LTS), a Collection reads its rules in the older model (#567): tags,
+# categories and keywords only, as queryContains<n>, queryAndOperator<n>, queryName<n> and queryValues<n> lines
+# (com.liferay.asset.list.web's filter builder). Field, common-field and date rules have no equivalent there: those
+# releases ignore the 2026.Q4 filters= line without an error, so the Collection would list unfiltered items. Nothing
+# in their APIs tells the models apart, so the script decides by the workspace's Liferay release.
+FILTER_MODEL_FROM = (2026, 4)
+OLDER_MODEL_FIELDS = {"tags", "categories", "keywords"}
+
 NOT_SORTABLE = {"externalReferenceCode", "tags", "categories", "keywords"}
 # An object field (CMS structures are object definitions too) by business type -> property type. Other types
 # (attachments, relationships, aggregations, formulas, encrypted, auto increment, ...) cannot filter or sort.
@@ -308,11 +317,14 @@ def jsonws_problem(data):
 
 
 class Deployer:
-    def __init__(self, liferay, data):
+    def __init__(self, liferay, data, release=None):
         self.liferay = liferay
         self.data = data
         self.erc = data["erc"]
         self.problems = []
+        # The workspace's Liferay release; unknown counts as the 2026.Q4 model, the scripts' usual path
+        self.older_model = release is not None and release.quarterly < FILTER_MODEL_FROM
+        self.release = release
 
     def call(self, method, what, **params):
         status, data = self.liferay.jsonws(f"{SERVICE}/{method}", **params)
@@ -451,6 +463,8 @@ class Deployer:
             return None
         for problem in rule_problems(rule, kind):
             self.problems.append(f"{where}: {problem}")
+        if self.older_model:
+            return self.older_rule(where, rule, kind, field)
         result = {"propertyName": TAXONOMY_FIELDS[name][0] if field is None and name in TAXONOMY_FIELDS else name}
         if field is not None:
             result = {"objectDefinitionExternalReferenceCode": self.definition["externalReferenceCode"], **result}
@@ -460,6 +474,28 @@ class Deployer:
             result["quantifier"] = rule.get("match", "any")
         result["value"] = self.filter_value(where, kind, field, rule.get("value"))
         return result
+
+    def older_rule(self, where, rule, kind, field):
+        """A rule in the model before 2026.Q4: tags, categories and keywords only (#567)."""
+        name = rule["field"]
+        if field is not None or name not in OLDER_MODEL_FIELDS:
+            self.problems.append(
+                f"{where}: [collection-creation.filters-by-version] Liferay {self.release.label} filters Collections only "
+                f"by tags, categories and keywords; '{name}' rules need 2026.Q4 or later. Leave the rule out, or filter "
+                "by a tag or category the items carry"
+            )
+            return None
+        values = self.filter_value(where, kind, field, rule.get("value"))
+        if kind in ("asset-tags", "asset-categories"):
+            values = [v["value"] for v in values]
+        else:
+            values = [values] if isinstance(values, str) else values
+        return {
+            "queryName": TAXONOMY_FIELDS[name][0],
+            "queryContains": rule.get("operator") != "not-contains",
+            "queryAndOperator": rule.get("match", "any") == "all",
+            "queryValues": values,
+        }
 
     def filter_value(self, where, kind, field, value):
         """A rule's value as Liferay's filter builder saves it."""
@@ -561,7 +597,15 @@ class Deployer:
             f"classNameIds={self.class_name_id}",
             "groupIds=" + ",".join(str(g) for g in self.group_ids),
         ]
-        if self.filters:
+        if self.filters and self.older_model:
+            for n, rule in enumerate(self.filters):
+                lines += [
+                    f"queryAndOperator{n}={str(rule['queryAndOperator']).lower()}",
+                    f"queryContains{n}={str(rule['queryContains']).lower()}",
+                    f"queryName{n}={rule['queryName']}",
+                    f"queryValues{n}=" + ",".join(rule["queryValues"]),
+                ]
+        elif self.filters:
             lines.append("filters=" + json.dumps(self.filters, separators=(",", ":")))
         for level, (column, direction) in enumerate(self.sort, 1):
             lines += [f"orderByColumn{level}={column}", f"orderByType{level}={direction}"]
@@ -756,7 +800,8 @@ def main():
     if args.check:
         print(f"OK: {args.file} is valid (Collection '{data['erc']}'). Liferay was not contacted.")
         return
-    deployer = Deployer(Liferay(), data)
+    release, _ = liferay_version.workspace_version()
+    deployer = Deployer(Liferay(), data, release)
     deployer.resolve()
     deployer.deploy()
     problems = deployer.verify()

@@ -47,7 +47,9 @@ def problems(data):
 # ---- offline validation ------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["collection.json", "manual-collection.json", "news-collection.json"])
+@pytest.mark.parametrize(
+    "name", ["collection.json", "collection-rules.json", "manual-collection.json", "news-collection.json"]
+)
 def test_the_fixtures_are_valid(name):
     fixture = json.loads((ROOT / "tests/fixtures/collection-creation" / name).read_text(encoding="utf-8"))
     assert dc.validate(fixture) == []
@@ -311,3 +313,73 @@ def test_manual_items_are_replaced_in_order_only_when_they_differ():
     deployer.liferay.calls.clear()
     deployer.replace_items(stored)
     assert deployer.liferay.calls == []
+
+
+# ---- the filter model before 2026.Q4 (#567) ------------------------------------------------------------------------
+
+LTS = dc.liferay_version.parse("2026.q1.16-lts")
+Q3 = dc.liferay_version.parse("2026.q3.11")
+Q4 = dc.liferay_version.parse("2026.q4.3")
+
+
+def resolved_on(release, data):
+    deployer = dc.Deployer(FakeLiferay(), data, release)
+    deployer.resolve()
+    return deployer
+
+
+@pytest.mark.parametrize("release", [LTS, Q3])
+def test_older_releases_get_tags_categories_and_keywords_as_query_lines(release):
+    data = dynamic(
+        filters=[
+            {"field": "tags", "operator": "contains", "value": ["solar", "augsburg"], "match": "all"},
+            {"field": "tags", "operator": "not-contains", "value": ["internal"]},
+            {"field": "categories", "operator": "contains", "value": ["ACME_SOLAR"]},
+            {"field": "keywords", "operator": "contains", "value": "plant"},
+        ],
+        sort=[{"field": "title", "direction": "asc"}],
+    )
+    settings = dict(line.split("=", 1) for line in resolved_on(release, data).type_settings().splitlines())
+    assert "filters" not in settings  # those releases ignore it, without an error
+    assert {k: v for k, v in settings.items() if k.startswith("query")} == {
+        "queryAndOperator0": "true",
+        "queryContains0": "true",
+        "queryName0": "assetTags",
+        "queryValues0": "solar,augsburg",
+        "queryAndOperator1": "false",
+        "queryContains1": "false",
+        "queryName1": "assetTags",
+        "queryValues1": "internal",
+        "queryAndOperator2": "false",
+        "queryContains2": "true",
+        "queryName2": "assetCategories",
+        "queryValues2": "55",
+        "queryAndOperator3": "false",
+        "queryContains3": "true",
+        "queryName3": "keywords",
+        "queryValues3": "plant",
+    }
+    assert settings["orderByColumn1"] == "title"
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"field": "featured", "value": True},
+        {"field": "eventDate", "operator": "ge", "value": "past-week"},
+        {"field": "title", "operator": "contains", "value": "plant"},
+    ],
+)
+def test_older_releases_refuse_field_and_date_rules(capsys, rule):
+    with pytest.raises(SystemExit):
+        resolved_on(LTS, dynamic(filters=[rule]))
+    out = capsys.readouterr().out
+    assert "[collection-creation.filters-by-version]" in out and "2026.Q1.16 LTS" in out
+
+
+@pytest.mark.parametrize("release", [Q4, None])
+def test_2026q4_and_an_unknown_release_keep_the_filters_line(release):
+    data = dynamic(filters=[{"field": "featured", "value": True}])
+    settings = dict(line.split("=", 1) for line in resolved_on(release, data).type_settings().splitlines())
+    assert json.loads(settings["filters"])[0]["propertyName"] == "featured"
+    assert not any(k.startswith("query") for k in settings)
