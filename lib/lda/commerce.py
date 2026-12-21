@@ -11,6 +11,7 @@ listed it is the only record of how it was set up (restore_payment_methods). Tra
 
 import json
 from pathlib import Path
+from typing import NamedTuple
 
 from lda.languages import language_id
 from lda.rest import error_text, quote
@@ -139,6 +140,31 @@ def restore_payment_methods(liferay, workspace, keys):
 
 TAX_CATEGORIES_API = f"{CHANNEL}/openapi.json"
 TAX_JSONWS = "commerce.cptaxcategory"
+
+
+PRICING_API = "/o/headless-commerce-admin-pricing/v2.0/openapi.json"
+PRICE_ENTRY_BY_ERC = "/v2.0/price-entries/by-externalReferenceCode/{externalReferenceCode}"
+
+
+class PriceEntrySupport(NamedTuple):
+    puttable: bool  # a price entry is saved by its ERC with one PUT
+    tiers_inline: bool  # its tier prices can go along in that body
+
+
+def price_entry_support(get):
+    """How this Liferay saves price entries. `get(path)` returns (status, data); an unreadable API counts as the
+    2026.Q4 way (one PUT with the tier prices), so the script keeps its usual path and reports the real error there.
+
+    The 2026.Q1 LTS has no PUT by ERC (only GET and PATCH). 2026.Q3 and the LTS require priceEntryId on every tier
+    price, which a new entry does not have yet, so its tier prices are saved after it (#566).
+    """
+    status, data = get(PRICING_API)
+    if status != 200 or not isinstance(data, dict) or not isinstance(data.get("paths"), dict):
+        return PriceEntrySupport(True, True)
+    tier = ((data.get("components") or {}).get("schemas") or {}).get("TierPrice") or {}
+    return PriceEntrySupport(
+        "put" in (data["paths"].get(PRICE_ENTRY_BY_ERC) or {}), "priceEntryId" not in (tier.get("required") or [])
+    )
 
 
 def tax_categories_writable(get):
