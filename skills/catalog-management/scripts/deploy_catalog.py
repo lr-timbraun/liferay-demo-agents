@@ -622,7 +622,9 @@ class Deployer:
                 self.sku_ercs[sku["erc"]] = sku["erc"]
         self.sku_codes = {s["erc"]: s["sku"] for p in data.get("products") or [] for s in p.get("skus") or []}
         self.channel_id = None
+        self.catalog_id = None
         self.tax_category_ids = {}
+        self.ids = {}
 
     def i18n(self, value):
         if value is None:
@@ -639,8 +641,16 @@ class Deployer:
             sys.exit(f"Error: {what} failed (HTTP {status}): {error_text(data)}")
         return data
 
-    def link(self, path, body, what):
-        """POSTs an association; repeats on a re-run are refused with 409 and count as done."""
+    def link(self, path, body, what, key=None):
+        """POSTs an association; repeats on a re-run are refused with 409 and count as done.
+
+        With a key (an id field of the body), an association whose stored key matches is skipped first: the
+        2026.Q1 LTS stores a repeated discount product or category link twice instead of refusing it (#566).
+        """
+        if key is not None:
+            status, data = self.liferay.get(f"{path}?pageSize=500")
+            if status == 200 and any(item.get(key) == body[key] for item in (data or {}).get("items", [])):
+                return
         status, data = self.liferay.request("POST", path, body)
         if status not in (200, 201, 204, 409):
             sys.exit(f"Error: {what} failed (HTTP {status}): {error_text(data)}")
@@ -730,6 +740,16 @@ class Deployer:
             body = {"externalReferenceCode": tax["erc"], "name": self.i18n(tax["name"])}
             if tax.get("description") is not None:
                 body["description"] = self.i18n(tax["description"])
+            if not self.tax_categories_writable():
+                # The headless API is read-only here (2026.Q3, 2026.Q1 LTS): JSON-WS is the only API that writes (#566)
+                try:
+                    tax_id, _ = commerce.save_tax_category(
+                        self.liferay, self.company_id(), tax["erc"], body["name"], body.get("description")
+                    )
+                except commerce.CommerceError as error:
+                    sys.exit(f"Error: {error}")  # builder-only
+                self.tax_category_ids[tax["erc"]] = tax_id
+                continue
             path = f"{TAX_CATEGORIES}/by-externalReferenceCode/{quote(tax['erc'])}"
             if self.liferay.get(path)[0] == 200:
                 saved = self.call("PATCH", path, body, f"updating tax category '{tax['erc']}'")
@@ -840,6 +860,64 @@ class Deployer:
             f"Service Access Policy '{SKU_POLICY}' lets guests read SKUs on product pages"
             + (f" ({done})." if done else " (already in place).")
         )
+
+    def sku_has(self, prop):
+        """Whether this Liferay's Sku schema defines a property; an unreadable schema counts as yes."""
+        if not hasattr(self, "_sku_props"):
+            status, data = self.liferay.get(f"{CATALOG}/openapi.json")
+            try:
+                self._sku_props = set(data["components"]["schemas"]["Sku"]["properties"]) if status == 200 else None
+            except (KeyError, TypeError):
+                self._sku_props = None
+        return self._sku_props is None or prop in self._sku_props
+
+    def price_entry_support(self):
+        if not hasattr(self, "_entry_support"):
+            self._entry_support = commerce.price_entry_support(self.liferay.get)
+        return self._entry_support
+
+    def save_price_entry(self, price_list_id, body, what):
+        """Saves a price entry with its tier prices by ERC.
+
+        2026.Q4 takes both in one PUT. 2026.Q3 and the 2026.Q1 LTS refuse a tier price without priceEntryId, so the
+        entry is saved first and each tier price on its own with the entry's id; the LTS, without the PUT, creates
+        the entry under its price list or patches it (#566).
+        """
+        erc = body["externalReferenceCode"]
+        path = f"{PRICING}/price-entries/by-externalReferenceCode/{quote(erc)}"
+        support = self.price_entry_support()
+        if support.puttable and support.tiers_inline:
+            self.call("PUT", path, body, what)
+            return
+        tiers = body.pop("tierPrices")
+        if support.puttable:
+            stored = self.call("PUT", path, body, what) or {}
+        else:
+            status, stored = self.liferay.get(path)
+            if status == 200:
+                self.call("PATCH", path, body, what)
+            else:
+                stored = self.call("POST", f"{PRICING}/price-lists/{price_list_id}/price-entries", body, what)
+        if tiers and not stored.get("priceEntryId"):
+            stored = self.call("GET", path, what=f"reading price entry '{erc}'")
+        for tier in tiers:
+            tier_path = f"{PRICING}/tier-prices/by-externalReferenceCode/{quote(tier['externalReferenceCode'])}"
+            entry_id = stored["priceEntryId"]
+            tier = dict(tier, priceEntryId=entry_id)
+            if self.liferay.get(tier_path)[0] == 200:
+                self.call("PATCH", tier_path, tier, f"{what} (tier from {tier['minimumQuantity']})")
+            else:
+                self.call(
+                    "POST",
+                    f"{PRICING}/price-entries/{entry_id}/tier-prices",
+                    tier,
+                    f"{what} (tier from {tier['minimumQuantity']})",
+                )
+
+    def tax_categories_writable(self):
+        if not hasattr(self, "_tax_writable"):
+            self._tax_writable = commerce.tax_categories_writable(self.liferay.get)
+        return self._tax_writable
 
     def company_id(self):
         if not hasattr(self, "_company_id"):
@@ -1041,6 +1119,14 @@ class Deployer:
             self.product_configuration(product),
             f"saving the shipping and tax settings of product '{erc}'",
         )
+        # The 2026.Q1 LTS's PUT leaves the product's own copy at its defaults (shippable, free shipping, ship
+        # separately; #566): set it where it differs.
+        shipping = self.shipping(product)
+        status, own = self.liferay.get(f"{path}/shippingConfiguration")
+        if status == 200 and any(bool(own.get(key)) != value for key, value in shipping.items()):
+            self.call(
+                "PATCH", f"{path}/shippingConfiguration", shipping, f"saving the shipping settings of product '{erc}'"
+            )
 
         if exists and product.get("options"):
             status, data = self.liferay.get(f"{path}/productOptions?pageSize=100")
@@ -1067,6 +1153,9 @@ class Deployer:
             for field, target in (("gtin", "gtin"), ("mpn", "manufacturerPartNumber"), ("weight", "weight")):
                 if sku.get(field) is not None:
                     body[target] = sku[field]
+            if not self.sku_has("productExternalReferenceCode"):
+                # 2026.Q3 and the 2026.Q1 LTS refuse the property (HTTP 400, #566); the path names the product anyway
+                del body["productExternalReferenceCode"]
             # PUT by ERC returns 404 for a new SKU; POST under the product creates or updates it by ERC.
             self.call("POST", f"{path}/skus", body, f"saving SKU '{sku['sku']}'")
 
@@ -1205,6 +1294,8 @@ class Deployer:
                     "name": price_list["name"],
                     "type": price_list.get("type", "price-list"),
                     "catalogExternalReferenceCode": self.data["catalog"]["erc"],
+                    # 2026.Q3 and the 2026.Q1 LTS require the id and ignore the ERC ("catalogId must not be null", #566)
+                    "catalogId": self.catalog_id,
                     "currencyCode": self.currency,
                     "priority": price_list.get("priority", 0),
                     "netPrice": price_list.get("net", True),
@@ -1221,29 +1312,40 @@ class Deployer:
                 )
                 or {}
             )
+            # Associations send the ids as well as the ERCs: 2026.Q3 and the 2026.Q1 LTS require them (#566).
             for channel in price_list.get("channels") or []:
                 self.link(
                     f"{PRICING}/price-lists/by-externalReferenceCode/{quote(erc)}/price-list-channels",
-                    {"channelExternalReferenceCode": channel},
+                    {
+                        "channelExternalReferenceCode": channel,
+                        "channelId": self.channel_id_of(channel),
+                        "priceListId": saved_list.get("id"),
+                    },
                     f"limiting price list '{erc}' to channel '{channel}'",
+                    key="channelId",
                 )
             for group in price_list.get("accountGroups") or []:
-                self.require_account_group(group)
                 self.link(
                     f"{PRICING}/price-lists/by-externalReferenceCode/{quote(erc)}/price-list-account-groups",
-                    {"accountGroupExternalReferenceCode": group},
+                    {
+                        "accountGroupExternalReferenceCode": group,
+                        "accountGroupId": self.require_account_group(group),
+                        "priceListId": saved_list.get("id"),
+                    },
                     f"limiting price list '{erc}' to account group '{group}'",
+                    key="accountGroupId",
                 )
             for entry in price_list.get("entries") or []:
                 sku_erc = self.sku_ercs[entry["sku"]]
                 entry_erc = f"{erc}_{sku_erc}"
-                self.call(
-                    "PUT",
-                    f"{PRICING}/price-entries/by-externalReferenceCode/{quote(entry_erc)}",
+                self.save_price_entry(
+                    saved_list.get("id"),
                     {
                         "externalReferenceCode": entry_erc,
                         "priceListExternalReferenceCode": erc,
+                        "priceListId": saved_list.get("id"),
                         "skuExternalReferenceCode": sku_erc,
+                        "skuId": self.item_id("sku", sku_erc),
                         "price": entry["price"],
                         "active": True,
                         "neverExpire": True,
@@ -1301,15 +1403,17 @@ class Deployer:
                 **limitation,
                 **self.validity(discount),
             )
-            saved_discount = (
-                self.call(
-                    "PUT",
-                    f"{PRICING}/discounts/by-externalReferenceCode/{quote(erc)}",
-                    body,
-                    f"saving discount '{erc}'",
-                )
-                or {}
-            )
+            discount_path = f"{PRICING}/discounts/by-externalReferenceCode/{quote(erc)}"
+            status, saved_discount = self.liferay.request("PUT", discount_path, body)
+            if status == 404 and self.liferay.get(discount_path)[0] == 200:
+                # The 2026.Q1 LTS's PUT creates a discount but answers 404 for one that exists; a PATCH with the
+                # whole body updates it (#566).
+                status, saved_discount = self.liferay.request("PATCH", discount_path, body)
+            if status not in (200, 201, 204):
+                sys.exit(
+                    f"Error: saving discount '{erc}' failed (HTTP {status}): {error_text(saved_discount)}"
+                )  # builder-only
+            saved_discount = saved_discount or {}
             association = DISCOUNT_TARGETS[discount["target"]]
             for target in discount.get("appliesTo") or []:
                 key = {
@@ -1318,6 +1422,10 @@ class Deployer:
                     "discount-skus": "skuExternalReferenceCode",
                 }[association]
                 body = {key: target}
+                if association == "discount-products":
+                    body["productId"] = self.item_id("product", target)
+                elif association == "discount-skus":
+                    body["skuId"] = self.item_id("sku", self.sku_ercs.get(target, target))
                 if association == "discount-categories":
                     # Liferay looks the category ERC up in the wrong group and answers 404: send its id.
                     body = {"categoryId": self.category(target)}
@@ -1325,27 +1433,64 @@ class Deployer:
                     f"{PRICING}/discounts/by-externalReferenceCode/{quote(erc)}/{association}",
                     body,
                     f"applying discount '{erc}' to '{target}'",
+                    key={
+                        "discount-products": "productId",
+                        "discount-categories": "categoryId",
+                        "discount-skus": "skuId",
+                    }[association],
                 )
             for channel in discount.get("channels") or []:
                 self.link(
                     f"{PRICING}/discounts/by-externalReferenceCode/{quote(erc)}/discount-channels",
-                    {"channelExternalReferenceCode": channel},
+                    {"channelExternalReferenceCode": channel, "channelId": self.channel_id_of(channel)},
                     f"limiting discount '{erc}' to channel '{channel}'",
+                    key="channelId",
                 )
             for group in discount.get("accountGroups") or []:
-                self.require_account_group(group)
                 self.link(
                     f"{PRICING}/discounts/by-externalReferenceCode/{quote(erc)}/discount-account-groups",
-                    {"accountGroupExternalReferenceCode": group},
+                    {"accountGroupExternalReferenceCode": group, "accountGroupId": self.require_account_group(group)},
                     f"limiting discount '{erc}' to account group '{group}'",
+                    key="accountGroupId",
                 )
             print(f"Discount '{erc}' (id {saved_discount.get('id')}) saved.")
 
     def require_account_group(self, erc):
-        if self.liferay.get(f"{ACCOUNT_GROUPS}/by-external-reference-code/{quote(erc)}")[0] != 200:
+        """Returns the account group's id; exits when it does not exist."""
+        status, data = self.liferay.get(f"{ACCOUNT_GROUPS}/by-external-reference-code/{quote(erc)}")
+        if status != 200:
             sys.exit(
                 f"Error: [catalog-management.account-groups-first] account group '{erc}' does not exist; deploy the users file that defines it first."
             )
+        return (data or {}).get("id")
+
+    def channel_id_of(self, erc):
+        """The id of a channel, read once by its ERC (the file's own channel is known after its save)."""
+        if ("channel", erc) not in self.ids:
+            if self.channel_id and erc == (self.data.get("channel") or {}).get("erc"):
+                self.ids[("channel", erc)] = self.channel_id
+            else:
+                channel = self.call(
+                    "GET",
+                    f"{CHANNEL}/channels/by-externalReferenceCode/{quote(erc)}",
+                    what=f"reading channel '{erc}'",
+                )
+                self.ids[("channel", erc)] = channel["id"]
+        return self.ids[("channel", erc)]
+
+    def item_id(self, kind, erc):
+        """The numeric id of a product (its productId) or SKU, read once by its ERC.
+
+        2026.Q3 and the 2026.Q1 LTS refuse a price entry or discount link with only the ERC ("skuId must not be
+        null", #566); 2026.Q4 takes the id as well, so every release gets both.
+        """
+        if (kind, erc) not in self.ids:
+            path, key = {
+                "product": (f"{CATALOG}/products/by-externalReferenceCode/{quote(erc)}", "productId"),
+                "sku": (f"{CATALOG}/skus/by-externalReferenceCode/{quote(erc)}", "id"),
+            }[kind]
+            self.ids[(kind, erc)] = self.call("GET", path, what=f"reading {kind} '{erc}'")[key]
+        return self.ids[(kind, erc)]
 
     def deploy_inventory(self):
         for warehouse in self.data.get("warehouses") or []:
@@ -1369,17 +1514,12 @@ class Deployer:
                 f"saving warehouse '{erc}'",
             )
             for channel in warehouse.get("channels") or []:
-                channel_data = self.call(
-                    "GET",
-                    f"{CHANNEL}/channels/by-externalReferenceCode/{quote(channel)}",
-                    what=f"reading channel '{channel}'",
-                )
                 # This association needs the numeric ids in the body, despite the ERC in the path.
                 self.link(
                     f"{INVENTORY}/warehouses/by-externalReferenceCode/{quote(erc)}/warehouse-channels",
                     {
                         "warehouseId": saved["id"],
-                        "channelId": channel_data["id"],
+                        "channelId": self.channel_id_of(channel),
                         "channelExternalReferenceCode": channel,
                     },
                     f"linking warehouse '{erc}' to channel '{channel}'",
@@ -1659,7 +1799,14 @@ class Deployer:
                         f"payment method '{method['engine']}' is {'active' if stored.get('active') else 'inactive'}, expected the opposite"
                     )
         for tax in self.data.get("taxCategories") or []:
-            if self.liferay.get(f"{TAX_CATEGORIES}/by-externalReferenceCode/{quote(tax['erc'])}")[0] != 200:
+            if not self.tax_categories_writable():
+                try:
+                    found = commerce.tax_category_by_erc(self.liferay, self.company_id(), tax["erc"])
+                except commerce.CommerceError as error:
+                    found, problems = None, problems + [str(error)]
+                if found is None:
+                    problems.append(f"tax category '{tax['erc']}' cannot be read back")  # builder-only
+            elif self.liferay.get(f"{TAX_CATEGORIES}/by-externalReferenceCode/{quote(tax['erc'])}")[0] != 200:
                 problems.append(f"tax category '{tax['erc']}' cannot be read back")  # builder-only
         for product in self.data.get("products") or []:
             status, configuration = self.liferay.get(
@@ -1685,7 +1832,15 @@ class Deployer:
                     f"the product screen of '{product['erc']}' shows other shipping settings than its orders use: "
                     + ", ".join(f"{key} {own.get(key)}" for key in expected)
                 )
-            tax = (configuration.get("productTaxConfiguration") or {}).get("taxCategoryExternalReferenceCode")
+            stored_tax = configuration.get("productTaxConfiguration") or {}
+            tax = stored_tax.get("taxCategoryExternalReferenceCode")
+            if (
+                tax is None
+                and stored_tax.get("id")
+                and stored_tax.get("id") == self.tax_category_ids.get(product.get("taxCategory"))
+            ):
+                # 2026.Q1 LTS names the tax category by id only (#566)
+                tax = product["taxCategory"]
             if product.get("taxCategory") and tax != product["taxCategory"]:
                 problems.append(  # builder-only
                     f"product '{product['erc']}' has tax category '{tax}', expected '{product['taxCategory']}'"

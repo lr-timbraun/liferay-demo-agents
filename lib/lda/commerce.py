@@ -11,6 +11,7 @@ listed it is the only record of how it was set up (restore_payment_methods). Tra
 
 import json
 from pathlib import Path
+from typing import NamedTuple
 
 from lda.languages import language_id
 from lda.rest import error_text, quote
@@ -128,3 +129,82 @@ def restore_payment_methods(liferay, workspace, keys):
                 )  # builder-only
             restored.append(f"payment method '{method['engine']}' on channel '{channel_erc}'")
     return restored, skipped
+
+
+# ---- tax categories (#566) -----------------------------------------------------------------------------------------
+# 2026.Q4 creates and updates tax categories with the headless channel API (POST .../tax-categories, PATCH
+# .../tax-categories/by-externalReferenceCode/{erc}). On 2026.Q3 and the 2026.Q1 LTS that API is read-only (GET and
+# export only, no ERC in its schema): there JSON-WS is the only API that writes them. Its CPTaxCategory carries the
+# ERC; adding an ERC that exists fails with HTTP 500, so a category is looked up by ERC first (checked on 2026.Q1.16
+# LTS).
+
+TAX_CATEGORIES_API = f"{CHANNEL}/openapi.json"
+TAX_JSONWS = "commerce.cptaxcategory"
+
+
+PRICING_API = "/o/headless-commerce-admin-pricing/v2.0/openapi.json"
+PRICE_ENTRY_BY_ERC = "/v2.0/price-entries/by-externalReferenceCode/{externalReferenceCode}"
+
+
+class PriceEntrySupport(NamedTuple):
+    puttable: bool  # a price entry is saved by its ERC with one PUT
+    tiers_inline: bool  # its tier prices can go along in that body
+
+
+def price_entry_support(get):
+    """How this Liferay saves price entries. `get(path)` returns (status, data); an unreadable API counts as the
+    2026.Q4 way (one PUT with the tier prices), so the script keeps its usual path and reports the real error there.
+
+    The 2026.Q1 LTS has no PUT by ERC (only GET and PATCH). 2026.Q3 and the LTS require priceEntryId on every tier
+    price, which a new entry does not have yet, so its tier prices are saved after it (#566).
+    """
+    status, data = get(PRICING_API)
+    if status != 200 or not isinstance(data, dict) or not isinstance(data.get("paths"), dict):
+        return PriceEntrySupport(True, True)
+    tier = ((data.get("components") or {}).get("schemas") or {}).get("TierPrice") or {}
+    return PriceEntrySupport(
+        "put" in (data["paths"].get(PRICE_ENTRY_BY_ERC) or {}), "priceEntryId" not in (tier.get("required") or [])
+    )
+
+
+def tax_categories_writable(get):
+    """True when the headless API creates tax categories. `get(path)` returns (status, data).
+
+    Decided by what the instance offers, never by its release name. An unreadable API counts as writable, so the
+    script keeps its usual path and reports the real error there."""
+    status, data = get(TAX_CATEGORIES_API)
+    if status != 200 or not isinstance(data, dict) or not isinstance(data.get("paths"), dict):
+        return True
+    return "post" in (data["paths"].get("/v1.0/tax-categories") or {})
+
+
+def tax_category_by_erc(liferay, company_id, erc):
+    """The JSON-WS tax category with this ERC, or None."""
+    status, data = liferay.jsonws(f"{TAX_JSONWS}/get-cp-tax-categories", companyId=company_id)
+    if status != 200 or not isinstance(data, list):
+        raise CommerceError(f"reading the tax categories failed (HTTP {status}): {error_text(data)}")  # builder-only
+    return next((t for t in data if t.get("externalReferenceCode") == erc), None)
+
+
+def save_tax_category(liferay, company_id, erc, name, description):
+    """Create or update a tax category through JSON-WS; returns (its id, 'created' or 'updated').
+
+    name and description are {language id: text} maps (description may be None)."""
+    stored = tax_category_by_erc(liferay, company_id, erc)
+    maps = {"nameMap": json.dumps(name), "descriptionMap": json.dumps(description or {})}
+    if stored:
+        status, data = liferay.jsonws(
+            f"{TAX_JSONWS}/update-cp-tax-category",
+            externalReferenceCode=erc,
+            cpTaxCategoryId=stored["CPTaxCategoryId"],
+            **maps,
+        )
+        verb = "updated"
+    else:
+        status, data = liferay.jsonws(
+            f"{TAX_JSONWS}/add-cp-tax-category", externalReferenceCode=erc, serviceContext="{}", **maps
+        )
+        verb = "created"
+    if status != 200 or not isinstance(data, dict) or data.get("externalReferenceCode") != erc:
+        raise CommerceError(f"saving tax category '{erc}' failed (HTTP {status}): {error_text(data)}")  # builder-only
+    return int(data["CPTaxCategoryId"]), verb

@@ -106,6 +106,8 @@ def deployer(data, stored=None):
     fake = FakeLiferay(stored)
     d = deploy_catalog.Deployer(fake, data, SKILL / "templates")
     d.channel_id = 11
+    # SKU ids are read once by ERC (#566); known here so the fake needs no SKU reads
+    d.ids.update({("sku", erc): 500 + i for i, erc in enumerate(sorted(set(d.sku_ercs.values())))})
     return fake, d
 
 
