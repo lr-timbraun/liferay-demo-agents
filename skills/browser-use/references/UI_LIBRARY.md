@@ -27,7 +27,7 @@ A name that matches both a split button's main action and its options toggle (`S
 Add to any target: `"in": "modal"` (inside the open dialog, also when the dialog shows a page in an iframe) or `"in": "<css>"` (inside that part of the page); `"exact": true` (whole name, case-sensitive; `false` for part of a name); `"nth": 1` (the second visible match, counted from 0). Only visible elements count.
 
 ## 3. Actions
-Each action is an object with one key. After every action the library waits until the page is ready: loaded, no loading indicator visible, and no element added or removed for half a second. It never waits for network idle, so pages that keep polling work; a page that keeps adding elements is accepted after 10 s.
+Each action is an object with one key. After every action the library waits until the page is ready: a page Liferay is still navigating to has arrived (a link between Liferay pages loads the next page without a new document, and the old one stays still meanwhile), loaded, no loading indicator visible, and no element added or removed for half a second. It never waits for network idle, so pages that keep polling work; a page that keeps adding elements is accepted after 10 s.
 
 | Action | Example | Does |
 | :--- | :--- | :--- |

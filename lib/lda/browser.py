@@ -93,6 +93,37 @@ SETTLE_JS = """([busy, quiet, max]) => new Promise(resolve => {
 })"""
 
 
+# Liferay navigates between its pages without loading a new document (its single-page navigation): a click only
+# starts a fetch of the next page, and the URL and the content change when it has arrived. Until then the old page
+# stays still, so a settled DOM says nothing about whether the click is done (#548). This script, run in every
+# document before its own scripts, notes each such navigation from Liferay's own events, and ready() waits for it.
+NAVIGATION_HOOK_JS = """(() => {
+  window.__ldaNavigating = false;
+  let tries = 0;
+  const hook = () => {
+    if (!window.Liferay || typeof window.Liferay.on !== 'function') {
+      if (tries++ < 400) setTimeout(hook, 50);  // Liferay is defined by the page's scripts; not every page has it
+      return;
+    }
+    Liferay.on('beforeNavigate', () => { window.__ldaNavigating = true; });
+    Liferay.on('startNavigate', () => { window.__ldaNavigating = true; });
+    Liferay.on('endNavigate', () => { window.__ldaNavigating = false; });
+    Liferay.on('navigationError', () => { window.__ldaNavigating = false; });
+  };
+  hook();
+})();"""
+
+NAVIGATION_WAIT_JS = """(max) => new Promise(resolve => {
+  const start = performance.now();
+  const tick = () => {
+    if (!window.__ldaNavigating) resolve(true);
+    else if (performance.now() - start >= max) resolve(false);
+    else setTimeout(tick, 50);
+  };
+  tick();
+})"""
+
+
 class BrowserError(Exception):
     """A problem that stops a browser script: Playwright missing, Liferay unreachable, a login that fails."""
 
@@ -267,6 +298,7 @@ class Session:
         self.context.set_default_timeout(self.timeout * 1000)
         self.context.set_default_navigation_timeout(NAV_TIMEOUT * 1000)
         self.context.route("**/o/oauth2/token*", self._token_route)
+        self.context.add_init_script(NAVIGATION_HOOK_JS)
         self.page = self.context.new_page()
         self._listen(self.page)
         self.context.on("page", self._listen)
@@ -469,7 +501,14 @@ class Session:
     def ready(self, settle_max=SETTLE_MAX):
         """Wait until the page has loaded, no loading indicator shows and no element has been added or removed for
         a moment. Never waits for network idle: pages that poll would never reach it. A page that keeps adding
-        elements is accepted after settle_max seconds. Returns True when the page settled."""
+        elements is accepted after settle_max seconds. Returns True when the page settled.
+
+        A navigation Liferay started without a new document (a link in its pages) is waited for first: the page it
+        leaves stays still while the next one loads (#548)."""
+        try:
+            self.page.evaluate(NAVIGATION_WAIT_JS, NAV_TIMEOUT * 1000)
+        except Exception:
+            pass  # a new document replaced the page: the waits below are for it
         try:
             self.page.wait_for_load_state("load", timeout=NAV_TIMEOUT * 1000)
         except Exception:
