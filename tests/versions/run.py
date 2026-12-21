@@ -41,6 +41,10 @@ from lda import ldm, liferay_version, tls  # noqa: E402
 from lda import version as lda_version  # noqa: E402
 
 LOGS = suite.REPO / "test-projects" / "version-suite-logs"
+# The workspace lies outside the checkout: Claude Code refuses an agent's writes inside the plugin folder it loads
+# with --plugin-dir (as a "sensitive file"), so the agent test suite (tests/agents/run.py, #467), which shares this
+# workspace, could not build anything in a folder inside the clone.
+WORKSPACE = Path.home() / "lda-test-workspaces" / "versions"
 
 
 class Runner:
@@ -295,7 +299,8 @@ def teardown(runner):
 
 
 # What a run may change in the checkout; anything else uncommitted means the tested commit is not what ran
-RUN_OUTPUTS = ("COMPATIBILITY.md", "tests/versions/results/")
+# (the agent test suite, tests/agents/run.py, shares this check)
+RUN_OUTPUTS = ("COMPATIBILITY.md", "tests/versions/results/", "tests/agents/results/", "tests/agents/RESULTS.md")
 
 
 def git_head():
@@ -409,9 +414,7 @@ def _tested_ldm():
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--version", help="a supported version (2026.Q4.3, 2026.q4.3) or 'all'")
-    parser.add_argument(
-        "--workspace", default=str(suite.REPO / "test-projects" / "versions"), help="the workspace folder"
-    )
+    parser.add_argument("--workspace", default=str(WORKSPACE), help=f"the workspace folder (default {WORKSPACE})")
     parser.add_argument("--keep", action="store_true", help="leave the workspace running afterwards")
     parser.add_argument("--reuse", action="store_true", help="run in an existing workspace: no init and no teardown")
     parser.add_argument("--steps", help="only these step ids, comma-separated (the report only, no COMPATIBILITY.md)")

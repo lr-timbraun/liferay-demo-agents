@@ -248,7 +248,7 @@ A live test means running the changed script, or for an agent or instruction cha
 - Test in Claude Code; that is required. Gemini CLI is deprecated by Google and LDA for Gemini CLI is no longer actively maintained, so testing there is not a requirement and never blocks an issue or pull request. If you have Gemini CLI available, also test there when the change differs per CLI (profiles, commands) or affects agents. A Gemini CLI check you can't run goes into [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166) as an item, and the issue closes on its Claude Code result. Either way, keep the Gemini CLI files building (the audit checks them).
 - Verify on one of the supported Liferay versions in [COMPATIBILITY.md](COMPATIBILITY.md), preferably the newest.
 - Report it in the *Live test* section of the pull request: tick the box and fill in **What I ran**, **Result** and **Liferay version** (for example 2026.Q4.2). When the changed code never calls Liferay (for example `scripts/dev-setup.py`, which only sets up the clone and Claude Code), its live test still runs it, and **Liferay version** reads `not applicable: <reason>`, for example `not applicable: dev-setup.py never calls Liferay`; without a reason the check fails. Until then the pull request stays a draft. The `live-test` check fails a pull request that changes an implementation path while the box is unticked or a field is empty, and runs again when you edit the description. Pull requests from `develop` and `release/*` are exempt: their changes were tested in their own pull requests.
-- Before a release, and whenever the supported versions change, the version test suite runs every skill on every supported version ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)); its results go into `COMPATIBILITY.md` ([#76](https://github.com/lr-timbraun/liferay-demo-agents/issues/76)).
+- Before a release, and whenever the supported versions change, the version test suite runs every skill on every supported version ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)), and the agent test suite every build agent ([#467](https://github.com/lr-timbraun/liferay-demo-agents/issues/467)); their results go into `COMPATIBILITY.md` ([#76](https://github.com/lr-timbraun/liferay-demo-agents/issues/76)).
 
 Clean up what your test created, or use a test workspace you can reset with an LDM snapshot.
 
@@ -257,6 +257,21 @@ Clean up what your test created, or use a test workspace you can reset with an L
 `tests/versions/run.py` builds a fresh LDM workspace on a supported Liferay version, deploys every fixture in `tests/fixtures/` with its skill's script, checks the key pages in a browser, takes and restores a snapshot, then removes the workspace. It writes `tests/versions/results/<tag>.md` and fills in the version's cells in `COMPATIBILITY.md`. How to run it, the steps and the manifest are described in [tests/versions/README.md](tests/versions/README.md).
 
 One-time setup: the suite's workspace answers at `versions.demo`, and its microservice at `acmeclaimsactions.versions.demo`. Add both host names to your hosts file (`127.0.0.1`), so that no run needs an administrator prompt. Put a DXP activation key into LDM's common folder `~/.ldm/common/`, or pass it with `--license`. A run needs about 8 GB of Docker memory and refuses to start while two other Liferay containers run.
+
+### Agent test suite
+
+`tests/agents/run.py` runs each build agent headless (`claude -p <spec> --agent lda:<agent>`) in the version suite's workspace, after deploying the prerequisites its case names, and grades what it built:
+- the result, read back through the API;
+- the trace: its skill loaded, its scripts run with `--check` first, no direct API writes or JSON-WS;
+- the pages it lists.
+
+Each case run has a cost limit (3 USD by default), and each version run a total limit (40 USD). A run of every case records the "Agents" row of `COMPATIBILITY.md`, Suite runs, and the version's column of `tests/agents/RESULTS.md`. Which run a change needs:
+
+- **Before every release:** every case on every supported version, next to the version test suite.
+- **A change to an agent, a skill's `SKILL.md` or references, or a profile:** that agent's case on the newest supported quarterly. It can be the change's live test.
+- **The version test suite finds a version difference in a skill:** that skill's agent on the affected version.
+
+How to run it, the cases and the cost: [tests/agents/README.md](tests/agents/README.md). One-time setup: the version suite's, plus the hosts entry `agtclaimtriage.versions.demo` for the microservice case.
 
 ## Engineering rules
 
