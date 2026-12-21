@@ -47,7 +47,7 @@ One-time setup: the version suite's (CONTRIBUTING.md, "Version test suite"), and
    - A run of every case, with the cases' own budgets, also does two things:
      - It sets the version's column in `RESULTS.md`, per agent.
      - It records the version's "Agents" row in `COMPATIBILITY.md`, Suite runs: the date, the LDA version and commit, and Pass when no case failed. The release gate ([#189](https://github.com/lr-timbraun/liferay-demo-agents/issues/189)) reads that row.
-   - A `--reuse` run whose setup or prerequisites fail runs no case and records neither: the report says that no case ran and lists the setup failures.
+   - A run whose setup or prerequisites fail runs no case: it records Fail in `COMPATIBILITY.md` and leaves the agents' cells in `RESULTS.md` as they were; the report says that no case ran and lists the setup failures.
    - Like the version suite, a full run refuses to start while files other than its outputs have uncommitted changes.
    - Traces go to `test-projects/agent-suite-logs/<tag>/<case>-<run>.jsonl`, and the commands' output to `test-projects/agent-suite-logs/<tag>.log`.
 

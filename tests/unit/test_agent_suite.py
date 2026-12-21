@@ -441,17 +441,6 @@ def test_a_reused_workspace_with_the_scaffolds_runs_the_prerequisites(tmp_path):
     assert {r["id"] for r in results if r["status"] == suite.PASS} == needed
 
 
-def test_a_reuse_run_in_which_no_case_ran_records_nothing():
-    case = [{"status": agents.FAIL}]
-    assert agents.records_results(None, None, False, False, case)
-    assert agents.records_results(None, None, False, True, case)
-    assert not agents.records_results(None, None, False, True, [])
-    assert agents.records_results(None, None, False, False, [])
-    assert not agents.records_results("object", None, False, False, case)
-    assert not agents.records_results(None, 2.0, False, False, case)
-    assert not agents.records_results(None, None, True, False, case)
-
-
 def test_the_report_says_when_no_case_ran():
     setup = [{"id": "prerequisite fragment-new", "status": agents.FAIL, "detail": "exit 1:\nalready exists"}]
     text = agents.render_report(Q4, "2.28.0", "2026-12-20", setup, [], 0.0, ROOT)

@@ -291,9 +291,9 @@ def _run_version(version, steps_manifest, cases, args, env, claude, workspace):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(report, encoding="utf-8")
     print(f"Report: {path.relative_to(agents.REPO)}")
-    full = agents.records_results(args.cases, args.budget, fatal, args.reuse, records)
-    if args.reuse and not records:
-        print("No case ran: the setup failed in the reused workspace. RESULTS.md and COMPATIBILITY.md are unchanged.")
+    full = not args.cases and args.budget is None and not fatal
+    if not records:
+        print("No case ran: the workspace setup or a prerequisite failed (see the report).")
     if full:
         table = agents.RESULTS_TABLE.read_text(encoding="utf-8")
         agents.RESULTS_TABLE.write_text(agents.update_results_table(table, version, date, records), encoding="utf-8")
