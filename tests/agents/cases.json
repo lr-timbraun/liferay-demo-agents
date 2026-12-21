@@ -300,6 +300,9 @@
                 "AGT Components"
               ]
             }
+          ],
+          "skip_on": [
+            "2026.Q1"
           ]
         }
       ],
@@ -338,6 +341,9 @@
               "path": "themeId",
               "equals": "classic_WAR_classictheme"
             }
+          ],
+          "skip_on": [
+            "2026.Q1"
           ]
         },
         {
@@ -357,6 +363,54 @@
                 "sans-serif"
               ]
             }
+          ],
+          "skip_on": [
+            "2026.Q1"
+          ]
+        },
+        {
+          "name": "Style Book AGT Harbor exists in site ACME_SITE (2026.Q1 has no design libraries) with its key and the Classic theme",
+          "get": "/o/headless-admin-site/v1.0/sites/ACME_SITE/style-books/agt-harbor",
+          "expect": [
+            {
+              "path": "name",
+              "equals": "AGT Harbor"
+            },
+            {
+              "path": "key",
+              "equals": "agt-harbor"
+            },
+            {
+              "path": "themeId",
+              "equals": "classic_WAR_classictheme"
+            }
+          ],
+          "skip_on": [
+            "2026.Q3",
+            "2026.Q4"
+          ]
+        },
+        {
+          "name": "Style Book sets navy primary, teal secondary, a font family and the border radius (in site ACME_SITE on 2026.Q1)",
+          "get": "/o/headless-admin-site/v1.0/sites/ACME_SITE/style-books/agt-harbor",
+          "expect": [
+            {
+              "path": "frontendTokensValues",
+              "includes": [
+                "primaryColor",
+                "secondaryColor",
+                "fontFamily",
+                "borderRadius",
+                "#1b2a4a",
+                "#0f8b8d",
+                "0.75rem",
+                "sans-serif"
+              ]
+            }
+          ],
+          "skip_on": [
+            "2026.Q3",
+            "2026.Q4"
           ]
         }
       ],
