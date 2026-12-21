@@ -264,6 +264,44 @@ def test_checks_skip_releases_without_their_endpoint():
     assert [c["name"] for c in agents.checks_for(case, LTS)] == ["a"]
 
 
+def test_commands_skip_releases_like_checks():
+    # #580: the LTS reads Style Books in a site only over JSON-WS, so its check is a command that runs there only
+    case = {
+        "commands": [
+            {"name": "all", "script": "s.py"},
+            {"name": "lts", "script": "s.py", "skip_on": ["2026.Q3", "2026.Q4"]},
+        ]
+    }
+    assert [c["name"] for c in agents.checks_for(case, Q4, "commands")] == ["all"]
+    assert [c["name"] for c in agents.checks_for(case, LTS, "commands")] == ["all", "lts"]
+
+
+def test_manifest_problems_name_a_bad_skip_on_of_a_command():
+    bad = dict(
+        CASE,
+        commands=[{"name": "n", "script": "skills/browser-use/scripts/run_tests.py", "skip_on": ["Q1"]}],
+    )
+    assert "commands: skip_on 'Q1' is no quarterly release" in "\n".join(agents.case_problems({"cases": [bad]}, []))
+
+
+def test_style_book_check_names_each_difference():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("check_style_book", ROOT / "tests/agents/check_style_book_in_site.py")
+    check = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(check)
+
+    entry = {
+        "name": "AGT Harbor",
+        "themeId": "classic_WAR_classictheme",
+        "frontendTokensValues": json.dumps({"classic_WAR_classictheme:primaryColor": {"value": "#1b2a4a"}}),
+    }
+    assert check.problems_of(entry, "AGT Harbor", "classic_WAR_classictheme", ["primaryColor", "#1b2a4a"]) == []
+    assert check.problems_of(None, "AGT Harbor", None, []) == ["the Style Book does not exist"]
+    problems = check.problems_of(entry, "Other", "classic_WAR_classictheme", ["#0f8b8d"])
+    assert problems == ["name is 'AGT Harbor', expected 'Other'", "the token values do not include '#0f8b8d'"]
+
+
 # --- outcome and reports -------------------------------------------------------------------------------------------
 
 

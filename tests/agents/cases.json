@@ -367,56 +367,47 @@
           "skip_on": [
             "2026.Q1"
           ]
-        },
+        }
+      ],
+      "pages": [],
+      "budget": 3,
+      "max_turns": 60,
+      "commands": [
         {
-          "name": "Style Book AGT Harbor exists in site ACME_SITE (2026.Q1 has no design libraries) with its key and the Classic theme",
-          "get": "/o/headless-admin-site/v1.0/sites/ACME_SITE/style-books/agt-harbor",
-          "expect": [
-            {
-              "path": "name",
-              "equals": "AGT Harbor"
-            },
-            {
-              "path": "key",
-              "equals": "agt-harbor"
-            },
-            {
-              "path": "themeId",
-              "equals": "classic_WAR_classictheme"
-            }
-          ],
-          "skip_on": [
-            "2026.Q3",
-            "2026.Q4"
-          ]
-        },
-        {
-          "name": "Style Book sets navy primary, teal secondary, a font family and the border radius (in site ACME_SITE on 2026.Q1)",
-          "get": "/o/headless-admin-site/v1.0/sites/ACME_SITE/style-books/agt-harbor",
-          "expect": [
-            {
-              "path": "frontendTokensValues",
-              "includes": [
-                "primaryColor",
-                "secondaryColor",
-                "fontFamily",
-                "borderRadius",
-                "#1b2a4a",
-                "#0f8b8d",
-                "0.75rem",
-                "sans-serif"
-              ]
-            }
+          "name": "Style Book AGT Harbor exists in site ACME_SITE (2026.Q1 has no design libraries) with its name, the Classic theme, navy primary, teal secondary, a font family and the border radius",
+          "script": "tests/agents/check_style_book_in_site.py",
+          "args": [
+            "--site",
+            "ACME_SITE",
+            "--key",
+            "agt-harbor",
+            "--name",
+            "AGT Harbor",
+            "--theme",
+            "classic_WAR_classictheme",
+            "--includes",
+            "primaryColor",
+            "--includes",
+            "secondaryColor",
+            "--includes",
+            "fontFamily",
+            "--includes",
+            "borderRadius",
+            "--includes",
+            "#1b2a4a",
+            "--includes",
+            "#0f8b8d",
+            "--includes",
+            "0.75rem",
+            "--includes",
+            "sans-serif"
           ],
           "skip_on": [
             "2026.Q3",
             "2026.Q4"
           ]
         }
-      ],
-      "pages": [],
-      "budget": 3,
-      "max_turns": 60
+      ]
     },
     {
       "id": "workflow",

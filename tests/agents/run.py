@@ -155,7 +155,7 @@ def run_case_once(runner, case, run_number, args, claude, trace_dir, client):
     grades = agents.grade_trace(trace, case, runner.workspace)
     version = runner.version
     grades += [agents.grade_check(client.get, check) for check in agents.checks_for(case, version)]
-    for entry in case.get("commands", []):
+    for entry in agents.checks_for(case, version, "commands"):
         code, output = runner.command(agents.script_command(entry), timeout=900)
         grades.append(agents.grade_command(entry, code, output))
     for page in case.get("pages", []):
