@@ -379,3 +379,39 @@ def test_a_deploy_chained_before_its_check_still_fails(tmp_path):
     assert "ran deploy_fragments.py --check first" in failed(
         agents.grade_trace(agents.parse_trace(lines), case, tmp_path)
     )
+
+
+def test_manifest_problems_name_bad_files_before_and_commands():
+    bad = dict(
+        CASE,
+        files={"tests/agents/nope.md": "liferay/specs/DEMO_PLAN.md", "tests/agents/specs/test.md": "../outside.md"},
+        before=[{"script": "skills/browser-use/scripts/missing.py"}],
+        commands=[{"script": "skills/browser-use/scripts/run_tests.py", "args": []}],
+    )
+    problems = "\n".join(agents.case_problems({"cases": [bad]}, []))
+    for text in ("nope.md does not exist", "../outside.md must be a path inside", "no script", "has no 'name'"):
+        assert text in problems
+
+
+def test_files_are_staged_and_scripts_run_from_the_repository(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "plans").mkdir(parents=True)
+    (repo / "plans" / "plan.md").write_text("# Plan\n", encoding="utf-8")
+    case = {"files": {"plans/plan.md": "liferay/specs/DEMO_PLAN.md"}}
+    workspace = tmp_path / "ws"
+    agents.stage_files(case, workspace, repo=repo)
+    assert (workspace / "liferay" / "specs" / "DEMO_PLAN.md").read_text(encoding="utf-8") == "# Plan\n"
+    entry = {"script": "skills/s/scripts/draft.py", "args": ["--scene", 1]}
+    assert agents.script_command(entry, python="py", repo=repo) == [
+        "py",
+        str(repo / "skills/s/scripts/draft.py"),
+        "--scene",
+        "1",
+    ]
+
+
+def test_a_command_check_passes_only_on_exit_code_zero():
+    entry = {"name": "the scene passes"}
+    assert agents.grade_command(entry, 0, "PASSED") == ("the scene passes", True, "")
+    name, passed, detail = agents.grade_command(entry, 1, "FAIL scene 1 step 4\nFAILED: 3 of 4 steps passed")
+    assert not passed and "exit 1" in detail and "step 4" in detail

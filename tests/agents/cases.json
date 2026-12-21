@@ -645,6 +645,50 @@
       "max_turns": 90,
       "timeout": 3600,
       "restart": true
+    },
+    {
+      "id": "test",
+      "agent": "test-agent",
+      "spec": "tests/agents/specs/test.md",
+      "skill": "browser-use",
+      "scripts": [
+        "run_tests.py"
+      ],
+      "check_flag": false,
+      "prerequisites": [
+        "navigation-menu",
+        "display-page"
+      ],
+      "files": {
+        "tests/agents/storyboards/test.md": "liferay/specs/DEMO_PLAN.md"
+      },
+      "before": [
+        {
+          "script": "skills/browser-use/scripts/draft_tests.py",
+          "args": [
+            "--scene",
+            "1",
+            "--force"
+          ]
+        }
+      ],
+      "outputs": [
+        "liferay/tests/scene-01.json"
+      ],
+      "checks": [],
+      "commands": [
+        {
+          "name": "the completed scene runs without --draft and passes every step (no todo left)",
+          "script": "skills/browser-use/scripts/run_tests.py",
+          "args": [
+            "liferay/tests/scene-01.json"
+          ]
+        }
+      ],
+      "pages": [],
+      "budget": 3,
+      "max_turns": 60,
+      "note": "Scene 1 of storyboards/test.md, drafted fresh before each run; Maria works in German, so her step uses the German labels."
     }
   ]
 }

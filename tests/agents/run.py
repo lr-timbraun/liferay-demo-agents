@@ -104,6 +104,18 @@ def run_case_once(runner, case, run_number, args, claude, trace_dir, client):
     tools = agents.agent_tools(case["agent"])
     timeout = case.get("timeout", agents.DEFAULT_TIMEOUT)
     session = str(uuid.uuid4())
+    problem = prepare_case(runner, case)
+    if problem:
+        # The case's own setup failed: no agent ran, so nothing can be graded
+        return {
+            "trace": "",
+            "cost": 0.0,
+            "turns": 0,
+            "seconds": 0,
+            "grades": [],
+            "problem": problem,
+            "status": agents.FAIL,
+        }
     spec_path = f"{agents.SPEC_DIR}/{case['id']}.md"
     command = agents.claude_command(claude, case, spec_path, args.plugin_dir, budget, max_turns, tools, session)
     trace_path = trace_dir / f"{case['id']}-{run_number}.jsonl"
@@ -143,6 +155,9 @@ def run_case_once(runner, case, run_number, args, claude, trace_dir, client):
     grades = agents.grade_trace(trace, case, runner.workspace)
     version = runner.version
     grades += [agents.grade_check(client.get, check) for check in agents.checks_for(case, version)]
+    for entry in case.get("commands", []):
+        code, output = runner.command(agents.script_command(entry), timeout=900)
+        grades.append(agents.grade_command(entry, code, output))
     for page in case.get("pages", []):
         code, output = runner.command(
             [
@@ -160,6 +175,17 @@ def run_case_once(runner, case, run_number, args, claude, trace_dir, client):
     record["grades"] = grades
     record["status"] = agents.run_status(grades, record["problem"])
     return record
+
+
+def prepare_case(runner, case):
+    """Stages the case's files and runs its 'before' scripts in the workspace (every run starts from them).
+    Returns a problem, or None."""
+    agents.stage_files(case, runner.workspace)
+    for entry in case.get("before", []):
+        code, output = runner.command(agents.script_command(entry), timeout=600)
+        if code:
+            return f"setup {entry['script']} exited {code}: {suite.tail(output, 3)}"
+    return None
 
 
 def run_cases(runner, cases, args, claude, version):
