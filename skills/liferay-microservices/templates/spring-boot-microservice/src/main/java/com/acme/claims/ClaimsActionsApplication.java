@@ -22,7 +22,14 @@ import org.springframework.context.annotation.Import;
 public class ClaimsActionsApplication {
 
 	public static void main(String[] args) {
-		SpringApplication.run(ClaimsActionsApplication.class, args);
+		SpringApplication application = new SpringApplication(
+			ClaimsActionsApplication.class);
+
+		// LDM workaround (#554): see InternalPortFix
+
+		application.addListeners(new InternalPortFix());
+
+		application.run(args);
 	}
 
 }
