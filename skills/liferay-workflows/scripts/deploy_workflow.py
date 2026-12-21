@@ -66,6 +66,13 @@ class Deployer:
         self.workflow = workflow
         self.workspace = Path(workspace)
         self._links = None  # every workflow link of the instance, read once
+        self._by_erc = None  # whether Liferay reads and writes definitions by ERC (#565), asked once
+
+    @property
+    def by_erc(self):
+        if self._by_erc is None:
+            self._by_erc = workflows.has_erc_endpoints(self.liferay.get)
+        return self._by_erc
 
     def call(self, method, path, body=None, what=""):
         status, data = self.liferay.request(method, path, body)
@@ -163,13 +170,22 @@ class Deployer:
     # ---- deploying -------------------------------------------------------------------------------------------------
 
     def stored(self):
-        return self.get(f"{DEFINITIONS}/by-external-reference-code/{quote(self.workflow.erc)}", "the workflow")
+        """The definition with the folder's ERC. Without endpoints by ERC (2026.Q3, 2026.Q1 LTS), the one with the
+        folder's name, when it carries the folder's ERC."""
+        wf = self.workflow
+        if self.by_erc:
+            return self.get(f"{DEFINITIONS}/by-external-reference-code/{quote(wf.erc)}", "the workflow")
+        named = self.by_name()
+        return named if named and named.get("externalReferenceCode") == wf.erc else None
+
+    def by_name(self):
+        return self.get(f"{DEFINITIONS}/by-name/{quote(self.workflow.name)}", "the workflow")
 
     def deploy(self):
         wf = self.workflow
         stored = self.stored()
         if stored is None:
-            stored = self.get(f"{DEFINITIONS}/by-name/{quote(wf.name)}", "the workflow")
+            stored = self.by_name()
             if stored:
                 print(
                     f"Workflow '{wf.name}' exists with ERC '{stored.get('externalReferenceCode')}'; it is updated and "
@@ -178,12 +194,21 @@ class Deployer:
         if stored and self.unchanged(stored):
             print(f"Workflow '{wf.name}' (id {stored['id']}, version {stored['version']}) is unchanged.")
         else:
-            saved = self.call(
-                "PUT",
-                f"{DEFINITIONS}/by-external-reference-code/{quote(wf.erc)}",
-                {"content": wf.xml, "title_i18n": wf.title, "active": True},
-                f"deploying workflow '{wf.name}'",
-            )
+            if self.by_erc:
+                saved = self.call(
+                    "PUT",
+                    f"{DEFINITIONS}/by-external-reference-code/{quote(wf.erc)}",
+                    {"content": wf.xml, "title_i18n": wf.title, "active": True},
+                    f"deploying workflow '{wf.name}'",
+                )
+            else:
+                # No PUT by ERC here (#565): deploy by name, which makes a redeploy the next version.
+                saved = self.call(
+                    "POST",
+                    f"{DEFINITIONS}/deploy",
+                    workflows.deploy_body(wf.xml, wf.name, wf.erc, wf.title),
+                    f"deploying workflow '{wf.name}'",
+                )
             verb = "updated" if stored else "created"
             print(f"Workflow '{wf.name}' {verb} and published (id {saved['id']}, version {saved['version']}).")
         definition = self.stored()
