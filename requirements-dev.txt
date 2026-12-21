@@ -1,6 +1,6 @@
 # Tools for developing LDA itself (not needed to use LDA). CI installs the same pinned versions.
 # Install: python scripts/dev-setup.py (or python -m pip install -r requirements-dev.txt)
-ruff==0.17.7
+ruff==0.17.8
 pytest==9.2.0
 # Measures what the unit tests cover (CONTRIBUTING.md, Lint and unit tests); its settings are in pyproject.toml.
 coverage==7.18.0
@@ -8,6 +8,6 @@ coverage==7.18.0
 playwright==1.66.0
 # The unit tests import what LDA's scripts need at run time (README, Prerequisites), and the token check of the
 # Python microservice template (PyJWT, pinned like its requirements.txt).
-Pillow==12.1.1
-pypdf==7.1.1
+Pillow==12.3.0
+pypdf==7.4.1
 PyJWT[crypto]==2.15.1
