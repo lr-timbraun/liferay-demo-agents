@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Single-page navigation</title>
+<script>
+  // A stand-in for Liferay's single-page navigation (#548): a click fires beforeNavigate and startNavigate at once,
+  // and the next page's content, URL and endNavigate arrive two seconds later, while the old page stays still.
+  window.Liferay = {
+    handlers: {},
+    on(name, handler) { (this.handlers[name] = this.handlers[name] || []).push(handler); },
+    fire(name) { (this.handlers[name] || []).forEach(handler => handler()); },
+  };
+  function navigate(event) {
+    event.preventDefault();
+    Liferay.fire('beforeNavigate');
+    Liferay.fire('startNavigate');
+    setTimeout(() => {
+      history.pushState({}, '', '#next');
+      document.querySelector('main').innerHTML = '<h1>Next page</h1>';
+      Liferay.fire('endNavigate');
+    }, 2000);
+  }
+</script>
+</head>
+<body>
+<main>
+  <h1>First page</h1>
+  <a href="#next" onclick="navigate(event)">Go to the next page</a>
+</main>
+</body>
+</html>

@@ -111,3 +111,11 @@ def test_a_split_button_name_means_its_main_action(session, site, target, status
     session.goto(f"{site}/split_button.html")
     session.run([{"click": target}], timeout=2)
     assert session.expect([{"text": status, "exact": True}], timeout=1) == []
+
+
+def test_a_click_waits_for_liferays_page_navigation(session, site):
+    # The old page stays still while the next one loads; without the wait the expectation below would run on it
+    session.goto(f"{site}/spa_navigation.html")
+    session.run([{"click": "Go to the next page"}])
+    assert session.page.url.endswith("#next")
+    assert session.expect([{"text": "Next page"}], timeout=0.2) == []
