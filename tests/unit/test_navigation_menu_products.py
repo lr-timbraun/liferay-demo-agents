@@ -29,15 +29,23 @@ class FakeLiferay:
     def __init__(self, templates):
         self.templates = templates
 
-    def get(self, path):
+    def get(self, path, headers=None):
         if "/products/by-externalReferenceCode/ACME_PROD_BV300" in path:
             return 200, {"name": {"en_US": "BV-300 Ball Valve", "de_DE": "BV-300 Kugelhahn"}}
         if path.endswith("/sites/ACME_SITE"):
-            return 200, {"id": 1, "friendlyUrlPath": "/acme"}
+            return 200, {
+                "id": 1,
+                "friendlyUrlPath": "/acme",
+                "defaultLanguageId": "en_US",
+                "locales": ["en-US", "de-DE"],
+            }
         if path.endswith("/sites/by-friendly-url-path/global"):
             return 200, {"id": 20, "externalReferenceCode": None}
         if path.endswith("/sites/20/taxonomy-categories/by-external-reference-code/ACME_CAT_VALVES"):
-            return 200, {"name": "Valves", "friendlyUrlPath": "valves"}
+            category = {"name": "Valves", "friendlyUrlPath": "valves"}
+            if (headers or {}).get("X-Accept-All-Languages") == "true":
+                category["name_i18n"] = {"en-US": "Valves", "de-DE": "Ventile"}
+            return 200, category
         if "/display-page-templates" in path:
             return 200, {"items": self.templates}
         return 404, None
@@ -80,14 +88,16 @@ def test_product_item_is_sent_as_display_page_item_without_scope():
         "title": "BV-300 Ball Valve",
         "type": "Product",
     }
-    assert "useCustomName" not in entry  # without a label Liferay shows the product's own name per language
+    # Liferay shows the title, one name in every language: the item carries the product's name per language (#545)
+    assert entry["useCustomName"] is True
+    assert entry["name_i18n"] == {"en_US": "BV-300 Ball Valve", "de_DE": "BV-300 Kugelhahn"}
 
 
 def test_product_item_with_label_uses_a_custom_name():
     deployer = menu.Deployer(FakeLiferay([]), menu_file())
     entry = deployer.build({"type": "product", "product": "ACME_PROD_BV300", "label": {"en-US": "Valve"}})
     assert entry["useCustomName"] is True
-    assert entry["name_i18n"] == {"en_US": "Valve"}
+    assert entry["name_i18n"] == {"en_US": "Valve", "de_DE": "Valve"}  # a language the map lacks gets its default
 
 
 def test_missing_product_display_page_template_warns():
@@ -116,13 +126,14 @@ def test_product_category_item_links_the_commerce_category_url():
     entry = deployer.build({"type": "productCategory", "category": "ACME_CAT_VALVES"})
     assert entry["type"] == "url"
     assert entry["navigationMenuItemSettings"] == {"url": "/web/acme/g/valves", "useNewTab": False}
-    assert entry["name_i18n"] == {"en_US": "Valves"}  # a URL item has no name of its own
+    # A URL item has no name of its own: without one in a language Liferay shows "URL" there (#545)
+    assert entry["name_i18n"] == {"en_US": "Valves", "de_DE": "Ventile"}
 
 
 def test_product_category_item_with_label_keeps_it():
     deployer = menu.Deployer(FakeLiferay([]), menu_file())
     entry = deployer.build({"type": "productCategory", "category": "ACME_CAT_VALVES", "label": {"de-DE": "Ventile"}})
-    assert entry["name_i18n"] == {"de_DE": "Ventile"}
+    assert entry["name_i18n"] == {"de_DE": "Ventile", "en_US": "Ventile"}
 
 
 def test_product_category_item_erc_is_derived_from_the_category():
@@ -159,3 +170,23 @@ def test_items_that_change_their_type_are_found_and_left_out_of_the_first_put():
         {"externalReferenceCode": "B", "type": "node", "navigationMenuItems": []},
         {"externalReferenceCode": "D", "type": "url"},
     ]
+
+
+def test_a_string_label_is_the_name_in_every_site_language():
+    deployer = menu.Deployer(FakeLiferay([]), menu_file())
+    entry = deployer.build({"type": "url", "url": "https://www.linkedin.com/company/acme", "label": "LinkedIn"})
+    assert entry["name_i18n"] == {"en_US": "LinkedIn", "de_DE": "LinkedIn"}
+
+
+def test_items_without_a_name_in_a_site_language_are_found():
+    stored = [
+        {"externalReferenceCode": "A", "useCustomName": True, "name_i18n": {"en-US": "LinkedIn"}},
+        {"externalReferenceCode": "B", "useCustomName": False, "name_i18n": {}},
+        {
+            "externalReferenceCode": "C",
+            "useCustomName": True,
+            "name_i18n": {"en-US": "Shop", "de-DE": "Shop"},
+            "navigationMenuItems": [{"externalReferenceCode": "D", "useCustomName": True, "name_i18n": {"de-DE": "x"}}],
+        },
+    ]
+    assert menu.missing_names(stored, ["en_US", "de_DE"]) == ["A", "D"]
