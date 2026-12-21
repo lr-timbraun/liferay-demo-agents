@@ -220,3 +220,24 @@ def test_config_skips_a_route_folder_removed_during_the_scan(tmp_path, monkeypat
 
     monkeypatch.setattr(pathlib.Path, "read_text", removing_folder)
     assert liferay.config() == {"com.liferay.lxc.dxp.mainDomain": "demo.example"}
+
+
+def test_portal_url_drops_liferays_internal_port_from_an_https_domain():
+    """LDM publishes host:8080 under https, and Liferay writes the routes again every two minutes (#158, #554)."""
+    https = {"com.liferay.lxc.dxp.server.protocol": "https", "com.liferay.lxc.dxp.mainDomain": "demo.example:8080"}
+    assert liferay.portal_url(https) == "https://demo.example"
+    assert liferay.portal_url({**https, "com.liferay.lxc.dxp.mainDomain": "demo.example"}) == "https://demo.example"
+    # Plain http on 8080 is a Liferay reached directly: its port stays
+    http = {"com.liferay.lxc.dxp.server.protocol": "http", "com.liferay.lxc.dxp.mainDomain": "localhost:8080"}
+    assert liferay.portal_url(http) == "http://localhost:8080"
+    assert liferay.portal_url({**https, "com.liferay.lxc.dxp.mainDomain": "demo.example:8443"}) == (
+        "https://demo.example:8443"
+    )
+
+
+def test_the_spring_boot_template_drops_the_internal_port_before_its_beans_start():
+    root = TEMPLATE.parent / "spring-boot-microservice" / "src" / "main" / "java"
+    application = (root / "com" / "acme" / "claims" / "ClaimsActionsApplication.java").read_text(encoding="utf-8")
+    fix = (root / "com" / "acme" / "claims" / "InternalPortFix.java").read_text(encoding="utf-8")
+    assert "application.addListeners(new InternalPortFix());" in application
+    assert "ApplicationEnvironmentPreparedEvent" in fix and "addFirst" in fix

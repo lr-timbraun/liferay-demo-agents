@@ -20,6 +20,7 @@
 import logging
 import os
 import pathlib
+import re
 import threading
 import time
 import urllib.parse
@@ -109,9 +110,19 @@ def config():
     return values
 
 
+INTERNAL_PORT = re.compile(r":8080(?=\s|$)")
+
+
 def portal_url(values=None):
+    """Liferay's address for calls back (the token check's signing keys, the API). LDM workaround (LDA #158, #554):
+    the routes publish Liferay's internal port, host:8080 under https, which this container cannot reach, and
+    Liferay writes them again every two minutes; the port is dropped from an https domain here, on every call."""
     values = values or config()
-    return f"{values.get('com.liferay.lxc.dxp.server.protocol', 'https')}://{values['com.liferay.lxc.dxp.mainDomain']}"
+    protocol = values.get("com.liferay.lxc.dxp.server.protocol", "https")
+    domain = values["com.liferay.lxc.dxp.mainDomain"]
+    if protocol.lower() == "https":
+        domain = INTERNAL_PORT.sub("", domain)
+    return f"{protocol}://{domain}"
 
 
 def allowed_origin(origin, values=None):
