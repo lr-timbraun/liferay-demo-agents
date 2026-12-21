@@ -13,6 +13,7 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
@@ -25,6 +26,14 @@ PRODUCTS = "/o/headless-commerce-admin-catalog/v1.0/products"
 PRODUCT_CLASS = "com.liferay.commerce.product.model.CPDefinition"
 TAXONOMY = "/o/headless-admin-taxonomy/v1.0"
 ALL_LANGUAGES = {"X-Accept-All-Languages": "true"}  # without it, headless APIs return only one language's name
+
+
+def friendly_url_title(name):
+    """A name as Liferay makes it a friendly URL: lower case, accents dropped, other characters a single hyphen."""
+    text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii").lower()
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")
+
+
 ERC = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
 ROLES = {"primary": "Primary", "secondary": "Secondary", "social": "Social", "none": None}
@@ -321,13 +330,31 @@ class Deployer:
             entry.update(
                 type="url",
                 navigationMenuItemSettings={
-                    "url": f"/web{self.site_path()}/g/{category['friendlyUrlPath']}",
+                    "url": f"/web{self.site_path()}/g/{self.category_url_title(category, item['category'])}",
                     "useNewTab": False,
                 },
             )
         if item.get("children"):
             entry["navigationMenuItems"] = [self.build(child) for child in item["children"]]
         return entry
+
+    def category_url_title(self, category, erc):
+        """The category's URL title in its storefront URL /g/<title>.
+
+        2026.Q3 and later return it as friendlyUrlPath. The 2026.Q1 LTS does not (#578): there it is the category's
+        name in the default language, normalized as Liferay normalizes friendly URLs; the category page must
+        answer at it.
+        """
+        if category.get("friendlyUrlPath"):
+            return category["friendlyUrlPath"]
+        title = friendly_url_title(category.get("name") or "")
+        path = f"/web{self.site_path()}/g/{title}"
+        if not title or self.liferay.get(path)[0] != 200:
+            sys.exit(  # builder-only
+                f"Error: product category '{erc}': this Liferay does not return its URL, and its page does not "
+                f"answer at {path}; link it with a url item to the address the storefront shows for it."
+            )
+        return title
 
     def global_site(self):
         return self.require("/o/headless-admin-user/v1.0/sites/by-friendly-url-path/global", "the Global site")
