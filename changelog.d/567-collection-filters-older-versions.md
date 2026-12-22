@@ -1,2 +1,0 @@
-### Fixed
-- **Collection rules on 2026.Q3 and the 2026.Q1 LTS** (`collection-creation`): a dynamic Collection's rules were written only in the 2026.Q4 model, which earlier releases ignore without an error, so the Collection listed every item. On those releases the script now writes tag, category and keyword rules in their own model, and refuses a rule on a field, a common field or a date before saving anything, because those releases can't express it.

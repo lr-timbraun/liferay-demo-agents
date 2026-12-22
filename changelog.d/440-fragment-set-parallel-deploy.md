@@ -1,2 +1,0 @@
-### Fixed
-- **Fragment deploys in parallel** (create-fragment): fragment agents that deploy into the same fragment set at the same moment now wait for each other behind a lock file in the set's folder instead of failing with HTTP 500 (Liferay's optimistic lock on the set). A deploy no longer updates the set when its name and description are unchanged, and repeats a write once when a concurrent write elsewhere (such as a page during fragment propagation) made Liferay fail it.

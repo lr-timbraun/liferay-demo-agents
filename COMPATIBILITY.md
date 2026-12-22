@@ -16,9 +16,9 @@ As of 2026-12-20:
 
 | Liferay DXP | Docker image | Why it is supported | Last full test run |
 | --- | --- | --- | --- |
-| 2026.Q4.3 | `liferay/dxp:2026.q4.3` | Latest quarterly release | Not run yet |
-| 2026.Q3.11 | `liferay/dxp:2026.q3.11` | Previous quarterly release | Not run yet |
-| 2026.Q1.16 LTS | `liferay/dxp:2026.q1.16-lts` | Latest LTS release | Not run yet |
+| 2026.Q4.3 | `liferay/dxp:2026.q4.3` | Latest quarterly release | 2026-12-22, LDM 2.28.0: 50 pass |
+| 2026.Q3.11 | `liferay/dxp:2026.q3.11` | Previous quarterly release | 2026-12-22, LDM 2.28.0: 49 pass, 1 not available |
+| 2026.Q1.16 LTS | `liferay/dxp:2026.q1.16-lts` | Latest LTS release | 2026-12-22, LDM 2.28.0: 49 pass, 1 not available |
 
 During development, the skills were checked live on 2026.Q4.0, 2026.Q4.1 and 2026.Q4.2; until v1.0.0, this list follows Liferay's releases without a full test run each time. The full test run on every supported version happens before the release ([#189](https://github.com/lr-timbraun/liferay-demo-agents/issues/189)). The first full test runs will show whether 2026.Q3 and the 2026.Q1 LTS release have every feature LDA needs (the Page Management API, design libraries, the new CMS and the MCP Server). Where a feature is missing on a version, the affected skills will be listed as not available on it.
 
@@ -28,25 +28,25 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 
 | Skill | 2026.Q4.3 | 2026.Q3.11 | 2026.Q1.16 LTS | Known limits |
 | --- | --- | --- | --- | --- |
-| `browser-use` | Not run yet | Not run yet | Not run yet | |
-| `catalog-management` | Not run yet | Not run yet | Not run yet | |
-| `collection-creation` | Not run yet | Not run yet | Not run yet | |
-| `create-custom-element` | Not run yet | Not run yet | Not run yet | |
-| `create-fragment` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has no design libraries: fragments go into the Global site, which every site can use ([#506](https://github.com/lr-timbraun/liferay-demo-agents/issues/506)). |
-| `data-set-creation` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS and 2026.Q3 have data sets only behind the Data Set Manager flag (`LPS-164563`; the LTS also needs `LPD-34594`); the scaffold turns them on there ([#533](https://github.com/lr-timbraun/liferay-demo-agents/issues/533)), and pages on the LTS use its Data Set fragment ([#507](https://github.com/lr-timbraun/liferay-demo-agents/issues/507)). A CMS structure as source needs Spaces, which the LTS has only behind other flags ([#524](https://github.com/lr-timbraun/liferay-demo-agents/issues/524)). |
+| `browser-use` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | |
+| `catalog-management` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | |
+| `collection-creation` | Pass (2026-12-22) | Not available (2026-12-22) | Not available (2026-12-22) | |
+| `create-custom-element` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | |
+| `create-fragment` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | 2026.Q1 LTS has no design libraries: fragments go into the Global site, which every site can use ([#506](https://github.com/lr-timbraun/liferay-demo-agents/issues/506)). |
+| `data-set-creation` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | 2026.Q1 LTS and 2026.Q3 have data sets only behind the Data Set Manager flag (`LPS-164563`; the LTS also needs `LPD-34594`); the scaffold turns them on there ([#533](https://github.com/lr-timbraun/liferay-demo-agents/issues/533)), and pages on the LTS use its Data Set fragment ([#507](https://github.com/lr-timbraun/liferay-demo-agents/issues/507)). A CMS structure as source needs Spaces, which the LTS has only behind other flags ([#524](https://github.com/lr-timbraun/liferay-demo-agents/issues/524)). |
 | `generate-images` | Not run yet | Not run yet | Not run yet | Calls image providers, not Liferay: the Liferay version does not affect it. |
-| `global-css-creation` | Not run yet | Not run yet | Not run yet | |
-| `global-js-creation` | Not run yet | Not run yet | Not run yet | |
-| `liferay-content` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has the CMS only behind its flags (`LPD-17564`, with `LPD-11235` and `LPD-34594`); the scaffold turns them on there. Turn them on before Liferay's first start: on an instance whose flags came later, the CMS app stayed without pages after restarts (Spaces and content still deploy, pages show them); the preflight warns. That CMS lists a structure's items by a field named `title` and shows other items as "Untitled Asset" ([#524](https://github.com/lr-timbraun/liferay-demo-agents/issues/524)). |
-| `liferay-microservices` | Not run yet | Not run yet | Not run yet | |
-| `liferay-objects` | Not run yet | Not run yet | Not run yet | |
-| `liferay-workflows` | Not run yet | Not run yet | Not run yet | |
-| `page-creation` | Not run yet | Not run yet | Not run yet | Master pages and display page templates are deployed into the site on every version. 2026.Q4 design libraries can hold display page templates, but only through the UI and only with the Blank master; 2026.Q3 design libraries cannot hold them; 2026.Q1 LTS has no design libraries ([#13](https://github.com/lr-timbraun/liferay-demo-agents/issues/13)). |
-| `space-site-management` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has no design libraries: a site file's `designLibraries` are skipped there ([#506](https://github.com/lr-timbraun/liferay-demo-agents/issues/506)). Its earlier CMS API rejects every Space update through REST: names, languages and the friendly URL are set through JSON-WS there ([#524](https://github.com/lr-timbraun/liferay-demo-agents/issues/524)). |
-| `style-book-creation` | Not run yet | Not run yet | Not run yet | 2026.Q1 LTS has no design libraries: a Style Book goes into each site its design library is connected to in the site files ([#511](https://github.com/lr-timbraun/liferay-demo-agents/issues/511)). |
-| `upgrade` | Not run yet | Not run yet | Not run yet | |
-| `user-permission-management` | Not run yet | Not run yet | Not run yet | |
-| `workspace-snapshots` | Not run yet | Not run yet | Not run yet | |
+| `global-css-creation` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | |
+| `global-js-creation` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | |
+| `liferay-content` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | 2026.Q1 LTS has the CMS only behind its flags (`LPD-17564`, with `LPD-11235` and `LPD-34594`); the scaffold turns them on there. Turn them on before Liferay's first start: on an instance whose flags came later, the CMS app stayed without pages after restarts (Spaces and content still deploy, pages show them); the preflight warns. That CMS lists a structure's items by a field named `title` and shows other items as "Untitled Asset" ([#524](https://github.com/lr-timbraun/liferay-demo-agents/issues/524)). |
+| `liferay-microservices` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | |
+| `liferay-objects` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | |
+| `liferay-workflows` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | |
+| `page-creation` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | Master pages and display page templates are deployed into the site on every version. 2026.Q4 design libraries can hold display page templates, but only through the UI and only with the Blank master; 2026.Q3 design libraries cannot hold them; 2026.Q1 LTS has no design libraries ([#13](https://github.com/lr-timbraun/liferay-demo-agents/issues/13)). |
+| `space-site-management` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | 2026.Q1 LTS has no design libraries: a site file's `designLibraries` are skipped there ([#506](https://github.com/lr-timbraun/liferay-demo-agents/issues/506)). Its earlier CMS API rejects every Space update through REST: names, languages and the friendly URL are set through JSON-WS there ([#524](https://github.com/lr-timbraun/liferay-demo-agents/issues/524)). |
+| `style-book-creation` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | 2026.Q1 LTS has no design libraries: a Style Book goes into each site its design library is connected to in the site files ([#511](https://github.com/lr-timbraun/liferay-demo-agents/issues/511)). |
+| `upgrade` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | |
+| `user-permission-management` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | |
+| `workspace-snapshots` | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) | |
 
 ## Suite runs
 
@@ -56,12 +56,12 @@ A release (`vX.Y.Z`) is published only when every row says Pass, the run is at m
 
 | Liferay DXP | Suite | Date | LDA | Result |
 | --- | --- | --- | --- | --- |
-| 2026.Q4.3 | Scripts | | | Not run yet |
-| 2026.Q4.3 | Agents | | | Not run yet |
-| 2026.Q3.11 | Scripts | | | Not run yet |
-| 2026.Q3.11 | Agents | | | Not run yet |
-| 2026.Q1.16 LTS | Scripts | | | Not run yet |
-| 2026.Q1.16 LTS | Agents | | | Not run yet |
+| 2026.Q4.3 | Scripts | 2026-12-22 | 1.0.0-dev.620 (`4ffc857b2a3d`) | Pass |
+| 2026.Q4.3 | Agents | 2026-12-22 | 1.0.0-dev.620 (`4ffc857b2a3d`) | Pass |
+| 2026.Q3.11 | Scripts | 2026-12-22 | 1.0.0-dev.620 (`4ffc857b2a3d`) | Pass |
+| 2026.Q3.11 | Agents | 2026-12-22 | 1.0.0-dev.620 (`4ffc857b2a3d`) | Pass |
+| 2026.Q1.16 LTS | Scripts | 2026-12-22 | 1.0.0-dev.620 (`4ffc857b2a3d`) | Pass |
+| 2026.Q1.16 LTS | Agents | 2026-12-22 | 1.0.0-dev.620 (`4ffc857b2a3d`) | Pass |
 
 ## Supported LDM versions
 

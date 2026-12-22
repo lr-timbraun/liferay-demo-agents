@@ -1,2 +1,0 @@
-### Fixed
-- **LDM installed as `ldm.cmd` on Windows** (preflight, `init`, `resume`, snapshots, `upgrade`, microservices): LDA's scripts now find LDM the way the terminal does. After LDM 2.28.0's `ldm upgrade` from a single-file install, Windows can find LDM as `ldm.cmd`; the preflight then reported "ldm is not on PATH", and snapshots and `/lda:upgrade` could not start LDM, although `ldm` worked in the terminal.

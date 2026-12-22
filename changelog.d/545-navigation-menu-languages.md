@@ -1,2 +1,0 @@
-### Fixed
-- **Navigation menus in every site language** (`space-site-management`): a menu item with a plain-text label, a product category item and a product item no longer show "URL" or the English name to visitors who use another site language. `deploy_navigation_menu.py` writes each item's name in every language of the site (a category's and a product's own translations) and fails when a stored item lacks one.

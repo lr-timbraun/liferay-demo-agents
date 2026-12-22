@@ -6,14 +6,14 @@ Written by `tests/agents/run.py`; do not edit by hand, except to add a column wh
 
 | Agent | 2026.Q4.3 | 2026.Q3.11 | 2026.Q1.16 LTS |
 | --- | --- | --- | --- |
-| administration-agent | Not run yet | Not run yet | Not run yet |
-| object-agent | Not run yet | Not run yet | Not run yet |
-| content-agent | Not run yet | Not run yet | Not run yet |
-| fragment-agent | Not run yet | Not run yet | Not run yet |
-| site-design-agent | Not run yet | Not run yet | Not run yet |
-| workflow-agent | Not run yet | Not run yet | Not run yet |
-| page-assembly-agent | Not run yet | Not run yet | Not run yet |
-| custom-element-agent | Not run yet | Not run yet | Not run yet |
-| commerce-agent | Not run yet | Not run yet | Not run yet |
-| microservice-agent | Not run yet | Not run yet | Not run yet |
-| test-agent | Not run yet | Not run yet | Not run yet |
+| administration-agent | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) |
+| object-agent | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) |
+| content-agent | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) |
+| fragment-agent | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) |
+| site-design-agent | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) |
+| workflow-agent | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) |
+| page-assembly-agent | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) |
+| custom-element-agent | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) |
+| commerce-agent | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) |
+| microservice-agent | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) |
+| test-agent | Pass (2026-12-22) | Pass (2026-12-22) | Pass (2026-12-22) |

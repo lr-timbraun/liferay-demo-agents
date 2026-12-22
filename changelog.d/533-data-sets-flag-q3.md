@@ -1,2 +1,0 @@
-### Fixed
-- **Data sets on 2026.Q3** (`data-set-creation`, `init`, `resume`, `upgrade`): 2026.Q3 still has data sets only behind the Data Set Manager feature flag (`LPS-164563`), so on a 2026.Q3 workspace the preflight stopped with "API Data sets answered HTTP 404" and no data set could be built. The scaffold now turns that flag on before 2026.Q4, and the preflight checks it there. Run `/lda:resume` and restart Liferay on a 2026.Q3 workspace.
