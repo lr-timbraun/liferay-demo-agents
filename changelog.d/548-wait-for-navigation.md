@@ -1,2 +1,0 @@
-### Fixed
-- **Browser steps wait for the page a click opens** (`browser-use`): a click on a link between Liferay pages starts a page navigation without a new document, and the old page stays still until the next one arrives. On a slow page, the actions of `browse.py` and `run_tests.py` finished before it arrived, and the next action or expectation ran on the page the click had left, so a step could pass on the wrong page. They now wait until Liferay has finished the navigation.
