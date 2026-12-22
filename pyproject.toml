@@ -2,6 +2,8 @@
 # (see CONTRIBUTING.md, "Lint and unit tests"). The pinned Ruff version is in requirements-dev.txt.
 
 [tool.ruff]
+# The oldest Python of demo users (README, Prerequisites), not of contributors (3.11, CONTRIBUTING.md): the code
+# runs in users' workspaces, so Ruff must not rewrite it into syntax 3.10 lacks.
 target-version = "py310"
 line-length = 120
 # Python code blocks in the skills' Markdown guides are examples, not checked code.
