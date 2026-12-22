@@ -305,3 +305,19 @@ def test_agent_cost_from_the_agent_suites_last_line():
     assert rs.agent_cost(["--- object", "=== 2026.Q1.16 LTS: Pass, 31.42 USD"]) == 31.42
     assert rs.agent_cost(["=== 2026.Q4.3: Fail, 3 USD", "Report: x"]) == 3.0
     assert rs.agent_cost(["nothing"]) is None
+
+
+def test_runner_logs_and_echoes_a_real_process(tmp_path):
+    echoed = []
+    runner = rs.Runner(tmp_path / "logs", echo=echoed.append)
+    code, lines = runner.run(
+        [rs.sys.executable, "-c", "print('--- step'); print('=== 2026.Q4.3: Pass, 1.50 USD'); raise SystemExit(3)"],
+        tmp_path,
+        "v1.1.0-rc.1-agents",
+        "2026.Q4.3 Agents",
+    )
+    assert code == 3 and rs.agent_cost(lines) == 1.5
+    assert echoed == ["[2026.Q4.3 Agents] --- step", "[2026.Q4.3 Agents] === 2026.Q4.3: Pass, 1.50 USD"]
+    assert "=== 2026.Q4.3: Pass" in (tmp_path / "logs" / "v1.1.0-rc.1-agents.log").read_text(encoding="utf-8")
+    runner.stop()
+    assert runner.run([rs.sys.executable, "-c", "print(1)"], tmp_path, "x", "y") == (130, [])
