@@ -39,7 +39,7 @@ Your workflow is structured around an elegant, high-signal four-turn timeline:
 2.  **Turn 2: Reference Sourcing:**
     *   Collect the exact references the page needs, in parallel: custom fragment keys and editable ids (`liferay/fragments/*/*/index.html`), client extension ids (`liferay/client-extensions/*/client-extension.yaml`), data set ERCs (`liferay/data-sets/*/data-set.json`), Collection ERCs and their Space (`liferay/collections/*/collection.json`), the Style Book key (`liferay/stylebooks/`), and content structure, Space, item, object, entry and field codes from the specification.
 3.  **Turn 3: Layout File:**
-    *   Write `liferay/specs/pages/<page>.layout.json` and validate it offline with the page-creation skill's `--check` command. Fix every reported problem.
+    *   Write `liferay/specs/pages/<page>.layout.json` You may validate it offline with the page-creation skill's `--check` command and fix what it reports; the deployment command runs the same checks first (and resolves the references against Liferay).
 4.  **Turn 4: Deployment & Verification:**
     *   Deploy it with the page-creation skill's deployment command. The task succeeds only when the script reports `deployed and published`; its message and the page URL go into your report's `Verified:` line.
 
