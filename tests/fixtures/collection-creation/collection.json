@@ -1,0 +1,16 @@
+{
+  "erc": "ACME_FEATURED_NEWS",
+  "title": "Featured News",
+  "site": "ACME_SITE",
+  "type": "dynamic",
+  "structure": "ACME_NEWS_ARTICLE",
+  "spaces": ["ACME_NEWSROOM"],
+  "filters": [
+    {"field": "tags", "operator": "contains", "value": ["solar"], "match": "any"},
+    {"field": "tags", "operator": "not-contains", "value": ["internal"], "match": "any"}
+  ],
+  "sort": [
+    {"field": "title", "direction": "asc"}
+  ],
+  "expect": ["ACME_NEWS_PLANT_OPENING"]
+}

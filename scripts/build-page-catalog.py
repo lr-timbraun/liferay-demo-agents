@@ -65,6 +65,9 @@ def fetch_fragments(ref):
                 "dropZones": drop_zones,
                 "configuration": configuration,
             }
+            if meta.get("type") == "input":
+                # A form fragment: the field types it can be mapped to (Liferay's InfoFieldType names)
+                fragments[key]["fieldTypes"] = meta.get("typeOptions", {}).get("fieldTypes", [])
             widgets = re.findall(r"<lfr-widget-([a-z0-9-]+)", html)
             if widgets:
                 # A page that configures an embedded widget must send the fragment's HTML: Liferay finds the

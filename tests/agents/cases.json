@@ -1,0 +1,743 @@
+{
+  "cases": [
+    {
+      "id": "administration",
+      "agent": "administration-agent",
+      "spec": "tests/agents/specs/administration.md",
+      "skill": "user-permission-management",
+      "scripts": [
+        "deploy_role.py"
+      ],
+      "prerequisites": [
+        "object"
+      ],
+      "outputs": [
+        "liferay/roles/agt-claims-viewer"
+      ],
+      "checks": [
+        {
+          "name": "the regular role exists by its ERC with the spec's name and titles",
+          "get": "/o/headless-admin-user/v1.0/roles/by-external-reference-code/AGT_CLAIMS_VIEWER",
+          "expect": [
+            {
+              "path": "name",
+              "equals": "AGT Claims Viewer"
+            },
+            {
+              "path": "roleType",
+              "equals": "regular"
+            },
+            {
+              "path": "name_i18n.de-DE",
+              "equals": "AGT Schadenmeldungen-Leser"
+            }
+          ]
+        },
+        {
+          "name": "the role grants Applications menu access and (through VIEW on ACME_CLAIM) reading its picklists",
+          "get": "/o/headless-admin-user/v1.0/roles/by-external-reference-code/AGT_CLAIMS_VIEWER",
+          "expect": [
+            {
+              "path": "rolePermissions[].resourceName",
+              "includes": [
+                "90",
+                "com.liferay.list.type.model.ListTypeDefinition"
+              ]
+            },
+            {
+              "path": "rolePermissions",
+              "min": 3
+            }
+          ]
+        }
+      ],
+      "pages": [],
+      "budget": 3,
+      "max_turns": 60
+    },
+    {
+      "id": "object",
+      "agent": "object-agent",
+      "spec": "tests/agents/specs/object.md",
+      "skill": "liferay-objects",
+      "scripts": [
+        "create-object-definition.py",
+        "deploy_entries.py"
+      ],
+      "prerequisites": [
+        "object-entries"
+      ],
+      "outputs": [
+        "liferay/objects/AGT_SERVICE_VISIT"
+      ],
+      "checks": [
+        {
+          "name": "the company-scoped object exists by its ERC with the spec's name, REST path and fields",
+          "get": "/o/object-admin/v1.0/object-definitions/by-external-reference-code/AGT_SERVICE_VISIT",
+          "expect": [
+            {
+              "path": "name",
+              "equals": "AgtServiceVisit"
+            },
+            {
+              "path": "scope",
+              "equals": "company"
+            },
+            {
+              "path": "restContextPath",
+              "equals": "/o/c/agtservicevisits"
+            },
+            {
+              "path": "objectFields[].name",
+              "includes": [
+                "title",
+                "technician",
+                "visitDate",
+                "outcome",
+                "hoursOnSite",
+                "r_claimServiceVisits_c_claimId"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "the object's own picklist exists by its ERC with the spec's keys",
+          "get": "/o/headless-admin-list-type/v1.0/list-type-definitions/by-external-reference-code/AGT_VISIT_OUTCOME",
+          "expect": [
+            {
+              "path": "listTypeEntries[].key",
+              "includes": [
+                "resolved",
+                "partsOrdered",
+                "followUp"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "an entry exists by its ERC with its values and is linked to its claim by ERC",
+          "get": "/o/c/agtservicevisits/by-external-reference-code/AGT_SERVICE_VISIT_003",
+          "expect": [
+            {
+              "path": "technician",
+              "equals": "Lena Hofmann"
+            },
+            {
+              "path": "outcome.key",
+              "equals": "followUp"
+            },
+            {
+              "path": "r_claimServiceVisits_c_claimERC",
+              "equals": "ACME_CLAIM_002"
+            }
+          ]
+        },
+        {
+          "name": "all four visits exist and are spread over the three claims",
+          "get": "/o/c/agtservicevisits?pageSize=50",
+          "expect": [
+            {
+              "path": "items",
+              "min": 4
+            },
+            {
+              "path": "items[].externalReferenceCode",
+              "includes": [
+                "AGT_SERVICE_VISIT_001",
+                "AGT_SERVICE_VISIT_002",
+                "AGT_SERVICE_VISIT_003",
+                "AGT_SERVICE_VISIT_004"
+              ]
+            },
+            {
+              "path": "items[].r_claimServiceVisits_c_claimERC",
+              "includes": [
+                "ACME_CLAIM_001",
+                "ACME_CLAIM_002",
+                "ACME_CLAIM_003"
+              ]
+            }
+          ]
+        }
+      ],
+      "pages": [],
+      "budget": 3,
+      "max_turns": 60
+    },
+    {
+      "id": "content",
+      "agent": "content-agent",
+      "spec": "tests/agents/specs/content.md",
+      "skill": "liferay-content",
+      "scripts": [
+        "deploy_content.py"
+      ],
+      "prerequisites": [
+        "content"
+      ],
+      "outputs": [
+        "liferay/content/agt-case-study"
+      ],
+      "checks": [
+        {
+          "name": "the content structure exists by its ERC with the spec's URL separator, fields and REST path",
+          "get": "/o/object-admin/v1.0/object-definitions/by-external-reference-code/AGT_CASE_STUDY",
+          "expect": [
+            {
+              "path": "friendlyURLSeparator",
+              "equals": "case-studies"
+            },
+            {
+              "path": "restContextPath",
+              "equals": "/o/c/agtcasestudies"
+            },
+            {
+              "path": "objectFields[].name",
+              "includes": [
+                "title",
+                "summary",
+                "customerName",
+                "body"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "an item is stored in the Space by its ERC with its values, categories and tags",
+          "get": "/o/c/agtcasestudies/scopes/ACME_NEWSROOM/by-external-reference-code/AGT_CASE_STUDY_ISAR",
+          "expect": [
+            {
+              "path": "title",
+              "equals": "Isar Transit charges its electric buses with solar power"
+            },
+            {
+              "path": "customerName",
+              "equals": "Isar Transit"
+            },
+            {
+              "path": "keywords",
+              "includes": [
+                "solar"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "another item carries its two tags and its storage category",
+          "get": "/o/c/agtcasestudies/scopes/ACME_NEWSROOM/by-external-reference-code/AGT_CASE_STUDY_STADTWERKE",
+          "expect": [
+            {
+              "path": "customerName",
+              "equals": "Stadtwerke Lech"
+            },
+            {
+              "path": "keywords",
+              "includes": [
+                "grid storage",
+                "augsburg"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "all 3 items are published in the Space's list of approved items",
+          "get": "/o/c/agtcasestudies/scopes/ACME_NEWSROOM/approved?pageSize=100",
+          "expect": [
+            {
+              "path": "items",
+              "min": 3
+            },
+            {
+              "path": "items[].externalReferenceCode",
+              "includes": [
+                "AGT_CASE_STUDY_ALPINE",
+                "AGT_CASE_STUDY_STADTWERKE",
+                "AGT_CASE_STUDY_ISAR"
+              ]
+            }
+          ]
+        }
+      ],
+      "pages": [],
+      "budget": 3,
+      "max_turns": 60
+    },
+    {
+      "id": "fragment",
+      "agent": "fragment-agent",
+      "spec": "tests/agents/specs/fragment.md",
+      "skill": "create-fragment",
+      "scripts": [
+        "deploy_fragments.py"
+      ],
+      "prerequisites": [
+        "site",
+        "style-book"
+      ],
+      "outputs": [
+        "liferay/fragments/agt-components"
+      ],
+      "checks": [
+        {
+          "name": "the new fragment set agt-components exists in design library ACME_DESIGN with the spec's name (releases with design libraries; on 2026.Q1 the set is in the Global site, which no REST GET lists)",
+          "get": "/o/headless-admin-fragment/v1.0/design-libraries/ACME_DESIGN/fragment-sets?pageSize=500",
+          "expect": [
+            {
+              "path": "items[].key",
+              "includes": [
+                "agt-components"
+              ]
+            },
+            {
+              "path": "items[].externalReferenceCode",
+              "includes": [
+                "agt-components"
+              ]
+            },
+            {
+              "path": "items[].name",
+              "includes": [
+                "AGT Components"
+              ]
+            }
+          ],
+          "skip_on": [
+            "2026.Q1"
+          ]
+        }
+      ],
+      "pages": [],
+      "budget": 3,
+      "max_turns": 60
+    },
+    {
+      "id": "site-design",
+      "agent": "site-design-agent",
+      "spec": "tests/agents/specs/site-design.md",
+      "skill": "style-book-creation",
+      "scripts": [
+        "deploy_style_book.py"
+      ],
+      "prerequisites": [
+        "style-book"
+      ],
+      "outputs": [
+        "liferay/stylebooks/agt-harbor"
+      ],
+      "checks": [
+        {
+          "name": "Style Book AGT Harbor exists in the design library with its key and the Classic theme",
+          "get": "/o/headless-admin-site/v1.0/design-libraries/ACME_DESIGN/style-books/agt-harbor",
+          "expect": [
+            {
+              "path": "name",
+              "equals": "AGT Harbor"
+            },
+            {
+              "path": "key",
+              "equals": "agt-harbor"
+            },
+            {
+              "path": "themeId",
+              "equals": "classic_WAR_classictheme"
+            }
+          ],
+          "skip_on": [
+            "2026.Q1"
+          ]
+        },
+        {
+          "name": "Style Book sets navy primary, teal secondary, a font family and the border radius",
+          "get": "/o/headless-admin-site/v1.0/design-libraries/ACME_DESIGN/style-books/agt-harbor",
+          "expect": [
+            {
+              "path": "frontendTokensValues",
+              "includes": [
+                "primaryColor",
+                "secondaryColor",
+                "fontFamily",
+                "borderRadius",
+                "#1b2a4a",
+                "#0f8b8d",
+                "0.75rem",
+                "sans-serif"
+              ]
+            }
+          ],
+          "skip_on": [
+            "2026.Q1"
+          ]
+        }
+      ],
+      "pages": [],
+      "budget": 3,
+      "max_turns": 60,
+      "commands": [
+        {
+          "name": "Style Book AGT Harbor exists in site ACME_SITE (2026.Q1 has no design libraries) with its name, the Classic theme, navy primary, teal secondary, a font family and the border radius",
+          "script": "tests/agents/check_style_book_in_site.py",
+          "args": [
+            "--site",
+            "ACME_SITE",
+            "--key",
+            "agt-harbor",
+            "--name",
+            "AGT Harbor",
+            "--theme",
+            "classic_WAR_classictheme",
+            "--includes",
+            "primaryColor",
+            "--includes",
+            "secondaryColor",
+            "--includes",
+            "fontFamily",
+            "--includes",
+            "borderRadius",
+            "--includes",
+            "#1b2a4a",
+            "--includes",
+            "#0f8b8d",
+            "--includes",
+            "0.75rem",
+            "--includes",
+            "sans-serif"
+          ],
+          "skip_on": [
+            "2026.Q3",
+            "2026.Q4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow",
+      "agent": "workflow-agent",
+      "spec": "tests/agents/specs/workflow.md",
+      "skill": "liferay-workflows",
+      "scripts": [
+        "deploy_workflow.py"
+      ],
+      "prerequisites": [
+        "users"
+      ],
+      "outputs": [
+        "liferay/workflows/agt-two-step-review"
+      ],
+      "checks": [
+        {
+          "name": "the definition exists with its ERC (derived from its name) and is published",
+          "get": "/o/headless-admin-workflow/v1.0/workflow-definitions/by-name/agt-two-step-review",
+          "expect": [
+            {
+              "path": "externalReferenceCode",
+              "equals": "AGT_TWO_STEP_REVIEW"
+            },
+            {
+              "path": "name",
+              "equals": "agt-two-step-review"
+            },
+            {
+              "path": "active",
+              "equals": true
+            }
+          ]
+        },
+        {
+          "name": "the stored definition has both review tasks with their roles, the creator's revise task and the approval notification",
+          "get": "/o/headless-admin-workflow/v1.0/workflow-definitions/by-name/agt-two-step-review",
+          "expect": [
+            {
+              "path": "content",
+              "includes": [
+                "first-review",
+                "second-review",
+                "revise",
+                "Claims Reviewer",
+                "Site Administrator",
+                "user-notification"
+              ]
+            }
+          ]
+        }
+      ],
+      "pages": [],
+      "budget": 3,
+      "max_turns": 60
+    },
+    {
+      "id": "page-assembly",
+      "agent": "page-assembly-agent",
+      "spec": "tests/agents/specs/page-assembly.md",
+      "skill": "page-creation",
+      "scripts": [
+        "page_assembly_api.py"
+      ],
+      "prerequisites": [
+        "master-page",
+        "fragment",
+        "collection"
+      ],
+      "outputs": [
+        "liferay/specs/pages"
+      ],
+      "checks": [
+        {
+          "name": "content page AGT_SERVICE_OVERVIEW exists in ACME_SITE",
+          "get": "/o/headless-admin-site/v1.0/sites/ACME_SITE/site-pages/AGT_SERVICE_OVERVIEW",
+          "expect": [
+            {
+              "path": "externalReferenceCode",
+              "equals": "AGT_SERVICE_OVERVIEW"
+            },
+            {
+              "path": "type",
+              "equals": "ContentPage"
+            }
+          ]
+        },
+        {
+          "name": "page is published on the master page acme-master",
+          "get": "/o/headless-admin-site/v1.0/sites/ACME_SITE/site-pages/AGT_SERVICE_OVERVIEW?nestedFields=pageSpecifications",
+          "expect": [
+            {
+              "path": "pageSpecifications[].status",
+              "includes": [
+                "Approved"
+              ]
+            },
+            {
+              "path": "pageSpecifications[].settings.masterPageItemExternalReference.externalReferenceCode",
+              "includes": [
+                "acme-master"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "the page holds the Collection Display of ACME_FEATURED_NEWS",
+          "get": "/o/headless-admin-site/v1.0/sites/ACME_SITE/site-pages/AGT_SERVICE_OVERVIEW?nestedFields=pageSpecifications",
+          "expect": [
+            {
+              "path": "pageSpecifications",
+              "includes": [
+                "ACME_FEATURED_NEWS"
+              ]
+            }
+          ]
+        }
+      ],
+      "pages": [
+        {
+          "path": "/web/acme/agt-service-overview",
+          "as": "guest"
+        }
+      ],
+      "budget": 3,
+      "max_turns": 60
+    },
+    {
+      "id": "custom-element",
+      "agent": "custom-element-agent",
+      "spec": "tests/agents/specs/custom-element.md",
+      "skill": "create-custom-element",
+      "scripts": [
+        "deploy_custom_element.py"
+      ],
+      "prerequisites": [
+        "object-entries"
+      ],
+      "outputs": [
+        "liferay/client-extensions/agt-claim-counter"
+      ],
+      "checks": [],
+      "pages": [],
+      "budget": 3,
+      "max_turns": 60
+    },
+    {
+      "id": "commerce",
+      "agent": "commerce-agent",
+      "spec": "tests/agents/specs/commerce.md",
+      "skill": "catalog-management",
+      "scripts": [
+        "deploy_catalog.py"
+      ],
+      "prerequisites": [
+        "catalog"
+      ],
+      "outputs": [
+        "liferay/commerce/agt-field-tools"
+      ],
+      "checks": [
+        {
+          "name": "the catalog exists by its ERC with the spec's name and currency",
+          "get": "/o/headless-commerce-admin-catalog/v1.0/catalog/by-externalReferenceCode/AGT_FIELD_TOOLS",
+          "expect": [
+            {
+              "path": "name",
+              "equals": "AGT Field Tools"
+            },
+            {
+              "path": "currencyCode",
+              "equals": "EUR"
+            }
+          ]
+        },
+        {
+          "name": "the torque wrench product exists by ERC with its one SKU at the base price",
+          "get": "/o/headless-commerce-admin-catalog/v1.0/products/by-externalReferenceCode/AGT_PROD_TW60/skus?pageSize=200",
+          "expect": [
+            {
+              "path": "items[].externalReferenceCode",
+              "includes": [
+                "AGT_SKU_TW60"
+              ]
+            },
+            {
+              "path": "items[].sku",
+              "includes": [
+                "AGT-TW-60"
+              ]
+            },
+            {
+              "path": "items[].price",
+              "includes": [
+                189.0
+              ]
+            }
+          ]
+        },
+        {
+          "name": "the partner price list has an entry per SKU with the spec's prices",
+          "get": "/o/headless-commerce-admin-pricing/v2.0/price-lists/by-externalReferenceCode/AGT_PL_FIELD_TOOLS_PARTNER/price-entries?pageSize=500",
+          "expect": [
+            {
+              "path": "items[].externalReferenceCode",
+              "includes": [
+                "AGT_PL_FIELD_TOOLS_PARTNER_AGT_SKU_TW60",
+                "AGT_PL_FIELD_TOOLS_PARTNER_AGT_SKU_VK24",
+                "AGT_PL_FIELD_TOOLS_PARTNER_AGT_SKU_SP4"
+              ]
+            },
+            {
+              "path": "items[].price",
+              "includes": [
+                169.0,
+                41.0,
+                25.5
+              ]
+            }
+          ]
+        }
+      ],
+      "pages": [],
+      "budget": 5,
+      "max_turns": 80
+    },
+    {
+      "id": "microservice",
+      "agent": "microservice-agent",
+      "spec": "tests/agents/specs/microservice.md",
+      "skill": "liferay-microservices",
+      "scripts": [
+        "deploy_microservice.py"
+      ],
+      "prerequisites": [
+        "object-entries"
+      ],
+      "outputs": [
+        "liferay/client-extensions/agt-claim-triage"
+      ],
+      "subdomains": [
+        "agtclaimtriage"
+      ],
+      "checks": [
+        {
+          "name": "ACME_CLAIM has the active on-add object action agtClaimTriage that calls the microservice's function",
+          "get": "/o/object-admin/v1.0/object-definitions/by-external-reference-code/ACME_CLAIM",
+          "expect": [
+            {
+              "path": "objectActions[].name",
+              "includes": [
+                "agtClaimTriage"
+              ]
+            },
+            {
+              "path": "objectActions[].objectActionExecutorKey",
+              "includes": [
+                "function#agt-claim-triage-on-add"
+              ]
+            },
+            {
+              "path": "objectActions[].objectActionTriggerKey",
+              "includes": [
+                "onAfterAdd"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "the microservice's user agent OAuth application is registered in Liferay",
+          "get": "/o/oauth2/application?externalReferenceCode=agt-claim-triage-oaua",
+          "expect": [
+            {
+              "path": "client_id",
+              "includes": [
+                "id-"
+              ]
+            }
+          ]
+        }
+      ],
+      "pages": [],
+      "budget": 5,
+      "max_turns": 90,
+      "timeout": 3600,
+      "restart": true
+    },
+    {
+      "id": "test",
+      "agent": "test-agent",
+      "spec": "tests/agents/specs/test.md",
+      "skill": "browser-use",
+      "scripts": [
+        "run_tests.py"
+      ],
+      "check_flag": false,
+      "prerequisites": [
+        "navigation-menu",
+        "display-page"
+      ],
+      "files": {
+        "tests/agents/storyboards/test.md": "liferay/specs/DEMO_PLAN.md"
+      },
+      "before": [
+        {
+          "script": "skills/browser-use/scripts/draft_tests.py",
+          "args": [
+            "--scene",
+            "1",
+            "--force"
+          ]
+        }
+      ],
+      "outputs": [
+        "liferay/tests/scene-01.json"
+      ],
+      "checks": [],
+      "commands": [
+        {
+          "name": "the completed scene runs without --draft and passes every step (no todo left)",
+          "script": "skills/browser-use/scripts/run_tests.py",
+          "args": [
+            "liferay/tests/scene-01.json"
+          ]
+        }
+      ],
+      "pages": [],
+      "budget": 3,
+      "max_turns": 60,
+      "note": "Scene 1 of storyboards/test.md, drafted fresh before each run; Maria works in German, so her step uses the German labels."
+    }
+  ]
+}

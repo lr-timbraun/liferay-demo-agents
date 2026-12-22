@@ -10,46 +10,63 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## Build Target
 *   **Output:** `liferay/workflows/[workflow-name]/`
-*   **Depends on:** [Roles and the object or content structure it is attached to, by identifier]
+*   **Depends on:** [Roles and users it assigns or notifies; backend actions by ERC; content structure and Space for CMS content]
 
 ## 1. Identity
 *   **Workflow Name:** [workflow-name]
-*   **Title and Description:** [en-US: Title, description; de-DE: ...]
-*   **Applies To:** [Object ERC | content structure ERC in Space ERC | asset type], in [site or Space]
+*   **Title and Description:** [en-US: Title; de-DE: Titel]. [One description sentence.]
+*   **Applies To:** [Objects: object ERC (linked by the object spec) | CMS: one row per structure and Space; for all content of a Space, one row for every structure used in it]
+
+| Structure ERC | Space ERC |
+| :--- | :--- |
+| [ACME_NEWS] | [ACME_NEWSROOM] |
 
 ## 2. Nodes
-| Node Name | Type | Label (per language) | Purpose |
+| Node Name | Type | Label (per language, tasks) | Purpose |
 | :--- | :--- | :--- | :--- |
-| [created] | [state, initial] | [Created] | [Purpose] |
-| [review] | [task] | [Review] | [Purpose] |
-| [approved] | [state, terminal] | [Approved] | [Purpose] |
+| [created] | [state, initial] | - | [Purpose] |
+| [review] | [task] | [en-US: Review; de-DE: Prüfen] | [Purpose] |
+| [approved] | [state, end] | - | [Purpose] |
+| [rejected] | [state, end] | - | [Purpose] |
 
 ## 3. Task Assignments
 | Task Node | Assigned To | Role Type |
 | :--- | :--- | :--- |
-| [review] | [Role name / user email / creator] | [regular / site / organization / account / -] |
+| [review] | [Role name / user email / creator] | [regular / site / depot / -] |
 
 ## 4. Transitions
 | From | Transition Name | Button Label (per language) | To | Default |
 | :--- | :--- | :--- | :--- | :--- |
-| [review] | [approve] | [Approve] | [approved] | [yes] |
+| [created] | [submit] | - | [review] | [yes] |
+| [review] | [approve] | [en-US: Approve; de-DE: Freigeben] | [approved] | [yes] |
+| [review] | [reject] | [en-US: Reject; de-DE: Ablehnen] | [rejected] | [no] |
 
 ## 5. Actions and Notifications
-| Node | On | Action (exact values) | Notify | Channel | Message (per language) |
+| Node | When | Action (status, backend action ERC) | Notify | Channel | Message (main language) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [approved] | [entry] | [Set status to approved] | [creator] | [in-app] | [Full text with placeholders] |
+| [review] | [assigned] | - | [assignees] | [in-app] | [Full text; may name the item type, the user who acted last, the task's node name, the reviewer's comment] |
+| [approved] | [entry] | [status approved] | [creator] | [in-app] | [Full text] |
+| [rejected] | [entry] | [status denied] | - | - | - |
 
 ## 6. Timers and Escalation
-*   [Task node: deadline and what happens when it expires, or `None`]
+*   [Task node: after how long, repeating or not, reminder (to whom, text) or reassignment (to whom), or `None`]
+
+## 7. Seed States
+[Object entries: any step, by transitions. CMS items: only approved (saved before the workflow is linked) or waiting at the first task (saved after it).]
+
+| Step | Transitions | Status |
+| :--- | :--- | :--- |
+| [approved] | [approve] | [approved] |
+| [waiting for review] | - | [pending] |
 
 ## Demo Requirements
-*   [Concrete, verifiable outcome the demo depends on, e.g. "at least 3 entries with status Overdue", or `None`]
+*   [Concrete, verifiable outcome the demo depends on, or `None`]
 
 ---
 
 ## Additional Instructions
 
 ## History
-| Revision | Date | Author | Description of Changes |
-| :--- | :--- | :--- | :--- |
-| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |
+
+### v1.0 (YYYY-MM-DD, Orchestrator)
+Initial specification.

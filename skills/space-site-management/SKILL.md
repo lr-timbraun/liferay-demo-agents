@@ -1,6 +1,6 @@
 ---
 name: space-site-management
-description: Creates or updates one Liferay site and its Spaces (languages, friendly URLs, virtual host, connections), one site navigation menu (pages, URLs, submenus, CMS items), or the instance landing and logout pages, from a site, navigation menu or instance file deployed and verified by a script.
+description: Creates or updates one Liferay site and its Spaces (languages, friendly URLs, virtual host, connections), one site navigation menu (pages, URLs, submenus, CMS items, commerce products), or the instance landing and logout pages, from a site, navigation menu or instance file deployed and verified by a script.
 ---
 
 # Skill: Sites and Spaces
@@ -22,7 +22,7 @@ Never create sites, Spaces or menus with hand-written API calls: the script hand
 
 ## Workflow
 
-1. **Write the site file** from the Site & Space specification: every name, ERC, friendly URL and language as the spec states.
+1. **Write the site file** from the Site & Space specification: every name, ERC, friendly URL and language as the spec states. A Space's Public setting becomes `guestView`, its Signed-in Users `roles only` becomes `signedInView: false` (references/SITE_FILE_REFERENCE.md).
 2. **Validate offline:**
    ```
    python <skill_dir>/scripts/deploy_site.py liferay/sites/<site-slug>/site.json --check

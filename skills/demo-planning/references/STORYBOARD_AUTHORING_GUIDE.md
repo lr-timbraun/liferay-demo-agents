@@ -3,7 +3,7 @@
 ## Overview
 The Presenter Storyboard (`DEMO_PLAN.md`) is the definitive, click-by-click script and execution blueprint for a Liferay demo. It serves two equally vital purposes:
 1.  **For Human Presenters:** It provides an unambiguous, easy-to-follow click-path with talking points and literal copy-paste values so the presenter can deliver a flawless live presentation.
-2.  **For Automated Validation (`browser-use`):** It defines the exact interactive steps and expected visual outcomes that the headless test runner executes and verifies to capture visual receipts.
+2.  **For Automated Validation (`browser-use`):** Each scene becomes a scene test file that the headless test runner executes in Phase 3. The drafter takes each step's persona, its inputs, the **bold** UI labels of the click path and the **bold**, *italic* or "quoted" texts of the expected outcome, so write the labels and texts exactly as the UI shows them.
 
 This guide outlines the rules and conventions for authoring `DEMO_PLAN.md` based on `templates/DEMO_PLAN.template.md`.
 
@@ -42,6 +42,7 @@ Whenever a step requires user input, the storyboard MUST give the exact literal 
 *   Write a literal `|` inside a value as `\|`, so it does not end the table cell.
 *   **No Vague Placeholders:** Never write generic instructions like "enter customer details", "fill in mock data", or "type notes".
 *   **Live Usability:** The human presenter can copy and paste values directly from the storyboard markdown during the live presentation without hesitating or making typos.
+*   **No Run-Time Generated Values:** Never name a value that Liferay or a service generates when an entry is created: case and ticket numbers, order numbers, auto-increment or entry ids, generated ERCs, counts that grow as the demo is rehearsed. They change every time the seed data is deployed again, the snapshot is restored or a test run creates entries, and the storyboard breaks. Refer to an entry by a value the seed data sets: its title or name, or an ERC the spec fixes. Write "open the claim *Water damage, Elm Street 12*", not "open claim CLM-00042"; write "the new claim appears at the top of the list", not "the list shows 13 claims". This doesn't conflict with the literal values above: what the presenter types stays literal, because the presenter enters it. Dates relative to the demo day are handled by the demo-day command (see section 7).
 
 ---
 

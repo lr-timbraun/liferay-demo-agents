@@ -19,14 +19,21 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Workflow action (onEntry of the review task): approves small claims automatically.
- * Payload: entryClassPK, entryDTO (the entry, with properties), taskName, nextTransitionNames and
- * transitionURL (a relative path). Taking the transition only works when the task is assigned to
- * the user who triggered the workflow (an empty user assignment in the workflow definition).
+ * Payload: entryClassPK, entryDTO (the entry, its fields at the top level), taskName,
+ * nextTransitionNames and transitionURL (a relative path). Liferay does not wait for the answer.
+ * The token belongs to the task's first assignee when that is a user (an empty user assignment
+ * in the workflow definition assigns the creator), otherwise to default-service-account.
  * Only this Liferay's own origin is ever called: a transitionURL pointing anywhere else is refused.
+ * The transition runs on ActionWorkers, off Liferay's request (MICROSERVICE_GUIDE.md, "Callback
+ * rules").
  */
 @RequestMapping("/claims/auto-approve")
 @RestController
 public class ClaimAutoApproveRestController extends BaseRestController {
+
+	public ClaimAutoApproveRestController(ActionWorkers actionWorkers) {
+		_actionWorkers = actionWorkers;
+	}
 
 	@PostMapping
 	public ResponseEntity<String> post(
@@ -36,11 +43,9 @@ public class ClaimAutoApproveRestController extends BaseRestController {
 
 		JSONObject entry = payload.optJSONObject("entryDTO", new JSONObject());
 
-		double amount = entry.optJSONObject(
-			"properties", new JSONObject()
-		).optDouble(
-			"claimedAmount", 0
-		);
+		// The entry's fields are at the top level of entryDTO (Liferay flattens its properties)
+
+		double amount = entry.optDouble("claimedAmount", 0);
 
 		if (amount >= 1000) {
 			_log.info(
@@ -64,20 +69,27 @@ public class ClaimAutoApproveRestController extends BaseRestController {
 			);
 		}
 
-		post(
-			"Bearer " + jwt.getTokenValue(), "{\"transitionName\": \"approve\"}",
-			transitionURI);
+		Object entryClassPK = payload.get("entryClassPK");
+		String token = jwt.getTokenValue();
 
-		_log.info(
-			"WORKFLOW claim " + payload.get("entryClassPK") +
-				" approved automatically");
+		_actionWorkers.run(
+			"WORKFLOW claim " + entryClassPK,
+			() -> {
+				post(
+					"Bearer " + token, "{\"transitionName\": \"approve\"}",
+					transitionURI);
+
+				_log.info(
+					"WORKFLOW claim " + entryClassPK + " approved automatically");
+			});
 
 		return ResponseEntity.ok("{}");
 	}
 
 	/**
 	 * Returns the URI for a path on this microservice's Liferay, or null when the value points
-	 * anywhere else: the caller's token must never be sent to another host.
+	 * anywhere else: the caller's token must never be sent to another host. The result always
+	 * starts with Liferay's configured address; only path, query and fragment come from the value.
 	 */
 	private URI _resolve(String value) {
 		URI base = URI.create(lxcDXPServerProtocol + "://" + lxcDXPMainDomain);
@@ -94,7 +106,12 @@ public class ClaimAutoApproveRestController extends BaseRestController {
 				uri.getHost().equalsIgnoreCase(base.getHost()) &&
 				(_port(uri) == _port(base))) {
 
-				return uri;
+				// Build the URI from Liferay's configured address, never from the payload's host
+
+				return new URI(
+					base.getScheme(), base.getAuthority(),
+					(uri.getPath() == null) || uri.getPath().isEmpty() ? "/" : uri.getPath(),
+					uri.getQuery(), uri.getFragment());
 			}
 		}
 		catch (Exception exception) {
@@ -114,5 +131,7 @@ public class ClaimAutoApproveRestController extends BaseRestController {
 
 	private static final Log _log = LogFactory.getLog(
 		ClaimAutoApproveRestController.class);
+
+	private final ActionWorkers _actionWorkers;
 
 }

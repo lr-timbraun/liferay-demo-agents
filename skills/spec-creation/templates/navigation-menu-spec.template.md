@@ -20,7 +20,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Add New Pages:** [yes | no]
 
 ## 2. Item Tree
-| # | Item ERC | Type | Target | Label (per language) | New Tab |
+| # | Item ERC | Type (Page, Submenu, Content item, Product, Product category or URL; never a Space category) | Target | Label (per language) | New Tab |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | [ITEM_ERC] | [Page] | [page ERC] | [page name] | - |
 | 2 | [ITEM_ERC] | [Submenu] | - | [en-US: Services; de-DE: Leistungen] | - |
@@ -42,6 +42,6 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## Additional Instructions
 
 ## History
-| Revision | Date | Author | Description of Changes |
-| :--- | :--- | :--- | :--- |
-| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |
+
+### v1.0 (YYYY-MM-DD, Orchestrator)
+Initial specification.

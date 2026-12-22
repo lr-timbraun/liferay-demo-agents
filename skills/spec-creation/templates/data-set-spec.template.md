@@ -18,7 +18,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Description:** [One sentence]
 
 ## 2. REST Source
-*   **Source:** [object OBJECT_ERC (site SITE_ERC if site-scoped) | structure STRUCTURE_ERC in SPACE_ERC | headless: /headless-admin-user, /v1.0/accounts, Account]
+*   **Source:** [object OBJECT_ERC (site SITE_ERC if site-scoped) | structure STRUCTURE_ERC in SPACE_ERC (approved items; add `drafts` for an editors-only data set) | headless: /headless-admin-user, /v1.0/accounts, Account]
 *   **Fixed Query Parameters:** [filter=... | None]
 
 ## 3. Visualization Modes
@@ -53,7 +53,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ### Item Actions
 | # | Label (per language) | Icon | Type | URL | Permission Key | Confirmation |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | [View] | [view] | [link | modal | sidePanel] | [/web/site/separator/{friendlyUrlPath}] | [get] | [-] |
+| 1 | [View] | [view] | [link | modal | sidePanel] | [/web/site/separator/{friendlyUrlPath}; CMS: /web/site/separator/space-url/{friendlyUrlPath}] | [get, update, delete or -] | [-] |
 
 ### Creation Actions
 | Label (per language) | Icon | Type | URL | Permission Key |
@@ -63,6 +63,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## 8. Audience
 *   **Shown To:** [Users or roles; page ERC where it is placed]
 *   **Visible Items:** [Expected items per user, e.g. "anna.berger@acme.com sees her 3 open tickets"]
+*   **Check As:** [email: sees | guest: does not see]
 
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "filtering Status = Overdue leaves exactly 2 rows", or `None`]
@@ -72,6 +73,6 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## Additional Instructions
 
 ## History
-| Revision | Date | Author | Description of Changes |
-| :--- | :--- | :--- | :--- |
-| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |
+
+### v1.0 (YYYY-MM-DD, Orchestrator)
+Initial specification.

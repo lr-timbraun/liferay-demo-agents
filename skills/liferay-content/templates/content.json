@@ -61,7 +61,8 @@
           "en-US": "Published On",
           "de-DE": "Veröffentlicht am"
         },
-        "type": "date"
+        "type": "date",
+        "searchable": true
       },
       {
         "name": "featured",
@@ -76,6 +77,10 @@
   "items": [
     {
       "erc": "ACME_NEWS_PLANT_OPENING",
+      "urlTitle": {
+        "en-US": "solar-plant-augsburg",
+        "de-DE": "solarkraftwerk-augsburg"
+      },
       "values": {
         "headline": {
           "en-US": "Acme opens its new solar plant in Augsburg",
@@ -98,6 +103,36 @@
       ],
       "tags": [
         "solar",
+        "augsburg"
+      ]
+    },
+    {
+      "erc": "ACME_NEWS_STORAGE_PILOT",
+      "urlTitle": {
+        "en-US": "battery-storage-pilot",
+        "de-DE": "batteriespeicher-pilot"
+      },
+      "values": {
+        "headline": {
+          "en-US": "Battery storage pilot keeps the Augsburg plant running after sunset",
+          "de-DE": "Batteriespeicher-Pilot hält das Augsburger Kraftwerk nach Sonnenuntergang am Netz"
+        },
+        "summary": {
+          "en-US": "A 30 MWh battery stores the midday peak for the evening.",
+          "de-DE": "Ein 30-MWh-Speicher hebt die Mittagsspitze für den Abend auf."
+        },
+        "body": {
+          "en-US": "<p>The pilot stores the midday surplus of the Augsburg plant and releases it between 6 and 10 p.m.</p>",
+          "de-DE": "<p>Der Pilot speichert den Mittagsüberschuss des Augsburger Kraftwerks und gibt ihn zwischen 18 und 22 Uhr ab.</p>"
+        },
+        "publishedOn": "2026-12-04",
+        "featured": false
+      },
+      "categories": [
+        "ACME_INDUSTRY_STORAGE"
+      ],
+      "tags": [
+        "grid storage",
         "augsburg"
       ]
     }

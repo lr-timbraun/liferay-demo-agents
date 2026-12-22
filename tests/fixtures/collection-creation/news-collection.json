@@ -1,0 +1,10 @@
+{
+  "erc": "ACME_LATEST_NEWS",
+  "title": "Latest News",
+  "site": "ACME_SITE",
+  "type": "dynamic",
+  "structure": "ACME_NEWS_ARTICLE",
+  "spaces": ["ACME_NEWSROOM"],
+  "sort": [{"field": "publishedOn", "direction": "desc"}],
+  "expect": ["ACME_NEWS_STORAGE_PILOT", "ACME_NEWS_PLANT_OPENING"]
+}

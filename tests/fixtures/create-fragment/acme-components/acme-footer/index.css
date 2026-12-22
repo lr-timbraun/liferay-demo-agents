@@ -1,0 +1,18 @@
+.acme-footer {
+	color: var(--white);
+	padding: var(--spacer-5) var(--spacer-0);
+}
+
+.acme-footer .acme-footer__logo {
+	display: block;
+	height: var(--spacer-6);
+	width: auto;
+}
+
+.acme-footer .acme-footer__copy {
+	margin: var(--spacer-0);
+}
+
+.acme-footer .acme-footer__link {
+	color: var(--white);
+}

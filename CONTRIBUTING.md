@@ -40,7 +40,7 @@ The [LDA Roadmap](https://github.com/users/lr-timbraun/projects/2) is the master
 | Field | Values | Meaning |
 | --- | --- | --- |
 | Status | Todo, In Progress, Blocked, Done, Duplicate, Won't Fix, Invalid | Where the work stands. Blocked needs a comment saying on what. |
-| Target version | v1.0.0, 1.x | The release the work is planned for. |
+| Target version | v1.0.0, v1.1, v1.x | The release the work is planned for; v1.x is a later release not yet planned. Version names start with a v, like the release tags, also in milestone names ("v1.1: AI Hub"). |
 | Priority | P0 critical, P1 high, P2 medium, P3 low | P0 blocks demos or the release and is done first. |
 | Area | Orchestrator, a skill folder name, site-copy-agent, All skills, Repository / CI, Upstream: LDM, Upstream: Liferay, New skill: … | The part of the code the change lands in. |
 
@@ -66,28 +66,45 @@ For anything beyond a small fix, write your plan as a comment on the issue first
 
 ### Closing issues
 
-- A merged pull request with `Closes #N` (or `Fixes`, `Resolves`) closes its issue as completed and sets Status to Done. GitHub does this itself only for merges into the default branch (`master`); for merges into `develop` the workflow *Close issues on develop* does it and comments which pull request closed it.
-- Won't Fix, Invalid: close as "not planned" with the reason in a comment, and add the `wontfix` or `invalid` label.
-- Duplicate: close as "not planned" with the comment `Duplicate of #N`, and add the `duplicate` label.
-- Always set the Status to match. Setting it from the close reason automatically is planned in [#58](https://github.com/lr-timbraun/liferay-demo-agents/issues/58).
+- A merged pull request with a `Closes #N` line (or `Fixes`, `Resolves`) closes its issue as completed and sets Status to Done. Into `develop`, only a line that starts with the keyword counts; a sentence such as "the release that fixes #N" doesn't. GitHub's own closing on merges into `master` also matches such sentences, so don't write a keyword before an issue number the pull request doesn't close. GitHub does this itself only for merges into the default branch (`master`); for merges into `develop` the workflow *Close issues on develop* does it and comments which pull request closed it.
+- Won't Fix: close as "not planned" with the reason in a comment. Invalid: the same, and add the `invalid` label first.
+- Duplicate: close as "duplicate" (or as "not planned" with the `duplicate` label) with the comment `Duplicate of #N`.
+- The *Roadmap status* workflow sets the Status from the close reason (Done, Won't Fix, Invalid, Duplicate; Todo when an issue is reopened) and adds the `wontfix` or `duplicate` label. *Close issues on develop* sets Done for the issues it closes. Both need the repository secret `ROADMAP_TOKEN`, a token with read and write access to Projects, because the default token can't write to a user-owned project. Without it, set the Status by hand.
 
 ## Development setup
 
 You need Git, Python 3.10 or newer, and for live checks [Liferay Docker Manager (LDM)](https://github.com/peterrichards-lr/liferay-docker-manager) with Docker. Node is needed for the MCP proxy (`index.js`).
 
-1. Clone the repository, switch to `develop` (a fresh clone checks out `master`, the release branch; all work starts from `develop`) and enable the hooks once:
+1. Clone the repository and switch to `develop` (a fresh clone checks out `master`, the release branch; all work starts from `develop`):
 
    ```bash
    git clone https://github.com/lr-timbraun/liferay-demo-agents.git
    cd liferay-demo-agents
    git switch develop
-   git config core.hooksPath .githooks
    ```
 
-2. Load your clone as the plugin, as described in the README under [Installation](README.md#-installation--linking): "Load a local clone" (Claude Code) or "Link a local clone" (Gemini CLI).
-3. Create a test workspace for live checks in `test-projects/<name>/` (git-ignored): an LDM project with the feature flags from the README, initialized with `/lda:init`. In Claude Code, register your clone in the workspace's `.claude/settings.json` as a `directory` marketplace and enable `lda@liferay-demo-agents`. Note that Claude Code installs a copy of the clone, not the clone itself, and updates that copy only when the version in `.claude-plugin/plugin.json` changes. To try local changes right away, start Claude Code with `claude --plugin-dir` instead.
+2. Run the setup script, preferably in a virtual environment (`python -m venv .venv`, then activate it):
 
-A setup script that does all of this in one step is planned in [#75](https://github.com/lr-timbraun/liferay-demo-agents/issues/75).
+   ```bash
+   python scripts/dev-setup.py --workspace <name>
+   ```
+
+   It checks the tools (Python and Git are required; LDM, Docker and Node are reported if missing), enables the Git hooks, installs the pinned dev tools from `requirements-dev.txt` (Ruff, pytest, the Playwright package the audit imports) and creates the git-ignored test workspace `test-projects/<name>/`, whose `.claude/settings.json` registers your clone as a `directory` marketplace and enables `lda@liferay-demo-agents`. Running it again changes nothing. Leave out `--workspace` if you keep your test workspace elsewhere.
+3. Open the test workspace in Claude Code and run `/lda:init` there to create its LDM project. For Gemini CLI, link the clone as described in the README under [Installation](README.md#-installation--linking) ("Link a local clone").
+
+**Which files Claude Code runs:** a plugin from a `directory` marketplace is loaded in place: sessions read the skills and agents straight from the folder registered for the marketplace on your machine, not from the copy in Claude Code's plugin cache. That holds in every workspace, inside the clone or outside it, with or without a project-scope install entry. The version `claude plugin list` shows for an install entry is the cache copy's and means nothing here. After you edit or switch branches in that clone, a new session runs the new files; nothing has to be copied. In turn, every LDA session on your machine, demo sessions included, runs whatever that clone has checked out. `python scripts/dev-setup.py` reports which folder is registered.
+
+**Trying a branch in Claude Code:** check the branch out in a worktree, not in the registered clone, and start Claude Code from the test workspace with the worktree as its plugin. Worktrees go into the clone's `worktrees/` folder, one per issue; like `test-projects/`, git ignores it:
+
+```bash
+git worktree add worktrees/<issue> <branch>
+cd test-projects/<name>
+claude --plugin-dir ../../worktrees/<issue>
+```
+
+`--plugin-dir` overrides the installed `lda` for that one session; other sessions keep loading the registered clone. In VS Code, run it in the integrated terminal: the extension's chat panel has no way to pass it. A test workspace whose settings point the `liferay-demo-agents` marketplace at the worktree doesn't help: Claude Code registers a marketplace once per machine under the name in `.claude-plugin/marketplace.json`, and that registration wins.
+
+Verified on Claude Code 2.1.352 on Windows ([#419](https://github.com/lr-timbraun/liferay-demo-agents/issues/419)): the base directory of a loaded skill, and an agent's description changed only in the worktree.
 
 ## Branches
 
@@ -103,13 +120,14 @@ A setup script that does all of this in one step is planned in [#75](https://git
 - Keep a branch to one concern, and merge it within days, not weeks. Rebase on `develop` when it falls behind.
 - Branches are deleted after merging.
 - An urgent fix for a released version branches from `master` as `fix/<issue>-<slug>`, is merged into `master` and released as a patch. The fix itself (not the version change) is then cherry-picked into `develop`.
+- **Pull requests into `master` and `Closes`:** GitHub itself closes the issues a pull request names with `Closes` as soon as it is merged into `master`. When an issue has steps after the merge (the tag, the published release, bringing the changelog to `develop`), name it with `Refs #N` instead, and close it once those steps are done.
 - Never merge `master` back into `develop`: it would carry the release version into `develop`'s manifests. Bring individual changes over by cherry-picking.
 
 `develop` and `master` are protected by rulesets:
 
 - Nobody pushes to them directly, the maintainer included. Changes arrive only through pull requests.
 - **Review:** a pull request into `develop` needs the approval of the code owner, the maintainer (`.github/CODEOWNERS`). An approval no longer counts once new commits are pushed. GitHub doesn't let authors approve their own pull requests, so the maintainer merges their own with an admin bypass that skips only the review, never the checks. Pull requests into `master` need the code owner's approval in the same way.
-- **Checks:** required checks must pass, for everyone: `audit` on both branches, and on `master` also `check` (pull request target).
+- **Checks:** required checks must pass, for everyone: `audit` and `live-test` on both branches, and on `master` also `check` (pull request target).
 - `develop` takes squash merges only, `master` merge commits only (releases and hotfixes keep their history). Pull requests into `master` must be up to date with it.
 - No force pushes, no deleting either branch. Release tags `v*` can only be created by the maintainer and never moved or deleted.
 - Merged branches are deleted automatically.
@@ -132,7 +150,8 @@ A feature that is too big for one pull request is planned as a **parent issue** 
 - Each sub-issue still gets its own branch and pull request, into the feature branch. These pull requests say `Refs #N`: issues close only on merges into `develop`.
 - Merge `develop` into the feature branch at least weekly (merge, don't rebase: others build on the branch).
 - The final pull request into `develop` lists every sub-issue and the parent with `Closes`. It is squash-merged like any other; the individual steps stay visible in the merged sub-pull requests.
-- Feature branches aren't protected by a ruleset and don't close issues automatically yet ([#103](https://github.com/lr-timbraun/liferay-demo-agents/issues/103)); until then, keep to pull requests and passing checks by hand.
+- Feature branches are protected like `develop` (the ruleset in `.github/rulesets/feature-branches.json`): pull requests only, squash merges, a code-owner review, passing `audit`, `lint` and `live-test`, no force pushes. Deleting the branch after its final merge stays allowed. A merge into a feature branch closes no issue; the *Close issues on develop* workflow comments on every issue the pull request names, so the issue shows the step is in.
+- Changing the ruleset: edit the JSON file in a pull request; after the merge, the maintainer applies it with `gh api repos/lr-timbraun/liferay-demo-agents/rulesets/<id> --method PUT --input .github/rulesets/feature-branches.json` (the first time: `--method POST` on `.../rulesets`, without an id).
 
 ## Commits
 
@@ -157,14 +176,21 @@ Refs #<issue>
 
 1. Open the pull request against `develop`. GitHub proposes `master` because it is the default branch; change the base. Only `release/*` and `fix/*` branches (and, rarely, `develop`) may target `master`; the check *Pull request target* fails any other pull request into `master`.
 2. **Title:** a Conventional Commit summary. It becomes the commit title when squash-merged.
-3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)), including the Liferay version you verified on. The pull request template has this checklist.
+3. **Description:** `Closes #N`, what changed and why, and how you tested it (see [Quality gates](#quality-gates)). The pull request template has this checklist. A pull request that changes the implementation fills in the template's *Live test* section ([Live verification](#live-verification)) and stays a draft until it does.
 4. Keep pull requests small: one concern per pull request, normally one issue. Closely related small issues may share a pull request when splitting them would only add reviews and rebases (for example two documentation changes to the same lines). List each with its own `Closes #N`, keep the pull request easy to review, and don't group an issue that might need to be reverted alone. Unrelated changes, and code together with CI or documentation changes, stay separate. Clean-ups unrelated to the issue go into their own issue and pull request.
 5. All checks must pass, and the maintainer approves the pull request. The author answers each review comment with a change or a reason; new commits need a new approval.
 6. The pull request is squash-merged (title and description become the commit), and GitHub deletes its branch.
 
 ## Quality gates
 
-A change is ready for review when it passes all of these.
+A change is ready for review when it passes all of these. One command runs every check below except the live test, each as its own step, and ends with `CHECKS PASSED` or `CHECKS FAILED: <step>, ...` (exit code 1):
+
+```bash
+python scripts/check.py          # audit (strict), Ruff lint and format check, unit tests, changelog check
+python scripts/check.py --fast   # the same without the unit tests
+```
+
+The pre-push hook runs it and refuses a push when a check fails. Read each check's own result; never pipe a check's output through another command (`... | tail -1 && ...`): the pipe reports the last command's exit code, so a failure goes unnoticed.
 
 ### Structural audit
 
@@ -172,11 +198,11 @@ A change is ready for review when it passes all of these.
 python tests/dry_run_audit.py
 ```
 
-The audit runs on every push and pull request. It checks manifests, skills, agents, generated files, file references, Markdown hygiene, CLI neutrality, credential handling and that every script compiles and imports. Run it with `--strict` to also fail on warnings; new code must not add warnings.
+The audit runs on every pull request and on every push to `develop` and `master`. It checks manifests, skills, agents, generated files, file references, Markdown hygiene, CLI neutrality, credential handling and that every script compiles and imports. Run it with `--strict` to also fail on warnings; new code must not add warnings.
 
 ### Lint and unit tests
 
-Ruff lints and formats LDA's Python code. Its settings are in `pyproject.toml`, its version is pinned in `requirements-dev.txt`, and the `lint` check runs it on every push and pull request. Install it and run it before you push:
+Ruff lints and formats LDA's Python code. Its settings are in `pyproject.toml`, its version is pinned in `requirements-dev.txt`, and the `lint` check runs it on every pull request and on every push to `develop` and `master`. Install it and run it before you push:
 
 ```bash
 python -m pip install -r requirements-dev.txt
@@ -191,26 +217,61 @@ Formatting-only commits are listed in `.git-blame-ignore-revs`. GitHub's blame v
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
 
-pytest unit tests for `lib/lda` and the script validators ([#71](https://github.com/lr-timbraun/liferay-demo-agents/issues/71)) are being added to CI. Once they are in place:
+Unit tests (`tests/unit/`, pytest) cover `lib/lda`, the script validators and the plugin's hook commands. Run them before every pull request:
 
 ```bash
 python -m pytest tests/unit
 ```
 
+CI runs them on Linux, macOS and Windows (the `unit-tests` jobs, #421), because LDA runs on all three. A test may not need Liferay, LDM, Docker or network access, and it must not assume one OS: build paths with `pathlib`, compare text without depending on line endings, and read and write files with an explicit encoding. A test that needs a tool a runner lacks skips with a reason. A command that a CLI runs rather than a script (such as the hooks in `hooks/hooks.json`) gets a test that runs it as written through that OS's shell (`tests/unit/test_hook_commands.py`).
+
 A bug fix in a script comes with a unit test that fails without the fix, wherever the bug can be reproduced without Liferay.
+
+To see what the unit tests reach (line and branch coverage of `lib/lda`, `skills`, `scripts` and `hooks`; settings in `pyproject.toml`):
+
+```bash
+python -m coverage run -m pytest tests/unit
+python -m coverage report
+```
+
+The Linux `unit-tests` job writes the same report into its job summary. There is no minimum: most of a deploy script calls Liferay and is covered by live tests, not unit tests. What a unit test should reach is the code that runs without Liferay: `lib/lda`, the `validate()` and check functions that refuse a bad file before anything is sent, and the generators. When you add such code, look at its lines in the report (`python -m coverage report -m --include=<file>`).
 
 ### Live verification
 
-Most of LDA talks to Liferay, and Liferay's APIs change between releases. A change to a script, a skill's API usage, a spec format or an agent's instructions is verified live:
+Most of LDA talks to Liferay, and Liferay's APIs change between releases. **No pull request that changes the implementation is merged without a live test.** Implementation means `skills/` (scripts, `SKILL.md`, the references agents follow, templates), `lib/lda/`, `agents-src/`, `profiles/`, `templates/`, `scripts/`, `commands/`, `hooks/` and `index.js`. Pure documentation (README, CONTRIBUTING, CHANGELOG, `changelog.d/`), tests and CI are exempt.
+
+A live test means running the changed script, or for an agent or instruction change the agent itself in Claude Code, in a test workspace against a real Liferay instance:
 
 - Run the changed script, or the agent with the changed skill, in your test workspace against a real Liferay instance.
 - Check the result the way a demo would see it: read it back through the API, and for anything visible, in the browser.
 - Where permissions matter, check once as a non-admin demo user, not only as the administrator.
-- If the change differs per CLI (profiles, commands), check it in both Claude Code and Gemini CLI.
-- Verify on one of the supported Liferay versions in [COMPATIBILITY.md](COMPATIBILITY.md), preferably the newest. In the pull request, state what you ran and the version (for example 2026.Q4.2).
-- Before a release, and whenever the supported versions change, the version test suite runs every skill on every supported version ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)); its results go into `COMPATIBILITY.md` ([#76](https://github.com/lr-timbraun/liferay-demo-agents/issues/76)).
+- Test in Claude Code; that is required. Gemini CLI is deprecated by Google and LDA for Gemini CLI is no longer actively maintained, so testing there is not a requirement and never blocks an issue or pull request. If you have Gemini CLI available, also test there when the change differs per CLI (profiles, commands) or affects agents. A Gemini CLI check you can't run goes into [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166) as an item, and the issue closes on its Claude Code result. Either way, keep the Gemini CLI files building (the audit checks them).
+- Verify on one of the supported Liferay versions in [COMPATIBILITY.md](COMPATIBILITY.md), preferably the newest.
+- Report it in the *Live test* section of the pull request: tick the box and fill in **What I ran**, **Result** and **Liferay version** (for example 2026.Q4.2). When the changed code never calls Liferay (for example `scripts/dev-setup.py`, which only sets up the clone and Claude Code), its live test still runs it, and **Liferay version** reads `not applicable: <reason>`, for example `not applicable: dev-setup.py never calls Liferay`; without a reason the check fails. Until then the pull request stays a draft. The `live-test` check fails a pull request that changes an implementation path while the box is unticked or a field is empty, and runs again when you edit the description. Pull requests from `develop` and `release/*` are exempt: their changes were tested in their own pull requests.
+- Before a release, and whenever the supported versions change, the version test suite runs every skill on every supported version ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)), and the agent test suite every build agent ([#467](https://github.com/lr-timbraun/liferay-demo-agents/issues/467)); their results go into `COMPATIBILITY.md` ([#76](https://github.com/lr-timbraun/liferay-demo-agents/issues/76)).
 
 Clean up what your test created, or use a test workspace you can reset with an LDM snapshot.
+
+### Version test suite
+
+`tests/versions/run.py` builds a fresh LDM workspace on a supported Liferay version, deploys every fixture in `tests/fixtures/` with its skill's script, checks the key pages in a browser, takes and restores a snapshot, then removes the workspace. It writes `tests/versions/results/<tag>.md` and fills in the version's cells in `COMPATIBILITY.md`. How to run it, the steps and the manifest are described in [tests/versions/README.md](tests/versions/README.md).
+
+One-time setup: the suite's workspace answers at `versions.demo`, and its microservice at `acmeclaimsactions.versions.demo`. Add both host names to your hosts file (`127.0.0.1`), so that no run needs an administrator prompt. Put a DXP activation key into LDM's common folder `~/.ldm/common/`, or pass it with `--license`. A run needs about 8 GB of Docker memory and refuses to start while two other Liferay containers run.
+
+### Agent test suite
+
+`tests/agents/run.py` runs each build agent headless (`claude -p <spec> --agent lda:<agent>`) in the version suite's workspace, after deploying the prerequisites its case names, and grades what it built:
+- the result, read back through the API, or for the test agent, its completed scene run with `run_tests.py`;
+- the trace: its skill loaded, its scripts run with `--check` first, no direct API writes or JSON-WS;
+- the pages it lists.
+
+Each case run has a cost limit (3 USD by default), and each version run a total limit (40 USD). A run of every case records the "Agents" row of `COMPATIBILITY.md`, Suite runs, and the version's column of `tests/agents/RESULTS.md`. Which run a change needs:
+
+- **Before every release:** every case on every supported version, next to the version test suite.
+- **A change to an agent, a skill's `SKILL.md` or references, or a profile:** that agent's case on the newest supported quarterly. It can be the change's live test.
+- **The version test suite finds a version difference in a skill:** that skill's agent on the affected version.
+
+How to run it, the cases and the cost: [tests/agents/README.md](tests/agents/README.md). One-time setup: the version suite's, plus the hosts entry `agtclaimtriage.versions.demo` for the microservice case.
 
 ## Engineering rules
 
@@ -221,8 +282,11 @@ These rules keep LDA's agents reliable. The audit enforces some of them; reviews
 - A skill lives in `skills/<name>/`: `SKILL.md` (when and how to use it), `references/` (guides and file references), `templates/` (example spec and data files) and `scripts/` (deploy and verify scripts).
 - Each sub-agent builds exactly one component per task. The orchestrator plans and delegates; it does not fix things itself. Fixes go back to the sub-agent that owns the component.
 - Agent definitions are written in `agents-src/`, execution rules in `profiles/rules.md`, and per-CLI differences in `profiles/<cli>/`. Shared text must stay CLI-neutral: no tool names of one CLI.
+- **Agent tools (Claude Code):** every sub-agent gets only the tools listed in `profiles/claude/profile.json`: `defaults.tools` for all agents, and `add.tools` under an agent for the extra tools only that agent needs (the Liferay API proxy for agents that look things up in Liferay, `WebFetch` for the site-copy-agent). Each tool definition sits in the agent's context on every turn, so add a tool only when a skill or rule of that agent starts using it, and add it in the same pull request. A missing tool shows up live as an agent that cannot do a step its skill describes.
 - **Never edit generated files by hand:** `agents/`, `build/claude/agents/`, `templates/ORCHESTRATOR.claude.md`, `templates/ORCHESTRATOR.gemini.md`, `templates/SWARM_REGISTRY.md` and `skills/page-creation/references/BUILTIN_CATALOG.md`. Change their sources and let the pre-commit hook (or `scripts/build-agents.py`, `build-registry.py`, `build-page-catalog.py`) regenerate them.
 - Files LDA writes into a demo workspace are either plugin-owned (refreshed on every scaffold run) or user-owned (created once, never overwritten). Keep the two in separate files, and say at the top of each file which kind it is.
+  - **One exception:** Claude Code's `.claude/settings.local.json` belongs to the user (Claude Code writes the permissions they approve there), and LDA owns exactly one key in it, `autoCompactWindow` (the setting `orchestrator.compact_window`, #404): a plugin cannot set the threshold any other way. `lib/lda/claude_settings.py` merges that key only, leaves every other entry unchanged, writes nothing when the value is already there, and refuses a file that is not valid JSON. Never touch permissions or any other key there.
+- **Skill rules reach the spec guides.** A rule that limits what a spec may ask for (a planner could break it, the builder then has to refuse) is marked where the skill states it, `<!-- skill-rule <skill>.<name> -->` at the end of the line in `SKILL.md` or `references/`, where `<skill>` is the skill's folder. In the same pull request, the spec guide that feeds the skill states it with `<!-- covers <skill>.<name> -->` on that line; `lib/lda/skill_rules.py` maps each guide to its skills. A script refusal that enforces the rule starts its message with `[<skill>.<name>]`, so the agent can name it in its report; any other new refusal (file format, JSON shape) gets a `# builder-only` comment. Refusals older than this rule are listed in `tests/skill_rule_baseline.json`, which only shrinks: never add to it. The audit's *Skill rules* check enforces all of this, and in pull requests it warns about an added "never", "must", "cannot" or "forbidden" line in a skill without a marker when none of the skill's spec guides changed; a rule only the builder can break gets `<!-- builder-only -->`.
 
 ### Scripts
 
@@ -231,15 +295,32 @@ These rules keep LDA's agents reliable. The audit enforces some of them; reviews
 - Scripts print what they created or changed, with Liferay's ids next to the ERCs, and exit with a non-zero code on any failure. Never report success after a partial failure.
 - Identifiers that scripts or generated code create at run time (file names, ERCs of new entries, folder names) must not collide when an action is repeated ([#60](https://github.com/lr-timbraun/liferay-demo-agents/issues/60)).
 - Every script imports the shared library `lib/lda` with the standard header line and writes UTF-8 output, so it works on a Windows console.
+- Scripts start LDM only with `lda.ldm.command(...)`. Python starts a program named in a list without a shell, and on Windows that finds only `ldm.exe`, never the `ldm.cmd` that LDM's upgrade can leave on PATH; the helper resolves LDM the way a terminal does. The audit fails on a bare `["ldm", ...]` list (#516).
 - Credentials come only from the workspace's `.env`, read through `lda.env`. Never print, log or commit them.
 
 ### Liferay
 
 - Use the headless REST APIs. Use JSON-WS only where no headless API can do the job, and say why in a comment.
 - Verify Liferay behavior on a live instance. Don't rely on remembered or outdated documentation; record what you verified in the skill's references.
-- Version 1.0.0 covers generally available core features only: no deprecated features and no add-ons. Features that need a feature flag are listed in `lib/lda/requirements.py`.
-- Taxonomy (vocabularies, categories, tags) lives in Spaces. Fragments, style books, master pages and display page templates go into design libraries, not into sites.
+- Version 1.0.0 covers core features: no deprecated features and no add-ons. The rule keeps deprecated features out, not upcoming ones: a feature behind a feature flag (beta, or not yet released on a release, such as data sets on the 2026.Q1 LTS) may be used, but everything a demo shows with it is tested live on each release that needs the flag. The flags are listed in `lib/lda/requirements.py`: `REQUIRED_FLAGS` for every release, `RELEASE_FLAGS` for those only older releases need.
+- Taxonomy (vocabularies, categories, tags) lives in the CMS group, outside any Space, and is made available to all Spaces or to chosen ones: only then does the CMS editor offer it (#291). Commerce product categories are the exception: they live in the Global site, where the storefront opens their category pages (#392). Fragments and style books go into design libraries, not into sites. Master pages and display page templates stay in the site on every release: no release lets a design library hold a master page, and a display page template in a design library can only use the Blank master, so it would lose the site's header, navigation and footer (#13, verified on 2026.Q4.3, 2026.Q3.10 and 2026.Q1.15).
 - Demo content goes into CMS content structures in Spaces; objects are for business records.
+- Liferay spells a language three ways (language ID `zh_CN`, code `zh-CN`, BCP 47 tag `zh-Hans-CN`) and mixes them, even within one response. Convert and compare language keys only with `lib/lda/languages.py`, whose docstring lists which API takes and returns which spelling: send language IDs, compare by language ID, key spec files and messages by code. Never swap `-` and `_` yourself; the audit fails on it (#505).
+
+### Decisions
+
+Ideas that come up again and again, and what was decided. Don't propose them again without new facts.
+
+- **One component per sub-agent, no cap on parallel sub-agents.** The orchestrator delegates each component to its own sub-agent and runs independent ones in parallel without a limit. It never fixes a component itself: fixes go back to a sub-agent, because a fresh sub-agent with only its spec costs fewer tokens than the orchestrator's large context.
+- **One page per page-assembly task.** Master pages are built beforehand by their own task; the page script deploys one page per run.
+- **Best practices, not option checklists.** Where LDA has a rule (CMS content in Spaces, taxonomy in the CMS, design libraries, no deprecated features), agents apply it. Users are asked about the demo's content (story, personas, industry), never about how to build it.
+- **No seed engine, no reset or redeploy-everything tooling.** Each agent generates the data of its component; LDM snapshots reset a demo.
+- **Restore after every test run.** Phase 3 restores the snapshot after each test run, passed or failed, and fixes are deployed onto the restored system from their source files ([#56](https://github.com/lr-timbraun/liferay-demo-agents/issues/56)). When the restore is incomplete, the restore gets fixed ([#57](https://github.com/lr-timbraun/liferay-demo-agents/issues/57)); no cleanup scripts as a workaround.
+- **Supported Liferay versions** are the latest two quarterly releases plus the latest LTS, each on its newest patch ([COMPATIBILITY.md](COMPATIBILITY.md)). Other versions get a warning, never a block.
+- **Not in v1.0.0:** segments and experiences (with the Liferay Data Platform) and the AI Hub with MCP server profiles are planned for v1.1; Proxy Objects and API Builder for a later v1.x. Work on the site-copy-agent is planned for v1.1 too (milestone "v1.1: Site copy"): the agent is rarely used, so v1.0.0 doesn't wait for it.
+- **Upstream bugs are worked around in LDA**, and an issue with Area "Upstream: LDM" or "Upstream: Liferay" stays open (Status Blocked) until the upstream fix ships and the workaround can go.
+- **Display page templates stay in the site** until a supported release can hold master pages in design libraries ([#94](https://github.com/lr-timbraun/liferay-demo-agents/issues/94)) and offers an API to create display page templates there. Copying a site template into the library over JSON-WS (`copy-layout-page-template-entry`) was tried on 2026.Q4.3 and rejected: the copy loses its ERC, its master page and custom fragments, and its mapped fields ([#13](https://github.com/lr-timbraun/liferay-demo-agents/issues/13)).
+- **Gemini CLI is not actively maintained.** Claude Code tests are required; Gemini CLI is tested when available and never blocks ([#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166)).
 
 ## Documentation
 
@@ -253,14 +334,21 @@ These rules keep LDA's agents reliable. The audit enforces some of them; reviews
 - `master` carries the release version, for example `1.0.0`. `develop` carries the development version `<next release>-dev.<n>`, for example `1.0.0-dev.231`, where `n` counts the commits on `develop`. Claude Code and Gemini CLI update an installed copy only when the version changes, so after every merge into `develop` a GitHub Action stamps the next number into both manifests and commits it.
 - `<next release>` moves on by itself: once it has been released (a `vX.Y.Z` tag exists), the next stamp on `develop` switches to the next minor version, for example from `1.0.0-dev.250` to `1.1.0-dev.251` after `v1.0.0`. To plan a major or patch release instead, set `X.Y.Z-dev` (for example `2.0.0-dev`) in both manifests in a pull request into `develop`.
 - **Otherwise, never change the version in an issue branch.** The audit rejects a pull request into `develop` that does; only the release pull request into `master` sets a release version.
-- Every pull request with a user-visible change adds a line to the `Unreleased` section of `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/) format).
-- From 1.0.0 on, a release needs a passing run of the version test suite on every supported Liferay version ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)). Releases before 1.0.0 say in their notes on which versions they were checked.
+- Every pull request with a user-visible change adds its own file to `changelog.d/`, named `<issue>-<slug>.md`, with [Keep a Changelog](https://keepachangelog.com/) sections (`### Added`, `### Fixed`, ...) and their lines ([changelog.d/README.md](changelog.d/README.md)). It does not edit `CHANGELOG.md`: pull requests that are open at the same time then never conflict over the changelog. The audit checks the files; `python scripts/changelog.py --preview` shows the `Unreleased` section with every file merged in. Entries still in the `Unreleased` section of `CHANGELOG.md` are kept and released with the files.
+- From 1.0.0 on, a release needs a current, passing run of the version test suite ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78)) and of the agent test suite ([#467](https://github.com/lr-timbraun/liferay-demo-agents/issues/467)) on every supported Liferay version. Both run on the maintainer's machine, not in CI, and record each run in the "Suite runs" table of [COMPATIBILITY.md](COMPATIBILITY.md). The *Release* workflow refuses a `vX.Y.Z` tag unless that table, in the tagged commit, has a Pass of both suites on every supported version, at most 7 days older than the tag and on a commit that is part of the release, after which only the suite results, the changelog and the version changed (any other change is code the suites did not test, #553), and no skill says Fail on a supported version (a skill documented as not available is no failure). Releases before 1.0.0 say in their notes on which versions they were checked.
 - **Releasing:**
-  1. Cut `release/X.Y.Z` from `develop`. On it, set `X.Y.Z` in `.claude-plugin/plugin.json` and `gemini-extension.json`, and move the `Unreleased` entries of `CHANGELOG.md` into a new `X.Y.Z` section with the date. Then merge `master` into the release branch: `master` holds the merge commit of the previous release (and any hotfix), which `develop` lacks, and a pull request into `master` must be up to date with it. Everything on `master` is already on `develop` in its newest form, so in conflicts keep the release branch's side (`git merge -X ours master`). The release branch must then differ from `develop` only in the version and the changelog.
+  1. Cut `release/X.Y.Z` from the tag of the last release candidate (see *Release candidates* below), which is the newest commit of `develop`. On it, set `X.Y.Z` in `.claude-plugin/plugin.json` and `gemini-extension.json`, and commit that. Then run `python scripts/changelog.py --release X.Y.Z`: it moves the `Unreleased` entries of `CHANGELOG.md` and every file in `changelog.d/` into a new dated `X.Y.Z` section and deletes the files; commit that on its own (step 4 needs it). Commit the suite results of the candidate (*Release candidates*, step 4) on their own as well. Then merge `master` into the release branch: `master` holds the merge commit of the previous release (and any hotfix), which `develop` lacks, and a pull request into `master` must be up to date with it. Everything on `master` is already on `develop` in its newest form, so in conflicts keep the release branch's side (`git merge -X ours master`). The release branch must then differ from `develop` only in the version, the changelog and the suite results.
   2. Open a pull request from `release/X.Y.Z` into `master` and merge it with a merge commit (a release keeps its history).
-  3. Tag `vX.Y.Z` on the merge commit and publish a GitHub Release with the changelog section as notes. GitHub deletes the release branch.
-  4. Bring the changelog section over to `develop` (cherry-pick or a small pull request), never the version. `develop` moves on by itself: once the tag exists, the next development stamp switches to the next minor version.
-- A release workflow that checks the tag against the manifests and publishes the GitHub Release is planned in [#69](https://github.com/lr-timbraun/liferay-demo-agents/issues/69).
+  3. Tag `vX.Y.Z` on the merge commit and push the tag (`git tag vX.Y.Z <merge commit>`, `git push origin vX.Y.Z`). The *Release* workflow checks that the tag is on `master`, that both manifests say `X.Y.Z`, that `CHANGELOG.md` has a dated `X.Y.Z` section and that the suite runs are current and passed, then publishes the GitHub Release "LDA X.Y.Z" with that section as notes. If the check fails, the run says why and nothing is published: delete the tag (`git push origin :refs/tags/vX.Y.Z`), fix the cause and tag again. To check a tag before pushing it, run `python scripts/release-notes.py vX.Y.Z`. GitHub deletes the release branch.
+  4. Bring the changelog and the suite results over to `develop` by cherry-picking their commits of step 1 in a small pull request, never the version: it adds the section and deletes the released files from `changelog.d/`; files added to `develop` since the release branch was cut stay for the next release. `develop` moves on by itself: once the tag exists, the next development stamp switches to the next minor version.
+- **Release candidates:** a release is tested as a release candidate first, so that what is released is exactly what was tested. A release candidate is a tag `vX.Y.Z-rc.N` (N from 1) on `develop`, where `X.Y.Z` is the release `develop` leads to (its manifests say `X.Y.Z-dev.<n>`). The *Release* workflow publishes it as a pre-release with the `Unreleased` entries and the `changelog.d/` files as notes; testers install it as the README describes. Release candidates don't count as releases: `develop` keeps its next release, and the version stamp ignores `-rc` tags.
+  1. **Freeze `develop`.** Open an issue "Release freeze: vX.Y.Z" in the release's milestone and pin it. While it is open, only pull requests that fix a finding from a release candidate are merged into `develop`; each finding gets its own issue with the release's Target version and Priority P0 or P1. Other pull requests may be opened and reviewed, but wait for the freeze to end. To see whether a freeze is on: `gh issue list --state open --search "Release freeze in:title"`.
+  2. **Move to the newest patches:** if Liferay has released a newer patch of a supported version, update `SUPPORTED_VERSIONS` and `COMPATIBILITY.md` first, in a pull request into `develop` (see "Keeping this list current" in [COMPATIBILITY.md](COMPATIBILITY.md); the audit keeps them in sync).
+  3. **Tag the candidate** on the newest commit of `develop`, after the version stamp of the last merge (`git fetch origin`, `git tag vX.Y.Z-rc.N origin/develop`, `git push origin vX.Y.Z-rc.N`). Then publish its pre-release with `gh workflow run release.yml --ref develop -f tag=vX.Y.Z-rc.N`: that commit is always a version stamp commit, and its skip-ci marker keeps the tag push from starting the *Release* workflow (#561). The run checks the tag as a push would; `gh release view vX.Y.Z-rc.N` shows the result. Record the tag in the freeze issue.
+  4. **Test the candidate:** run the version test suite and the agent test suite on every supported Liferay version, in a checkout of the tag (`git worktree add worktrees/rc vX.Y.Z-rc.N`), plus whatever testers report. The suites write their results into that checkout's `COMPATIBILITY.md`. Then run `python scripts/check.py` in that checkout with the results in place: the release branch commits them, and its pull request into `master` must pass the same checks (#585). For every failure, either fix it (merged into `develop`, it leads to the next candidate, `rc.N+1`, tested again), or document the skill as not available on that version, or drop the version from the supported list. The release check accepts runs up to 7 days before the release tag, so test the last candidate shortly before releasing.
+  5. **Release the last candidate** that passed: cut `release/X.Y.Z` from its tag in the checkout of step 4 (`git switch -c release/X.Y.Z`; the recorded results come along uncommitted), and follow *Releasing* above. Check first that nothing was merged since: `git rev-parse vX.Y.Z-rc.N^{commit}` and `git rev-parse origin/develop` print the same commit.
+  6. **End the freeze:** close the freeze issue once `vX.Y.Z` is tagged.
+- A patch release (`X.Y.Z` with Z above 0, from `master`) needs no release candidate and no freeze.
 
 ## AI-assisted contributions
 
@@ -270,7 +358,8 @@ LDA is largely developed with AI assistants, and they are welcome here. The rule
 - AI-written changes pass the same quality gates, including live verification. Don't trust an assistant's claim that something works; check the result.
 - Plan first: let the assistant write the plan into the issue, and agree on it before it builds.
 - Keep the scope of the issue. Assistants tend to "improve" unrelated code; that goes into a separate issue.
-- Instructions for assistants working on this repository are planned as `AGENTS.md` ([#74](https://github.com/lr-timbraun/liferay-demo-agents/issues/74)). Don't add a `GEMINI.md` to the repository root: the Gemini CLI extension loads that file into every user's demo session.
+- Instructions for assistants working on this repository are in [AGENTS.md](AGENTS.md), a short summary of this guide. Claude Code loads it through the root `CLAUDE.md`, for sessions in the repository only: a plugin's `CLAUDE.md` isn't loaded into users' sessions. Keep `AGENTS.md` in line with this guide when you change a rule.
+- **Gemini CLI:** don't add a `GEMINI.md` to the repository root. The extension's context file is `GEMINI.md`, so Gemini CLI would load it into every user's demo session (the audit fails if one exists). Instead, add `AGENTS.md` to the context files in your own, git-ignored `.gemini/settings.json` in the clone: `{"context": {"fileName": ["AGENTS.md", "GEMINI.md"]}}`.
 - A `Co-Authored-By` trailer naming the assistant is welcome but not required.
 
 ## Security

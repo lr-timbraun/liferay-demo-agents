@@ -1,0 +1,81 @@
+{
+  "host": "versions.demo",
+  "subdomains": ["acmeclaimsactions"],
+  "stage": [
+    {"from": "tests/fixtures/space-site-management", "to": "liferay/sites/acme"},
+    {"from": "tests/fixtures/liferay-objects", "to": "liferay/objects/ACME_CLAIM"},
+    {"from": "tests/fixtures/liferay-content", "to": "liferay/content/acme"},
+    {"from": "tests/fixtures/user-permission-management", "to": "liferay/users/acme"},
+    {"from": "tests/fixtures/data-set-creation", "to": "liferay/data-sets/acme"},
+    {"from": "tests/fixtures/collection-creation", "to": "liferay/collections/acme"},
+    {"from": "tests/fixtures/style-book-creation", "to": "liferay/stylebooks"},
+    {"from": "tests/fixtures/create-fragment", "to": "liferay/fragments"},
+    {"from": "tests/fixtures/page-creation", "to": "liferay/specs/pages"},
+    {"from": "tests/fixtures/catalog-management", "to": "liferay/commerce/acme"},
+    {"from": "tests/fixtures/liferay-workflows", "to": "liferay/workflows"}
+  ],
+  "steps": [
+    {"id": "brand-assets-space", "skill": "space-site-management", "script": "skills/space-site-management/scripts/deploy_site.py", "args": ["liferay/sites/acme/brand-assets.site.json"]},
+    {"id": "site", "skill": "space-site-management", "script": "skills/space-site-management/scripts/deploy_site.py", "args": ["liferay/sites/acme/site.json"], "after": ["brand-assets-space"]},
+
+    {"id": "object", "skill": "liferay-objects", "script": "skills/liferay-objects/scripts/create-object-definition.py", "args": ["liferay/objects/ACME_CLAIM/definition.json"], "after": ["site"]},
+    {"id": "object-entries", "skill": "liferay-objects", "script": "skills/liferay-objects/scripts/deploy_entries.py", "args": ["liferay/objects/ACME_CLAIM/entries.json"], "after": ["object"]},
+
+    {"id": "content-structure", "skill": "liferay-content", "script": "skills/liferay-content/scripts/deploy_content.py", "args": ["liferay/content/acme/content.json"], "after": ["site"], "expect": {"fails_with": "do not exist in the CMS"}, "note": "deploys the structure, then stops at the categories the taxonomy step creates"},
+    {"id": "taxonomy", "skill": "liferay-content", "script": "skills/liferay-content/scripts/deploy_taxonomy.py", "args": ["liferay/content/acme/taxonomy.json"], "after": ["content-structure"]},
+    {"id": "tags", "skill": "liferay-content", "script": "skills/liferay-content/scripts/deploy_taxonomy.py", "args": ["liferay/content/acme/tags.json"], "after": ["site"]},
+    {"id": "content", "skill": "liferay-content", "script": "skills/liferay-content/scripts/deploy_content.py", "args": ["liferay/content/acme/content.json"], "after": ["taxonomy", "tags"]},
+    {"id": "file-type", "skill": "liferay-content", "script": "skills/liferay-content/scripts/deploy_content.py", "args": ["liferay/content/acme/file-type.json"], "after": ["taxonomy", "tags"]},
+
+    {"id": "role", "skill": "user-permission-management", "script": "skills/user-permission-management/scripts/deploy_role.py", "args": ["liferay/users/acme/role.json"], "after": ["object"]},
+    {"id": "site-role", "skill": "user-permission-management", "script": "skills/user-permission-management/scripts/deploy_role.py", "args": ["liferay/users/acme/site-role.json"], "after": ["site"]},
+    {"id": "users", "skill": "user-permission-management", "script": "skills/user-permission-management/scripts/deploy_users.py", "args": ["liferay/users/acme/users.json"], "after": ["role", "site-role"]},
+
+    {"id": "data-set", "skill": "data-set-creation", "script": "skills/data-set-creation/scripts/deploy_data_set.py", "args": ["liferay/data-sets/acme/data-set.json"], "after": ["object"]},
+    {"id": "collection", "skill": "collection-creation", "script": "skills/collection-creation/scripts/deploy_collection.py", "args": ["liferay/collections/acme/collection.json"], "after": ["content"]},
+    {"id": "collection-rules", "skill": "collection-creation", "script": "skills/collection-creation/scripts/deploy_collection.py", "args": ["liferay/collections/acme/collection-rules.json"], "after": ["content"], "unavailable": {"2026.Q3": "filters by structure fields and dates need 2026.Q4; earlier releases filter Collections only by tags, categories and keywords (#567, collection-creation COLLECTION_FILE_REFERENCE.md)", "2026.Q1": "filters by structure fields and dates need 2026.Q4; earlier releases filter Collections only by tags, categories and keywords (#567, collection-creation COLLECTION_FILE_REFERENCE.md)"}},
+    {"id": "manual-collection", "skill": "collection-creation", "script": "skills/collection-creation/scripts/deploy_collection.py", "args": ["liferay/collections/acme/manual-collection.json"], "after": ["content"]},
+    {"id": "news-collection", "skill": "collection-creation", "script": "skills/collection-creation/scripts/deploy_collection.py", "args": ["liferay/collections/acme/news-collection.json"], "after": ["content"]},
+
+    {"id": "style-book", "skill": "style-book-creation", "script": "skills/style-book-creation/scripts/deploy_style_book.py", "args": ["liferay/stylebooks/acme-style"], "after": ["site"]},
+    {"id": "header-footer", "skill": "create-fragment", "script": "skills/create-fragment/scripts/deploy_fragments.py", "args": ["liferay/fragments/acme-components"], "after": ["site"]},
+    {"id": "fragment-new", "skill": "create-fragment", "script": "skills/create-fragment/scripts/deploy_fragments.py", "args": ["liferay/fragments/acme-components/suite-teaser", "--new", "--name", "Suite Teaser"], "check": false, "creates": "liferay/fragments/acme-components/suite-teaser", "after": ["header-footer"]},
+    {"id": "fragment", "skill": "create-fragment", "script": "skills/create-fragment/scripts/deploy_fragments.py", "args": ["liferay/fragments/acme-components/suite-teaser"], "after": ["fragment-new"]},
+    {"id": "master-page", "skill": "page-creation", "script": "skills/page-creation/scripts/page_assembly_api.py", "args": ["liferay/specs/pages/master-page.layout.json"], "after": ["style-book", "header-footer"]},
+
+    {"id": "product-categories", "skill": "catalog-management", "script": "skills/catalog-management/scripts/deploy_product_categories.py", "args": ["liferay/commerce/acme/categories.json"], "after": ["site"]},
+    {"id": "category-page", "skill": "page-creation", "script": "skills/page-creation/scripts/page_assembly_api.py", "args": ["liferay/specs/pages/category-page.layout.json"], "after": ["master-page", "product-categories"]},
+    {"id": "product-display-page", "skill": "page-creation", "script": "skills/page-creation/scripts/page_assembly_api.py", "args": ["liferay/specs/pages/product-display-page-template.layout.json"], "after": ["master-page"]},
+    {"id": "display-page", "skill": "page-creation", "script": "skills/page-creation/scripts/page_assembly_api.py", "args": ["liferay/specs/pages/display-page-template.layout.json"], "after": ["master-page", "content"]},
+    {"id": "content-page", "skill": "page-creation", "script": "skills/page-creation/scripts/page_assembly_api.py", "args": ["liferay/specs/pages/content-page.layout.json"], "after": ["master-page", "collection", "manual-collection", "news-collection", "data-set"]},
+
+    {"id": "catalog", "skill": "catalog-management", "script": "skills/catalog-management/scripts/deploy_catalog.py", "args": ["liferay/commerce/acme/catalog.json"], "after": ["product-categories", "product-display-page", "category-page", "users"]},
+    {"id": "navigation-menu", "skill": "space-site-management", "script": "skills/space-site-management/scripts/deploy_navigation_menu.py", "args": ["liferay/sites/acme/navigation-menu.json"], "after": ["content-page", "category-page", "content", "catalog"]},
+    {"id": "instance", "skill": "space-site-management", "script": "skills/space-site-management/scripts/deploy_instance_settings.py", "args": ["liferay/sites/acme/instance.json"], "after": ["site"]},
+
+    {"id": "workflow", "skill": "liferay-workflows", "script": "skills/liferay-workflows/scripts/deploy_workflow.py", "args": ["liferay/workflows/sample-approval"], "after": ["content", "users"]},
+
+    {"id": "custom-element-new", "skill": "create-custom-element", "script": "skills/create-custom-element/scripts/deploy_custom_element.py", "args": ["--new", "suite-element"], "check": false, "creates": "liferay/client-extensions/suite-element", "after": []},
+    {"id": "custom-element", "skill": "create-custom-element", "script": "skills/create-custom-element/scripts/deploy_custom_element.py", "args": ["suite-element"], "after": ["custom-element-new"], "timeout": 900},
+    {"id": "global-css-new", "skill": "global-css-creation", "script": "skills/global-css-creation/scripts/deploy_global_css.py", "args": ["--new", "suite-css"], "check": false, "creates": "liferay/client-extensions/suite-css"},
+    {"id": "global-css", "skill": "global-css-creation", "script": "skills/global-css-creation/scripts/deploy_global_css.py", "args": ["suite-css"], "after": ["global-css-new"], "timeout": 900},
+    {"id": "global-js-new", "skill": "global-js-creation", "script": "skills/global-js-creation/scripts/deploy_global_js.py", "args": ["--new", "suite-js"], "check": false, "creates": "liferay/client-extensions/suite-js"},
+    {"id": "global-js", "skill": "global-js-creation", "script": "skills/global-js-creation/scripts/deploy_global_js.py", "args": ["suite-js"], "after": ["global-js-new"], "timeout": 900},
+    {"id": "microservice-new", "skill": "liferay-microservices", "script": "skills/liferay-microservices/scripts/deploy_microservice.py", "args": ["--new", "acme-claims-actions", "--stack", "python"], "check": false, "creates": "liferay/client-extensions/acme-claims-actions"},
+    {"id": "microservice", "skill": "liferay-microservices", "script": "skills/liferay-microservices/scripts/deploy_microservice.py", "args": ["liferay/client-extensions/acme-claims-actions"], "after": ["microservice-new", "object"], "restart": true, "timeout": 1800},
+
+    {"id": "page-partners-guest", "skill": "browser-use", "script": "skills/browser-use/scripts/check_page.py", "args": ["/web/acme/partners", "--as", "guest"], "check": false, "after": ["content-page", "navigation-menu"]},
+    {"id": "page-partners-buyer", "skill": "browser-use", "script": "skills/browser-use/scripts/check_page.py", "args": ["/web/acme/partners", "--as", "maria.schulz@alpine-logistics.com"], "check": false, "after": ["content-page", "navigation-menu"]},
+    {"id": "page-products-guest", "skill": "browser-use", "script": "skills/browser-use/scripts/check_page.py", "args": ["/web/acme/products", "--as", "guest"], "check": false, "after": ["catalog", "navigation-menu"]},
+    {"id": "page-product-buyer", "skill": "browser-use", "script": "skills/browser-use/scripts/check_page.py", "args": ["/web/acme/p/bv-300-service-kit", "--as", "maria.schulz@alpine-logistics.com"], "check": false, "after": ["catalog", "navigation-menu"]},
+    {"id": "page-news-guest", "skill": "browser-use", "script": "skills/browser-use/scripts/check_page.py", "args": ["/web/acme/news/acme-newsroom/battery-storage-pilot", "--as", "guest"], "check": false, "after": ["display-page", "navigation-menu"]},
+
+    {"id": "snapshot-take", "skill": "workspace-snapshots", "script": "skills/workspace-snapshots/scripts/snapshot.py", "args": ["take", "--name", "version_suite_{run}"], "check": false, "after": ["microservice"], "timeout": 1800, "expect": {"fails_with": ["The snapshot version_suite_{run} is complete: keep it", " passed, 1 failed\n  - preflight after the restart", "Not ready: 1 problem(s)", "(LDM bug, LDA #158)"]}, "note": "its preflight finds only the routes LDM breaks on every restart (#158); the next step repairs them"},
+    {"id": "microservice-repair", "skill": "liferay-microservices", "script": "skills/liferay-microservices/scripts/deploy_microservice.py", "args": ["liferay/client-extensions/acme-claims-actions", "--verify"], "check": false, "after": ["snapshot-take"], "timeout": 900},
+    {"id": "snapshot-restore", "skill": "workspace-snapshots", "script": "skills/workspace-snapshots/scripts/snapshot.py", "args": ["restore", "version_suite_{run}"], "check": false, "after": ["microservice-repair"], "timeout": 1800, "expect": {"fails_with": ["Restore version_suite_{run}:", "1 failed\n  - preflight", "Not ready: 1 problem(s)", "(LDM bug, LDA #158)"]}, "note": "its preflight finds only the routes LDM breaks on every restart (#158); the next step repairs them"},
+    {"id": "microservice-verify", "skill": "liferay-microservices", "script": "skills/liferay-microservices/scripts/deploy_microservice.py", "args": ["liferay/client-extensions/acme-claims-actions", "--verify"], "check": false, "after": ["snapshot-restore"], "timeout": 900},
+    {"id": "page-after-restore", "skill": "workspace-snapshots", "script": "skills/browser-use/scripts/check_page.py", "args": ["/web/acme/partners", "--as", "guest"], "check": false, "after": ["snapshot-restore", "page-partners-guest"]},
+
+    {"id": "upgrade-status", "skill": "upgrade", "script": "skills/upgrade/scripts/upgrade_workspace.py", "args": ["--status"], "check": false, "after": ["microservice-verify"]}
+  ]
+}

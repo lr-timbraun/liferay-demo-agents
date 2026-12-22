@@ -1,0 +1,72 @@
+.acme-header {
+	color: var(--white);
+}
+
+.acme-header .acme-header__logo {
+	display: block;
+	height: var(--spacer-7);
+	width: auto;
+}
+
+.acme-header .acme-header__nav {
+	flex-grow: 1;
+	margin-left: var(--spacer-5);
+}
+
+.acme-header .acme-header__items {
+	display: flex;
+	gap: var(--spacer-4);
+	list-style: none;
+	margin: var(--spacer-0);
+	padding: var(--spacer-0);
+}
+
+.acme-header .acme-header__item {
+	position: relative;
+}
+
+.acme-header .acme-header__item a,
+.acme-header .acme-header__toggle,
+.acme-header .acme-header__account a {
+	background: none;
+	border: 0;
+	color: var(--white);
+	font-weight: var(--font-weight-semi-bold);
+	padding: var(--spacer-0);
+}
+
+.acme-header .acme-header__item--active > a {
+	text-decoration: underline;
+}
+
+.acme-header .acme-header__submenu {
+	background-color: var(--white);
+	border-radius: var(--border-radius);
+	box-shadow: var(--box-shadow);
+	display: none;
+	left: 0;
+	list-style: none;
+	margin: var(--spacer-0);
+	padding: var(--spacer-2) var(--spacer-3);
+	position: absolute;
+	top: 100%;
+	z-index: 10;
+}
+
+.acme-header .acme-header__item:hover > .acme-header__submenu,
+.acme-header .acme-header__item:focus-within > .acme-header__submenu {
+	display: block;
+}
+
+.acme-header .acme-header__submenu a {
+	color: var(--gray-900);
+	white-space: nowrap;
+}
+
+.acme-header .acme-header__language {
+	margin-right: var(--spacer-4);
+}
+
+.acme-header .acme-header__user {
+	margin-right: var(--spacer-3);
+}

@@ -8,7 +8,9 @@ Sources (edit these):
 - profiles/rules.md            the rule texts, each shared or with one variant per CLI, the named
                                rule sets, and the example snippets some rules embed.
 - profiles/<cli>/profile.json  output paths and frontmatter fields added for that CLI
-                               (`defaults` for every agent, `agents` per agent name).
+                               (`defaults` for every agent, `agents` per agent name). An agent's
+                               field replaces the default; under `add`, a list extends the
+                               default list instead (e.g. extra `tools` for one agent).
 - profiles/<cli>/orchestrator.md  template of the orchestrator addendum for that CLI.
 
 Outputs (generated, committed, never edited by hand):
@@ -158,6 +160,22 @@ def add_frontmatter(lines, fields, where):
     return lines[:end] + added + lines[end:]
 
 
+def agent_fields(defaults, own, where):
+    """The frontmatter fields of one agent: its own fields replace the defaults, lists under `add` extend them."""
+    own = dict(own)
+    added = own.pop("add", {})
+    fields = {**defaults, **own}
+    for key, values in added.items():
+        base = fields.get(key, [])
+        if not isinstance(values, list) or not isinstance(base, list):
+            raise BuildError(f"{where}: 'add.{key}' and the field it extends must be lists")
+        duplicates = sorted(set(base) & set(values))
+        if duplicates:
+            raise BuildError(f"{where}: 'add.{key}' repeats {duplicates}")
+        fields[key] = base + values
+    return fields
+
+
 def load_profile(cli):
     path = PROFILES_DIR / cli / "profile.json"
     profile = json.loads(path.read_text(encoding="utf-8"))
@@ -185,7 +203,8 @@ def build_outputs():
         for source in sources:
             where = source.relative_to(EXTENSION_ROOT).as_posix()
             lines = expand(source.read_text(encoding="utf-8").lstrip("﻿"), cli, rules, sets, examples, where)
-            lines = add_frontmatter(lines, {**defaults, **per_agent.get(source.stem, {})}, where)
+            fields = agent_fields(defaults, per_agent.get(source.stem, {}), f"profiles/{cli}/profile.json")
+            lines = add_frontmatter(lines, fields, where)
             outputs[agents_dir / source.name] = "\n".join(lines) + "\n"
         template = PROFILES_DIR / cli / "orchestrator.md"
         where = template.relative_to(EXTENSION_ROOT).as_posix()

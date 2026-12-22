@@ -33,10 +33,14 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Description:** [en-US: ...; de-DE: ...]
 *   **Languages:** [default en-US; available en-US, de-DE]
 *   **Created Here:** [yes | connect only]
+*   **Public:** [yes: guests see all its content, including content created during the demo | no | - for a connect only Space]
+*   **Signed-in Users:** [all: every signed-in user sees its content | roles only: only Space members and roles with the Space's scope | - for a connect only Space]
 
 | Connected Site ERC | Searchable |
 | :--- | :--- |
 | [ACME_SITE] | [yes] |
+
+[Content review for the Space: not here. Plan it in a workflow spec whose Applies To lists the Space's structures with this Space ERC.]
 
 ## 4. Design Libraries
 ### [DESIGN_LIBRARY_ERC]: [Design Library Name]
@@ -57,6 +61,6 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## Additional Instructions
 
 ## History
-| Revision | Date | Author | Description of Changes |
-| :--- | :--- | :--- | :--- |
-| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |
+
+### v1.0 (YYYY-MM-DD, Orchestrator)
+Initial specification.

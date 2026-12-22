@@ -10,6 +10,11 @@ the library and connects it to the sites that use the Style Book. The folder nam
 external reference code, so running it again updates the Style Book in place. Pages pick it by key
 ("styleBook" in a layout file); a changed Style Book reaches every page that uses it, so pages are never redeployed
 for it.
+
+A Liferay without design libraries (the 2026.Q1 LTS, #511) gets the Style Book in each site that the workspace's site
+files connect its design library to: the Global site does not work there (a page saves a Global Style Book but
+renders the theme defaults). The script decides by what the instance offers, not by its release, and
+style-book.json stays as it is, so the same files deploy into the design library on a release that has them.
 """
 
 import argparse
@@ -19,9 +24,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import design_libraries
 from lda.rest import Liferay, error_text, quote
 
 LIBRARIES = "/o/headless-asset-library/v1.0/asset-libraries"
+SITES = "/o/headless-admin-site/v1.0/sites"
 STYLE_BOOKS = "/o/headless-admin-site/v1.0/design-libraries/{library}/style-books"
 TOKENS_PATH = Path(__file__).resolve().parents[1] / "data" / "classic-tokens.json"
 KEY = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -48,18 +55,20 @@ def load(path):
     if unknown:
         problems.append(f"{where}: unknown style-book.json keys {unknown}")
     if not KEY.match(folder.name):
-        problems.append(f"{where}: the folder name is the Style Book key: lowercase letters, digits and '-'")
+        problems.append(
+            f"{where}: [style-book-creation.key] the folder name is the Style Book key: lowercase letters, digits and '-'"
+        )
     if not meta.get("name"):
         problems.append(f"{where}: style-book.json needs a 'name'")
     theme = meta.get("themeId", definition["themeId"])
     if theme != definition["themeId"]:
         problems.append(
-            f"{where}: themeId must be '{definition['themeId']}' (the Classic theme; its tokens are checked here)"
+            f"{where}: [style-book-creation.classic-tokens] themeId must be '{definition['themeId']}' (the Classic theme; its tokens are checked here)"
         )
     library = meta.get("designLibrary")
     if not isinstance(library, str) or not ERC.match(library):
         problems.append(
-            f"{where}: style-book.json needs 'designLibrary': the ERC of the design library from the site file"
+            f"{where}: [style-book-creation.design-library] style-book.json needs 'designLibrary': the ERC of the design library from the site file"
         )
     tokens_file = folder / meta.get("frontendTokensValuesPath", "frontend-tokens-values.json")
     try:
@@ -74,7 +83,9 @@ def load(path):
     for name, entry in values.items():
         token = known.get(name)
         if token is None:
-            problems.append(f"{where}: unknown token '{name}' (see references/TOKEN_MAPPING_GUIDE.md)")
+            problems.append(
+                f"{where}: [style-book-creation.classic-tokens] unknown token '{name}' (see references/TOKEN_MAPPING_GUIDE.md)"
+            )
             continue
         if not isinstance(entry, dict) or not isinstance(entry.get("value"), str) or not entry["value"].strip():
             problems.append(
@@ -118,13 +129,106 @@ def stored_tokens(text):
     }
 
 
+def site_copy(liferay, book, site_erc):
+    """Creates or updates the Style Book in one site and reads it back. The Style Book REST endpoints answer
+    UnsupportedOperationException on a Liferay without design libraries (2026.Q1.15), so this uses the style book
+    services over JSON-WS. Returns (stored entry, problems)."""
+    status, site = liferay.get(f"{SITES}/{quote(site_erc)}")
+    if status != 200:
+        sys.exit(f"Error: site '{site_erc}' does not exist; deploy its site file first")  # builder-only
+    group_id = site["id"]
+    # Liferay keys the stored values by theme and token, as the Style Book editor saves them
+    tokens = json.dumps({f"{book['themeId']}:{name}": value for name, value in book["tokens"].items()})
+
+    def call(method, **params):
+        status, data = liferay.jsonws(method, **params)
+        if status != 200 or (isinstance(data, dict) and ("exception" in data or "error" in data)):
+            message = (data.get("exception") or data.get("error")) if isinstance(data, dict) else data
+            sys.exit(
+                f"Error: Liferay rejected {method} for site '{site_erc}' (HTTP {status}): {error_text(message)}"
+            )  # builder-only
+        return data
+
+    def fetch():
+        status, data = liferay.jsonws(
+            "stylebook.stylebookentry/fetch-style-book-entry-by-external-reference-code",
+            externalReferenceCode=book["key"],
+            groupId=group_id,
+        )
+        return data if status == 200 and isinstance(data, dict) and data.get("styleBookEntryId") else None
+
+    entry = fetch()
+    if entry:
+        call(
+            "stylebook.stylebookentry/update-style-book-entry",
+            styleBookEntryId=entry["styleBookEntryId"],
+            defaultStylebookEntry=str(bool(entry.get("defaultStyleBookEntry"))).lower(),
+            frontendTokensValues=tokens,
+            name=book["name"],
+            styleBookEntryKey=book["key"],
+            previewFileEntryId=entry.get("previewFileEntryId") or 0,
+        )
+    else:
+        call(
+            "stylebook.stylebookentry/add-style-book-entry",
+            externalReferenceCode=book["key"],
+            groupId=group_id,
+            frontendTokensValues=tokens,
+            name=book["name"],
+            styleBookEntryKey=book["key"],
+            themeId=book["themeId"],
+            serviceContext="{}",
+        )
+    stored = fetch()
+    if not stored:
+        return None, [f"Style Book '{book['key']}' cannot be read back from site '{site_erc}'"]
+    problems = []
+    for field, expected in (("name", book["name"]), ("styleBookEntryKey", book["key"]), ("themeId", book["themeId"])):
+        if stored.get(field) != expected:
+            problems.append(
+                f"site '{site_erc}': {field} is {stored.get(field)!r}, expected {expected!r}"
+            )  # builder-only
+    if stored_tokens(stored.get("frontendTokensValues")) != book["tokens"]:
+        problems.append(f"site '{site_erc}': Liferay stored different token values")  # builder-only
+    return stored, problems
+
+
+def deploy_to_sites(liferay, book):
+    """Deploys the Style Book into each site its design library is connected to (no design libraries, #511)."""
+    sites = design_libraries.library_sites(book["library"])
+    if not sites:
+        sys.exit(  # builder-only
+            f"Error: this Liferay has no design libraries, so the Style Book goes into the sites that design library "
+            f"'{book['library']}' is connected to, but no site file in {design_libraries.SITE_FILES.as_posix()}/ connects it to a site"
+        )
+    print(
+        f"Note: this Liferay has no design libraries, so the Style Book goes into each site that design library "
+        f"'{book['library']}' is connected to: {', '.join(sites)}."
+    )
+    problems = []
+    for site_erc in sites:
+        stored, site_problems = site_copy(liferay, book, site_erc)
+        problems += site_problems
+        if stored:
+            book["id"] = stored.get("styleBookEntryId")
+    book["target"] = f"site(s) {', '.join(sites)}"
+    return [], problems
+
+
 def deploy(liferay, book):
+    if not design_libraries.available(liferay.get):
+        return deploy_to_sites(liferay, book)
+    book["target"] = f"design library '{book['library']}'"
     erc = book["library"]
     status, library = liferay.get(f"{LIBRARIES}/{quote(erc)}")
     if status != 200:
-        sys.exit(f"Error: design library '{erc}' does not exist; deploy the site file that creates it first")
+        sys.exit(
+            f"Error: [style-book-creation.design-library] design library '{erc}' does not exist; deploy the site file that creates it first"
+        )
     if library.get("type") != "DesignLibrary":
-        sys.exit(f"Error: '{erc}' is an asset library of type {library.get('type')}, not a design library")
+        sys.exit(
+            f"Error: [style-book-creation.design-library] '{erc}' is an asset library of type {library.get('type')}, not a design library"
+        )
     warnings = []
     status, sites = liferay.get(f"{LIBRARIES}/{quote(erc)}/connected-sites?pageSize=500")
     if status == 200 and not sites.get("items"):
@@ -177,7 +281,7 @@ def main():
             print(f"  - {problem}")
         sys.exit(1)
     print(
-        f"Style Book '{book['key']}' (id {book.get('id')}) deployed and verified in design library '{book['library']}' ({len(book['tokens'])} tokens). "
+        f"Style Book '{book['key']}' (id {book.get('id')}) deployed and verified in {book['target']} ({len(book['tokens'])} tokens). "
         f'Pages use it with "styleBook": "{book["key"]}" in their layout file; pages already using it show the change, do not redeploy them.'
     )
 

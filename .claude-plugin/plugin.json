@@ -1,6 +1,6 @@
 {
   "name": "lda",
-  "version": "0.3.4",
+  "version": "1.0.0",
   "description": "Liferay Demo Builder & Orchestrator with Blade CLI and Liferay Docker Manager (LDM). Community project, not supported by Liferay.",
   "author": {
     "name": "Tim Braun"
@@ -20,9 +20,6 @@
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/index.js"
       ],
-      "env": {
-        "NODE_TLS_REJECT_UNAUTHORIZED": "0"
-      },
       "timeout": 60000
     }
   },
@@ -37,6 +34,7 @@
     "./build/claude/agents/page-assembly-agent.md",
     "./build/claude/agents/site-copy-agent.md",
     "./build/claude/agents/site-design-agent.md",
+    "./build/claude/agents/test-agent.md",
     "./build/claude/agents/workflow-agent.md"
   ]
 }

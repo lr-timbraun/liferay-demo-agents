@@ -1,0 +1,15 @@
+/* Prefix every rule with the element name so nothing leaks into the page; use the theme's tokens. */
+
+custom-element-template {
+	display: block;
+}
+
+custom-element-template .custom-element-template {
+	border-radius: var(--border-radius-lg);
+	box-shadow: var(--box-shadow-sm);
+}
+
+custom-element-template .card-title {
+	color: var(--primary);
+	font-size: var(--h4-font-size);
+}

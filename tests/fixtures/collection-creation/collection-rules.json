@@ -1,0 +1,18 @@
+{
+  "erc": "ACME_FEATURED_NEWS_RULES",
+  "title": "Featured News by Rules",
+  "site": "ACME_SITE",
+  "type": "dynamic",
+  "structure": "ACME_NEWS_ARTICLE",
+  "spaces": ["ACME_NEWSROOM"],
+  "filters": [
+    {"field": "featured", "value": true},
+    {"field": "publishedOn", "operator": "ge", "value": "past-year"},
+    {"field": "tags", "operator": "not-contains", "value": ["internal"], "match": "any"}
+  ],
+  "sort": [
+    {"field": "publishedOn", "direction": "desc"},
+    {"field": "title", "direction": "asc"}
+  ],
+  "expect": ["ACME_NEWS_PLANT_OPENING"]
+}

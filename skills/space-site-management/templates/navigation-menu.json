@@ -5,13 +5,14 @@
   "role": "primary",
   "addNewPages": false,
   "items": [
-    {"type": "page", "page": "acme-home"},
-    {"type": "submenu", "label": {"en-US": "Services", "de-DE": "Leistungen"}, "children": [
-      {"type": "page", "page": "acme-maintenance", "label": {"en-US": "Maintenance", "de-DE": "Wartung"}},
-      {"type": "page", "page": "acme-spare-parts", "label": {"en-US": "Spare Parts", "de-DE": "Ersatzteile"}}
-    ]},
+    {"type": "page", "page": "acme-partners"},
     {"type": "content", "structure": "ACME_NEWS_ARTICLE", "item": "ACME_NEWS_PLANT_OPENING", "space": "ACME_NEWSROOM",
      "label": {"en-US": "Our new plant", "de-DE": "Unser neues Werk"}},
+    {"type": "submenu", "label": {"en-US": "Shop", "de-DE": "Shop"}, "children": [
+      {"type": "page", "page": "acme-category", "label": {"en-US": "All products", "de-DE": "Alle Produkte"}},
+      {"type": "productCategory", "category": "ACME_CAT_VALVES"},
+      {"type": "product", "product": "ACME_PROD_BV300"}
+    ]},
     {"type": "url", "url": "https://www.linkedin.com/company/acme", "label": "LinkedIn", "newTab": true}
   ]
 }

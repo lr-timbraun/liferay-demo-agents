@@ -26,10 +26,23 @@ from pathlib import Path
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import page_catalog
+from lda import client_extensions, design_libraries, liferay_version, names, page_catalog, personas, roles
+from lda import rest as lda_rest
+from lda.languages import by_language_id, language_code, language_id
 
 API = "/o/headless-admin-site/v1.0"
 VIEWPORTS = ["Desktop", "Tablet", "LandscapeMobile", "PortraitMobile"]
+
+
+def share_of_row(per_row, position):
+    """The width (of 12) of the module at this position when per_row modules share a row equally.
+
+    When 12 is not divisible by per_row, the last modules of each row get one column more (5 per row: 2, 2, 2, 3, 3).
+    """
+    base, extra = divmod(12, per_row)
+    return base + 1 if position % per_row >= per_row - extra else base
+
+
 STYLE_PROPERTIES = {
     "backgroundColor",
     "borderColor",
@@ -83,8 +96,38 @@ COLOR_TOKENS = set(
 )
 HEX_COLOR = re.compile(r"^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
 DECORATION_KEY = "portletSetupPortletDecoratorId"
+# Classic theme settings (liferay-look-and-feel.xml) a master page sends in settings.themeSettings
+THEME_HEADER = "lfr-theme:regular:show-header"
+THEME_FOOTER = "lfr-theme:regular:show-footer"
 DECORATIONS = ["barebone", "borderless", "decorate"]
-LINK_KEYS = {"page", "content", "document", "file", "space", "field", "object", "entry", "href", "target"}
+# Utility page types of the Page Management API (2026.Q4.3)
+UTILITY_TYPES = (
+    "Login",
+    "CreateAccount",
+    "ForgotPassword",
+    "Error",
+    "ErrorCode404",
+    "ErrorCode500",
+    "ErrorCode503",
+    "CookiePolicy",
+    "TermsOfUse",
+)
+# Prefix of an object's widget; the code after '#' in the definition's className follows it
+OBJECT_WIDGET = "com_liferay_object_web_internal_object_definitions_portlet_ObjectDefinitionsPortlet"
+LINK_KEYS = {
+    "page",
+    "site",
+    "content",
+    "document",
+    "file",
+    "space",
+    "field",
+    "urlField",
+    "object",
+    "entry",
+    "href",
+    "target",
+}
 HTML_TAGS = ["Article", "Aside", "Div", "Footer", "Header", "Nav", "Section"]
 LAYOUT_OPTIONS = {
     "contentDisplay": ["Block", "FlexColumn", "FlexRow"],
@@ -100,13 +143,64 @@ CONFIG_TYPES = {
     "length": "Length",
     "colorPalette": "ColorPalette",
     "url": "URL",
+    "navigationMenuSelector": "NavigationMenu",
 }
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 LANGUAGE_PATTERN = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]+)+$")
 OBJECT_CLASS_PREFIX = "com.liferay.object.model.ObjectDefinition#"
+# A display page template for commerce products: "displays": PRODUCT_DISPLAY. The fields are those of Liferay's
+# product mapping form (CPDefinitionInfoItemFormProvider in commerce-product-content-web), each rendered on 2026.Q4.3.
+# Left out: shippable, freeShipping and the dimensions, which the form reads from the product while orders and the
+# product configuration API use its configuration entry, so they show stale values; userName is the product's creator.
+# Product images, options, Add to Cart and specifications are not fields: the product fragments show them
+# (page_catalog.PRODUCT_FRAGMENTS).
+PRODUCT_DISPLAY = page_catalog.PRODUCT_DISPLAY
+# The Product Details widget hard-codes the product name as an h2 (product_detail/render/view.jsp), which repeats the
+# template's H1, and its tier price table header fails WCAG AA contrast (4.33:1, Classic theme on 2026.Q4.3).
+PRODUCT_DETAILS_WIDGET = "com_liferay_commerce_product_content_web_internal_portlet_CPContentPortlet"
+PRODUCT_CLASS = "com.liferay.commerce.product.model.CPDefinition"
+PRODUCT_FIELDS = (
+    "name",
+    "shortDescription",
+    "description",
+    "finalPrice",
+    "sku",
+    "availabilityStatus",
+    "inventory",
+    "productTypeName",
+    "categories",
+    "displayDate",
+    "expirationDate",
+)
+# A form fragment's fieldKey names the object field with this prefix. Liferay also stores a bare field name without
+# an error, but the form then ignores the input on submit (verified on 2026.Q4.2).
+OBJECT_FIELD_KEY = "ObjectField_"
+FORM_FRAGMENT_KEYS = {"field", "label", "helpText", "required"}
+# Form fragments that fill no field: the captcha protects the form against spam (verified on 2026.Q4.2)
+FORM_FIELDLESS = {"captcha"}
+# The resource that holds a role's permission to add entries of an object (add-entry permission shows a form)
+OBJECT_ADD_RESOURCE = "com.liferay.object#{}"
 SYSTEM_PROVIDER = "com.liferay.object.internal.system.info.collection.provider.SystemObjectEntrySingleFormVariationInfoCollectionProvider"
+SCRIPT_LOCATIONS = {"head", "bottom"}  # BaseDynamicInclude renders a global JS binding only at these
+LOAD_TYPES = {"default", "async", "defer"}
+# Liferay registers a client extension deployed from a workspace as LXC:<id>; a page binding to the bare id is stored
+# but renders nothing ("No CET found" in Liferay's log)
+WORKSPACE_CET_PREFIX = "LXC:"
 CLIENT_EXTENSION_WIDGET = "com_liferay_client_extension_web_internal_portlet_ClientExtensionEntryPortlet"
 DATA_SET_RENDERER = "com.liferay.frontend.data.set.fragment.web.internal.fragment.renderer.FDSFragmentRenderer"
+# Before 2026.Q2 (the 2026.Q1 LTS) the Data Set fragment has another key and renders only while the Data Set Manager
+# flag is on (lib/lda/requirements.py, RELEASE_FLAGS). The Page Management API stores an unknown key without an error
+# and the page shows an empty block, so the key follows the workspace's release (#507).
+DATA_SET_RENDERER_BEFORE_Q2 = (
+    "com.liferay.frontend.data.set.admin.web.internal.fragment.renderer.FDSAdminFragmentRenderer"
+)
+
+
+def data_set_renderer(release):
+    """The Data Set fragment's key on `release` (a liferay_version.Version, or None for the current key)."""
+    return DATA_SET_RENDERER_BEFORE_Q2 if release is not None and release.quarterly < (2026, 2) else DATA_SET_RENDERER
+
+
 # The renderer's own configuration (fds/configuration.json in Liferay). For renderer fragments the Page
 # Management API reads the field definitions from the request; without them it drops every value.
 DATA_SET_CONFIGURATION = json.dumps(
@@ -127,7 +221,6 @@ DATA_SET_CONFIGURATION = json.dumps(
         ]
     }
 )
-NAV_WIDGET = "com_liferay_site_navigation_menu_web_portlet_SiteNavigationMenuPortlet"
 MENU_RENDERER = "com.liferay.fragment.renderer.menu.display.internal.MenuDisplayFragmentRenderer"
 MENU_SUBLEVELS = ["-1"] + [str(n) for n in range(0, 21) if n != 16]
 # The Menu Display renderer's configuration (its dependencies/configuration.json in Liferay).
@@ -256,10 +349,14 @@ class Liferay:
         return self.cached("company", lambda: str(self.jsonws("/user/get-current-user")["companyId"]))
 
     def design_libraries(self, site_erc):
-        """The design libraries connected to a site, as [(group id, library ERC)]."""
+        """The design libraries connected to a site, as [(group id, library ERC)]. On a Liferay without design
+        libraries (the 2026.Q1 LTS) the Global site, which holds the fragments there (#506)."""
 
         def load():
             found = []
+            if not design_libraries.available(lambda path: self.request("GET", path)):
+                site = design_libraries.global_site(lambda path: self.request("GET", path))
+                return [(site["id"], site["erc"])] if site else []
             status, data = self.request("GET", f"{SPACES}?pageSize=500")
             for library in (data or {}).get("items", []) if status == 200 else []:
                 if library.get("type") != "DesignLibrary":
@@ -295,10 +392,27 @@ class Liferay:
         return self.cached("fragments", load)
 
     def style_books(self, site_erc):
-        """Maps style book keys to (ERC, library ERC) for the design libraries connected to a site."""
+        """Maps style book keys to (ERC, scope ERC) for the design libraries connected to a site. On a Liferay without
+        design libraries (the 2026.Q1 LTS) the Style Books are in the site itself (#511): the Global site doesn't work
+        for them, and the Style Book REST endpoints are unimplemented there, so they are read over JSON-WS."""
 
         def load():
             found = {}
+            if not design_libraries.available(lambda path: self.request("GET", path)):
+                site = self.site(site_erc)
+                for book in (
+                    self.jsonws(
+                        "/stylebook.stylebookentry/get-style-book-entries",
+                        groupId=site["id"],
+                        start=-1,
+                        end=-1,
+                        **{"-orderByComparator": ""},  # JSON-WS: a leading '-' sends null
+                    )
+                    if site
+                    else None
+                ) or []:
+                    found.setdefault(book["styleBookEntryKey"], (book["externalReferenceCode"], site_erc))
+                return found
             for _, library in self.design_libraries(site_erc):
                 status, data = self.request(
                     "GET", f"{API}/design-libraries/{urllib.parse.quote(library)}/style-books?pageSize=500"
@@ -318,6 +432,23 @@ class Liferay:
 
         return self.cached(("object", erc), load)
 
+    def definition_by_class(self, class_name):
+        """The object definition (CMS content structure or object) with the given class name, or None."""
+
+        def load():
+            found, page = {}, 1
+            while True:
+                status, data = self.request("GET", f"/o/object-admin/v1.0/object-definitions?pageSize=500&page={page}")
+                if status != 200:
+                    return found
+                for definition in data.get("items") or []:
+                    found[definition.get("className")] = definition
+                if page >= (data.get("lastPage") or 1):
+                    return found
+                page += 1
+
+        return self.cached("definitions-by-class", load).get(class_name)
+
     def exists(self, path):
         return self.cached(("exists", path), lambda: self.request("GET", path)[0] == 200)
 
@@ -325,6 +456,22 @@ class Liferay:
 # --------------------------------------------------------------------------------------------------
 # Workspace lookups (custom fragments and client extensions)
 # --------------------------------------------------------------------------------------------------
+
+
+def product_display_type():
+    """What a display page template for commerce products displays, shaped like an object definition."""
+    return {
+        "className": PRODUCT_CLASS,
+        "name": "commerce product",
+        "objectFields": [{"name": field} for field in PRODUCT_FIELDS],
+        "friendlyURLSeparator": "p",
+        "scope": "product",
+    }
+
+
+def menu_source(erc):
+    """The value of a navigationMenuSelector configuration field: a site navigation menu by its ERC."""
+    return {"navigationMenuType": "SiteMenu", "navigationMenuItemExternalReference": {"externalReferenceCode": erc}}
 
 
 def workspace_fragments():
@@ -354,21 +501,33 @@ def workspace_fragments():
             "dropZones": drop_zones,
             "path": folder.as_posix(),
         }
+        if meta.get("type") == "input":
+            # A custom form fragment (deploy_fragments.py checks its fieldTypes)
+            fragments[folder.name]["fieldTypes"] = meta.get("fieldTypes") or []
     return fragments
 
 
 def workspace_client_extensions():
-    """Returns the ids of custom element client extensions defined in ./liferay/client-extensions/."""
-    ids = set()
+    """Returns {id: entry} of the client extensions defined in ./liferay/client-extensions/."""
+    entries = {}
     for yaml_path in Path("liferay/client-extensions").glob("*/client-extension.yaml"):
-        current = None
-        for line in yaml_path.read_text(encoding="utf-8").splitlines():
-            top = re.match(r"^([A-Za-z0-9_.-]+):\s*$", line)
-            if top:
-                current = top.group(1)
-            elif current and re.match(r"^\s+type:\s*customElement\s*$", line):
-                ids.add(current)
-    return ids
+        text = yaml_path.read_text(encoding="utf-8")
+        try:
+            parsed = client_extensions.read_descriptor(text)
+        except ValueError:
+            # a descriptor the minimal reader does not handle: find the entries' types line by line
+            parsed, current = {}, None
+            for line in text.splitlines():
+                top = re.match(r"^([A-Za-z0-9_.-]+):\s*$", line)
+                if top:
+                    current = top.group(1)
+                kind = re.match(r"^\s+type:\s*(\w+)\s*$", line)
+                if current and kind:
+                    parsed[current] = {"type": kind.group(1)}
+        for erc, entry in parsed.items():
+            if erc != "assemble" and isinstance(entry, dict) and entry.get("type"):
+                entries[erc] = entry
+    return entries
 
 
 # --------------------------------------------------------------------------------------------------
@@ -396,7 +555,12 @@ class Assembler:
         self.inherits_locales = False
         self.site = None
         self.widget_configs = {}  # widget instance id -> (where, expected widgetConfig)
+        self.empty_messages = {}  # Collection Display element ERC -> (where, expected emptyCollectionConfig)
+        self.single_widgets = {}  # name of a widget that is not instanceable -> where it is on this page
+        self.global_bindings = {}  # settings.global*ClientExtensions sent with the page
         self.display_type = None  # object definition a DisplayPageTemplate displays
+        self.form = None  # while building a FormContainer's elements: its object and the fields mapped so far
+        self.forms = []  # (where, object definition, mapped fields) of every FormContainer, for the access report
 
     def error(self, where, message):
         self.errors.append(f"{where}: {message}")
@@ -472,7 +636,7 @@ class Assembler:
                 if str(values[key]) not in SPACER_STEPS:
                     self.error(
                         where,
-                        f"'{key}' must be a Style Book spacer step '0' ... '10', got {values[key]!r}; "
+                        f"[page-creation.spacer-steps] '{key}' must be a Style Book spacer step '0' ... '10', got {values[key]!r}; "
                         "change the sizes in the Style Book's spacer tokens (spacer0 ... spacer10), not on the page",
                     )
             viewports.append(
@@ -560,31 +724,41 @@ class Assembler:
 
     def link(self, where, value, context):
         """A FragmentLink from exactly one target: 'page', 'content', 'document' (download) or 'href' (external)."""
-        targets = [k for k in ("page", "content", "document", "file", "field", "href") if k in value]
+        targets = [k for k in ("page", "content", "document", "file", "field", "urlField", "href") if k in value]
         if len(targets) != 1:
-            self.error(
+            self.error(  # builder-only
                 where,
                 "a link needs exactly one target: 'page' (page ERC), 'content' (a CMS item or object entry), "
-                "'document'/'file' (a download) or 'href' (external URL)",
+                "'document'/'file' (a download), 'field' (the file of a file field), 'urlField' (a text field "
+                "that holds a URL) or 'href' (external URL)",
             )
             return None
         self.check_keys(where, value, LINK_KEYS)
+        if "site" in value and "page" not in value:
+            self.error(where, "'site' only goes with 'page': the site of a page in another site")  # builder-only
         target = value.get("target", "Self")
         if target not in ("Self", "Blank"):
             self.error(where, "link 'target' must be 'Self' or 'Blank'")
         if "page" in value:
             # Mapped to the page itself: the link follows the page when its friendly URL changes
-            reference = self.page_reference(where, value["page"])
+            reference = self.page_reference(where, value["page"], value.get("site"))
             link_value = {"type": "FragmentMappedValue", "mapping": {"itemReference": reference}} if reference else None
         elif "content" in value:
             link_value = self.content_link(where, value["content"], context)
         elif "field" in value:
-            # The file of an image/file field of a CMS item or object entry. Verified on 2026.Q4 with image fields:
-            # '#fileURL' gives the file's URL, '#downloadURL' renders an empty link.
+            # The file of an image or file field of a CMS item or object entry. '#downloadURL' is the file's download
+            # URL for any file type (2026.Q4.3: PNG and PDF); '#fileURL' is filled only for images
+            # (ObjectEntryInfoItemValuesProviderUtil returns null unless the MIME type is image/*), so a link to a PDF
+            # mapped to it rendered with an empty href.
             mapped = self.mapped_file(
-                where, {k: value[k] for k in ("field", "object", "space", "entry") if k in value}, context, "fileURL"
+                where,
+                {k: value[k] for k in ("field", "object", "space", "entry") if k in value},
+                context,
+                "downloadURL",
             )
             link_value = dict(mapped, type="FragmentMappedValue") if mapped else None
+        elif "urlField" in value:
+            link_value = self.url_field_link(where, value, context)
         elif "document" in value or "file" in value:
             link_value = self.download_link(where, value)
         else:
@@ -594,6 +768,38 @@ class Assembler:
         if link_value is None:
             return None
         return {"target": target, "value": link_value}
+
+    def url_field_link(self, where, value, context):
+        """A link to the URL a text field of a CMS item or object entry holds. The page editor maps such a link
+        to the bare field name, like a text editable; verified on 2026.Q4.3 for object entries and CMS items
+        that the rendered href is the field's value."""
+        field = value["urlField"]
+        if "object" in value or "entry" in value or "space" in value:
+            reference, definition = self.entry_reference(where, value)
+        else:
+            reference, definition = self.context_reference(context)
+            if reference is None:
+                self.error(  # builder-only
+                    where,
+                    "{'urlField': ...} only works inside a CollectionDisplay 'item' or on a DisplayPageTemplate; "
+                    "elsewhere, add 'object' and 'entry'",
+                )
+        if reference is None:
+            return None
+        fields = definition.get("objectFields")
+        if fields is not None:
+            match = next((f for f in fields if f["name"] == field), None)
+            if match is None:
+                self.check_field(where, definition, field)
+                return None
+            if match.get("businessType") != "Text":
+                self.error(
+                    where,
+                    f"[page-creation.url-field-text] 'urlField' needs a Text field that holds a full URL; "
+                    f"'{field}' is a {match.get('businessType')} field",
+                )
+                return None
+        return {"type": "FragmentMappedValue", "mapping": {"fieldKey": field, "itemReference": reference}}
 
     def download_link(self, where, value):
         """A link that downloads a document of a Space: an existing 'document' ERC or a local 'file' the script uploads."""
@@ -642,18 +848,27 @@ class Assembler:
         if internal:
             self.error(
                 where,
-                f"{what} '{url}' points into this Liferay; reference the target instead of a URL "
+                f"[page-creation.link-by-reference] {what} '{url}' points into this Liferay; reference the target instead of a URL "
                 "(links: 'page', 'content' or 'document'/'file'; images: 'file' or 'document')",
             )
             return False
         return True
 
-    def page_reference(self, where, page):
-        """A content page of this layout's site, by ERC."""
+    def page_reference(self, where, page, site=None):
+        """A content page by ERC: of this layout's site, or of another site when 'site' names it. The reference
+        carries the page's site as its scope; verified on 2026.Q4.3 that a link to a page of another site renders
+        its URL and follows a change of its friendly URL."""
         if not isinstance(page, str) or not ID_PATTERN.match(page):
             self.error(where, "'page' must be the external reference code of a content page")
             return None
-        site = self.layout.get("site", "")
+        if site is None:
+            site = self.layout.get("site", "")
+        elif not isinstance(site, str) or not ID_PATTERN.match(site):
+            self.error(where, "'site' must be the external reference code of a site")  # builder-only
+            return None
+        elif self.liferay and self.liferay.site(site) is None:
+            self.error(where, f"site '{site}' does not exist")  # builder-only
+            return None
         if self.liferay and not self.liferay.exists(
             f"{API}/sites/{urllib.parse.quote(site)}/site-pages/{urllib.parse.quote(page)}"
         ):
@@ -683,8 +898,8 @@ class Assembler:
         if status != 200:
             self.error(where, f"page '{page}' does not exist in site '{site}'; this setting needs it deployed first")
             return ""
-        urls = data.get("friendlyUrlPath_i18n") or {}
-        return urls.get(self.language) or next(iter(urls.values()), "")
+        urls = by_language_id(data.get("friendlyUrlPath_i18n"))
+        return urls.get(language_id(self.language)) or next(iter(urls.values()), "")
 
     def image_value(self, where, value, allow_alt, context=None):
         """An ImageValue: a document of a Space ('document' ERC, or a local 'file' the script uploads) or an external URL."""
@@ -770,11 +985,23 @@ class Assembler:
             if fragment_link is None:
                 return None
             text_value = {
-                "textFragmentValue": self.text_value(where, value.get("text", ""), context),
                 "fragmentEditableElementValueFragmentLink": {"fragmentLink": fragment_link},
             }
+            # Without text Liferay keeps the fragment's own link content (an icon and a label); an empty text would
+            # empty the link. A text replaces the whole content, icons included (verified on 2026.Q4.3, #311)
+            if "text" in value:
+                text_value["textFragmentValue"] = self.text_value(where, value["text"], context)
             return {"type": "Link", "fragmentLinkTextValue": text_value}
         if editable_type == "image":
+            if isinstance(value, dict) and set(value) == {"alt"}:
+                # Verified on 2026.Q4.3: an image editable with only description_i18n is dropped from the page
+                # (nothing stored, the default image renders with alt=""), so alt text needs an image of the page
+                self.error(
+                    where,
+                    "[page-creation.alt-needs-image] alt text needs an image: Liferay keeps no alt text for the "
+                    "fragment's default image; set 'file', 'document', 'field' or 'url' together with 'alt'",
+                )
+                return None
             image_value = self.image_value(where, value, allow_alt=True, context=context)
             if image_value is None:
                 return None
@@ -807,7 +1034,7 @@ class Assembler:
                 "date": mapped["fragmentMappedValue"],
                 "dateFormat": {"value_i18n": self.i18n(where, date_format)},
             }
-        self.error(where, f"editables of type '{editable_type}' are not supported")
+        self.error(where, f"[page-creation.no-action-editables] editables of type '{editable_type}' are not supported")
         return None
 
     # ---- configuration ---------------------------------------------------------------------------
@@ -830,8 +1057,8 @@ class Assembler:
             if api_type == "Checkbox":
                 entry["value"] = bool(value)
             elif api_type == "URL":
-                if isinstance(value, dict) and set(value) == {"page"}:
-                    reference = self.page_reference(f"{where} > {name}", value["page"])
+                if isinstance(value, dict) and "page" in value and set(value) <= {"page", "site"}:
+                    reference = self.page_reference(f"{where} > {name}", value["page"], value.get("site"))
                     if reference:
                         entry["value"] = {
                             "urlType": "SitePage",
@@ -842,6 +1069,13 @@ class Assembler:
                         }
                 elif self.check_external(f"{where} > {name}", value, "URL"):
                     entry["value"] = {"urlType": "Href", "href": str(value)}
+            elif api_type == "NavigationMenu":
+                menu = value.get("menu") if isinstance(value, dict) and set(value) == {"menu"} else None
+                if not isinstance(menu, str) or not ID_PATTERN.match(menu):
+                    self.error(where, f'\'{name}\' takes {{"menu": "<navigation menu ERC>"}}, got {value!r}')
+                    continue
+                self.check_menu(where, menu)
+                entry["value"] = menu_source(menu)
             elif api_type == "ColorPalette":
                 entry["value"] = value if isinstance(value, dict) else {"cssClass": str(value)}
             elif isinstance(value, dict):
@@ -868,6 +1102,32 @@ class Assembler:
         if definition is None:
             self.error(where, f"object definition '{erc}' does not exist")
         return definition
+
+    def object_widget(self, where, erc):
+        """The widget of an object with "Show widget in page builder" (portlet: true). Liferay registers it per
+        object definition: its name ends with the code after '#' in the definition's className
+        (ObjectDefinition#Y2V5 -> ..._ObjectDefinitionsPortlet_Y2V5), which differs per environment, so it can only
+        be resolved from the live definition (verified on 2026.Q4.3; a name with the numeric id renders nothing)."""
+        self.warnings.append(
+            f"{where}: the object widget is only for specs that ask for it explicitly; lists, tables and forms of "
+            "entries use a data set, a Form Container, a Collection Display or a custom element"
+        )
+        definition = self.object(where, erc)
+        if definition is None:
+            return None
+        if self.liferay is None:
+            return f"{OBJECT_WIDGET}_CHECK"
+        if not definition["className"].startswith(OBJECT_CLASS_PREFIX):
+            self.error(where, f"'{erc}' is a system object; only custom objects have an object widget")  # builder-only
+            return None
+        if not definition.get("portlet"):
+            self.error(
+                where,
+                f"[page-creation.object-widget-enabled] object '{erc}' has no widget: its definition does not show "
+                "the widget in the page builder (portlet: false)",
+            )
+            return None
+        return f"{OBJECT_WIDGET}_{definition['className'].split('#', 1)[1]}"
 
     def check_field(self, where, definition, field):
         fields = definition.get("objectFields")
@@ -911,7 +1171,7 @@ class Assembler:
 
         if "fragment" in item:
             definition, children = self.fragment(item, erc, context, where)
-        elif "widget" in item or "clientExtension" in item:
+        elif "widget" in item or "clientExtension" in item or "objectWidget" in item:
             definition, children = self.widget(item, erc, where), []
         elif "dataSet" in item:
             definition, children = self.data_set(item, where), []
@@ -924,11 +1184,12 @@ class Assembler:
                 "Grid": self.grid,
                 "DropZone": self.drop_zone,
                 "CollectionDisplay": self.collection_display,
+                "FormContainer": self.form_container,
             }
             if kind not in builders:
                 self.error(
                     where,
-                    "an element needs 'fragment', 'widget', 'clientExtension', 'dataSet', 'menu' or a 'type' of Container, Grid, DropZone or CollectionDisplay",
+                    "an element needs 'fragment', 'widget', 'clientExtension', 'dataSet', 'menu' or a 'type' of Container, Grid, DropZone, CollectionDisplay or FormContainer",
                 )
                 return None
             definition, children = builders[kind](item, erc, context, where)
@@ -1013,6 +1274,12 @@ class Assembler:
             )
         if item.get("cssClasses"):
             definition["cssClasses"] = list(item["cssClasses"])
+        # Liferay stores a module without size as full width (Desktop size 12), so the script gives each
+        # module without 'size' its share of the row, per viewport that 'columnsPerRow' names.
+        per_row = item.get("columnsPerRow", len(modules))
+        if not isinstance(per_row, dict):
+            per_row = {"Desktop": per_row}
+        per_row = {vp: n for vp, n in per_row.items() if vp in VIEWPORTS and isinstance(n, int) and 1 <= n <= 12}
         children = []
         for position, module in enumerate(modules):
             module_where = f"{where} > module {position + 1}"
@@ -1026,9 +1293,12 @@ class Assembler:
             self.ids.add(module_id)
             module_erc = f"{self.layout.get('page')}-{module_id}"
             module_definition = {"type": "Module"}
-            if "size" in module:
+            size = module.get("size")
+            if size is None:
+                size = {vp: share_of_row(n, position) for vp, n in per_row.items()}
+            if size:
                 module_definition["moduleViewports"] = self.per_viewport(
-                    module_where, module["size"], lambda vp, n: {"id": vp, "moduleViewportDefinition": {"size": int(n)}}
+                    module_where, size, lambda vp, n: {"id": vp, "moduleViewportDefinition": {"size": int(n)}}
                 )
             grandchildren = self.elements(module.get("elements", []), module_erc, context, module_where)
             children.append(self.page_element(module_erc, position, erc, module_definition, grandchildren))
@@ -1037,7 +1307,10 @@ class Assembler:
     def drop_zone(self, item, erc, context, where):
         self.check_keys(where, item, {"id", "type"})
         if self.layout.get("type") != "MasterPage":
-            self.error(where, "a DropZone is only allowed on a MasterPage (it marks where pages place their content)")
+            self.error(
+                where,
+                "[page-creation.one-drop-zone] a DropZone is only allowed on a MasterPage (it marks where pages place their content)",
+            )
         self.drop_zones += 1
         return {"type": "DropZone", "addNewFragmentEntries": True, "allowedFragmentReferences": []}, []
 
@@ -1061,13 +1334,44 @@ class Assembler:
             },
         )
         collection = item.get("collection")
-        if not isinstance(collection, dict) or set(collection) != {"object"}:
-            self.error(where, "'collection' must be {'object': '<object definition ERC>'}")
+        if isinstance(collection, dict) and set(collection) == {"object"}:
+            definition_object = self.object(where, collection["object"])
+            if definition_object is None:
+                return None, []
+            if definition_object.get("scope") == "depot":
+                # Liferay lists a structure over all Spaces connected to the site and ORs one permission filter per
+                # Space; the "no restriction" of a Space where the user may view the items is dropped from that OR,
+                # so one connected Space without such a grant (the site's design library, always) leaves guests and
+                # most personas an empty list. A Collection checks each item and shows them (verified on 2026.Q4.3, #499).
+                self.error(
+                    where,
+                    f"[page-creation.cms-lists-via-collection] '{collection['object']}' is a CMS content structure: "
+                    "Liferay shows its items over {'object': ...} only to administrators, guests and most users see "
+                    "an empty list. Show a Collection of it instead: {'collection': '<Collection ERC>'} "
+                    "(collection-creation skill, with the structure, its Spaces and any filters)",
+                )
+                return None, []
+            provider = self.collection_provider(where, definition_object) if self.liferay else "CHECK"
+            reference = {"collectionType": "CollectionProvider", "className": provider}
+            config = self.collection_filter(f"{where} > filter", item.get("filter"), definition_object)
+        elif isinstance(collection, dict) and "collection" in collection and set(collection) <= {"collection", "space"}:
+            if "filter" in item:
+                self.error(
+                    where,
+                    "[page-creation.collection-filters-in-collection] 'filter' only narrows a CollectionDisplay over an object; "
+                    "a Collection's own filters choose its items (collection file)",
+                )
+            reference, definition_object = self.saved_collection(where, collection)
+            if reference is None:
+                return None, []
+            config = {}
+        else:
+            self.error(  # builder-only
+                where,
+                "'collection' must be {'object': '<structure or object ERC>'} or "
+                "{'collection': '<Collection ERC>'} (plus 'space' for a Collection stored in a Space)",
+            )
             return None, []
-        definition_object = self.object(where, collection["object"])
-        if definition_object is None:
-            return None, []
-        provider = self.collection_provider(where, definition_object) if self.liferay else "CHECK"
         list_style = item.get("listStyle", "Grid")
         if list_style not in ("Grid", "FlexColumn", "FlexRow"):
             self.error(where, "'listStyle' must be 'Grid', 'FlexColumn' or 'FlexRow'")
@@ -1077,8 +1381,8 @@ class Assembler:
         definition = {
             "type": "CollectionDisplay",
             "collectionSettings": {
-                "collectionReference": {"collectionType": "CollectionProvider", "className": provider},
-                "collectionConfig": self.collection_filter(f"{where} > filter", item.get("filter"), definition_object),
+                "collectionReference": reference,
+                "collectionConfig": config,
             },
             "collectionDisplayListStyle": {
                 "collectionDisplayListStyleType": "ListStyle",
@@ -1101,8 +1405,9 @@ class Assembler:
         if "emptyMessage" in item:
             definition["emptyCollectionConfig"] = {
                 "displayMessage": True,
-                "message_i18n": self.i18n(where, item["emptyMessage"]),
+                "message_i18n": empty_message_keys(self.i18n(where, item["emptyMessage"])),
             }
+            self.empty_messages[erc] = (where, definition["emptyCollectionConfig"])
         if not item.get("item"):
             self.error(where, "a CollectionDisplay needs an 'item' list: the elements repeated for every entry")
             return None, []
@@ -1113,13 +1418,57 @@ class Assembler:
         )
         return definition, [item_element]
 
+    def saved_collection(self, where, value):
+        """A Collection deployed by the collection-creation skill, in the page's site or in a Space. Returns the
+        collection reference and the definition of the items it lists (for {"field": ...} in the item). Liferay stores
+        a reference to a Collection that does not exist without an error, and the display stays empty (seen on
+        2026.Q4.3), so the Collection must exist."""
+        erc, space = value.get("collection"), value.get("space")
+        if not isinstance(erc, str) or not erc or (space is not None and not isinstance(space, str)):
+            self.error(where, "'collection' and 'space' must be external reference codes")  # builder-only
+            return None, None
+        reference = {"collectionType": "Collection", "externalReferenceCode": erc}
+        if space:
+            reference["scope"] = {"type": "AssetLibrary", "externalReferenceCode": space}
+        if self.liferay is None:
+            return reference, {"className": OBJECT_CLASS_PREFIX + "CHECK", "name": erc, "objectFields": None}
+        if space:
+            library = self.liferay.space(space)
+            if library is None:
+                self.error(where, f"the Collection's Space '{space}' does not exist")  # builder-only
+                return None, None
+            group_id, place = library["siteId"], f"Space '{space}'"
+        else:
+            group_id, place = self.site["id"], f"site '{self.layout['site']}'"
+        stored = self.liferay.jsonws(
+            "/assetlist.assetlistentry/fetch-asset-list-entry-by-external-reference-code",
+            externalReferenceCode=erc,
+            groupId=group_id,
+        )
+        if not isinstance(stored, dict) or not stored.get("assetListEntryId"):
+            self.error(  # builder-only
+                where,
+                f"Collection '{erc}' does not exist in {place}; deploy it first (collection-creation skill)"
+                + ("" if space else ", or add 'space' if it is stored in a Space"),
+            )
+            return None, None
+        definition = self.liferay.definition_by_class(stored.get("assetEntryType"))
+        if definition is None:
+            self.error(  # builder-only
+                where,
+                f"Collection '{erc}' lists items of type '{stored.get('assetEntryType')}', which is not a CMS content structure "
+                "or object; redeploy it with its collection file",
+            )
+            return None, None
+        return reference, definition
+
     def collection_filter(self, where, value, definition):
         """The provider's filter (verified against Liferay's source and on 2026.Q4): boolean and picklist fields
-        by value, categories by vocabulary, tags by name. Sorting and limiting to one Space are not possible."""
+        by value, tags by name. Categories, sorting and limiting to one Space are not possible."""
         if not value:
             return {}
         if not isinstance(value, dict):
-            self.error(where, "'filter' must be an object with 'fields', 'categories' and/or 'tags'")
+            self.error(where, "'filter' must be an object with 'fields' and/or 'tags'")  # builder-only
             return {}
         self.check_keys(where, value, {"fields", "categories", "tags"})
         config = {}
@@ -1132,23 +1481,19 @@ class Assembler:
             if field is not None and field.get("businessType") not in ("Boolean", "Picklist"):
                 self.error(
                     where,
-                    f"field '{name}' is a {field.get('businessType')} field; only boolean and picklist fields can filter a collection",
+                    f"[page-creation.collection-display-limits] field '{name}' is a {field.get('businessType')} field; only boolean and picklist fields can filter a collection",
                 )
                 continue
             config[name] = str(wanted).lower() if isinstance(wanted, bool) else str(wanted)
-        for space, categories in (value.get("categories") or {}).items():
-            for category in categories if isinstance(categories, list) else []:
-                if not self.liferay:
-                    continue
-                status, data = self.liferay.request(
-                    "GET",
-                    f"/o/headless-admin-taxonomy/v1.0/sites/{urllib.parse.quote(space)}"
-                    f"/taxonomy-categories/by-external-reference-code/{urllib.parse.quote(category)}",
-                )
-                if status != 200:
-                    self.error(where, f"category '{category}' does not exist in Space '{space}'")
-                    continue
-                config.setdefault(str(data["taxonomyVocabularyId"]), []).append(str(data["id"]))
+        if "categories" in value:
+            # Liferay stores a category filter for vocabularies of the CMS group, where all CMS taxonomy lives (#291),
+            # but does not apply it: the Collection Display keeps listing every item (verified on 2026.Q4.3; a
+            # Collection's categories rule does filter them).
+            self.error(
+                where,
+                "[page-creation.collection-display-limits] a Collection Display cannot filter by categories: "
+                "show a Collection with a 'categories' rule instead (collection-creation)",
+            )
         tags = value.get("tags")
         if tags is not None:
             if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
@@ -1176,7 +1521,7 @@ class Assembler:
         return f"ObjectField_{match['id']}#{suffix}"
 
     def mapped_file(self, where, value, context, suffix):
-        """A mapping to a file property ('fileURL') of an attachment field."""
+        """A mapping to a file property of an attachment field: 'fileURL' (images only) or 'downloadURL' (any file)."""
         if "object" in value or "entry" in value or "space" in value:
             reference, definition = self.entry_reference(where, value)
         else:
@@ -1191,14 +1536,40 @@ class Assembler:
         key = self.attachment_key(where, definition, value.get("field"), suffix)
         return {"mapping": {"fieldKey": key, "itemReference": reference}} if key else None
 
+    def product_template(self):
+        return self.layout.get("type") == "DisplayPageTemplate" and self.layout.get("displays") == PRODUCT_DISPLAY
+
     def fragment(self, item, erc, context, where):
         self.check_keys(
-            where, item, {"id", "fragment", "editables", "config", "dropZones", "menu", "style", "cssClasses"}
+            where,
+            item,
+            {"id", "fragment", "editables", "config", "dropZones", "style", "cssClasses"} | FORM_FRAGMENT_KEYS,
         )
         key = item["fragment"]
         instance = {}
+        if page_catalog.site_shell(key):
+            self.error(
+                where,
+                f"[page-creation.custom-header-footer] '{key}' is one of Liferay's navigation bar or footer fragments: "
+                'its links are static (signed-in users still see "Sign In", and there is no sign-out). Build the '
+                'site\'s header and footer as custom fragments (create-fragment skill, "The Site Header") and place '
+                "those on the master page",
+            )
+            return None, []
         if key in self.builtin_fragments:
             source = self.builtin_fragments[key]
+            if source.get("displays") and not self.product_template():
+                self.error(
+                    where,
+                    f"[page-creation.product-fragments] product fragment '{key}' shows the product of a display page "
+                    f'template with "displays": "{PRODUCT_DISPLAY}"; it renders nothing elsewhere',
+                )
+                return None, []
+            if source.get("displays") and item.get("config"):
+                self.error(
+                    where, f"product fragment '{key}' has no configuration a layout file can set"
+                )  # builder-only
+                return None, []
             instance["fragmentReference"] = {
                 "fragmentReferenceType": "DefaultFragmentReference",
                 "defaultFragmentKey": key,
@@ -1215,13 +1586,18 @@ class Assembler:
                     self.error(
                         where,
                         f"custom fragment '{key}' exists in {source['path']} but is not in a design library connected "
-                        f"to site '{self.layout['site']}'; deploy the fragments first (deploy_fragments.py)",
+                        f"to site '{self.layout['site']}' (or the Global site, on a Liferay without design libraries); "
+                        "deploy the fragments first (deploy_fragments.py)",  # builder-only
                     )
                 else:
                     reference = {
                         "fragmentReferenceType": "FragmentItemExternalReference",
                         "externalReferenceCode": found[0],
-                        "scope": {"externalReferenceCode": found[1], "type": "AssetLibrary"},
+                        # A design library is an AssetLibrary scope; the Global site (no design libraries) a Site
+                        "scope": {
+                            "externalReferenceCode": found[1],
+                            "type": "Site" if found[1] == design_libraries.GLOBAL_ERC else "AssetLibrary",
+                        },
                     }
             instance["fragmentReference"] = reference
             # Liferay renders the copy of the fragment code stored on the page. The copy starts as the fragment's
@@ -1260,8 +1636,13 @@ class Assembler:
             instance["fragmentViewports"] = viewports
         if item.get("cssClasses"):
             instance["cssClasses"] = list(item["cssClasses"])
-        if "menu" in item:
-            self.embedded_menu(item, erc, where, source, instance)
+
+        field_types = source.get("fieldTypes")
+        if field_types is not None:
+            return self.form_fragment(item, where, key, field_types, instance), []
+        extra = sorted(FORM_FRAGMENT_KEYS & item.keys())
+        if extra:
+            self.error(where, f"{extra} only apply to form fragments; '{key}' is not one")
 
         children = []
         zone_ids = source.get("dropZones", [])
@@ -1284,56 +1665,204 @@ class Assembler:
             )
         return {"type": "BasicFragment", "fragmentInstance": instance}, children
 
-    def embedded_menu(self, item, erc, where, source, instance):
-        """Points the navigation widget embedded in a fragment (<lfr-widget-nav>, e.g. the header and footer
-        fragments) at a site navigation menu. Without 'menu' the widget shows the site's page tree."""
-        menu = item["menu"]
-        if "nav" not in (source.get("widgets") or []):
+    def form_fragment(self, item, where, key, field_types, instance):
+        """A form fragment inside a FormContainer: an input mapped to one of the form object's fields, the submit
+        button, or the captcha."""
+        form = self.form
+        if form is None:
+            self.error(where, f"form fragment '{key}' only works inside a FormContainer element")
+            return None
+        if page_catalog.FORM_BUTTON in field_types or FORM_FIELDLESS & set(field_types):
+            extra = sorted(FORM_FRAGMENT_KEYS & item.keys())
+            if extra:
+                self.error(where, f"{extra} do not apply to '{key}': it fills no field")
+            if page_catalog.FORM_BUTTON in field_types:
+                form["buttons"] += 1
+                return {"type": "BasicFragment", "fragmentInstance": instance}
+            return {"type": "FormFragment", "fragmentInstance": instance}
+
+        definition = {"type": "FormFragment", "fragmentInstance": instance}
+        field = item.get("field")
+        if not isinstance(field, str) or not field:
+            self.error(where, f"form fragment '{key}' needs 'field': the name of the object field it fills")
+            return None
+        if field in form["fields"]:
+            self.error(where, f"field '{field}' already has an input in this form")
+        form["fields"].add(field)
+        fields = form["definition"].get("objectFields")
+        if fields is not None:
+            stored = next((f for f in fields if f["name"] == field), None)
+            fillable = sorted(
+                f["name"]
+                for f in fields
+                if not f.get("system") and f.get("businessType") in page_catalog.OBJECT_FIELD_TYPES
+            )
+            business = (stored or {}).get("businessType")
+            info_type = page_catalog.OBJECT_FIELD_TYPES.get(business)
+            if stored is None:
+                self.error(
+                    where,
+                    f"object '{form['definition']['name']}' has no field '{field}' (fields a form can fill: {fillable})",
+                )
+            elif stored.get("system") or info_type is None:
+                self.error(
+                    where,
+                    f"field '{field}' ({business}) is set by Liferay, a form cannot fill it (fields a form can fill: {fillable})",
+                )
+            elif info_type not in field_types:
+                fits = sorted(k for k, f in self.builtin_fragments.items() if info_type in f.get("fieldTypes", []))
+                self.error(where, f"'{key}' cannot fill the {business} field '{field}'; use one of {fits}")
+            elif business == "Attachment":
+                source = next(
+                    (s.get("value") for s in stored.get("objectFieldSettings") or [] if s.get("name") == "fileSource"),
+                    None,
+                )
+                if source == "documentsAndMedia":
+                    self.warnings.append(
+                        f"{where}: attachment field '{field}' takes files from Documents and Media, so visitors "
+                        "pick an existing file instead of uploading one; for uploads the field's fileSource must be "
+                        "'userComputerToDocumentsAndMedia'"
+                    )
+        definition["fieldKey"] = OBJECT_FIELD_KEY + field
+        if "label" in item:
+            definition["label_i18n"] = self.i18n(f"{where} > label", item["label"])
+        if "helpText" in item:
+            definition["helpText_i18n"] = self.i18n(f"{where} > helpText", item["helpText"])
+            definition["showHelpText"] = True
+        if "required" in item:
+            if not isinstance(item["required"], bool):
+                self.error(where, "'required' must be true or false")
+            # Fields the object marks as required are required in every form; this makes an optional one required
+            definition["markAsRequired"] = item["required"] is True
+        return definition
+
+    def form_container(self, item, erc, context, where):
+        """A form that creates an entry of a custom object: form fragments mapped to its fields and a submit button."""
+        self.check_keys(where, item, {"id", "type", "object", "success", "style", "cssClasses", "elements"})
+        if self.form is not None:
+            self.error(where, "a FormContainer cannot contain another FormContainer")
+            return None, []
+        definition = self.object(f"{where} > object", item.get("object"))
+        if definition is None:
+            return None, []
+        if not definition["className"].startswith(OBJECT_CLASS_PREFIX):
             self.error(
                 where,
-                f"'menu' only applies to fragments with an embedded navigation widget; '{item['fragment']}' has none",
+                f"[page-creation.form-custom-object-only] '{item['object']}' is not a custom object; forms create entries of custom objects",
             )
-            return
-        if not isinstance(menu, str) or not ID_PATTERN.match(menu):
-            self.error(where, "'menu' must be the navigation menu's external reference code")
-            return
-        if self.liferay and not self.liferay.exists(
-            f"{API}/sites/{urllib.parse.quote(self.layout['site'])}/navigation-menus/{urllib.parse.quote(menu)}"
-        ):
-            # The widget finds the menu by ERC when the page renders, so it may be deployed after the page.
-            self.warnings.append(
-                f"{where}: navigation menu '{menu}' does not exist yet; the page shows it once it is deployed"
+            return None, []
+        config = {
+            "formContainerType": "Simple",
+            # Liferay 2026.Q4.2 answers a form without numberOfSteps with HTTP 500 (NullPointerException), also
+            # for a simple form, which has no steps (#248)
+            "numberOfSteps": 1,
+            "formContainerReference": {
+                "type": "FormContainerClassSubtypeReference",
+                "className": definition["className"],
+            },
+            "successFormContainerSubmissionResult": self.form_success(f"{where} > success", item.get("success")),
+        }
+        self.form = {"definition": definition, "fields": set(), "buttons": 0}
+        try:
+            children = self.elements(item.get("elements", []), erc, context, where)
+        finally:
+            form, self.form = self.form, None
+        if not form["buttons"]:
+            self.error(where, "a form needs a submit button: add an element with fragment 'INPUTS-submit-button'")
+        if definition.get("objectFields") is not None:
+            missing = sorted(
+                f["name"]
+                for f in definition["objectFields"]
+                if f.get("required") and not f.get("system") and f["name"] not in form["fields"]
             )
-        config = {"siteNavigationMenuExternalReferenceCode": menu, "siteNavigationMenuType": "-1", "displayDepth": "0"}
-        # The embedded widget's instance id is the fragment's namespace. As with widget elements, Liferay applies
-        # the settings only to a new instance, so every deploy uses a fresh namespace. Liferay finds the widget in
-        # the HTML stored on the page and keeps its settings only then, so the built-in HTML is sent as well
-        # (verified on 2026.Q4.1, 2026-12-03; without it the widget keeps showing the page tree).
-        namespace = "".join(
-            chr(97 + int(c, 16)) for c in hashlib.sha1(f"{erc}|{time.time_ns()}".encode()).hexdigest()[:6]
-        )
-        instance["namespace"] = namespace
-        if source.get("html") and not instance.get("html"):
-            instance["html"] = source["html"]
-        instance["widgetInstances"] = [
-            {"widgetName": NAV_WIDGET, "widgetInstanceId": namespace, "widgetConfig": config}
-        ]
-        self.widget_configs[erc] = (where, config)
+            if missing:
+                self.error(
+                    where,
+                    f"[page-creation.form-required-inputs] object '{definition['name']}' requires {missing}; without an input for each, every submit fails",
+                )
+        self.forms.append((where, definition, form["fields"]))
+        element = {"type": "FormContainer", "indexed": True, "formContainerConfig": config}
+        viewports = self.style(where, item.get("style"))
+        if viewports:
+            element["fragmentViewports"] = viewports
+        if item.get("cssClasses"):
+            element["cssClasses"] = list(item["cssClasses"])
+        return element, children
+
+    def form_success(self, where, success):
+        """What visitors see after a successful submit: a message on the same page (default), another page of the
+        site, an external URL, or a message that replaces the form."""
+        notification = {"showNotification": True}
+        if success is None:
+            return {"type": "StayInPage", "successNotificationMessage": notification}
+        if not isinstance(success, dict):
+            self.error(
+                where,
+                "'success' must be an object: {'message': ...}, {'page': ...}, {'url': ...} or {'embeddedMessage': ...}",
+            )
+            return None
+        self.check_keys(where, success, {"message", "page", "url", "embeddedMessage"})
+        targets = [k for k in ("page", "url", "embeddedMessage") if k in success]
+        if len(targets) > 1:
+            self.error(where, f"choose one of 'page', 'url' and 'embeddedMessage', not {targets}")
+            return None
+        if "message" in success:
+            notification["message"] = {"value_i18n": self.i18n(f"{where} > message", success["message"])}
+            if targets and targets[0] != "page":
+                self.error(where, f"'message' only goes with 'page' or alone, not with '{targets[0]}'")
+        if "page" in success:
+            reference = self.page_reference(f"{where} > page", success["page"])
+            if reference is None:
+                return None
+            # This reference has no 'type': Liferay refuses the property here (2026.Q4.2)
+            reference = {k: v for k, v in reference.items() if k != "type"}
+            return {"type": "SitePage", "itemExternalReference": reference, "successNotificationMessage": notification}
+        if "url" in success:
+            if self.check_external(f"{where} > url", success["url"], "'url'"):
+                return {"type": "Url", "url": {"value_i18n": self.i18n(f"{where} > url", success["url"])}}
+            return None
+        if "embeddedMessage" in success:
+            message = self.i18n(f"{where} > embeddedMessage", success["embeddedMessage"])
+            return {"type": "EmbeddedMessage", "message": {"value_i18n": message}}
+        return {"type": "StayInPage", "successNotificationMessage": notification}
 
     def widget(self, item, erc, where):
         self.check_keys(
             where,
             item,
-            {"id", "widget", "clientExtension", "config", "decoration", "properties", "style", "cssClasses"},
+            {
+                "id",
+                "widget",
+                "clientExtension",
+                "objectWidget",
+                "config",
+                "decoration",
+                "properties",
+                "style",
+                "cssClasses",
+            },
         )
-        if "widget" in item:
+        if "objectWidget" in item:
+            name = self.object_widget(where, item["objectWidget"])
+            if name is None:
+                return None
+        elif "widget" in item:
             name = item["widget"]
             if name not in self.builtin_widgets:
                 self.error(where, f"unknown widget '{name}' (see BUILTIN_CATALOG.md)")
                 return None
+            if name == PRODUCT_DETAILS_WIDGET and self.product_template():
+                self.error(
+                    where,
+                    "[page-creation.product-fragments] a product display page template shows images, price, options, "
+                    "Add to Cart and specifications with the product fragments (BUILTIN_CATALOG.md, Product Fragments), "
+                    "not the Product Details widget: its product name heading repeats the page's H1 and its price "
+                    "table fails the contrast check",
+                )
+                return None
         else:
             extension = item["clientExtension"]
-            if extension not in self.client_extensions:
+            if self.client_extension_type(extension) != "customElement":
                 self.error(
                     where, f"client extension '{extension}' is not a customElement in ./liferay/client-extensions/"
                 )
@@ -1389,16 +1918,27 @@ class Assembler:
                 config[DECORATION_KEY] = item["decoration"]
         # Liferay applies widgetConfig only when the widget instance is new: a redeploy that keeps the
         # instance id leaves the widget with empty preferences, and they stay empty on later deploys
-        # (verified on 2026.Q4.0, 2026-11-26). A configured widget therefore gets a fresh instance id on
-        # every deploy; verify() reads the configuration back to catch a regression.
+        # (verified on 2026.Q4.0, 2026-11-26; Liferay bug LPD-117832, LDA #48). A configured widget therefore
+        # gets a fresh instance id on every deploy; verify() reads the configuration back to catch a regression.
         salt = f"|{time.time_ns()}" if config else ""
         instance_id = hashlib.sha1(f"{erc}{salt}".encode()).hexdigest()[:12]
         if config:
             self.widget_configs[erc] = (where, config)
-        definition = {
-            "type": "Widget",
-            "widgetInstance": {"widgetName": name, "widgetInstanceId": instance_id, "widgetConfig": config},
-        }
+        widget_instance = {"widgetName": name, "widgetInstanceId": instance_id, "widgetConfig": config}
+        if (self.builtin_widgets.get(item.get("widget")) or {}).get("instanceable") is False:
+            # Liferay renders a widget that is not instanceable (Sign In, Language Selector, ...) under its bare
+            # name and reads its preferences there; with an instance id the configuration and decoration were
+            # stored under the instance and never shown (verified on 2026.Q4.3, #307). Sent without one, they
+            # are stored under the bare name, also on a redeploy. One such widget per page.
+            del widget_instance["widgetInstanceId"]
+            if name in self.single_widgets:
+                self.error(  # builder-only
+                    where,
+                    f"widget '{name}' is already on this page ({self.single_widgets[name]}); Liferay shows it once "
+                    "per page",
+                )
+            self.single_widgets[name] = where
+        definition = {"type": "Widget", "widgetInstance": widget_instance}
         viewports = self.style(where, item.get("style"))
         if viewports:
             definition["fragmentViewports"] = viewports
@@ -1427,7 +1967,7 @@ class Assembler:
         instance = {
             "fragmentReference": {
                 "fragmentReferenceType": "DefaultFragmentReference",
-                "defaultFragmentKey": DATA_SET_RENDERER,
+                "defaultFragmentKey": data_set_renderer(liferay_version.workspace_version()[0]),
             },
             "configuration": DATA_SET_CONFIGURATION,
             "fragmentConfigurationFieldValues": {
@@ -1444,6 +1984,16 @@ class Assembler:
             instance["cssClasses"] = list(item["cssClasses"])
         return {"type": "BasicFragment", "fragmentInstance": instance}
 
+    def check_menu(self, where, erc):
+        """Warns when the site navigation menu does not exist yet: Liferay resolves it by ERC when the page renders,
+        so it may be deployed after the page."""
+        if self.liferay and not self.liferay.exists(
+            f"{API}/sites/{urllib.parse.quote(self.layout['site'])}/navigation-menus/{urllib.parse.quote(erc)}"
+        ):
+            self.warnings.append(
+                f"{where}: navigation menu '{erc}' does not exist yet; the page shows it once it is deployed"
+            )
+
     def menu(self, item, where):
         """The Menu Display fragment, showing a site navigation menu by its ERC (administration-agent)."""
         self.check_keys(where, item, {"id", "menu", "displayStyle", "sublevels", "style", "cssClasses"})
@@ -1457,17 +2007,8 @@ class Assembler:
         sublevels = str(item.get("sublevels", -1))
         if sublevels not in MENU_SUBLEVELS:
             self.error(where, f"'sublevels' must be -1 (all) or 0-20, got {item.get('sublevels')!r}")
-        if self.liferay and not self.liferay.exists(
-            f"{API}/sites/{urllib.parse.quote(self.layout['site'])}/navigation-menus/{urllib.parse.quote(erc)}"
-        ):
-            # Liferay resolves the menu by ERC when the page renders, so it may be deployed after the page.
-            self.warnings.append(
-                f"{where}: navigation menu '{erc}' does not exist yet; the page shows it once it is deployed"
-            )
-        source = {
-            "navigationMenuType": "SiteMenu",
-            "navigationMenuItemExternalReference": {"externalReferenceCode": erc},
-        }
+        self.check_menu(where, erc)
+        source = menu_source(erc)
         instance = {
             "fragmentReference": {
                 "fragmentReferenceType": "DefaultFragmentReference",
@@ -1487,26 +2028,130 @@ class Assembler:
             instance["cssClasses"] = list(item["cssClasses"])
         return {"type": "BasicFragment", "fragmentInstance": instance}
 
+    def client_extension_type(self, erc):
+        entry = self.client_extensions.get(erc) if isinstance(erc, str) else None
+        return entry.get("type") if entry else None
+
+    def global_client_extensions(self):
+        """
+        settings.globalCSSClientExtensions / globalJSClientExtensions for a master page's globalCSS and globalJS. The
+        public API cannot bind them to the site itself, so the site's master page carries them for every page using
+        it. Liferay replaces the bindings with these lists on every deploy, so a page without them loses its own.
+        """
+        settings = {}
+        css = self.layout.get("globalCSS", [])
+        if not isinstance(css, list):
+            self.error("globalCSS", "must be a list of global CSS client extension ids")
+            css = []
+        bindings = []
+        for index, erc in enumerate(css):
+            where = f"globalCSS[{index}]"
+            if not isinstance(erc, str) or self.client_extension_type(erc) != "globalCSS":
+                self.error(where, f"'{erc}' is not a globalCSS client extension in ./liferay/client-extensions/")
+                continue
+            bindings.append({"externalReferenceCode": WORKSPACE_CET_PREFIX + erc})
+        if "globalCSS" in self.layout:
+            settings["globalCSSClientExtensions"] = bindings
+
+        scripts = self.layout.get("globalJS", [])
+        if not isinstance(scripts, list):
+            self.error("globalJS", 'must be a list of global JS client extension ids or {"id": ...} maps')
+            scripts = []
+        bindings = []
+        for index, item in enumerate(scripts):
+            where = f"globalJS[{index}]"
+            if isinstance(item, str):
+                item = {"id": item}
+            if not isinstance(item, dict):
+                self.error(
+                    where, 'must be a client extension id or {"id": ..., "scriptLocation": ..., "loadType": ...}'
+                )
+                continue
+            self.check_keys(where, item, {"id", "scriptLocation", "loadType"})
+            erc = item.get("id")
+            if not isinstance(erc, str) or self.client_extension_type(erc) != "globalJS":
+                self.error(where, f"'{erc}' is not a globalJS client extension in ./liferay/client-extensions/")
+                continue
+            # Liferay renders a script binding only with scriptLocation head or bottom; the descriptor's is the default
+            location = item.get("scriptLocation", self.client_extensions[erc].get("scriptLocation", "head"))
+            if location not in SCRIPT_LOCATIONS:
+                self.error(where, f"scriptLocation '{location}' must be one of {sorted(SCRIPT_LOCATIONS)}")
+                continue
+            load_type = item.get("loadType", "default")
+            if load_type not in LOAD_TYPES:
+                self.error(where, f"loadType '{load_type}' must be one of {sorted(LOAD_TYPES)}")
+                continue
+            bindings.append(
+                {
+                    "externalReferenceCode": WORKSPACE_CET_PREFIX + erc,
+                    "clientExtensionConfig": {"loadType": load_type, "scriptLocation": location},
+                }
+            )
+        if "globalJS" in self.layout:
+            settings["globalJSClientExtensions"] = bindings
+        return settings
+
     # ---- page ------------------------------------------------------------------------------------
 
     def build(self):
         layout = self.layout
         page_type = layout.get("type", "ContentPage")
-        allowed = {"site", "type", "page", "name", "elements", "styleBook", "documentSpace", "permissions"}
+        allowed = {
+            "site",
+            "type",
+            "page",
+            "name",
+            "elements",
+            "styleBook",
+            "documentSpace",
+            "permissions",
+            "globalCSS",  # master pages only; other pages get the error below
+            "globalJS",
+            "themeHeader",
+            "themeFooter",
+        }
+        if page_type != "MasterPage":
+            for key in ("globalCSS", "globalJS", "themeHeader", "themeFooter"):
+                if key in layout:
+                    self.error(
+                        key,
+                        "[page-creation.global-css-js-master-only] belongs on the site's master page: set it once in the MasterPage layout file, and every "
+                        "page that uses that master gets it",
+                    )
+        if page_type in ("ContentPage", "DisplayPageTemplate", "UtilityPage") and not layout.get("masterPage"):
+            # Liferay's blank master has no header, footer or the site's global CSS and JS
+            self.error(
+                "masterPage",
+                "[page-creation.master-page-required] is required: name the site's master page (deploy it first); Liferay's blank master has none of the "
+                "site's header, footer, global CSS and JS",
+            )
         if page_type == "ContentPage":
-            allowed |= {"friendlyUrl", "parentPage", "hiddenFromNavigation", "masterPage", "priority"}
+            allowed |= {"friendlyUrl", "parentPage", "hiddenFromNavigation", "masterPage", "priority", "checkAs"}
+            for problem in personas.validate(layout.get("checkAs")):
+                self.error(*problem.split(": ", 1))
         elif page_type == "DisplayPageTemplate":
             allowed |= {"displays", "default", "masterPage"}
             if "displays" not in layout:
-                self.error(
+                self.error(  # builder-only
                     "layout",
-                    "a DisplayPageTemplate needs 'displays': the ERC of the object or CMS content structure it displays",
+                    f"a DisplayPageTemplate needs 'displays': the ERC of the object or CMS content structure it displays, or '{PRODUCT_DISPLAY}' for commerce products",
                 )
         elif page_type == "MasterPage":
             allowed |= {"default"}
+        elif page_type == "UtilityPage":
+            allowed |= {"utilityType", "default", "masterPage", "friendlyUrl"}
+            if layout.get("utilityType") not in UTILITY_TYPES:
+                self.error(  # builder-only
+                    "utilityType", f"a UtilityPage needs 'utilityType', one of {list(UTILITY_TYPES)}"
+                )
         else:
-            self.error("layout", "'type' must be 'ContentPage', 'MasterPage' or 'DisplayPageTemplate'")
+            self.error(
+                "layout", "'type' must be 'ContentPage', 'MasterPage', 'DisplayPageTemplate' or 'UtilityPage'"
+            )  # builder-only
         self.check_keys("layout", layout, allowed)
+        for key in ("themeHeader", "themeFooter"):
+            if key in layout and not isinstance(layout[key], bool):
+                self.error(key, "must be true or false")
         if "default" in layout and not isinstance(layout["default"], bool):
             self.error("default", "must be true or false")
         if "priority" in layout and (
@@ -1521,7 +2166,9 @@ class Assembler:
                 self.error("layout", f"'{key}' is required")
         page = layout.get("page", "")
         if page and not ID_PATTERN.match(page):
-            self.error("layout", "'page' must contain only letters, digits, '-' and '_'")
+            self.error(
+                "layout", "[page-creation.page-erc-format] 'page' must contain only letters, digits, '-' and '_'"
+            )
         if page_type == "ContentPage" and "friendlyUrl" not in layout:
             self.error("layout", "a ContentPage needs a 'friendlyUrl'")
 
@@ -1531,7 +2178,7 @@ class Assembler:
             if self.site is None:
                 self.error("layout", f"site '{layout.get('site')}' does not exist")
                 return None
-            self.language = self.site.get("defaultLanguageId", "en_US").replace("_", "-")
+            self.language = language_code(self.site.get("defaultLanguageId", "en_US"))
             self.languages = [self.language]
             if self.site.get("inheritLocales"):
                 self.inherits_locales = True
@@ -1557,21 +2204,36 @@ class Assembler:
                         f"'{layout['site']}' (found: {sorted(style_books)}); deploy the style book first",
                     )
                 else:
-                    erc, library = style_books[layout["styleBook"]]
-                    settings["styleBookItemExternalReference"] = {
-                        "externalReferenceCode": erc,
-                        "scope": {"externalReferenceCode": library, "type": "AssetLibrary"},
-                    }
+                    erc, scope = style_books[layout["styleBook"]]
+                    # In the page's own site (no design libraries, #511) the reference needs no scope
+                    settings["styleBookItemExternalReference"] = (
+                        {"externalReferenceCode": erc}
+                        if scope == layout["site"]
+                        else {
+                            "externalReferenceCode": erc,
+                            "scope": {"externalReferenceCode": scope, "type": "AssetLibrary"},
+                        }
+                    )
         if layout.get("masterPage"):
             settings["masterPageItemExternalReference"] = {"externalReferenceCode": layout["masterPage"]}
 
-        if page_type == "DisplayPageTemplate" and "displays" in layout:
+        if page_type == "MasterPage":
+            self.global_bindings = self.global_client_extensions()
+            settings.update(self.global_bindings)
+            settings["themeSettings"] = theme_settings(layout)
+
+        if page_type == "DisplayPageTemplate" and layout.get("displays") == PRODUCT_DISPLAY:
+            self.display_type = product_display_type()
+        elif page_type == "DisplayPageTemplate" and "displays" in layout:
             self.display_type = self.object("displays", layout["displays"])
 
         self.drop_zones = 0
         elements = self.elements(layout.get("elements", []), None, None, "elements")
         if page_type == "MasterPage" and self.drop_zones != 1:
-            self.error("layout", f"a MasterPage needs exactly one DropZone element, found {self.drop_zones}")
+            self.error(
+                "layout",
+                f"[page-creation.one-drop-zone] a MasterPage needs exactly one DropZone element, found {self.drop_zones}",
+            )
 
         name = self.i18n("name", layout.get("name", ""))
         specifications = specifications_for(page, elements, settings, self.languages)
@@ -1584,6 +2246,21 @@ class Assembler:
                 "markedAsDefault": bool(layout.get("default", False)),
                 "pageSpecifications": specifications,
             }
+        if page_type == "UtilityPage":
+            # Verified on 2026.Q4.3: a POST with both specifications creates the page with this script's
+            # specification ERCs, published, and can mark it default; a PUT updates it.
+            body = {
+                "externalReferenceCode": page,
+                "name": plain_name,
+                "type": layout.get("utilityType"),
+                "markedAsDefault": bool(layout.get("default", False)),
+                "pageSpecifications": specifications,
+            }
+            if "friendlyUrl" in layout:
+                body["friendlyUrlPath_i18n"] = self.i18n("friendlyUrl", layout["friendlyUrl"])
+                self.check_friendly_urls(body["friendlyUrlPath_i18n"])
+            self.check_page_names({self.language: plain_name})
+            return body
         if page_type == "DisplayPageTemplate":
             if self.display_type is None:
                 return None
@@ -1607,14 +2284,30 @@ class Assembler:
             },
             "pageSpecifications": specifications,
         }
-        for url in body["friendlyUrlPath_i18n"].values():
-            if not url.startswith("/"):
-                self.error("friendlyUrl", f"'{url}' must start with '/'")
+        self.check_friendly_urls(body["friendlyUrlPath_i18n"])
+        self.check_page_names(name)
         if layout.get("parentPage"):
             body["parentSitePageExternalReferenceCode"] = layout["parentPage"]
         if "priority" in layout:
             body["pageSettings"]["priority"] = layout["priority"]
         return body
+
+    def check_friendly_urls(self, urls):
+        """Liferay's friendly URL rules (lda.names); the page API answers a broken one with a bare HTTP 500."""
+        for language, url in urls.items():
+            if not url.startswith("/"):
+                self.error("friendlyUrl", f"[page-creation.friendly-url-slash] '{url}' must start with '/'")
+                continue
+            problem = names.friendly_url_problem(url)
+            if problem:
+                self.error(f"friendlyUrl[{language}]", f"[page-creation.friendly-url-rules] '{url}' {problem}")
+
+    def check_page_names(self, page_names):
+        """Liferay's page name rules (lda.names)."""
+        for language, text in page_names.items():
+            problem = names.page_name_problem(text) if text else None  # a missing name is refused above
+            if problem:
+                self.error(f"name[{language}]", f"[page-creation.page-name-rules] '{text[:80]}' {problem}")
 
     def check_permissions(self, permissions):
         """{"<role name>": ["VIEW", ...]}: each listed role gets exactly these actions; other roles keep theirs."""
@@ -1634,6 +2327,16 @@ class Assembler:
                     "permissions",
                     f'\'{role}\': actions must be a list of action ids such as "VIEW" or "UPDATE" ([] removes all)',
                 )
+
+
+def theme_settings(layout):
+    """The Classic theme settings of a master page. The master page's header and footer fragments replace
+    Classic's own header (site name, sign-in, navigation) and footer, so both are off unless the layout file sets
+    themeHeader or themeFooter to true. Pages using the master page inherit them (verified on 2026.Q4.2)."""
+    return {
+        THEME_HEADER: str(bool(layout.get("themeHeader", False))).lower(),
+        THEME_FOOTER: str(bool(layout.get("themeFooter", False))).lower(),
+    }
 
 
 def specifications_for(page, elements, settings, languages):
@@ -1662,9 +2365,98 @@ def specifications_for(page, elements, settings, languages):
     return [specification(page, f"{page}-draft"), specification(f"{page}-draft")]
 
 
+def send_utility_page(liferay, path, layout, body):
+    """Creates or updates a utility page (PUT by ERC) and marks it default when the layout says so. Returns
+    (status, response, ERC of its published specification when it is not the page's). Verified on 2026.Q4.3:
+    a PUT creates the page with this script's specification ERCs and marks it default. A page created elsewhere
+    (the page editor, a POST without specifications) has generated specification ERCs, and a PUT with others is
+    refused ('The published page specification's external reference code does not match'), so it reuses them."""
+    spec_erc = None
+    status, stored = liferay.request("GET", f"{path}/page-specifications")
+    if status == 200:
+        ercs = [s.get("externalReferenceCode", "") for s in stored.get("items") or []]
+        published = next((e for e in ercs if not e.endswith("-draft")), None)
+        if published and published != layout["page"]:
+            spec_erc = published
+            body = dict(body, pageSpecifications=rename_specifications(body["pageSpecifications"], published))
+    status, data = liferay.request("PUT", path, body)
+    if status in (200, 201) and layout.get("default") and not (data or {}).get("markedAsDefault"):
+        # Liferay marks a page default only once it is published: a PATCH after the PUT covers a page that was not
+        liferay.request("PATCH", path, {"markedAsDefault": True})
+    return status, data, spec_erc
+
+
+UNPUBLISHED_DRAFT = re.compile(r"^specification '[^']+' has status Draft, expected Approved$")
+
+
+def send_and_verify(send, check, sleep=time.sleep):
+    """(response, problems): sends the page, reads it back and compares.
+
+    A first deploy can read back a specification still in Draft for a moment (P8), so a mismatch is checked again
+    after 5 seconds. The first master page created in a fresh instance keeps its draft specification in Draft,
+    although both specifications were sent Approved: it stays so for minutes, until the page is sent again
+    (#529, 2026.Q4.3, reproduced on fresh instances only). So when the read-back still finds an unpublished draft,
+    the page is sent once more and checked again; any other mismatch is reported as it is."""
+    data = send()
+    problems = check()
+    if problems:
+        sleep(5)
+        problems = check()
+    if any(UNPUBLISHED_DRAFT.match(problem) for problem in problems):
+        print("The page's draft was not published (first master page of a new instance, #529): sending it again.")
+        data = send()
+        problems = check()
+    return data, problems
+
+
+def rename_specifications(specifications, base):
+    """The published and draft specification with the ERCs '<base>' and '<base>-draft' (a page created outside
+    this script has generated ones, and Liferay refuses a PUT with others)."""
+    published, draft = json.loads(json.dumps(specifications))
+    published["externalReferenceCode"] = base
+    published["draftContentPageSpecificationExternalReferenceCode"] = f"{base}-draft"
+    draft["externalReferenceCode"] = f"{base}-draft"
+    for spec in (published, draft):
+        for experience in spec.get("pageExperiences") or []:
+            experience["externalReferenceCode"] = f"{spec['externalReferenceCode']}-default"
+    return [published, draft]
+
+
 # --------------------------------------------------------------------------------------------------
 # Verification
 # --------------------------------------------------------------------------------------------------
+
+
+def empty_message_keys(messages):
+    """emptyCollectionConfig.message_i18n keyed by Java locale (en_US), not language tag (en-US): Liferay stores the
+    keys as sent, and the page looks the message up by locale, so with en-US keys it shows its own "No Results Found"
+    (verified on 2026.Q4.3, LayoutStructureRenderer._renderEmptyState)."""
+    return by_language_id(messages)
+
+
+def stored_empty_messages(elements):
+    """Maps the ERCs of Collection Displays in the element tree to the emptyCollectionConfig Liferay stored."""
+    found = {}
+    for element in elements:
+        definition = element.get("pageElementDefinition") or {}
+        if definition.get("type") == "CollectionDisplay":
+            found[element.get("externalReferenceCode")] = definition.get("emptyCollectionConfig")
+        found.update(stored_empty_messages(element.get("pageElements") or []))
+    return found
+
+
+def empty_message_problems(label, elements, empty_messages):
+    """A Collection Display whose stored empty message differs from the one sent shows Liferay's own text."""
+    stored = stored_empty_messages(elements)
+    problems = []
+    for element_erc, (where, config) in (empty_messages or {}).items():
+        kept = stored.get(element_erc) or {}
+        if kept.get("displayMessage") is not True or kept.get("message_i18n") != config["message_i18n"]:
+            problems.append(  # builder-only
+                f"{label}: {where} lost its emptyMessage (sent {json.dumps(config, sort_keys=True)}, "
+                f"Liferay stored {json.dumps(kept, sort_keys=True)})"
+            )
+    return problems
 
 
 def count_elements(elements):
@@ -1687,13 +2479,57 @@ def widget_instances(elements):
     return found
 
 
-def verify(liferay, path, layout, expected, widget_configs):
+def binding_problems(where, sent, stored):
+    """Differences between the global CSS/JS bindings sent and those Liferay stored in a specification's settings."""
+    problems = []
+    for key, label in (("globalCSSClientExtensions", "global CSS"), ("globalJSClientExtensions", "global JS")):
+        if key not in sent:
+            continue
+        kept = {b.get("externalReferenceCode"): b.get("clientExtensionConfig") or {} for b in stored.get(key) or []}
+        wanted = {b["externalReferenceCode"]: b.get("clientExtensionConfig") or {} for b in sent[key]}
+        if set(kept) != set(wanted):
+            problems.append(f"{where} has {label} {sorted(kept)}, expected {sorted(wanted)}")
+            continue
+        for erc, config in wanted.items():
+            changed = {k: v for k, v in config.items() if k in kept[erc] and str(kept[erc][k]) != v}
+            if changed:
+                problems.append(f"{where}: {label} '{erc}' stored {kept[erc]}, expected {config}")
+    return problems
+
+
+def theme_problems(where, layout, stored):
+    """Differences between a master page's theme settings and those Liferay stored in a specification's settings."""
+    wanted = theme_settings(layout)
+    kept = {key: str((stored.get("themeSettings") or {}).get(key)).lower() for key in wanted}
+    return [] if kept == wanted else [f"{where} has theme settings {kept}, expected {wanted}"]
+
+
+def verify(
+    liferay,
+    path,
+    layout,
+    expected,
+    widget_configs,
+    global_bindings=None,
+    site_id=None,
+    spec_erc=None,
+    empty_messages=None,
+):
     status, data = liferay.request("GET", f"{path}?nestedFields=pageSpecifications")
     if status != 200:
         return [f"could not read the page back (HTTP {status})"]
     problems = []
+    if layout.get("type") == "UtilityPage":
+        if data.get("type") != layout.get("utilityType"):
+            problems.append(
+                f"the utility page has type {data.get('type')}, expected {layout.get('utilityType')}"
+            )  # builder-only
+        if layout.get("default") and not data.get("markedAsDefault"):
+            problems.append(
+                f"the utility page is not the site's default {layout.get('utilityType')} page"
+            )  # builder-only
     specs = {s.get("externalReferenceCode"): s for s in data.get("pageSpecifications") or []}
-    page = layout["page"]
+    page = spec_erc or layout["page"]
     for erc in (page, f"{page}-draft"):
         spec = specs.get(erc)
         if spec is None:
@@ -1718,6 +2554,10 @@ def verify(liferay, path, layout, expected, widget_configs):
                     f"specification '{erc}': widget {where} lost its configuration "
                     f"(sent {json.dumps(config, sort_keys=True)}, Liferay stored {json.dumps(stored[element_erc], sort_keys=True)})"
                 )
+        if experiences:
+            problems += empty_message_problems(
+                f"specification '{erc}'", experiences[0].get("pageElements", []), empty_messages
+            )
         settings = spec.get("settings") or {}
         if layout.get("styleBook") and not (settings.get("styleBookItemExternalReference") or {}).get(
             "externalReferenceCode"
@@ -1729,6 +2569,9 @@ def verify(liferay, path, layout, expected, widget_configs):
             != layout["masterPage"]
         ):
             problems.append(f"specification '{erc}' does not use master page '{layout['masterPage']}'")
+        problems += binding_problems(f"specification '{erc}'", global_bindings or {}, settings)
+        if layout.get("type") == "MasterPage":
+            problems += theme_problems(f"specification '{erc}'", layout, settings)
     if "priority" in layout and (data.get("pageSettings") or {}).get("priority") != layout["priority"]:
         problems.append(
             f"priority is {(data.get('pageSettings') or {}).get('priority')}, expected {layout['priority']}"
@@ -1741,36 +2584,117 @@ def verify(liferay, path, layout, expected, widget_configs):
         problems.append(f"markedAsDefault is {data.get('markedAsDefault')}, expected {layout['default']}")
     if layout.get("permissions"):
         status, stored = liferay.request("GET", f"{path}/permissions")
-        actions = (
-            {p["roleName"]: set(p.get("actionIds") or []) for p in (stored or {}).get("items", [])}
-            if status == 200
-            else {}
-        )
-        for role, wanted in layout["permissions"].items():
-            if actions.get(role, set()) != set(wanted):
-                problems.append(
-                    f"role '{role}' has actions {sorted(actions.get(role, set()))}, expected {sorted(wanted)}"
-                )
+        if status != 200:
+            problems.append(f"could not read the page's permissions back (HTTP {status})")
+        else:
+            current = listed_actions(stored)
+            mismatched = [r for r, a in layout["permissions"].items() if current.get(r, set()) != set(a)]
+            held = roles_page_actions(liferay, mismatched, site_id) if mismatched else {}
+            problems += permission_problems(current, layout["permissions"], held)
     return problems
 
 
-def set_permissions(liferay, path, wanted):
-    """Gives each listed role exactly its actions and keeps the other roles' (PUT replaces the whole list)."""
+# Page permissions (#305). GET .../permissions lists, per role, what the role may do on the page: its grants on
+# this page (individual scope) merged with what it may do on every page through its own permissions (company
+# scope, site scope for this site, and "own" scope of a site role: the role file or Liferay's defaults). A PUT
+# only changes grants on this page. Verified on 2026.Q4.3: a site role with own-scope VIEW on Layout is listed
+# on every page and sees every page of the sites where a user holds it; Liferay's Design Library roles are
+# listed with UPDATE from their company scope; and a role left out of the PUT keeps a row with no actions, which
+# grants nothing and which the list omits.
+LAYOUT_RESOURCE = "com.liferay.portal.kernel.model.Layout"
+ROLE_SCOPES = {1: "company", 2: "site", 3: "own"}
+
+
+def listed_actions(stored):
+    """{role name: actions} from a permissions list; roles without actions grant nothing and are left out."""
+    actions = {p["roleName"]: set(p.get("actionIds") or []) for p in (stored or {}).get("items", [])}
+    return {role: found for role, found in actions.items() if found}
+
+
+def inherited_actions(role, site_id):
+    """{action: scope name} that a role (as roles.find() returns it) holds on every page of the site through its
+    own permissions, not through a grant on one page."""
+    held = {}
+    for permission in role.get("rolePermissions") or []:
+        scope = int(permission.get("scope", 0))
+        if permission.get("resourceName") != LAYOUT_RESOURCE or scope not in ROLE_SCOPES:
+            continue
+        if scope == 2 and str(permission.get("primaryKey")) != str(site_id):
+            continue  # site scope of another site
+        for action in permission.get("actionIds") or []:
+            held.setdefault(action, ROLE_SCOPES[scope])
+    return held
+
+
+def roles_page_actions(liferay, names, site_id):
+    """{role name: inherited_actions()} for the named roles, read in one pass over all roles (with their
+    permissions); a role that cannot be read counts as holding nothing."""
+    names, held, page = set(names), {}, 1
+    while names - set(held):
+        status, data = liferay.request("GET", f"{roles.ROLES}?pageSize=500&page={page}")
+        if status != 200:
+            break
+        for role in data.get("items") or []:
+            if role.get("name") in names:
+                held[role["name"]] = inherited_actions(role, site_id)
+        if page >= (data.get("lastPage") or 1):
+            break
+        page += 1
+    return {name: held.get(name, {}) for name in names}
+
+
+def permissions_to_send(current, wanted, held):
+    """The PUT body: each listed role gets exactly its actions; a role not listed keeps the actions it has on this
+    page only, not those it holds through its own permissions (sending them would turn them into grants on this
+    page, which a change of the role file would then no longer remove). Roles without actions are left out."""
+    merged = {role: set(actions) - set(held.get(role, {})) for role, actions in current.items() if role not in wanted}
+    merged.update({role: set(actions) for role, actions in wanted.items()})
+    return [{"roleName": role, "actionIds": sorted(actions)} for role, actions in merged.items() if actions]
+
+
+def permission_problems(current, wanted, held):
+    """Read-back problems, saying where an action that the page's permissions could not remove comes from."""
+    problems = []
+    for role, actions in wanted.items():
+        got, expected = current.get(role, set()), set(actions)
+        if got == expected:
+            continue
+        extra = got - expected
+        sources = {held.get(role, {}).get(action) for action in extra}
+        if not expected - got and extra and None not in sources:
+            scopes = " and ".join(sorted(sources))
+            problems.append(
+                f"[page-creation.roles-see-every-page] role '{role}' keeps {sorted(extra)} on this page through the role's own permissions on pages "
+                f"({LAYOUT_RESOURCE}, {scopes} scope), which apply to every page of the site; the page's "
+                "permissions cannot remove them. Change them in the role's file (user-permission-management; "
+                f"Liferay's own roles keep theirs), or list the role with {sorted(got)}"
+            )
+        else:
+            problems.append(f"role '{role}' has actions {sorted(got)}, expected {sorted(expected)}")
+    return problems
+
+
+def set_permissions(liferay, path, wanted, site_id):
+    """Gives each listed role exactly its actions and keeps the other roles' grants on this page (PUT replaces the
+    whole list). Prints the roles that see the page through their own permissions when guests do not."""
     status, data = liferay.request("GET", path)
     if status != 200:
         sys.exit(f"Error: cannot read the page's permissions (HTTP {status}).")
-    current = {p["roleName"]: sorted(p.get("actionIds") or []) for p in data.get("items", [])}
-    merged = {**current, **{role: sorted(set(actions)) for role, actions in wanted.items()}}
-    if merged == current:
-        return
-    status, data = liferay.request(
-        "PUT", path, [{"roleName": role, "actionIds": actions} for role, actions in merged.items() if actions]
-    )
+    current = listed_actions(data)
+    held = roles_page_actions(liferay, current, site_id)
+    status, data = liferay.request("PUT", path, permissions_to_send(current, wanted, held))
     if status != 200:
         detail = data.get("title") if isinstance(data, dict) else str(data)[:300]
         sys.exit(
             f"Error: Liferay rejected the page's permissions (HTTP {status}): {detail}. Role names must match existing roles exactly."
         )
+    if "VIEW" not in wanted.get("Guest", ["VIEW"]):
+        viewers = sorted(role for role, actions in held.items() if "VIEW" in actions and role not in wanted)
+        if viewers:
+            print(
+                "Note: these roles see every page of the site through their own permissions (role files), "
+                f"so they see this page too: {', '.join(viewers)}."
+            )
 
 
 def save_image(liferay, space, erc, file_path, where):
@@ -1812,6 +2736,42 @@ def share_document(liferay, document_id, erc):
 # --------------------------------------------------------------------------------------------------
 
 
+def report_form_access(forms):
+    """Liferay shows a form only to users who may add entries of its object, and hides it from everyone else
+    without a message (verified on 2026.Q4.2). Says who sees each form."""
+    if not forms:
+        return
+    liferay = lda_rest.Liferay()
+    guest = roles.find(liferay, "Guest")
+    for where, definition, mapped in forms:
+        resource = OBJECT_ADD_RESOURCE.format(definition["id"])
+        guests = roles.holds(guest, resource, "ADD_OBJECT_ENTRY")
+        if guests:
+            # Signed-in users hold the Guest role's permissions too (verified on 2026.Q4.2)
+            print(f"Form {where}: everyone sees it: guests may add '{definition['name']}' entries, so every user may.")
+        else:
+            print(
+                f"Form {where}: only users allowed to add '{definition['name']}' entries see it (a role with "
+                f"ADD_OBJECT_ENTRY on object:{definition['externalReferenceCode']}); guests do not, unless the "
+                'object payload has "guestAdd": true.'
+            )
+        for field in definition.get("objectFields") or []:
+            related = field.get("objectDefinitionExternalReferenceCode1")
+            if field["name"] not in mapped or field.get("businessType") != "Relationship" or not related:
+                continue
+            # The select lists only the related entries the visitor may view (verified on 2026.Q4.2)
+            status, other = liferay.get(
+                f"/o/object-admin/v1.0/object-definitions/by-external-reference-code/{lda_rest.quote(related)}"
+            )
+            if guests and status == 200 and not roles.holds(guest, other["className"], "VIEW"):
+                print(
+                    f"Warning: form {where}: the '{field['name']}' list is empty for guests: they cannot view "
+                    f"'{related}' entries (\"guestView\": true in that object's payload)."
+                )
+            else:
+                print(f"Form {where}: '{field['name']}' lists the '{related}' entries each visitor may view.")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Deploy one Liferay page from a layout file.")
     parser.add_argument("layout", help="Path to the layout file (e.g. liferay/specs/pages/home.layout.json)")
@@ -1843,15 +2803,21 @@ def main():
         sys.exit(1)
 
     page_type = layout.get("type", "ContentPage")
-    kind = {"MasterPage": "Master page", "DisplayPageTemplate": "Display page template"}.get(page_type, "Page")
+    kind = {
+        "MasterPage": "Master page",
+        "DisplayPageTemplate": "Display page template",
+        "UtilityPage": "Utility page",
+    }.get(page_type, "Page")
     if args.check:
         print(
             f"OK: {args.layout} is a valid {page_type} layout ({assembler.element_count} elements). References to Liferay were not checked."
         )
         return
-    endpoint = {"MasterPage": "master-pages", "DisplayPageTemplate": "display-page-templates"}.get(
-        page_type, "site-pages"
-    )
+    endpoint = {
+        "MasterPage": "master-pages",
+        "DisplayPageTemplate": "display-page-templates",
+        "UtilityPage": "utility-pages",
+    }.get(page_type, "site-pages")
     path = f"{API}/sites/{urllib.parse.quote(layout['site'])}/{endpoint}/{urllib.parse.quote(layout['page'])}"
     if args.dry_run:
         print(json.dumps(body, indent=2, ensure_ascii=False))
@@ -1875,17 +2841,35 @@ def main():
         status, current = liferay.request("GET", path)
         if status == 200 and isinstance((current.get("pageSettings") or {}).get("priority"), int):
             body["pageSettings"]["priority"] = current["pageSettings"]["priority"]
-    status, data = liferay.request("PUT", path, body)
-    if status not in (200, 201):
-        detail = data.get("title") if isinstance(data, dict) else str(data)[:500]
-        sys.exit(f"Error: Liferay rejected the page (HTTP {status}): {detail}")
-    if layout.get("permissions"):
-        set_permissions(liferay, f"{path}/permissions", layout["permissions"])
-    problems = verify(liferay, path, layout, assembler.element_count, assembler.widget_configs)
-    if problems:
-        # A first deploy sometimes reads back a specification still in Draft for a moment (P8): look again once
-        time.sleep(5)
-        problems = verify(liferay, path, layout, assembler.element_count, assembler.widget_configs)
+    spec_erc = None
+
+    def send():
+        nonlocal spec_erc
+        if page_type == "UtilityPage":
+            status, data, spec_erc = send_utility_page(liferay, path, layout, body)
+        else:
+            status, data = liferay.request("PUT", path, body)
+        if status not in (200, 201):
+            detail = data.get("title") if isinstance(data, dict) else str(data)[:500]
+            sys.exit(f"Error: Liferay rejected the page (HTTP {status}): {detail}")
+        if layout.get("permissions"):
+            set_permissions(liferay, f"{path}/permissions", layout["permissions"], assembler.site["id"])
+        return data
+
+    def check():
+        return verify(
+            liferay,
+            path,
+            layout,
+            assembler.element_count,
+            assembler.widget_configs,
+            assembler.global_bindings,
+            assembler.site["id"],
+            spec_erc,
+            assembler.empty_messages,
+        )
+
+    data, problems = send_and_verify(send, check)
     if problems:
         print(f"Error: {kind} '{layout['page']}' was sent but does not match the layout:")
         for problem in problems:
@@ -1896,12 +2880,51 @@ def main():
     print(
         f"{kind} '{layout['page']}'"
         + (f" (uuid {page_uuid})" if page_uuid else "")
-        + f" deployed and published ({assembler.element_count} elements)."
+        # Every page type goes into the site itself, never into a design library (#13): say where
+        + f" deployed and published ({assembler.element_count} elements) in the site '{layout['site']}'."
     )
     site_url = f"{liferay.host}/web{assembler.site.get('friendlyUrlPath', '')}"
     if page_type == "ContentPage":
         url = assembler.i18n("friendlyUrl", layout["friendlyUrl"])[assembler.language]
         print(f"URL: {site_url}{url}")
+        if layout.get("checkAs"):
+            # As the people the demo shows the page to (pages render for guests only; personas use the API)
+            probe = personas.page(
+                f"/o/headless-delivery/v1.0/sites/{assembler.site['id']}/site-pages{url}",
+                f"/web{assembler.site.get('friendlyUrlPath', '')}{url}",
+            )
+            problems = personas.run(lda_rest.Liferay(), layout["checkAs"], probe, "the page")
+            if problems:
+                print(f"Error: {kind} '{layout['page']}' is deployed, but not as the demo needs it:")
+                for problem in problems:
+                    print(f"  - {problem}")
+                if any(not p.startswith("cannot check as ") for p in problems):
+                    print("  Fix the page's 'permissions' (or the roles), deploy again and check again.")
+                else:
+                    print(
+                        "  The check could not run; the page itself is deployed. Run the deploy again to check again."
+                    )
+                sys.exit(1)
+            print(f"Visibility {personas.report(layout['checkAs'])}.")
+        report_form_access(assembler.forms)
+    elif page_type == "UtilityPage":
+        status, stored = liferay.request("GET", path)
+        urls = by_language_id(stored.get("friendlyUrlPath_i18n")) if status == 200 else {}
+        url = urls.get(language_id(assembler.language)) or next(iter(urls.values()), "")
+        if url:
+            print(f"URL: {site_url}{url}")
+        if layout.get("default"):
+            print(f"It is the site's default {layout['utilityType']} page.")
+    elif page_type == "DisplayPageTemplate" and assembler.display_type.get("scope") == "product":
+        print(
+            f"Products open at: {site_url}/p/<product URL> (the site must be a channel's site; "
+            + (
+                "this is the site's default template for products"
+                if layout.get("default")
+                else "set 'default': true to make it the site's default for products"
+            )
+            + ")"
+        )
     elif page_type == "DisplayPageTemplate" and assembler.display_type.get("friendlyURLSeparator"):
         # Verified on 2026.Q4 (2026-11-30): CMS items live in their Space's group, so their URL
         # names the Space; object entries (site- or company-scoped) are found by URL title alone.

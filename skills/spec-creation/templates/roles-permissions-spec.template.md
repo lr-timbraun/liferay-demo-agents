@@ -13,7 +13,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Depends on:** [Object / content structure ERCs, site or space ERCs, or `None`]
 
 ## 1. Definition
-*   **Role Type:** [regular | site | organization | account | space]
+*   **Role Type:** [regular | site | organization | account | space] (fixed once built; another type needs a new role)
 *   **Name:** [System name, e.g. Claims Reviewer]
 *   **ERC:** [ROLE_ERC]
 *   **Title:** [en-US: Title; de-DE: ...]
@@ -38,6 +38,6 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## Additional Instructions
 
 ## History
-| Revision | Date | Author | Description of Changes |
-| :--- | :--- | :--- | :--- |
-| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |
+
+### v1.0 (YYYY-MM-DD, Orchestrator)
+Initial specification.

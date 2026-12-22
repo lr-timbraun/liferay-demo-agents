@@ -16,6 +16,7 @@ import ast
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,7 +25,18 @@ from pathlib import Path
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import agent_build, page_catalog, registry
+from lda import (
+    agent_build,
+    changelog,
+    ldm_version,
+    liferay_version,
+    markdown_links,
+    page_catalog,
+    registry,
+    requirements,
+    skill_rules,
+    suite_runs,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = ROOT / "skills"
@@ -35,7 +47,7 @@ REGISTRY = ROOT / "templates" / "SWARM_REGISTRY.md"
 
 # MAJOR.MINOR.PATCH with an optional pre-release such as -dev.231 (https://semver.org)
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
-EXCLUDED_DIRS = {".git", "__pycache__", "node_modules", "test-projects", "plan", ".gemini", ".claude"}
+EXCLUDED_DIRS = {".git", "__pycache__", "node_modules", "test-projects", "worktrees", "plan", ".gemini", ".claude"}
 
 # Agent sections that every sub-agent definition is expected to contain.
 AGENT_SECTIONS = ["Skills Portfolio", "Core Mindset", "Isolation Mandate", "Delivery Mandate", "Responsibilities"]
@@ -169,6 +181,11 @@ def markdown_files():
         + sorted(SKILLS_DIR.rglob("*.md"))
     )
     return [f for f in files if f.exists()]
+
+
+def all_markdown_files():
+    """Every Markdown file in the repository, outside the excluded folders."""
+    return sorted(p for p in ROOT.rglob("*.md") if not EXCLUDED_DIRS.intersection(p.relative_to(ROOT).parts[:-1]))
 
 
 def owning_skill_dir(path):
@@ -338,18 +355,23 @@ def check_page_layouts(r):
     else:
         r.ok(check)
     script = page_catalog.SKILL_DIR / "scripts" / "page_assembly_api.py"
-    for layout in sorted((page_catalog.SKILL_DIR / "templates").glob("*.layout.json")):
-        result = subprocess.run(
-            [sys.executable, str(script), str(layout), "--check"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-        )
-        if result.returncode == 0:
-            r.ok(check)
-        else:
-            r.error(check, rel(layout), " ".join((result.stdout + result.stderr).split()))
+    with tempfile.TemporaryDirectory() as workspace:
+        # The master page example uses the site's custom header and footer (#497), which the page script finds in
+        # the workspace's liferay/fragments/: the fixtures hold them.
+        fragments = ROOT / "tests" / "fixtures" / "create-fragment"
+        shutil.copytree(fragments, Path(workspace) / "liferay" / "fragments")
+        for layout in sorted((page_catalog.SKILL_DIR / "templates").glob("*.layout.json")):
+            result = subprocess.run(
+                [sys.executable, str(script), str(layout), "--check"],
+                cwd=workspace,
+                capture_output=True,
+                text=True,
+                stdin=subprocess.DEVNULL,
+            )
+            if result.returncode == 0:
+                r.ok(check)
+            else:
+                r.error(check, rel(layout), " ".join((result.stdout + result.stderr).split()))
 
 
 def check_skill_usage(r):
@@ -399,17 +421,7 @@ def check_references(r):
             if line.lstrip().startswith("```"):
                 in_fence = not in_fence
 
-            links = MD_LINK_RE.findall(line)
-            for target in links:
-                if re.match(r"^(https?:|mailto:|#)", target):
-                    continue
-                target = target.split("#")[0]
-                if target and not (path.parent / target).exists():
-                    r.error(check, where, f"broken link '{target}'")
-                else:
-                    r.ok(check)
-
-            unrunnable = set(links)  # links were checked above
+            unrunnable = set(MD_LINK_RE.findall(line))  # links are checked by check_links
             for script in PYTHON_CMD_RE.findall(line):
                 if "/" not in script:
                     continue  # a file the agent writes itself, e.g. `python app.py`
@@ -443,6 +455,33 @@ def check_references(r):
                     r.error(check, where, f"references '{prefix}{target}' which does not exist")
 
 
+def check_links(r):
+    """Relative links in every Markdown file must point to an existing file, and #anchors to an existing heading.
+    External URLs are not checked: that needs network access and makes the audit flaky (#59)."""
+    check = "Markdown links"
+    anchor_cache = {}
+
+    def anchors_of(path):
+        if path not in anchor_cache:
+            anchor_cache[path] = markdown_links.anchors(read(path))
+        return anchor_cache[path]
+
+    for path in all_markdown_files():
+        for lineno, target in markdown_links.links(read(path)):
+            if markdown_links.is_external(target):
+                continue
+            where = f"{rel(path)}:{lineno}"
+            file_part, anchor = markdown_links.split_target(target)
+            linked = (path.parent / file_part).resolve() if file_part else path
+            if not linked.exists():
+                r.error(check, where, f"broken link '{file_part}'")
+                continue
+            if anchor and linked.suffix.lower() == ".md" and anchor not in anchors_of(linked):
+                r.error(check, where, f"'{target}': {rel(linked)} has no heading with the anchor '#{anchor}'")
+                continue
+            r.ok(check)
+
+
 def check_markdown_hygiene(r):
     check = "Markdown hygiene"
     for path in markdown_files():
@@ -469,9 +508,60 @@ def check_cli_neutrality(r):
         r.ok(check)
 
 
+def check_root_context_files(r):
+    """A root GEMINI.md would be the Gemini CLI extension's context file (gemini-extension.json, contextFileName) and
+    load into every user's demo session. Developer instructions live in AGENTS.md, which CLAUDE.md imports."""
+    check = "Root context files"
+    if (ROOT / "GEMINI.md").exists():
+        r.error(
+            check, "GEMINI.md", "remove it: the Gemini CLI extension loads it into every demo session; use AGENTS.md"
+        )
+    if not (ROOT / "AGENTS.md").is_file():
+        r.error(check, "AGENTS.md", "missing: the instructions for assistants working on this repository")
+    claude = ROOT / "CLAUDE.md"
+    if claude.is_file() and "@AGENTS.md" not in read(claude):
+        r.error(check, "CLAUDE.md", "must import AGENTS.md (@AGENTS.md)")
+    r.ok(check)
+
+
+ENV_RULE = re.compile(r"(FORBIDDEN|MUST NOT|never)\b[^\n]{0,80}`\.env`", re.I)
+
+
+def has_env_rule(text):
+    """True when an agent's instructions forbid reading the workspace .env file (#290)."""
+    return bool(ENV_RULE.search(text))
+
+
+# API keys may also come from the system environment (#372): agents must not read or print them.
+KEY_VARIABLES_RULE = re.compile(
+    r"\bNever read, print or echo the API key environment variables\b[^\n]*`~/\.lda/settings\.properties`", re.I
+)
+
+
+def has_key_variables_rule(text):
+    """True when instructions forbid reading or printing the API key environment variables and the global settings
+    file, which can hold API keys (#372, #383)."""
+    return bool(KEY_VARIABLES_RULE.search(text))
+
+
 def check_credentials(r):
-    """Agents and skills must never be told to read .env directly; lda.env or the proxy tools do that."""
+    """Agents and skills must never be told to read .env directly; lda.env or the proxy tools do that.
+    Every agent must also carry the rule that forbids reading it."""
     check = "Credentials"
+    for path in [*sorted(AGENTS_DIR.glob("*.md")), ORCHESTRATOR]:
+        if not has_key_variables_rule(read(path)):
+            r.error(
+                check,
+                rel(path),
+                "has no rule that forbids reading or printing the API key environment variables and ~/.lda/settings.properties",
+            )
+    for path in sorted(AGENTS_DIR.glob("*.md")):
+        if not has_env_rule(read(path)):
+            r.error(
+                check,
+                rel(path),
+                "has no rule that forbids reading `.env` (see the other agents' Credential Protection)",
+            )
     allowed = re.compile(r"NOT|never|Never|forbidden|FORBIDDEN|exclu|gitignore|lda\.env|proxy|\.env\.example", re.I)
     reading = re.compile(
         r"(read|load|pars|open|recover|defined in|from (the|your) )[^.]{0,60}`?\.env\b"
@@ -487,10 +577,151 @@ def check_credentials(r):
         r.ok(check)
 
 
+# The permission rule (#327): permissions are set as rules (Guest visibility on the Space, structure or object,
+# a role's access in the role file with a scope), never as grants on single items, and a permission problem
+# goes back to the spec that owns the rule.
+NO_ITEM_GRANTS = re.compile(r"\b(never|FORBIDDEN|MUST NOT)\b[^\n]{0,40}\bgrant\w*\b[^\n]{0,40}\bsingle items?\b", re.I)
+BACK_TO_SPEC = re.compile(r"\bpermission problem\b[^\n]{0,40}\bgoes back to the\b[^\n]{0,60}\bspec\b", re.I)
+
+
+def has_permission_rule(text):
+    """True when instructions forbid grants on single items and send permission problems back to the owning spec."""
+    return bool(NO_ITEM_GRANTS.search(text) and BACK_TO_SPEC.search(text))
+
+
+def check_permissions(r):
+    """Every agent and the orchestrator must carry the permission rule (#327)."""
+    check = "Permissions"
+    for path in [*sorted(AGENTS_DIR.glob("*.md")), ORCHESTRATOR]:
+        if not has_permission_rule(read(path)):
+            r.error(
+                check,
+                rel(path),
+                "has no permission rule: permissions as rules, never grants on single items, "
+                "a permission problem goes back to the spec that owns the rule (see the agents' Permissions as Rules)",
+            )
+    r.ok(check)
+
+
+# The spec-conflict rule (#334): when a spec asks for something the skill forbids, the agent never works around the
+# rule, builds the rest and reports the conflict in `Open:` so that the spec is revised.
+NO_WORKAROUND = re.compile(r"\bspec\b[^\n]{0,80}\bforbid\w*\b[^\n]{0,300}\bnever work around\b", re.I)
+REPORT_CONFLICT = re.compile(r"`Open:`[^\n]{0,60}\bspec section\b", re.I)
+
+
+def has_spec_conflict_rule(text):
+    """True when instructions forbid working around a skill rule a spec breaks and report the conflict in `Open:`."""
+    return bool(NO_WORKAROUND.search(text) and REPORT_CONFLICT.search(text))
+
+
+def check_spec_conflicts(r):
+    """Every generated agent must carry the spec-conflict rule of profiles/rules.md (#334)."""
+    check = "Spec conflicts"
+    try:
+        outputs = agent_build.build_outputs()
+    except agent_build.BuildError as error:
+        r.error(check, "profiles/", str(error))
+        return
+    agents = {p.name for p in AGENTS_DIR.glob("*.md")}
+    for path, text in sorted(outputs.items()):
+        if path.name in agents and not has_spec_conflict_rule(text):
+            r.error(
+                check,
+                rel(path),
+                "has no spec-conflict rule: never work around a skill rule the spec breaks, report it in `Open:` "
+                "(add spec-conflict to the agent set in profiles/rules.md and keep {{rules agent}} in the source)",
+            )
+    r.ok(check)
+
+
+def check_changelog_files(r):
+    """Every file in changelog.d/ must be a valid changelog file, and CHANGELOG.md must keep its Unreleased section (#367)."""
+    check = "Changelog files"
+    for name, text in changelog.read_files(ROOT / changelog.DIRECTORY):
+        for problem in changelog.check_file(name, text):
+            r.error(check, f"{changelog.DIRECTORY}/{name}", problem)
+    try:
+        changelog.unreleased_bounds(read(ROOT / "CHANGELOG.md"))
+    except ValueError as error:
+        r.error(check, "CHANGELOG.md", str(error))
+    r.ok(check)
+
+
+def check_skill_rules(r):
+    """Every skill rule a spec could break is covered by its spec guide, and every script refusal has a rule id or a
+    builder-only mark, unless it is in tests/skill_rule_baseline.json (#366). In pull requests, also warns about
+    added lines that read like a rule but have no marker, when the skill's spec guides did not change."""
+    check = "Skill rules"
+    for level, where, msg in skill_rules.findings(ROOT):
+        (r.error if level == "ERROR" else r.warn)(check, where, msg)
+    base = os.environ.get("GITHUB_BASE_REF")
+    if base:
+        added = skill_rules.added_lines(ROOT, base)
+        if added is None:
+            r.warn(check, "skills/", f"cannot compare with origin/{base} (fetch the base branch)")
+        else:
+            for where, msg in skill_rules.prose_warnings(added):
+                r.warn(check, where, msg)
+    r.ok(check)
+
+
 def python_files():
     for path in sorted(ROOT.rglob("*.py")):
         if not EXCLUDED_DIRS & set(path.relative_to(ROOT).parts):
             yield path
+
+
+# A hand-written swap of - and _ (#505). Language keys go through lib/lda/languages.py; another swap says why on its line.
+SEPARATOR_SWAP = re.compile(r"""\.replace\(\s*(['"])[-_]\1\s*,\s*(['"])[-_]\2\s*\)""")
+NOT_A_LANGUAGE = "# not a language key"
+LANGUAGES_MODULE = ROOT / "lib" / "lda" / "languages.py"
+
+
+def separator_swaps(source):
+    """Line numbers that swap - and _ without the NOT_A_LANGUAGE marker."""
+    return [
+        n for n, line in enumerate(source.splitlines(), 1) if SEPARATOR_SWAP.search(line) and NOT_A_LANGUAGE not in line
+    ]
+
+
+def check_language_keys(r):
+    """Language keys are converted only through lda.languages, never by swapping - and _ (#505, #496)."""
+    check = "Language keys"
+    for path in python_files():
+        if path == LANGUAGES_MODULE or "tests" in path.relative_to(ROOT).parts:
+            continue
+        for lineno in separator_swaps(read(path)):
+            r.error(
+                check,
+                f"{rel(path)}:{lineno}",
+                "swaps - and _ by hand: convert language keys with lda.languages (language_id, by_language_id, "
+                f"language_code); for anything else, say so with '{NOT_A_LANGUAGE}' on the line",
+            )
+    r.ok(check)
+
+
+# A program list that names LDM by its bare name (#516): on Windows, Python then finds only ldm.exe, never an ldm.cmd.
+BARE_LDM = re.compile(r"""\[\s*(['"])ldm\1\s*[,\]]""")
+
+
+def bare_ldm_calls(source):
+    """Line numbers that start LDM from a bare ["ldm", ...] list instead of lda.ldm.command()."""
+    return [n for n, line in enumerate(source.splitlines(), 1) if BARE_LDM.search(line)]
+
+
+def check_ldm_calls(r):
+    """Scripts start LDM only through lda.ldm.command(), which resolves it the way a terminal does (#516)."""
+    check = "LDM calls"
+    for path in python_files():
+        if "tests" in path.relative_to(ROOT).parts:
+            continue
+        for lineno in bare_ldm_calls(read(path)):
+            r.error(
+                check,
+                f"{rel(path)}:{lineno}",
+                'starts LDM from a bare ["ldm", ...] list: use lda.ldm.command(...), or Windows finds only ldm.exe',
+            )
+    r.ok(check)
 
 
 def check_python(r):
@@ -644,6 +875,30 @@ def check_scaffold_paths(r):
                 r.error(check, f"{rel(script)}:{lineno}", f"reads '{rel(target)}' which does not exist")
 
 
+def check_supported_versions(r):
+    """COMPATIBILITY.md lists exactly the supported Liferay versions of lib/lda/requirements.py, and its
+    'Results per skill' table has a column for each of them and a row for each skill with scripts (#76), and its
+    'Supported LDM versions' table names MIN_LDM_VERSION and TESTED_LDM_VERSION (#209), and its 'Suite runs'
+    table has one row per supported version and test suite, with cells the release check can read (#189)."""
+    check = "Supported Liferay and LDM versions"
+    text = read(ROOT / "COMPATIBILITY.md")
+    skills = {p.parent.parent.name for p in SKILLS_DIR.glob("*/scripts/*.py")} - liferay_version.LOCAL_SKILLS
+    problems = (
+        liferay_version.compatibility_problems(text)
+        + liferay_version.results_problems(text, skills)
+        + ldm_version.compatibility_problems(text)
+        + suite_runs.problems(text, [item["version"] for item in requirements.SUPPORTED_VERSIONS])
+    )
+    for problem in problems:
+        r.error(check, "COMPATIBILITY.md", problem)
+    template = ROOT / ".github" / "ISSUE_TEMPLATE" / "1-bug.yml"
+    template_problems = liferay_version.bug_template_problems(read(template))
+    for problem in template_problems:
+        r.error(check, rel(template), problem)
+    if not problems and not template_problems:
+        r.ok(check)
+
+
 def version_tuple(version):
     m = re.match(r"^(\d+)\.(\d+)\.(\d+)", str(version))
     return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
@@ -705,13 +960,22 @@ CHECKS = [
     ("Skill usage", check_skill_usage),
     ("Commands", check_commands),
     ("File references", check_references),
+    ("Markdown links", check_links),
     ("Markdown hygiene", check_markdown_hygiene),
     ("CLI neutrality", check_cli_neutrality),
     ("Credentials", check_credentials),
+    ("Permissions", check_permissions),
+    ("Spec conflicts", check_spec_conflicts),
+    ("Skill rules", check_skill_rules),
+    ("Changelog files", check_changelog_files),
+    ("Root context files", check_root_context_files),
     ("Python scripts", check_python),
+    ("Language keys", check_language_keys),
+    ("LDM calls", check_ldm_calls),
     ("Linters vs templates", check_linters),
     ("Script discoverability", check_unreferenced_scripts),
     ("Scaffold paths", check_scaffold_paths),
+    ("Supported Liferay and LDM versions", check_supported_versions),
 ]
 
 

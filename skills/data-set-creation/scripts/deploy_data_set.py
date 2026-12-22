@@ -18,6 +18,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
+from lda import personas
+from lda.languages import by_language_id
 from lda.rest import Liferay, error_text, quote
 
 DATA_SETS = "/o/data-set-admin/data-sets"
@@ -40,6 +42,25 @@ RENDERERS = [
     "quantitySelector",
 ]
 TARGETS = ["link", "modal", "sidePanel"]
+# List and card slots show a field's REST value as text: Liferay applies no renderer there (rendererName on the
+# section is stored but ignored, 2026.Q4.3, #528). Dates show as ISO strings, booleans as nothing, and a picklist's
+# {key, name} object breaks the whole data set (React error #31).
+RAW_SLOT_TYPES = {
+    "Date": "shows as an ISO string such as 2027-01-15T00:00:00.000Z",
+    "DateTime": "shows as an ISO string such as 2026-12-20T17:58:56Z",
+    "Boolean": "shows nothing",
+    "Picklist": "breaks the whole data set (its value is a {key, name} object)",
+    "MultiselectPicklist": "breaks the whole data set (its value is a list of {key, name} objects)",
+    "Object": "breaks the whole data set (its value is an object, not text); use one of its fields, e.g. "
+    "'status.label' or 'creator.name'",
+}
+RAW_SLOT_SYSTEM_FIELDS = {
+    "dateCreated": "DateTime",
+    "dateModified": "DateTime",
+    "datePublished": "DateTime",
+    "status": "Object",
+    "creator": "Object",
+}
 CHILDREN = ["TableSections", "ListSections", "CardsSections", "SelectionFilters", "DateFilters", "Sorts", "Actions"]
 
 
@@ -51,7 +72,7 @@ def i18n(value):
     """Child labels: a string (default language) or a map per language -> Liferay's {en_US: ...}."""
     if isinstance(value, str):
         return {"en_US": value}
-    return {k.replace("-", "_"): v for k, v in value.items()}
+    return by_language_id(value)
 
 
 def label_problems(value, where):
@@ -87,24 +108,36 @@ def validate(data):
         "sorts",
         "actions",
         "creationActions",
+        "checkAs",
     }
     for key in data:
         if key not in allowed:
             p.append(f"file: unknown property '{key}' (allowed: {sorted(allowed)})")
     if not isinstance(data.get("erc"), str) or not ERC.match(data["erc"]):
-        p.append("erc: must be uppercase letters, digits and '_'")
+        p.append("erc: [data-set-creation.erc-format] must be uppercase letters, digits and '_'")
     if not isinstance(data.get("label"), str) or not data["label"].strip():
         p.append("label: the data set name is required (a plain string)")
+    p += personas.validate(data.get("checkAs"))
     source = data.get("source")
     if not isinstance(source, dict) or not (
         ("object" in source and set(source) <= {"object", "site"})
-        or ("structure" in source and "space" in source and set(source) <= {"structure", "space"})
+        or ("structure" in source and "space" in source and set(source) <= {"structure", "space", "drafts"})
         or ("restApplication" in source and set(source) <= {"restApplication", "restEndpoint", "restSchema"})
     ):
         p.append(
             'source: {"object": "<ERC>", "site": "<site ERC, for a site-scoped object>"}, '
-            '{"structure": "<CMS structure ERC>", "space": "<Space ERC>"}, or {"restApplication", "restEndpoint", "restSchema"}'
+            '{"structure": "<CMS structure ERC>", "space": "<Space ERC>", "drafts": false}, or {"restApplication", "restEndpoint", "restSchema"}'
         )
+    elif "drafts" in source:
+        if not isinstance(source["drafts"], bool):
+            p.append("source.drafts: true or false")
+        elif source["drafts"] and any(
+            isinstance(c, dict) and c.get("user") == "guest" and c.get("sees") for c in data.get("checkAs") or []
+        ):
+            p.append(
+                "source.drafts: [data-set-creation.drafts-signed-in-only] a data set that shows drafts reads the Space's full list, which guests cannot read; "
+                "leave 'drafts' out for a data set guests see"
+            )
     views = [v for v in VIEWS if (v == "table" and data.get("columns")) or (v != "table" and data.get(v))]
     if not views:
         p.append("file: define at least one view: 'columns' (table), 'list' or 'cards'")
@@ -118,16 +151,20 @@ def validate(data):
             continue
         if column["field"] in fields:
             p.append(
-                f"{w}: field '{column['field']}' is used by two columns; Liferay then shifts every following column"
+                f"{w}: [data-set-creation.one-column-per-field] field '{column['field']}' is used by two columns; Liferay then shifts every following column"
             )
         fields.append(column["field"])
         p += label_problems(column.get("label"), f"{w}.label")
         if column.get("renderer", "default") not in RENDERERS and not str(column.get("renderer", "")).startswith(
             "LXC:"
         ):
-            p.append(f"{w}.renderer: must be one of {RENDERERS} or 'LXC:<cell renderer client extension>'")
+            p.append(
+                f"{w}.renderer: [data-set-creation.renderers] must be one of {RENDERERS} or 'LXC:<cell renderer client extension>'"
+            )
         if "." in column["field"] and column.get("sortable"):
-            p.append(f"{w}.sortable: dotted fields cannot be sorted by the API; set it to false")
+            p.append(
+                f"{w}.sortable: [data-set-creation.sortable-direct-only] dotted fields cannot be sorted by the API; set it to false"
+            )
     for view in ("list", "cards"):
         slots = data.get(view)
         if slots is not None:
@@ -149,7 +186,9 @@ def validate(data):
             p.append(f"{w}: needs 'type' (selection, date, dateTime) and 'field'")
             continue
         if f["field"] in filter_fields:
-            p.append(f"{w}: field '{f['field']}' already has a filter; two filters on one field share their value")
+            p.append(
+                f"{w}: [data-set-creation.one-filter-per-field] field '{f['field']}' already has a filter; two filters on one field share their value"
+            )
         filter_fields.append(f["field"])
         p += label_problems(f.get("label"), f"{w}.label")
         if f["type"] == "selection" and not (f.get("picklist") or isinstance(f.get("object"), dict)):
@@ -172,12 +211,45 @@ def validate(data):
         for i, a in enumerate(data.get(kind) or []):
             w = f"{kind}[{i}]"
             if not isinstance(a, dict) or not isinstance(a.get("url"), str) or a.get("target", "link") not in TARGETS:
-                p.append(f"{w}: needs 'url' and a 'target' of {TARGETS}")
+                p.append(f"{w}: [data-set-creation.action-targets] needs 'url' and a 'target' of {TARGETS}")
                 continue
             p += label_problems(a.get("label"), f"{w}.label")
             if "key" in a and not (isinstance(a["key"], str) and re.match(r"^[a-z][a-z0-9-]*$", a["key"])):
                 p.append(f"{w}.key: lowercase letters, digits and '-'")
     return p
+
+
+def slot_problems(data, definition):
+    """[data-set-creation.slot-field-types] List and card slots whose field Liferay shows raw, empty or broken, by the
+    source's object definition. Dotted fields other than a picklist's .name/.key (related entries) are not checked."""
+    types = {f.get("name"): f.get("businessType") for f in (definition or {}).get("objectFields") or []}
+    problems = []
+    for view in ("list", "cards"):
+        for slot, field in (data.get(view) or {}).items():
+            name, _, sub = str(field).partition(".")
+            # System fields first: a definition lists them under other names or types (status as Text)
+            kind = RAW_SLOT_SYSTEM_FIELDS.get(name) or types.get(name)
+            if kind not in RAW_SLOT_TYPES or (sub and kind == "Picklist" and sub in ("name", "key")):
+                continue
+            if sub and kind not in ("Picklist", "MultiselectPicklist"):  # status.label, creator.name: text
+                continue
+            problems.append(
+                f"{view}.{slot}: [data-set-creation.slot-field-types] '{field}' ({kind}) {RAW_SLOT_TYPES[kind]}: "
+                "list and card slots apply no renderer. Use a text field (one the entries fill with the formatted value), "
+                "'<picklist>.name', or show the field in a table column with a renderer"
+            )
+    return problems
+
+
+def cms_endpoint(source):
+    """The list a data set over CMS content reads.
+
+    The approved list holds the approved version of every item the viewer may see: guests can read it, and
+    it never shows drafts. The Space's full list adds drafts, for editors' data sets; guests cannot read it.
+    """
+    if source.get("drafts"):
+        return f"/scopes/{source['space']}"
+    return f"/scopes/{source['space']}/approved"
 
 
 class Deployer:
@@ -197,13 +269,14 @@ class Deployer:
         status, definition = self.liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(erc)}")
         if status != 200:
             sys.exit(f"Error: '{erc}' does not exist; deploy the object or content structure first.")
+        self.definition = definition
         application = (
             definition["restContextPath"][2:]
             if definition["restContextPath"].startswith("/o/")
             else definition["restContextPath"]
         )
         if "structure" in source:
-            endpoint = f"/scopes/{source['space']}"
+            endpoint = cms_endpoint(source)
         elif source.get("site"):
             endpoint = f"/scopes/{source['site']}"
         elif definition.get("scope") == "site":
@@ -299,7 +372,14 @@ class Deployer:
 
     def deploy(self):
         d = self.data
+        self.definition = None
         application, endpoint, schema = self.resolve_source()
+        problems = slot_problems(d, self.definition)
+        if problems:
+            print("Error: nothing was sent; the list or card view would not show these fields readably:")
+            for problem in problems:
+                print(f"  - {problem}")
+            sys.exit(1)
         children = self.children()
         path = f"{DATA_SETS}/by-external-reference-code/{quote(self.erc)}"
 
@@ -373,6 +453,8 @@ class Deployer:
             print(
                 f"Data source {url} answers with {rows.get('totalCount', 0) if isinstance(rows, dict) else '?'} item(s)."
             )
+        # As the people the demo shows the data set to: they see the rows the source returns for them.
+        problems += personas.run(self.liferay, self.data.get("checkAs"), personas.rows(url), "the data set's rows")
         return problems
 
 
@@ -402,8 +484,10 @@ def main():
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
+    checked = personas.report(data.get("checkAs"))
     print(
-        f'Data set \'{data["erc"]}\' deployed and verified. Place it on a page with {{"dataSet": "{data["erc"]}"}} in a layout file.'
+        f"Data set '{data['erc']}' deployed and verified{' (' + checked + ')' if checked else ''}. "
+        f'Place it on a page with {{"dataSet": "{data["erc"]}"}} in a layout file.'
     )
 
 

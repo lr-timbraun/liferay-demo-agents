@@ -1,0 +1,42 @@
+{
+  "type": "MasterPage",
+  "site": "ACME_SITE",
+  "page": "acme-master",
+  "name": "Acme Master",
+  "styleBook": "acme-style",
+  "documentSpace": "ACME_BRAND_ASSETS",
+  "elements": [
+    {
+      "id": "header",
+      "type": "Container",
+      "tag": "Header",
+      "style": {"paddingTop": "3", "paddingBottom": "3", "backgroundColor": "brandColor1"},
+      "elements": [
+        {
+          "id": "header-bar",
+          "fragment": "acme-header",
+          "editables": {"logo": {"file": "images/acme-logo.svg", "alt": "Acme"}},
+          "config": {"navigationMenu": {"menu": "ACME_MAIN_NAVIGATION"}}
+        }
+      ]
+    },
+    {"id": "content", "type": "DropZone"},
+    {
+      "id": "footer",
+      "type": "Container",
+      "tag": "Footer",
+      "style": {"backgroundColor": "brandColor1"},
+      "elements": [
+        {
+          "id": "footer-bar",
+          "fragment": "acme-footer",
+          "editables": {
+            "logo": {"file": "images/acme-logo.svg", "alt": "Acme"},
+            "copy": {"en-US": "(c) Acme Corporation", "de-DE": "(c) Acme GmbH"},
+            "link": {"text": {"en-US": "Imprint", "de-DE": "Impressum"}, "href": "https://www.example.com/imprint", "target": "Blank"}
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -10,15 +10,15 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## Build Target
 *   **Output:** `liferay/taxonomy/[vocabulary-slug]/`
-*   **Depends on:** [Space ERC, and the structure ERCs it is limited to]
+*   **Depends on:** [the Space ERCs it is limited to, and the structure ERCs it is limited to]
 
 ## 1. Vocabulary
-*   **Space ERC:** [SPACE_ERC]
+*   **Spaces:** [SPACE_ERC, SPACE_ERC | All Spaces]
 *   **Name:** [en-US: Industry; de-DE: Branche]
 *   **ERC:** [VOCABULARY_ERC]
 *   **Description:** [en-US: ...; de-DE: ...]
 *   **Visibility:** [public | internal]
-*   **Facet Reference:** [SPACE_ERC&&VOCABULARY_ERC]
+*   **Facet Reference:** [L_CMS&&VOCABULARY_ERC]
 
 ## 2. Usage
 *   **Multiple Categories:** [yes | no]
@@ -46,6 +46,6 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 ## Additional Instructions
 
 ## History
-| Revision | Date | Author | Description of Changes |
-| :--- | :--- | :--- | :--- |
-| **v1.0** | YYYY-MM-DDTHH:MM:SSZ | Orchestrator | Initial specification draft |
+
+### v1.0 (YYYY-MM-DD, Orchestrator)
+Initial specification.
