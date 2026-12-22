@@ -5,6 +5,7 @@
   python tests/release_suites.py vX.Y.Z-rc.N --dry-run          Check the tag and print what a run would do.
   python tests/release_suites.py vX.Y.Z-rc.N --parallel 2       Up to two versions at once.
   python tests/release_suites.py vX.Y.Z-rc.N --version 2026.Q4.3   One version only.
+  python tests/release_suites.py vX.Y.Z-rc.N --parallel-cases all  The agent cases of a version at once (#595).
 
 The candidate must be a tag vX.Y.Z-rc.N on develop or on release/X.Y.Z (#569). The suites run in a checkout of the tag
 outside this clone (~/lda-test-workspaces/candidates/<tag>, a git worktree; reused when it is on the tag and nothing
@@ -21,6 +22,9 @@ default 2) minus the Liferay containers that already run. Side by side, each ver
 (~/lda-test-workspaces/versions-<2026q4>) and host name (<2026q4>.versions.demo, with the suites' microservice
 subdomains): add them to the hosts file (CONTRIBUTING.md, "Version test suite"). One at a time, every version uses
 the suites' default workspace and versions.demo.
+
+--parallel-cases M|all is the agent suite's --parallel (tests/agents/run.py): how many agent cases of a version run
+at once. Left out, the agent suite's own default applies.
 
 Stopped with Ctrl+C, it stops the running suites, tears down the workspaces it started and removes their lock files,
 and says what it could not remove. At the end it prints one summary: Pass or Fail per version and suite, durations,
@@ -189,6 +193,8 @@ def plan_version(label, tag, checkout, parallel, args, claude):
         scripts += ["--license", args.license]
     agents = [sys.executable, str(checkout / "tests" / "agents" / "run.py"), *common, "--reuse"]
     agents += ["--claude", claude or "claude"]
+    if getattr(args, "parallel_cases", None):
+        agents += ["--parallel", args.parallel_cases]
     if args.license:
         agents += ["--license", args.license]
     return {
@@ -472,6 +478,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("tag", help="the release candidate, vX.Y.Z-rc.N")
     parser.add_argument("--parallel", type=int, default=1, help="versions at once (default 1)")
+    parser.add_argument(
+        "--parallel-cases", help="agent cases of a version at once, or 'all' (the agent suite's --parallel)"
+    )
     parser.add_argument("--version", help="one supported version only (2026.Q4.3)")
     parser.add_argument("--dry-run", action="store_true", help="check the tag and print what a run would do")
     parser.add_argument("--claude", help="the Claude Code executable (default: `claude` on PATH)")
@@ -485,6 +494,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.parallel < 1:
         parser.error("--parallel must be at least 1")
+    if args.parallel_cases is not None and not re.fullmatch(r"all|[1-9]\d*", args.parallel_cases.strip().lower()):
+        parser.error("--parallel-cases must be a number of at least 1, or 'all'")
+    if args.parallel_cases is not None:
+        args.parallel_cases = args.parallel_cases.strip().lower()
 
     code, commit = git("rev-parse", "--verify", "--quiet", f"{args.tag}^{{commit}}")
     problems = tag_problems(
@@ -536,6 +549,14 @@ def main(argv=None):
             return 1
         print(f"Now a run would refuse to start: {problem}.")
 
+    agents_run = _text(checkout / "tests/agents/run.py", commit, "tests/agents/run.py")
+    if args.parallel_cases and not has_option(agents_run, "--parallel"):
+        problem = f"{args.tag}'s agent suite has no --parallel option: leave out --parallel-cases"
+        if not args.dry_run:
+            print(f"release-suites: {problem}", file=sys.stderr)
+            return 1
+        print(f"Now a run would refuse to start: {problem}.")
+
     plans = [plan_version(label, tag, checkout, parallel, args, claude) for label, tag in versions]
     print(
         f"Versions: {', '.join(label for label, _ in versions)}; {parallel} at a time "
@@ -564,7 +585,12 @@ def main(argv=None):
 
 def has_host_option(run_py):
     """Whether a version suite's run.py takes --host (from #564 on): older candidates run only one at a time."""
-    return re.search(r"""add_argument\(\s*["']--host["']""", run_py) is not None
+    return has_option(run_py, "--host")
+
+
+def has_option(run_py, option):
+    """Whether a suite's run.py takes an option (an older candidate's may not)."""
+    return re.search(rf"""add_argument\(\s*["']{re.escape(option)}["']""", run_py) is not None
 
 
 def _text(path, commit, repo_path):

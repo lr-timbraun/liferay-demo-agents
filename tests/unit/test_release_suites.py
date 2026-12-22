@@ -338,3 +338,16 @@ def test_status_paths_keep_the_first_lines_leading_space(tmp_path):
     subprocess.run([*git, "commit", "-q", "-m", "init"], check=True)
     (tmp_path / "COMPATIBILITY.md").write_text("b\n", encoding="utf-8")
     assert rs.status_paths(tmp_path) == ["COMPATIBILITY.md"]
+
+
+def test_agent_cases_at_once_are_passed_to_the_agent_suite_only(tmp_path):
+    plan = rs.plan_version("2026.Q4.3", "2026.q4.3", tmp_path, 1, options(parallel_cases="all"), "claude")
+    assert plan["agents"][plan["agents"].index("--parallel") + 1] == "all"
+    assert "--parallel" not in plan["scripts"]
+    plain = rs.plan_version("2026.Q4.3", "2026.q4.3", tmp_path, 1, options(), "claude")
+    assert "--parallel" not in plain["agents"]
+
+
+def test_parallel_option_of_a_candidates_agent_suite():
+    assert rs.has_option((ROOT / "tests" / "agents" / "run.py").read_text(encoding="utf-8"), "--parallel")
+    assert not rs.has_option('parser.add_argument("--parallel-cases")', "--parallel")

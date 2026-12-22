@@ -7,17 +7,24 @@
   python tests/agents/run.py --version 2026.Q4.3 --reuse                         In the workspace the version suite
                                                                                   kept (tests/versions/run.py --keep).
   python tests/agents/run.py --version 2026.Q4.3 --runs 3 --cases fragment       Repeat a case that looks flaky.
+  python tests/agents/run.py --version 2026.Q4.3 --parallel 3                     Three cases at once (#595).
+  python tests/agents/run.py --version 2026.Q4.3 --parallel all                   Every case at once but those
+                                                                                  marked "alone", which run last.
   python tests/agents/run.py --list                                              The cases, their agents and limits.
 
 Each case stages its spec into liferay/specs/agent-suite/, deploys its prerequisites with the version suite's steps
 (tests/versions/suite.json), runs `claude -p <spec path> --agent lda:<agent> --plugin-dir <this checkout>` from the
 workspace with a cost and a turn limit, and grades the result (API checks), the trace (skill, scripts, no direct
 writes) and the pages it lists. --budget sets the cost limit per case run (default: the case's, else 3 USD);
---total-budget stops a version's run when it is spent (default 40 USD) and reports the remaining cases as skipped.
+--total-budget stops a version's run when it is spent (default 40 USD) and reports the remaining cases as skipped;
+it is checked as each case starts, so cases that run at once finish. --parallel runs that many cases at once, then
+the cases marked "alone" in cases.json (they change the whole instance) one at a time; a case run that timed out
+while others ran beside it runs again alone, and only that run counts.
 
 A run writes tests/agents/results/<tag>.md; a run of every case also sets the version's column of
 tests/agents/RESULTS.md and records the "Agents" row of COMPATIBILITY.md, Suite runs. Traces go to
-test-projects/agent-suite-logs/<tag>/<case>-<run>.jsonl, the commands' output to test-projects/agent-suite-logs/<tag>.log.
+test-projects/agent-suite-logs/<tag>/<case>-<run>.jsonl, the commands' output of each case run beside it in
+<case>-<run>.log, the setup's and the prerequisites' in test-projects/agent-suite-logs/<tag>.log.
 
 Needs everything the version suite needs (tests/versions/run.py), Claude Code (--claude, or `claude` on PATH) and
 hosts entries for the cases' microservice subdomains (--list shows them). The run uses the version suite's workspace
@@ -25,11 +32,13 @@ and lock, so the two suites never run at once.
 """
 
 import argparse
+import copy
 import datetime
 import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -45,6 +54,7 @@ from lda import liferay_version, suite_runs  # noqa: E402
 from lda import version as lda_version  # noqa: E402
 
 LOGS = agents.REPO / "test-projects" / "agent-suite-logs"
+DEFAULT_PARALLEL = 1  # cases at once; see tests/agents/README.md, "Cases at once", for why
 
 
 def find_claude(given):
@@ -72,7 +82,8 @@ def preconditions(manifest, cases, args, env, workspace, claude):
 
 
 def _claude(runner, command, trace_path, timeout):
-    """Runs one headless session into a trace file. Returns (parsed trace, exit code, stderr, seconds)."""
+    """Runs one headless session into a trace file. Returns (parsed trace, exit code, stderr, seconds); exit code
+    124 means it timed out."""
     started = time.monotonic()
     with trace_path.open("w", encoding="utf-8") as out:
         try:
@@ -97,8 +108,18 @@ def _claude(runner, command, trace_path, timeout):
     return agents.parse_trace(trace_path.read_text(encoding="utf-8").splitlines()), code, stderr, seconds
 
 
-def run_case_once(runner, case, run_number, args, claude, trace_dir, client):
-    """One headless run of a case's agent, graded. Returns the run's record."""
+def run_case_once(runner, case, run_number, args, claude, trace_dir, client, say=print, name=None):
+    """One headless run of a case's agent, graded. Returns the run's record: its status, grades, cost, turns,
+    seconds, wall-clock 'started' and 'ended', and 'timed_out' when a session hit the case's timeout. runner is the
+    case run's own (its commands go to the case run's log); name is the trace's file name without suffix."""
+    started = time.time()
+    record = _run_case_once(runner, case, run_number, args, claude, trace_dir, client, say, name)
+    record["started"], record["ended"] = started, time.time()
+    return record
+
+
+def _run_case_once(runner, case, run_number, args, claude, trace_dir, client, say, name):
+    name = name or f"{case['id']}-{run_number}"
     budget = agents.case_budget(case, args.budget)
     max_turns = case.get("max_turns", agents.DEFAULT_MAX_TURNS)
     tools = agents.agent_tools(case["agent"])
@@ -115,14 +136,16 @@ def run_case_once(runner, case, run_number, args, claude, trace_dir, client):
             "grades": [],
             "problem": problem,
             "status": agents.FAIL,
+            "timed_out": False,
         }
     spec_path = f"{agents.SPEC_DIR}/{case['id']}.md"
     command = agents.claude_command(claude, case, spec_path, args.plugin_dir, budget, max_turns, tools, session)
-    trace_path = trace_dir / f"{case['id']}-{run_number}.jsonl"
+    trace_path = trace_dir / f"{name}.jsonl"
     trace, code, stderr, seconds = _claude(runner, command, trace_path, timeout)
+    timed_out = code == 124
     if case.get("restart") and agents.needs_restart(trace) and not agents.plugin_problem(trace, args.plugin_dir):
         # The agent asked the user to restart Liferay (a microservice's first deployment): do it and let it go on
-        print("    the agent asked for a restart: ldm stop, ldm run, then the session continues")
+        say(f"    {case['id']}: the agent asked for a restart: ldm stop, ldm run, then the session continues")
         restarted, output = runner.restart()
         if not restarted:
             stderr += f"\nthe restart failed:\n{suite.tail(output)}"
@@ -131,9 +154,8 @@ def run_case_once(runner, case, run_number, args, claude, trace_dir, client):
             command = agents.claude_command(
                 claude, case, agents.RESUME_PROMPT, args.plugin_dir, left, max_turns, tools, session, resume=True
             )
-            second, code, more, extra = _claude(
-                runner, command, trace_dir / f"{case['id']}-{run_number}-resumed.jsonl", timeout
-            )
+            second, code, more, extra = _claude(runner, command, trace_dir / f"{name}-resumed.jsonl", timeout)
+            timed_out = timed_out or code == 124
             trace, stderr, seconds = agents.merge_traces(trace, second), stderr + more, seconds + extra
     record = {
         "trace": str(trace_path),
@@ -142,6 +164,7 @@ def run_case_once(runner, case, run_number, args, claude, trace_dir, client):
         "seconds": seconds,
         "grades": [],
         "problem": None,
+        "timed_out": timed_out,
     }
     problem = agents.plugin_problem(trace, args.plugin_dir)
     if problem:
@@ -188,43 +211,83 @@ def prepare_case(runner, case):
     return None
 
 
-def run_cases(runner, cases, args, claude, version):
-    """Runs every case (args.runs times each) until the total budget is spent. Returns the case records."""
+def run_cases(runner, cases, args, claude, version, console=None):
+    """Runs every case (args.runs times each), args.width cases at once (#595), until the total budget is spent.
+    Returns (the case records in the cases' order, the cost, whether the plugin did not load as tested)."""
     from lda.rest import Liferay  # reads the workspace's .env: import once the workspace is the working directory
 
     os.chdir(runner.workspace)
-    client = Liferay()
+    client = Liferay()  # one request per call, no shared connection: safe in every case's thread
     trace_dir = LOGS / version.tag
     trace_dir.mkdir(parents=True, exist_ok=True)
-    spent, records = 0.0, []
-    for case in cases:
-        record = {"id": case["id"], "agent": case["agent"], "runs": [], "reason": None}
-        records.append(record)
-        unavailable = case.get("unavailable", {}).get(suite.quarterly(version))
-        if unavailable:
-            record["status"], record["reason"] = agents.UNAVAILABLE, unavailable
-            print(f"--- {case['id']}: not available ({unavailable})")
-            continue
-        for number in range(1, args.runs + 1):
-            if spent >= args.total_budget:
-                record["reason"] = f"the total budget of {args.total_budget:g} USD was spent"
-                break
-            print(f"--- {case['id']} ({case['agent']}), run {number}")
-            run = run_case_once(runner, case, number, args, claude, trace_dir, client)
-            spent += run["cost"]
-            record["runs"].append(run)
-            failed = [name for name, ok, _ in run["grades"] if not ok]
-            print(
-                f"    {suite.LABELS[run['status']]}: {run['turns']} turns, {run['cost']:.2f} USD"
+    console = console or agents.Console()
+    lock = threading.Lock()
+    state = {"spent": 0.0, "fatal": False}
+    width = getattr(args, "width", 1)
+    if width > 1:
+        console.say(f"--- cases: up to {width} at once; those marked 'alone' afterwards, one at a time")
+
+    def run_case(case, previous, beside):
+        if previous is None:
+            record = {"id": case["id"], "agent": case["agent"], "runs": [], "reason": None, "load_timeouts": []}
+            unavailable = case.get("unavailable", {}).get(suite.quarterly(version))
+            if unavailable:
+                record["status"], record["reason"] = agents.UNAVAILABLE, unavailable
+                console.say(f"--- {case['id']}: not available ({unavailable})")
+                return record
+            numbers = list(range(1, args.runs + 1))
+        else:
+            # Again, alone: each run that timed out while other cases ran beside it
+            record = previous
+            numbers = [index + 1 for index, run in enumerate(record["runs"]) if run.get("load_timeout")]
+        for number in numbers:
+            with lock:
+                if state["fatal"]:
+                    record["reason"] = "not run: an earlier case showed that the plugin did not load as tested"
+                    break
+                if state["spent"] >= args.total_budget:
+                    record["reason"] = f"the total budget of {args.total_budget:g} USD was spent"
+                    break
+            again = previous is not None
+            name = f"{case['id']}-{number}" + ("-alone" if again else "")
+            console.say(f"--- {case['id']} ({case['agent']}), run {number}" + (", again alone" if again else ""))
+            case_runner = copy.copy(runner)
+            case_runner.log_path = trace_dir / f"{name}.log"
+            case_runner.log_path.write_text(f"{case['id']}, run {number}, {version.label}\n", encoding="utf-8")
+            run = run_case_once(case_runner, case, number, args, claude, trace_dir, client, console.say, name)
+            run["log"] = str(case_runner.log_path)
+            # A timeout while other cases ran beside it may be the load, not the agent: it runs again alone
+            run["load_timeout"] = beside and run["timed_out"] and not run.get("fatal")
+            with lock:
+                state["spent"] += run["cost"]
+                state["fatal"] = state["fatal"] or bool(run.get("fatal"))
+            if again:
+                record["load_timeouts"].append(record["runs"][number - 1])
+                record["runs"][number - 1] = run
+            else:
+                record["runs"].append(run)
+            failed = [grade for grade, ok, _ in run["grades"] if not ok]
+            lines = [
+                f"    {case['id']}: {suite.LABELS[run['status']]}: {run['turns']} turns, {run['seconds']:.0f} s, "
+                f"{run['cost']:.2f} USD"
                 + (f"; {run['problem']}" if run["problem"] else "")
                 + (f"; failed: {', '.join(failed)}" if failed else "")
-            )
+            ]
+            if run["load_timeout"]:
+                lines.append(f"    {case['id']}: timed out while other cases ran beside it: it runs again alone")
             if run.get("fatal"):
-                record["status"] = agents.FAIL
-                print("    the plugin did not load as tested: stopping the run")
-                return records, spent, True
+                lines.append("    the plugin did not load as tested: no further case starts")
+            console.say(*lines)
+            if run.get("fatal"):
+                break
         record["status"] = agents.case_status(record["runs"]) if record["runs"] else agents.SKIPPED
-    return records, spent, False
+        return record
+
+    def rerun_alone(record):
+        return not state["fatal"] and any(run.get("load_timeout") for run in record.get("runs", []))
+
+    records = agents.run_scheduled(cases, width, run_case, rerun_alone)
+    return records, state["spent"], state["fatal"]
 
 
 def stage_specs(runner, cases):
@@ -326,6 +389,11 @@ def main(argv=None):
         "--cases", help="only these case ids, comma-separated (no RESULTS.md or COMPATIBILITY.md update)"
     )
     parser.add_argument("--runs", type=int, default=1, help="runs per case (default 1)")
+    parser.add_argument(
+        "--parallel",
+        default=str(DEFAULT_PARALLEL),
+        help=f"cases at once, or 'all': every case not marked 'alone' at once (default {DEFAULT_PARALLEL})",
+    )
     parser.add_argument("--budget", type=float, help="cost limit per case run in USD (default: the case's, else 3)")
     parser.add_argument(
         "--total-budget",
@@ -366,6 +434,7 @@ def main(argv=None):
             print(
                 f"{case['id']:<16} {case['agent']:<22} {agents.case_budget(case):>4g} USD {case.get('max_turns', agents.DEFAULT_MAX_TURNS):>4} turns"
                 f"  needs {', '.join(case.get('prerequisites', [])) or '-'}"
+                + ("  (runs alone)" if case.get("alone") else "")
             )
         subs = agents.subdomains(manifest, manifest["cases"])
         if subs:
@@ -380,6 +449,10 @@ def main(argv=None):
         cases = agents.select_cases(manifest, args.cases.split(",") if args.cases else None)
     except ValueError as error:
         parser.error(f"--cases: {error}")
+    try:
+        args.width = agents.parallel_width(args.parallel, cases)
+    except ValueError as error:
+        parser.error(f"--parallel: {error}")
     if args.version.lower() == "all":
         if args.keep or args.reuse:
             parser.error("--keep and --reuse work with one version only")
