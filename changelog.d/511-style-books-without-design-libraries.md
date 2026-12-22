@@ -1,2 +1,0 @@
-### Fixed
-- **Style Books on the 2026.Q1 LTS** (`style-book-creation`, `page-creation`): the LTS has no design libraries, so no Style Book could be deployed and pages kept the theme's colors. On a Liferay without design libraries a Style Book now goes into each site that the site file connects its design library to, and pages pick it there by its key. Releases with design libraries work as before.

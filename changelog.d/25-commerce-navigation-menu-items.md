@@ -1,2 +1,0 @@
-### Added
-- **Commerce products in navigation menus** (`space-site-management`): a navigation menu file can link commerce products with `{"type": "product", "product": "<product ERC>"}`. Without a label the item shows the product's own name. Liferay links product items only when the site has a default display page template for products; the script warns when it is missing. Category and vocabulary items of Space taxonomy are refused: their links lead nowhere.

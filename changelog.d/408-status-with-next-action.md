@@ -1,2 +1,0 @@
-### Changed
-- **Status updates without extra turns** (orchestrator, demo-planning): the orchestrator records a status change in the same response as its next action instead of in a turn of its own, and `set_status.py` takes several changes with different statuses and messages in one call (`--set <task> <status> [message]`, repeatable). All changes are checked first; one invalid change leaves the plan unchanged.

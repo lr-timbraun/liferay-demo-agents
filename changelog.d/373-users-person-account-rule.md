@@ -1,2 +1,0 @@
-### Fixed
-- **Users file rules match the spec guide** (`user-permission-management`): `deploy_users.py --check` refuses a person account without exactly one user, which Liferay could not deploy as planned (a second user is refused, and without one the administrator creates the account). The Users & Accounts spec guide now asks for the demo password the script enforces (8 characters, letters and digits; the stronger form is a recommendation) and no longer requires an account role for every account member, which Liferay does not need.

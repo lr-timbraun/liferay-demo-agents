@@ -1,2 +1,0 @@
-### Fixed
-- **`/lda:init` on a fresh instance** (agent admin account): the script that creates the agent's administrator account now waits until Liferay answers, instead of failing with "Unable to authenticate as the default administrator". Right after `ldm run`, LDM's proxy answers 404 until Liferay has started, and a fresh instance first runs its built-in site setup, which can take more than 10 minutes. A wrong password and an unreachable Liferay now get different messages, and the preflight says that a 404 right after a start usually means Liferay is still starting.

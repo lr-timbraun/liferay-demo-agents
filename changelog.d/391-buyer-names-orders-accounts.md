@@ -1,2 +1,0 @@
-### Fixed
-- **Person accounts and seeded orders show the buyer's name** (`user-permission-management`, `catalog-management`): a new person account is now created by its person, so order lists name it after them, not after the admin who ran the script. Orders in a catalog file take an optional `placedBy` (the buyer's email): the buyer opens the order, and order lists show them as *Submitted By*. A person account created by an earlier version keeps the admin's name; the users script warns and says how to fix it.

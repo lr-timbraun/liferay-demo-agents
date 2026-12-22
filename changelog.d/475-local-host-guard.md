@@ -1,2 +1,0 @@
-### Security
-- **LDA works only on the workspace's own Liferay** (all skills, the Liferay API proxy, `/lda:settings`): scripts and the API proxy refuse a `LIFERAY_HOST` other than the LDM project's own instance (its host name in `meta`, or `localhost`), so a `.env` pointed at a shared or customer instance can't give agents admin access to it. To work on another instance on purpose, add `LDA_ALLOW_REMOTE_HOST=true` to `.env` yourself: `/lda:settings` shows it but never sets it, and the preflight warns while it is on.
