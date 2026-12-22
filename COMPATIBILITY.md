@@ -6,7 +6,7 @@ LDA builds demos through Liferay's APIs, and those APIs change between releases.
 
 - LDA supports the **latest two quarterly releases**, plus the **latest LTS release** if it isn't one of those two.
 - Only the **newest patch release** of each is supported. When Liferay ships a new patch release, it replaces the previous one in this list.
-- Before every LDA release, and whenever this list changes, every skill and every build agent is tested on every supported version (version test suite, [#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78); agent test suite, [#467](https://github.com/lr-timbraun/liferay-demo-agents/issues/467)). A release is published only with current, passing runs of both on every supported version ("Suite runs" below).
+- Before every LDA release, and whenever this list changes, every skill and every build agent is tested on every supported version (version test suite, [#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78); agent test suite, [#467](https://github.com/lr-timbraun/liferay-demo-agents/issues/467)). Only a release candidate becomes a minor or major release, and only with passing runs of both suites on every supported version on exactly that candidate ("Suite runs" below).
 
 Other versions may work, but they are not tested. You can still use them: `/lda:init` recommends the supported versions and warns before using another one, and the preflight warns when the instance runs an unsupported version. For an existing workspace, `/lda:resume` recommends an upgrade when its version is no longer supported or a newer patch release is, and `/lda:upgrade` carries it out with a snapshot to fall back on.
 
@@ -52,7 +52,7 @@ One row per skill whose scripts call Liferay, one column per supported version. 
 
 The latest run of each test suite on each supported version: the version test suite ([#78](https://github.com/lr-timbraun/liferay-demo-agents/issues/78), "Scripts") runs every skill's scripts, the agent test suite ([#467](https://github.com/lr-timbraun/liferay-demo-agents/issues/467), "Agents") every build agent. Each run records itself here: the date, the LDA version and the commit it tested, and Pass or Fail. A skill that is not available on a version is not a failure.
 
-A release (`vX.Y.Z`) is published only when every row says Pass, the run is at most 7 days older than the tag and tested a commit that is part of the release, after which nothing but results, the changelog and the version changed, and no skill above says Fail on a supported version ([#189](https://github.com/lr-timbraun/liferay-demo-agents/issues/189); `scripts/release-notes.py` checks it). The audit fails when the rows differ from the supported versions.
+A release (`vX.Y.Z`) is published only when every row says Pass on the code being released (for a minor or major release, the release candidate): the run is at most 7 days older than the tag and tested a commit that is part of the release, after which nothing but results, the changelog and the version changed ([#553](https://github.com/lr-timbraun/liferay-demo-agents/issues/553)), so a run on an earlier candidate doesn't count, and no skill above says Fail on a supported version ([#189](https://github.com/lr-timbraun/liferay-demo-agents/issues/189); `scripts/release-notes.py` checks it). The audit fails when the rows differ from the supported versions.
 
 | Liferay DXP | Suite | Date | LDA | Result |
 | --- | --- | --- | --- | --- |
