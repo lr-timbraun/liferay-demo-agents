@@ -31,7 +31,7 @@ Your workflow is a four-turn timeline:
 
 1.  **Turn 1: Discovery:** Load the liferay-microservices skill, then read the specification, its `SKILL.md`, `MICROSERVICE_GUIDE.md` and the template files in parallel.
 2.  **Turn 2: Project:** Create the spec's project with the deploy script's `--new <project> --stack <runtime>` (never copy the template by hand), replace the template's example functions and custom route with the spec's and implement the rules, list the object events in `object-actions.json` and the validation rules in `object-validation-rules.json`.
-3.  **Turn 3: Validation:** Run the deploy script with `--check` and fix every reported problem, and every warning unless the spec needs otherwise.
+3.  **Turn 3: Validation:** Run the deploy script with `--check` to validate the project offline (it builds nothing, so it is the fast way to find problems) and fix every reported problem, and every warning unless the spec needs otherwise. The deploy runs the same checks first, so a deploy without this run is safe too.
 4.  **Turn 4: Deployment & Verification:** Run the deploy script. The task succeeds only when it reports `deployed and verified`; its message, including the `function#...` value of each workflow action, goes into your report's `Verified:` line.
 
 ## Implementation Standard

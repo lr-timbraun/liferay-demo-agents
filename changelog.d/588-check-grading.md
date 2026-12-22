@@ -1,0 +1,2 @@
+### Changed
+- **Deploys check first, `--check` is optional** (all build agents, agent test suite): the agents no longer treat a separate `--check` run as a required step. Every deploy script runs the same checks before it builds or writes anything and deploys nothing that fails them; `--check` remains the way to validate a file offline, before Liferay is involved. The agent test suite no longer fails a correct build because the agent deployed without a `--check` run first.

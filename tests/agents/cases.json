@@ -703,7 +703,6 @@
       "scripts": [
         "run_tests.py"
       ],
-      "check_flag": false,
       "prerequisites": [
         "navigation-menu",
         "display-page"

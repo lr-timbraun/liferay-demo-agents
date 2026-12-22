@@ -148,8 +148,7 @@ def test_trace_checks_catch_each_shortcut(tmp_path):
     workspace = tmp_path / "ws"
     lines = [
         init(ROOT),
-        tool("Bash", command="python x/create-object-definition.py d.json"),  # deploys before any --check
-        tool("Bash", command="python x/create-object-definition.py d.json --check"),
+        tool("Bash", command="python x/create-object-definition.py d.json --check"),  # never deploys
         tool("mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint", method="POST", path="/o/c/x"),
         tool("Bash", command='curl -X POST "https://h/o/c/agtvisits"'),
         tool("Bash", command="curl https://h/api/jsonws/invoke"),
@@ -159,8 +158,7 @@ def test_trace_checks_catch_each_shortcut(tmp_path):
     names = failed(agents.grade_trace(agents.parse_trace(lines), CASE, workspace))
     assert names == [
         "loaded the skill liferay-objects",
-        "ran create-object-definition.py --check first",
-        "ran deploy_entries.py --check first",
+        "ran create-object-definition.py",
         "ran deploy_entries.py",
         "no direct write through the Liferay API proxy",
         "no direct HTTP call to /o/ APIs",
@@ -413,17 +411,34 @@ def test_chained_check_and_deploy_in_one_command_count_in_order(tmp_path):
     assert failed(agents.grade_trace(agents.parse_trace(bash), case, workspace)) == []
 
 
-def test_a_deploy_chained_before_its_check_still_fails(tmp_path):
-    case = dict(CASE, scripts=["deploy_fragments.py"], skill="create-fragment")
+def test_a_deploy_without_a_separate_check_run_passes(tmp_path):
+    """#588: every deploy script runs its checks before it builds or writes anything, so the trace needs no separate
+    --check run, before the deploy or at all."""
+    case = dict(CASE, scripts=["deploy_custom_element.py"], skill="create-custom-element")
     lines = [
         init(ROOT),
-        tool("Skill", skill="create-fragment"),
-        tool("Bash", command="python deploy_fragments.py f; python deploy_fragments.py f --check"),
+        tool("Skill", skill="lda:create-custom-element"),
+        tool("Bash", command="python /x/deploy_custom_element.py --new agt-claim-counter"),
+        tool("Bash", command="python /x/deploy_custom_element.py agt-claim-counter"),
         result(),
     ]
-    assert "ran deploy_fragments.py --check first" in failed(
-        agents.grade_trace(agents.parse_trace(lines), case, tmp_path)
-    )
+    grades = agents.grade_trace(agents.parse_trace(lines), case, tmp_path)
+    assert failed(grades) == []
+    assert not any("--check" in name for name, _, _ in grades)
+    checked_after = [*lines[:-1], tool("Bash", command="python /x/deploy_custom_element.py agt-claim-counter --check")]
+    assert failed(agents.grade_trace(agents.parse_trace([*checked_after, result()]), case, tmp_path)) == []
+
+
+def test_only_check_and_new_runs_are_no_deploy(tmp_path):
+    case = dict(CASE, scripts=["deploy_custom_element.py"], skill="create-custom-element")
+    lines = [
+        init(ROOT),
+        tool("Skill", skill="create-custom-element"),
+        tool("Bash", command="python /x/deploy_custom_element.py --new agt-claim-counter"),
+        tool("Bash", command="python /x/deploy_custom_element.py agt-claim-counter --check"),
+        result(),
+    ]
+    assert failed(agents.grade_trace(agents.parse_trace(lines), case, tmp_path)) == ["ran deploy_custom_element.py"]
 
 
 def test_manifest_problems_name_bad_files_before_and_commands():
