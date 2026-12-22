@@ -200,9 +200,11 @@ def main():
 
     if not failed or len(failed) < len(REQUIRED_APIS):
         local = env.get_admin_email().split("@")[0]
-        status, found = liferay.get(f"/o/headless-admin-user/v1.0/user-accounts?search={local}&pageSize=1")
+        status, found, waited = search_engine.wait_for_hits(
+            lambda: liferay.get(f"/o/headless-admin-user/v1.0/user-accounts?search={local}&pageSize=1")
+        )
         if status == 200 and (found or {}).get("totalCount", 0) > 0:
-            print("  ok    search")
+            print(f"  ok    search{f' (answered after {waited:.0f} s)' if waited >= 1 else ''}")
             # LDM's search container allows so few clauses that searches of everyone but administrators fail (#356).
             clause_state, clause_message = search_engine.check()
             if clause_state == "low":
@@ -215,8 +217,8 @@ def main():
                 print(f"  {'ok  ' if clause_state == 'ok' else 'info'}  {clause_message}")
         else:
             problems.append(
-                f"search does not answer (HTTP {status}, no hits for the admin user): check the search container, "
-                "then restart Liferay"
+                f"search does not answer (HTTP {status}, no hits for the admin user after {waited:.0f} s): check the "
+                "search container, then restart Liferay"
             )
 
     # Microservices: Liferay re-registers their OAuth applications on every start and may drop scope grants then; a
