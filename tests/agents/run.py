@@ -295,20 +295,22 @@ def _run_version(version, steps_manifest, cases, args, env, claude, workspace):
     if not records:
         print("No case ran: the workspace setup or a prerequisite failed (see the report).")
     if full:
-        table = agents.RESULTS_TABLE.read_text(encoding="utf-8")
-        agents.RESULTS_TABLE.write_text(agents.update_results_table(table, version, date, records), encoding="utf-8")
-        compatibility = agents.REPO / "COMPATIBILITY.md"
-        outcome = agents.run_result(setup_results, records)
-        text = suite_runs.record(
-            compatibility.read_text(encoding="utf-8"),
-            version.label,
-            agents.SUITE,
-            date,
-            tested_version,
-            tested_commit,
-            outcome,
-        )
-        compatibility.write_text(text, encoding="utf-8")
+        with versions.results_lock(f"the agent suite on {version.label}"):
+            table = agents.RESULTS_TABLE.read_text(encoding="utf-8")
+            table = agents.update_results_table(table, version, date, records)
+            agents.RESULTS_TABLE.write_text(table, encoding="utf-8")
+            compatibility = agents.REPO / "COMPATIBILITY.md"
+            outcome = agents.run_result(setup_results, records)
+            text = suite_runs.record(
+                compatibility.read_text(encoding="utf-8"),
+                version.label,
+                agents.SUITE,
+                date,
+                tested_version,
+                tested_commit,
+                outcome,
+            )
+            compatibility.write_text(text, encoding="utf-8")
         print(
             f"COMPATIBILITY.md: recorded {version.label} {agents.SUITE}: {outcome} ({tested_version}, {tested_commit})"
         )
@@ -336,6 +338,7 @@ def main(argv=None):
     parser.add_argument(
         "--workspace", default=str(versions.WORKSPACE), help=f"the workspace folder (default {versions.WORKSPACE})"
     )
+    parser.add_argument("--host", help="the workspace's host name instead of suite.json's (one per parallel run)")
     parser.add_argument("--keep", action="store_true", help="leave the workspace running afterwards")
     parser.add_argument("--reuse", action="store_true", help="run in an existing workspace: no init and no teardown")
     parser.add_argument("--ldm", help="the ldm binary to use instead of the one on PATH")
@@ -349,6 +352,8 @@ def main(argv=None):
     sys.stdout.reconfigure(line_buffering=True)
 
     steps_manifest = suite.load_manifest()
+    if args.host:
+        steps_manifest = dict(steps_manifest, host=args.host)
     manifest = agents.load_cases()
     supported = liferay_version.supported()
     quarterlies = {suite.quarterly(v) for v in supported}

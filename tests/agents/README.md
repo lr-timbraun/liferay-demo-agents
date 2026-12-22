@@ -11,6 +11,8 @@ python tests/agents/run.py --list                                               
 
 `--claude` is the Claude Code executable; leave it out when `claude` is on PATH.
 
+Before a release, `python tests/release_suites.py vX.Y.Z-rc.N` runs this suite and the version suite on the release candidate, version by version in a shared workspace (CONTRIBUTING.md, *Release candidates*). `--host <name>` and `--workspace <dir>` work as in the version suite.
+
 One-time setup: the version suite's (CONTRIBUTING.md, "Version test suite"), and a hosts entry (`127.0.0.1`) for each microservice subdomain `--list` names (`agtclaimtriage.versions.demo`).
 
 ## What a run does

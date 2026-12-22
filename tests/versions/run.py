@@ -10,6 +10,8 @@ its skill's script, check the key pages in a browser, take and restore a snapsho
   python tests/versions/run.py --version 2026.Q4.3 --steps site,object   Only these steps (no COMPATIBILITY.md update).
   python tests/versions/run.py --version 2026.Q4.3 --ldm <path to an ldm binary>   Test another LDM release.
   python tests/versions/run.py --version 2026.Q4.3 --license <activation key .xml>   Without a key in ~/.ldm/common.
+  python tests/versions/run.py --version 2026.Q4.3 --workspace <dir> --host q4.versions.demo   Another workspace
+                                                              and host name, for runs side by side (#564).
   python tests/versions/run.py --list                        The steps of suite.json, in order.
 
 A run writes tests/versions/results/<tag>.md, deletes the reports of versions that are no longer supported, and
@@ -37,7 +39,7 @@ from pathlib import Path
 import suite
 
 sys.path.insert(0, str(suite.REPO / "lib"))
-from lda import ldm, liferay_version, tls  # noqa: E402
+from lda import ldm, liferay_version, locks, tls  # noqa: E402
 from lda import version as lda_version  # noqa: E402
 
 LOGS = suite.REPO / "test-projects" / "version-suite-logs"
@@ -45,6 +47,15 @@ LOGS = suite.REPO / "test-projects" / "version-suite-logs"
 # with --plugin-dir (as a "sensitive file"), so the agent test suite (tests/agents/run.py, #467), which shares this
 # workspace, could not build anything in a folder inside the clone.
 WORKSPACE = Path.home() / "lda-test-workspaces" / "versions"
+# Two runs in one checkout (tests/release_suites.py --parallel, #564) write COMPATIBILITY.md and RESULTS.md one at a
+# time: each reads, changes and writes the whole file, so overlapping writes would lose a version's row.
+RESULTS_LOCK = suite.REPO / "test-projects" / "suite-results.lock"
+
+
+def results_lock(what):
+    """Held while a run updates COMPATIBILITY.md or tests/agents/RESULTS.md in this checkout."""
+    RESULTS_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    return locks.file_lock(RESULTS_LOCK, what, timeout=600, stale=600, noun="results lock")
 
 
 class Runner:
@@ -393,11 +404,12 @@ def _run_version(version, manifest, args, env, workspace):
     print(f"Report: {path.relative_to(suite.REPO)}")
     if not args.steps:
         compatibility = suite.REPO / "COMPATIBILITY.md"
-        text = compatibility.read_text(encoding="utf-8")
-        if results:
-            text = suite.update_compatibility(text, version, date, ldm_release, results)
-        text = suite.record_run(text, version, date, tested_version, tested_commit, setup_results, results)
-        compatibility.write_text(text, encoding="utf-8")
+        with results_lock(f"the version suite on {version.label}"):
+            text = compatibility.read_text(encoding="utf-8")
+            if results:
+                text = suite.update_compatibility(text, version, date, ldm_release, results)
+            text = suite.record_run(text, version, date, tested_version, tested_commit, setup_results, results)
+            compatibility.write_text(text, encoding="utf-8")
         outcome = suite.run_result(setup_results, results)
         print(
             f"COMPATIBILITY.md: recorded {version.label} {suite.SUITE}: {outcome} ({tested_version}, {tested_commit})"
@@ -427,6 +439,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--version", help="a supported version (2026.Q4.3, 2026.q4.3) or 'all'")
     parser.add_argument("--workspace", default=str(WORKSPACE), help=f"the workspace folder (default {WORKSPACE})")
+    parser.add_argument("--host", help="the workspace's host name instead of suite.json's (one per parallel run)")
     parser.add_argument("--keep", action="store_true", help="leave the workspace running afterwards")
     parser.add_argument("--reuse", action="store_true", help="run in an existing workspace: no init and no teardown")
     parser.add_argument("--steps", help="only these step ids, comma-separated (the report only, no COMPATIBILITY.md)")
@@ -440,6 +453,8 @@ def main(argv=None):
     sys.stdout.reconfigure(line_buffering=True)  # progress shows while a run's output goes to a file
 
     manifest = suite.load_manifest()
+    if args.host:
+        manifest = dict(manifest, host=args.host)
     supported = liferay_version.supported()
     problems = suite.manifest_problems(manifest, supported_quarterlies={suite.quarterly(v) for v in supported})
     if problems:
