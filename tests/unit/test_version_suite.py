@@ -1,6 +1,7 @@
 """The version test suite's logic (tests/versions/suite.py, #78): manifest checks, step order and skipping, the
 report, the COMPATIBILITY.md update and the removal of reports of dropped versions."""
 
+import re
 import sys
 from pathlib import Path
 
@@ -222,8 +223,14 @@ def test_the_report_names_versions_and_failures():
     assert "### object" in report and "HTTP 400 | bad" in report
 
 
+def without_results(text):
+    """COMPATIBILITY.md with every skill cell reset to "Not run yet": the repository's copy holds whatever the last
+    committed run wrote (#585)."""
+    return re.sub(r"(?:Pass|Fail|Not available) \(\d{4}-\d\d-\d\d\)", "Not run yet", text)
+
+
 def test_compatibility_gets_the_versions_cells_only():
-    text = (ROOT / "COMPATIBILITY.md").read_text(encoding="utf-8")
+    text = without_results((ROOT / "COMPATIBILITY.md").read_text(encoding="utf-8"))
     updated = suite.update_compatibility(text, Q4, "2026-12-20", "2.28.0", RESULTS)
     lines = updated.splitlines()
     objects = next(line for line in lines if line.startswith("| `liferay-objects`"))
