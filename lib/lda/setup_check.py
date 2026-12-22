@@ -334,7 +334,7 @@ def doctor_checks(machine, ldm_result):
 
 def check_docker(machine, doctor):
     """Docker installed and running, Compose v2 and memory: three results."""
-    required = "Docker Engine running, Docker Compose v2"
+    required = "Docker Engine running and Docker Compose v2"
     if not machine.which("docker"):
         return [check("docker", "Docker", MISSING, "not found", required, fix_for(machine, "docker"))]
     results = []
@@ -448,7 +448,7 @@ def check_ldm(machine):
 
 
 def check_mkcert(machine):
-    required = "installed, its root CA trusted (LDA always runs Liferay over HTTPS)"
+    required = "mkcert with a trusted root CA (LDA always runs Liferay over HTTPS)"
     if not machine.which("mkcert"):
         return check("mkcert", "mkcert", MISSING, "not found", required, fix_for(machine, "mkcert"))
     ca_file = machine.mkcert_ca()
@@ -529,7 +529,7 @@ def check_blade(machine, java_ok):
 
 
 def check_node(machine):
-    required = label(requirements.MIN_NODE_VERSION) + " or newer"
+    required = f"{requirements.MIN_NODE_VERSION[0]} or newer"
     if not machine.which("node"):
         return check("node", "Node.js", MISSING, "not found", required, fix_for(machine, "node"))
     code, out, err = machine.run(["node", "--version"], timeout=30)
@@ -572,7 +572,7 @@ def check_python_packages(machine):
         "Chromium for Playwright",
         OK if installed else MISSING,
         "installed" if installed else ("needs Playwright first" if installed is None else "not installed"),
-        "for the browser scripts",
+        "Chromium for the browser scripts",
         fix_for(machine, "chromium"),
         blocking=False,
         note=chromium_note,
@@ -595,7 +595,7 @@ def check_optional(machine, name, what):
 
 def check_hosts(machine, url):
     host = urllib.parse.urlparse(url if "//" in url else "https://" + url).hostname or ""
-    required = "resolves to this machine (127.0.0.1)"
+    required = "a name that resolves to this machine (127.0.0.1)"
     if host == "localhost":
         return check("hosts", f"Host name {host}", OK, "always local", required)
     addresses = machine.resolve(host)
@@ -690,8 +690,9 @@ def print_report(result, out=None):
     for item in result["checks"]:
         state = "ok" if item["status"] == OK else ("MISSING" if item["blocking"] else "warn")
         line = f"  {state:<8}{item['label']}: {item['found']}"
-        if item["status"] != OK and item["required"]:
-            line += f" (needs {item['required']})"
+        if item["status"] not in (OK, WARNING) and item["required"]:
+            prefix = "" if item["required"].startswith("optional") else "needs "
+            line += f" ({prefix}{item['required']})"
         print(line, file=out)
         if "fix" in item:
             print(f"          fix ({KIND_TEXT[item['fix']['kind']]}): {item['fix']['command']}", file=out)
