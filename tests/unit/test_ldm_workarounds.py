@@ -25,9 +25,18 @@ def test_repair_strips_the_container_port(tmp_path):
     assert ms.repair_dxp_routes(tmp_path) == []  # idempotent
 
 
+def test_repair_strips_the_proxy_port_liferay_appends_after_a_page_view(tmp_path):
+    """#558: with the workspace's RemoteIpValve, Liferay appends 443; older Spring Boot services need the bare host."""
+    write_routes(tmp_path, domain="test.demo:443")
+    assert ms.repair_dxp_routes(tmp_path) == list(ms.DXP_DOMAIN_FILES)
+    assert (tmp_path / "com.liferay.lxc.dxp.main.domain").read_text(encoding="utf-8") == "test.demo"
+
+
 def test_repair_leaves_other_ports_and_http_alone(tmp_path):
     write_routes(tmp_path / "a", domain="test.demo:18080")
     assert ms.repair_dxp_routes(tmp_path / "a") == []
+    write_routes(tmp_path / "c", domain="test.demo:4430")
+    assert ms.repair_dxp_routes(tmp_path / "c") == []
     write_routes(tmp_path / "b", protocol="http")
     assert ms.repair_dxp_routes(tmp_path / "b") == []
     assert ms.repair_dxp_routes(tmp_path / "missing") == []
@@ -97,6 +106,23 @@ def test_container_problems_routes_port_and_stale_spring(tmp_path, monkeypatch):
     (oauth / "acme-actions-oaua.oauth2.user.agent.client.id").write_text("id-2", encoding="utf-8")
     problems = ms.container_problems(tmp_path, "demo", project)
     assert any("started before Liferay rewrote its OAuth routes" in p for p in problems)
+
+
+def test_container_problems_routes_port_is_fine_for_code_that_ignores_it(tmp_path, monkeypatch):
+    """#558: Liferay writes :8080 again after every start; services from the current templates drop it themselves."""
+    write_routes(tmp_path / "routes" / "default" / "dxp")
+    fake_docker(monkeypatch, "running healthy")
+    python = deployed(tmp_path, name="py-actions")
+    (python / "liferay.py").write_text('INTERNAL_PORT = re.compile(r":8080")\n', encoding="utf-8")
+    assert ms.container_problems(tmp_path, "demo", python) == []
+    spring = deployed(tmp_path, name="spring-actions", spring=True)
+    fix = spring / "src" / "main" / "java" / "com" / "acme" / "InternalPortFix.java"
+    fix.parent.mkdir(parents=True)
+    fix.write_text("class InternalPortFix {}", encoding="utf-8")
+    assert ms.container_problems(tmp_path, "demo", spring) == []
+    old = deployed(tmp_path, name="old-actions")
+    (old / "liferay.py").write_text("def portal_url(): ...\n", encoding="utf-8")
+    assert any("older template" in p for p in ms.container_problems(tmp_path, "demo", old))
 
 
 def test_container_problems_stale_python_is_fine(tmp_path, monkeypatch):

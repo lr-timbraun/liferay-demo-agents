@@ -147,7 +147,7 @@ def main():
     if proxy_problem:
         problems.append(proxy_problem)
     else:
-        print("  ok    Tomcat takes the scheme from LDM's proxy (RemoteIpValve)")
+        print("  ok    Tomcat takes the scheme and port from LDM's proxy (RemoteIpValve)")
 
     failed = []
     libraries = None
