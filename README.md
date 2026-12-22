@@ -29,7 +29,7 @@ LDA has two channels:
 
 *   **Releases** (recommended) come from the `master` branch. They change only when a new version is released (see [CHANGELOG.md](CHANGELOG.md)).
 *   **Development builds** come from the `develop` branch and change with every merged change. Use them only if you want to try unreleased work, and choose them explicitly as shown below.
-*   **Release candidates** are tagged development builds published before a release so that it can be tested, for example `v1.0.0-rc.1`. They are listed as pre-releases on the [Releases](https://github.com/lr-timbraun/liferay-demo-agents/releases) page and show the version `X.Y.Z-dev.<n>`. Install one only if you were asked to test it.
+*   **Release candidates** are tagged builds of an upcoming release, published before it so that it can be tested, for example `v1.1.0-rc.1`. They are listed as pre-releases on the [Releases](https://github.com/lr-timbraun/liferay-demo-agents/releases) page and show the version `X.Y.Z-dev.<n>`. Install one only if you were asked to test it.
 
 All commands below run in a terminal and are the same on Windows, macOS and Linux.
 
