@@ -4,6 +4,7 @@ name: Release
 # when it doesn't qualify:
 #   vX.Y.Z       on master, both manifests say X.Y.Z, CHANGELOG.md has a dated X.Y.Z section (the notes), and
 #                COMPATIBILITY.md records current, passing runs of both test suites on every supported version (#189);
+#                the same gate runs before, on the pull request into master (release-gate.yml, #562);
 #   vX.Y.Z-rc.N  on develop, both manifests say X.Y.Z-dev.<n>, Unreleased has entries (the notes); a pre-release.
 # A release that already exists gets its notes updated. The default token is enough: only contents are written.
 #
