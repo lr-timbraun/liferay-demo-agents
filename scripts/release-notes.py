@@ -9,15 +9,16 @@ every pushed v* tag and publishes the GitHub Release only when it passes; mainta
                 (SUPPORTED_VERSIONS), at most 7 days older than the tag, on a commit in the tag's history after which
                 only results and release files changed (#553), and no skill fails on a supported version (#189). The
                 notes are the changelog section.
-  vX.Y.Z-rc.N   a release candidate: the tagged commit is on develop, both manifests say X.Y.Z-dev.<n> (the release it
-                leads to), and the Unreleased section or changelog.d/ has entries. The notes are the Unreleased section
+  vX.Y.Z-rc.N   a release candidate: the tagged commit is on release/X.Y.Z (or, before #569, on develop), both
+                manifests say X.Y.Z-dev.<n> (the release it leads to), and the Unreleased section or changelog.d/ has entries. The notes are the Unreleased section
                 with the changelog.d/ files merged in (#367).
 
 Everything is read from the tagged (or given) commit, so the working tree doesn't matter.
 
   python scripts/release-notes.py <tag>                  Check the tag; print the notes.
   python scripts/release-notes.py <tag> --notes <file>   Check the tag; write the notes into <file>.
-  python scripts/release-notes.py <tag> --remote <name>  Look up master and develop on that remote (default origin).
+  python scripts/release-notes.py <tag> --remote <name>  Look up master, develop and release/X.Y.Z on that remote
+                                                         (default origin).
   python scripts/release-notes.py --head <rev>           Check a commit before its tag exists (#562): the head of a
                                                          pull request into master, as the release vX.Y.Z its manifests
                                                          name. The same rules as for a vX.Y.Z tag, except that the
@@ -153,8 +154,12 @@ def check(
     tag_date=None,
     in_release=None,
     changed_since=None,
+    on_release_branch=False,
 ):
     """(problems, notes, prerelease) for a tag, given what the tagged commit holds and where it is.
+
+    on_develop, on_release_branch: whether the tagged commit is on develop, or on release/X.Y.Z of the tag's version
+    (#569: release candidates are tagged on the release branch; earlier ones on develop).
 
     files: [(name, text)] of the tagged commit's changelog.d/ files, merged into a release candidate's notes.
     compatibility, supported, tag_date, in_release, changed_since: for a release, the tagged commit's COMPATIBILITY.md,
@@ -173,8 +178,10 @@ def check(
             version, manifest_versions, changelog, compatibility, supported, tag_date, in_release, changed_since, "tag"
         )
         return problems + found, section, False
-    if not on_develop:
-        problems.append(f"{tag} is not on develop: release candidates are tagged on develop")
+    if not on_develop and not on_release_branch:
+        problems.append(
+            f"{tag} is neither on release/{version} nor on develop: tag release candidates on release/{version}"
+        )
     for path, found in manifest_versions.items():
         if not re.fullmatch(rf"{re.escape(version)}-dev(\.\d+)?", str(found)):
             problems.append(f"{path} has version {found!r}; a release candidate for {version} needs {version}-dev.<n>")
@@ -284,6 +291,8 @@ def main(argv):
         changelog,
         on_master=_is_ancestor(args.tag, f"{args.remote}/master"),
         on_develop=_is_ancestor(args.tag, f"{args.remote}/develop"),
+        on_release_branch=bool(parse_tag(args.tag))
+        and _is_ancestor(args.tag, f"{args.remote}/release/{parse_tag(args.tag)[0]}"),
         files=files,
         compatibility=_show(args.tag, "COMPATIBILITY.md"),
         supported=supported_labels(requirements) if requirements is not None else None,
