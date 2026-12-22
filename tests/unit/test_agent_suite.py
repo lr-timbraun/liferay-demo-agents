@@ -2,6 +2,7 @@
 stream-json trace, the deterministic grading, the result checks and the reports."""
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -356,8 +357,14 @@ def test_report_lists_each_case_with_its_failed_checks():
     assert "Cost: 4.10 USD" in text
 
 
+def without_results(text):
+    """The table with every recorded result reset to "Not run yet": the repository's copy holds whatever the last
+    committed run wrote (#585)."""
+    return re.sub(r"(?:Pass|Fail|Skipped) \(\d{4}-\d\d-\d\d\)", "Not run yet", text)
+
+
 def test_results_table_sets_one_version_column():
-    text = agents.RESULTS_TABLE.read_text(encoding="utf-8")
+    text = without_results(agents.RESULTS_TABLE.read_text(encoding="utf-8"))
     updated = agents.update_results_table(text, Q4, "2026-12-20", [{"agent": "object-agent", "status": agents.PASS}])
     row = next(line for line in updated.splitlines() if line.startswith("| object-agent |"))
     assert row.startswith("| object-agent | Pass (2026-12-20) | Not run yet |")
