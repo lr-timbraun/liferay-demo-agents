@@ -68,7 +68,7 @@ for _stream in (sys.stdout, sys.stderr):  # UTF-8 console output, also on Window
 def git(*args, cwd=REPO):
     """(exit code, stdout) of a git command."""
     result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8")
-    return result.returncode, result.stdout.strip()
+    return result.returncode, result.stdout.rstrip()  # not strip(): porcelain lines start with a space
 
 
 # --- The candidate ---------------------------------------------------------------------------------------------------
@@ -120,9 +120,19 @@ def checkout_problems(path, commit, head, changed):
     return []
 
 
+def porcelain_paths(output):
+    """The paths of `git status --porcelain` output (' M path', '?? path', 'R  old -> new')."""
+    paths = []
+    for line in output.splitlines():
+        if line.strip():
+            path = line[3:].strip().strip('"')
+            paths.append(path.split(" -> ", 1)[1] if " -> " in path else path)
+    return paths
+
+
 def status_paths(path):
     code, output = git("status", "--porcelain", cwd=path)
-    return [line[3:].strip().strip('"') for line in output.splitlines() if line.strip()] if code == 0 else ["?"]
+    return porcelain_paths(output) if code == 0 else ["?"]
 
 
 def prepare_checkout(tag, commit, path, dry_run):

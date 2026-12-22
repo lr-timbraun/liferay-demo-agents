@@ -321,3 +321,20 @@ def test_runner_logs_and_echoes_a_real_process(tmp_path):
     assert "=== 2026.Q4.3: Pass" in (tmp_path / "logs" / "v1.1.0-rc.1-agents.log").read_text(encoding="utf-8")
     runner.stop()
     assert runner.run([rs.sys.executable, "-c", "print(1)"], tmp_path, "x", "y") == (130, [])
+
+
+def test_status_paths_keep_the_first_lines_leading_space(tmp_path):
+    """git status --porcelain starts a modified file's line with a space; stripping the output cut the first path."""
+    assert rs.porcelain_paths(" M COMPATIBILITY.md\n?? tests/agents/results/x.md\nR  a.md -> b.md") == [
+        "COMPATIBILITY.md",
+        "tests/agents/results/x.md",
+        "b.md",
+    ]
+    subprocess = rs.subprocess
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "COMPATIBILITY.md").write_text("a\n", encoding="utf-8")
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "init"], check=True)
+    (tmp_path / "COMPATIBILITY.md").write_text("b\n", encoding="utf-8")
+    assert rs.status_paths(tmp_path) == ["COMPATIBILITY.md"]
