@@ -1,0 +1,54 @@
+name: Runner retry
+
+# GitHub cancels a job that no hosted runner picks up within about 15 minutes (often unit-tests (macos-latest),
+# a required check). When an Audit run ends with such a job, this workflow reruns the run's failed and cancelled
+# jobs in place, so the check reports on the same commit again (#611). .github/scripts/runner_retry.py decides:
+# only a job that never got a runner (no runner, no step, GitHub's "not acquired" annotation) counts; a real
+# failure or a cancel by a user is never rerun, and a run gets at most 3 automatic reruns.
+# GitHub runs workflow_run workflows from the default branch (master) only: a change here acts once it is released.
+
+on:
+  workflow_run:
+    workflows: [Audit]
+    types: [completed]
+
+permissions:
+  actions: write # rerun the jobs; also reads the run and its jobs
+  checks: read # the jobs' annotations
+  contents: read # check out the decision script
+
+# One decision per run attempt; a later attempt of the same run waits for the earlier decision.
+concurrency:
+  group: runner-retry-${{ github.event.workflow_run.id }}
+
+jobs:
+  retry:
+    # A run that passed needs nothing; skipping here saves a runner for most runs.
+    if: github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    steps:
+      # The default branch's script only; nothing from the run's head is checked out or run.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python .github/scripts/runner_retry.py --run "$RUN_ID" --attempt "$RUN_ATTEMPT"
+
+      - name: Rerun the failed and cancelled jobs
+        if: steps.decide.outputs.rerun == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: gh run rerun "$RUN_ID" --failed
