@@ -994,9 +994,9 @@ def ignores_internal_port(project):
 
 def repair_dxp_routes(routes_dir):
     """
-    Workaround for a Liferay defect (#158, #558): Liferay appends the local port of the first request it serves after a
-    start to the domains it writes into routes/default/dxp, Tomcat's connector port 8080 for LDM's plain http health
-    check, which nothing serves over https. Microservices then call `https://<host>:8080` and fail. Liferay writes the
+    Workaround for a Liferay defect (#158, #558): Liferay appends the local port of the first request
+    it serves after a start to the domains it writes into routes/default/dxp, Tomcat's connector port 8080 for LDM's
+    plain http health check, which nothing serves over https. Microservices then call `https://<host>:8080` and fail. Liferay writes the
     routes again every two minutes: from then on with the local port of the first secure page view, which the
     workspace's RemoteIpValve sets to the proxy's 443 (lib/lda/tomcat.py), or without a port before one. Strips
     `:8080` and `:443` from the domain files when the protocol is https (443 is reachable, but a Spring Boot service
