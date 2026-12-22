@@ -599,7 +599,7 @@ def case_status(runs):
     return min((SKIPPED if run.get("load_timeout") else run["status"] for run in runs), key=suite.SEVERITY.index)
 
 
-def render_report(version, ldm_version, date, setup, cases, total_cost, plugin_dir):
+def render_report(version, ldm_version, date, setup, cases, total_cost, plugin_dir, width=1, cases_seconds=None):
     lines = [
         f"# Agent test suite: Liferay {version.label}",
         "",
@@ -608,6 +608,7 @@ def render_report(version, ldm_version, date, setup, cases, total_cost, plugin_d
         f"- LDM: {ldm_version or 'unknown'}",
         f"- Plugin: {plugin_dir}",
         f"- Cost: {total_cost:.2f} USD",
+        *([f"- Cases: {cases_seconds:.0f} s, up to {width} at once"] if cases_seconds is not None else []),
         "",
         "Written by `tests/agents/run.py`; do not edit by hand.",
         "",

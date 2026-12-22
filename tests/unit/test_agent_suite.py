@@ -733,6 +733,7 @@ def test_shared_prerequisites_are_deployed_once_before_any_case_starts(tmp_path,
     assert [r["status"] for r in records] == [agents.PASS] * 3
     report = (tmp_path / "report.md").read_text(encoding="utf-8")
     assert "| a | object-agent | Pass | 1 | 3 | 0 | 0.50 | b, c |" in report
+    assert re.search(r"- Cases: \d+ s, up to 3 at once", report)
 
 
 def test_a_load_timeout_runs_again_alone_and_is_no_failure(tmp_path, monkeypatch):

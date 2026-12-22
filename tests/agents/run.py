@@ -54,7 +54,7 @@ from lda import liferay_version, suite_runs  # noqa: E402
 from lda import version as lda_version  # noqa: E402
 
 LOGS = agents.REPO / "test-projects" / "agent-suite-logs"
-DEFAULT_PARALLEL = 1  # cases at once; see tests/agents/README.md, "Cases at once", for why
+DEFAULT_PARALLEL = 10  # cases at once; tests/agents/README.md, "Cases at once", says why
 
 
 def find_claude(given):
@@ -326,7 +326,7 @@ def _run_version(version, steps_manifest, cases, args, env, claude, workspace):
     print(f"=== {version.label} with LDM {ldm_release or 'unknown'} in {workspace} (log: {log_path})")
 
     setup_results = versions.setup(runner, version, steps_manifest, args)
-    records, spent, fatal = [], 0.0, False
+    records, spent, fatal, cases_seconds = [], 0.0, False, None
     if all(r["status"] == suite.PASS for r in setup_results):
         needed = agents.prerequisite_closure(cases, steps_manifest["steps"])
         run_id = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -344,12 +344,25 @@ def _run_version(version, steps_manifest, cases, args, env, claude, workspace):
         setup_results += [dict(r, id=f"prerequisite {r['id']}") for r in failed]
         if not failed:
             stage_specs(runner, cases)
+            started = time.monotonic()
             records, spent, fatal = run_cases(runner, cases, args, claude, version)
+            cases_seconds = time.monotonic() - started
+            print(f"--- cases: {cases_seconds:.0f} s")
     if not args.keep and not args.reuse and workspace.exists():
         os.chdir(agents.REPO)
         versions.teardown(runner)
 
-    report = agents.render_report(version, ldm_release, date, setup_results, records, spent, args.plugin_dir)
+    report = agents.render_report(
+        version,
+        ldm_release,
+        date,
+        setup_results,
+        records,
+        spent,
+        args.plugin_dir,
+        width=getattr(args, "width", 1),
+        cases_seconds=cases_seconds,
+    )
     path = agents.report_path(version)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(report, encoding="utf-8")
