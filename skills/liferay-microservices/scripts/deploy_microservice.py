@@ -236,7 +236,7 @@ def require_healthy(service, after=""):
 
 
 def repair_routes(workspace):
-    """LDM workaround (#158): strips Liferay's container port from routes/default/dxp."""
+    """Workaround for a Liferay defect (#158, #558): strips the port Liferay appends (:8080, :443) from routes/default/dxp."""
     routes = workspace / "routes" / "default" / "dxp"
     try:
         changed = repair_dxp_routes(routes)
@@ -244,7 +244,9 @@ def repair_routes(workspace):
         print(f"Warning: could not repair {routes} (#158): {error}")
         return
     if changed:
-        print(f"Repaired {', '.join(changed)}: removed Liferay's container port :8080 (LDM bug, LDA #158).")
+        print(
+            f"Repaired {', '.join(changed)}: removed the port Liferay appends to its domains (Liferay defect, LDA #158, #558)."
+        )
 
 
 def restart_if_stale(workspace, service, name):

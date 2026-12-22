@@ -403,7 +403,7 @@ Then the scope grant race described in the api-usage skill's [OAUTH2_GUIDE.md](.
 
 For a payment integration, `--verify` also checks the home page URL Liferay calls it at, and repairs it in the same redeploy ([Payment integrations](#payment-integrations)). `--verify` also puts back the channel payment methods of the project's payment integrations, which Liferay deletes on every shutdown ([Payment integrations](#payment-integrations)).
 
-`--verify` also repairs the routes LDM breaks on Liferay 2026.Q4 and restarts the service when its container stopped or started before its routes changed (see [LDM workarounds](#ldm-workarounds)). After `ldm run` this concerns every Spring Boot microservice of the LDM project, not only the one just deployed: the preflight checks each microservice's container (stopped, unhealthy, `:8080` in the routes, a Spring Boot service started before its routes changed) and names the `--verify` command for each one that needs it.
+`--verify` also strips the port Liferay appends to the domains in the routes and restarts the service when its container stopped or started before its routes changed (see [Liferay's port in the routes](#liferays-port-in-the-routes)). After `ldm run` this concerns every Spring Boot microservice of the LDM project, not only the one just deployed: the preflight checks each microservice's container (stopped, unhealthy, `:8080` in the routes for a service whose code doesn't ignore it, a Spring Boot service started before its routes changed) and names the `--verify` command for each one that needs it.
 
 ## LDM workarounds
 
@@ -412,7 +412,22 @@ The script works around these LDM bugs. Each LDA issue tracks the LDM fix; remov
 | LDM bug | What the script does | Issue |
 |---|---|---|
 | `ldm deploy` gives the OAuth application of a payment integration the public host over https; Liferay calls the integration at that address from its container, where the public host resolves to Liferay itself. | Wires such a project itself (container address over http) and places its zip without `ldm deploy` (see [Payment integrations](#payment-integrations)). | #410 |
-| On Liferay 2026.Q4, after `ldm run` of an existing project, `routes/default/dxp` publishes `<host>:8080`, so microservices call `https://<host>:8080`, where nothing listens. The routes are written again about every two minutes while Liferay runs, so a repaired file doesn't stay repaired. | Both templates ignore `:8080` in an https domain themselves: the Python template's `portal_url()` in `liferay.py`, the Spring Boot template's `InternalPortFix` before its beans start. Keep both when you change the template code: callbacks and token checks fail without them as soon as the routes are written again. Deploy and `--verify` also strip `:8080` from the domain files and restart a service that stopped or started before the repair (the Spring Boot library reads the routes once and exits when it can't reach Liferay). The preflight reports every microservice that needs `--verify`. | #158, #554 |
+
+## Liferay's port in the routes
+
+Liferay writes the instance's domains into `routes/default/dxp` (`com.liferay.lxc.dxp.domains`, `main.domain`, `mainDomain`) when it starts and again every two minutes, from its virtual hosts. Before writing, it appends a port: the local port of the first request its main servlet served since the start (a page, not a `/o/` API call), counted separately for http and https. This is a Liferay defect (LDA #558): the local port is Tomcat's, which a microservice outside Liferay's container can't reach.
+
+- **Up to two minutes after every start:** LDM's health check calls Liferay over plain http on port 8080, so Liferay writes `<host>:8080` at once. Its next scheduled write replaces it.
+- **From the first page view through LDM's proxy until the next restart:** the workspace's Tomcat valve (`files/tomcat/conf/Catalina/localhost/ROOT.xml`, written by the scaffold) marks the request as https and gives it the proxy's port, so Liferay writes `<host>:443`, which the proxy serves. A workspace whose valve lacks `changeLocalPort="true"` (scaffolded before LDA #558) gets `<host>:8080` instead; the preflight reports it, and `/lda:resume` plus a Liferay restart fixes it.
+- **To see `:8080` on demand** on such a workspace: restart Liferay, wait for the next scheduled write (the files say `<host>`), then send one page request marked as https straight to the container, for example from a microservice container: `docker exec <ldm project>-<LCP id> curl -s -o /dev/null -H "X-Forwarded-Proto: https" http://<liferay container>:8080/c/portal/layout`. The files say `<host>:8080` at once and keep it until the next restart.
+
+How LDA handles it:
+
+| Where | What it does |
+|---|---|
+| Templates | Both drop `:8080` and `:443` from an https domain themselves: the Python template's `portal_url()` in `liferay.py` on every call, the Spring Boot template's `InternalPortFix` before its beans start. Keep both when you change the template code: callbacks, token checks and (Spring Boot) the allowed browser origins depend on them. |
+| Deploy and `--verify` | Strip both ports from the domain files and restart a service that stopped or started before the repair. This helps services built from older templates for one run of the container: Liferay writes the files again within two minutes, but the Spring Boot library keeps what it read at startup. |
+| Preflight | Reports a microservice whose code doesn't ignore the port (older template) while the routes say `:8080`, with the lasting fix: copy `liferay.py` or `InternalPortFix.java` from the template and deploy. |
 
 ## Removing a Microservice
 

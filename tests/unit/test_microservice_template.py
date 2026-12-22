@@ -227,6 +227,8 @@ def test_portal_url_drops_liferays_internal_port_from_an_https_domain():
     https = {"com.liferay.lxc.dxp.server.protocol": "https", "com.liferay.lxc.dxp.mainDomain": "demo.example:8080"}
     assert liferay.portal_url(https) == "https://demo.example"
     assert liferay.portal_url({**https, "com.liferay.lxc.dxp.mainDomain": "demo.example"}) == "https://demo.example"
+    # #558: after a page view through LDM's proxy, Liferay appends the proxy's port
+    assert liferay.portal_url({**https, "com.liferay.lxc.dxp.mainDomain": "demo.example:443"}) == "https://demo.example"
     # Plain http on 8080 is a Liferay reached directly: its port stays
     http = {"com.liferay.lxc.dxp.server.protocol": "http", "com.liferay.lxc.dxp.mainDomain": "localhost:8080"}
     assert liferay.portal_url(http) == "http://localhost:8080"
@@ -240,4 +242,5 @@ def test_the_spring_boot_template_drops_the_internal_port_before_its_beans_start
     application = (root / "com" / "acme" / "claims" / "ClaimsActionsApplication.java").read_text(encoding="utf-8")
     fix = (root / "com" / "acme" / "claims" / "InternalPortFix.java").read_text(encoding="utf-8")
     assert "application.addListeners(new InternalPortFix());" in application
+    assert 'replaceAll(":(8080|443)(?=\\\\s|$)", "")' in fix  # both ports Liferay appends (#558)
     assert "ApplicationEnvironmentPreparedEvent" in fix and "addFirst" in fix

@@ -15,7 +15,7 @@ older than the project's source is reported, with the plain deploy as the fix (#
 It also checks the addresses LDM wrote into a deployed extension (address_problems), wires them itself for an
 extension with a payment integration, which LDM does not cover (wire_addresses, LDM bug, #410), checks the home page URL
 Liferay holds for such an extension (home_page_problems, #398), and holds the workarounds for
-LDM bugs that deploy_microservice.py applies (repair_dxp_routes), each tracked in its own LDA issue.
+LDM and Liferay bugs that deploy_microservice.py applies (repair_dxp_routes), each tracked in its own LDA issue.
 """
 
 import datetime
@@ -904,9 +904,9 @@ def env_drift(compose_text, service, lcp):
 def container_problems(workspace, ldm_project, project):
     """
     Why a deployed microservice can't work after a Liferay start, as seen from its container: missing, stopped or
-    unhealthy; Liferay's container port in routes/default/dxp (#158, breaks both stacks); a Spring Boot service that
-    started before its OAuth routes changed (it reads them once at startup; the Python template reads them on every
-    call).
+    unhealthy; Liferay's container port in routes/default/dxp while the service's code doesn't ignore it (#158, #558);
+    a Spring Boot service that started before its OAuth routes changed (it reads them once at startup; the Python
+    template reads them on every call).
     Empty for a project LDM doesn't run yet. `deploy_microservice.py --verify` repairs each of these.
     """
     workspace, project = Path(workspace), Path(project)
@@ -942,7 +942,8 @@ def container_problems(workspace, ldm_project, project):
     dxp = routes / "dxp"
     protocol = dxp / "com.liferay.lxc.dxp.server.protocol"
     if (
-        protocol.is_file()
+        not ignores_internal_port(project)
+        and protocol.is_file()
         and protocol.read_text(encoding="utf-8").strip() == "https"
         and any(
             _CONTAINER_PORT.search((dxp / name).read_text(encoding="utf-8"))
@@ -950,7 +951,12 @@ def container_problems(workspace, ldm_project, project):
             if (dxp / name).is_file()
         )
     ):
-        problems.append("Liferay's routes carry its container port :8080 (LDM bug, LDA #158)")
+        # builder-only: Liferay's state and the template version, not a spec choice
+        problems.append(
+            "Liferay's routes carry its container port :8080 and this service's code, built from an older template, "
+            "doesn't ignore it (LDA #158, #558): --verify repairs the routes for now; for good, copy liferay.py "
+            "(Python) or InternalPortFix.java (Spring Boot) from the skill's template and deploy"
+        )
     # Only the service's own OAuth routes: Liferay writes a new client id there when it registers the application
     # again, and a running Spring Boot service keeps the old one. Liferay also rewrites routes/default/dxp with
     # unchanged content (for example when another extension deploys); a dxp change that matters (:8080) is caught
@@ -964,19 +970,38 @@ def container_problems(workspace, ldm_project, project):
     return problems
 
 
-# ---- Workarounds for LDM bugs, each tracked in its own LDA issue; remove them once LDM has the fix --------------
+# ---- Workarounds for LDM and Liferay bugs, each tracked in its own LDA issue; remove them once fixed upstream -----
 
 #: The route files that carry the instance's domains (routes/default/dxp in the LDM project).
 DXP_DOMAIN_FILES = ("com.liferay.lxc.dxp.domains", "com.liferay.lxc.dxp.main.domain", "com.liferay.lxc.dxp.mainDomain")
 _CONTAINER_PORT = re.compile(r"(?<=[A-Za-z0-9.-]):8080(?![0-9])")
+#: The ports Liferay appends to the domains under https (#558): its container port, or the proxy's 443 after a page view.
+_APPENDED_PORT = re.compile(r"(?<=[A-Za-z0-9.-]):(?:8080|443)(?![0-9])")
+
+
+def ignores_internal_port(project):
+    """
+    True when the project's code drops Liferay's container port :8080 from an https domain in the routes itself, as
+    the templates do since LDA #557: the Python template's liferay.py (INTERNAL_PORT), the Spring Boot template's
+    InternalPortFix. Such a service works whatever Liferay writes into routes/default/dxp (#558).
+    """
+    project = Path(project)
+    python = project / "liferay.py"
+    if python.is_file() and "INTERNAL_PORT" in python.read_text(encoding="utf-8", errors="replace"):
+        return True
+    return any((project / "src").rglob("InternalPortFix.java")) if (project / "src").is_dir() else False
 
 
 def repair_dxp_routes(routes_dir):
     """
-    LDM workaround (#158, peterrichards-lr/liferay-docker-manager#2344): on Liferay 2026.Q4, after `ldm run` of an
-    existing project, routes/default/dxp publishes `<host>:8080`, Liferay's container port, which nothing serves over
-    https. Microservices then call `https://<host>:8080` and fail. Strips `:8080` from the domain files when the
-    protocol is https. Returns the names of the files it changed.
+    Workaround for a Liferay defect (#158, #558): Liferay appends the local port of the first request it serves after a
+    start to the domains it writes into routes/default/dxp, Tomcat's connector port 8080 for LDM's plain http health
+    check, which nothing serves over https. Microservices then call `https://<host>:8080` and fail. Liferay writes the
+    routes again every two minutes: from then on with the local port of the first secure page view, which the
+    workspace's RemoteIpValve sets to the proxy's 443 (lib/lda/tomcat.py), or without a port before one. Strips
+    `:8080` and `:443` from the domain files when the protocol is https (443 is reachable, but a Spring Boot service
+    built before LDA #558 then allows only https://<host>:443 as a browser origin). Returns the names of the files it
+    changed.
     """
     routes_dir = Path(routes_dir)
     protocol = routes_dir / "com.liferay.lxc.dxp.server.protocol"
@@ -988,7 +1013,7 @@ def repair_dxp_routes(routes_dir):
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
-        fixed = _CONTAINER_PORT.sub("", text)
+        fixed = _APPENDED_PORT.sub("", text)
         if fixed != text:
             path.write_text(fixed, encoding="utf-8")
             changed.append(name)

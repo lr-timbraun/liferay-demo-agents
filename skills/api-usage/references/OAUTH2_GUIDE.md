@@ -79,7 +79,7 @@ const summary = await client.fetch('/claims/summary');
 - The token is cached in session storage and fetched again silently when it expires.
 - **The service must allow the page's origin (CORS).**
   - The Python template allows every origin whose host is one of the instance's domains (`com.liferay.lxc.dxp.domains`).
-  - Liferay's Spring Boot library allows exactly `http://<domain>` and `https://<domain>`. LDM can publish the domains with Liferay's internal port (`test.demo:8080`); the deploy script and `--verify` remove it and restart the service (LDA #158), after which the library allows `https://test.demo` (checked on 2026.Q4.3).
+  - Liferay's Spring Boot library allows exactly `http://<domain>` and `https://<domain>`. Liferay can write the domains with a port (`test.demo:8080` or `test.demo:443`); the Spring Boot template's `InternalPortFix` drops it before the library reads the domains, so it allows `https://test.demo` (LDA #158, #558; checked on 2026.Q4.3).
 - The service's route pattern (token check, JSON answer, when to use one): the liferay-microservices skill's MICROSERVICE_GUIDE.md, "Custom routes".
 
 ```js
