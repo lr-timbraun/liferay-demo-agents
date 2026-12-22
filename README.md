@@ -106,15 +106,28 @@ gemini extensions link .
 
 ## 🛠️ Project Setup & Prerequisites
 
-### 1. Verification
-Before starting, ensure you have the following installed and configured locally:
-*   **Blade CLI (8.0.1+):** Liferay Workspace tooling.
-*   **Liferay Docker Manager (LDM) (2.27.6+):** Local container orchestrator. [COMPATIBILITY.md](COMPATIBILITY.md#supported-ldm-versions) names the minimum and the version LDA was tested with.
-*   **Python (3.10+):** Available in your shell PATH (`python --version`).
-*   **GitHub CLI (`Optional, only required if you plan to use a github repository`):** Logged in (`gh auth status`) and configured for Git operations.
-*   **Playwright, pypdf and Pillow:** Python libraries for the browser tests, for reading PDFs and for preparing demo images (`python -m pip install playwright pypdf Pillow`, then `python -m playwright install chromium`).
+### 1. Prerequisites
+`/lda:init` starts with a setup check (`lib/lda/setup_check.py`) before it creates anything: it reports each missing or too old prerequisite once, with its fix for your operating system. With your consent it installs what needs no admin rights (LDM, the Python libraries, Chromium); everything else it prints for you to run, and waits. You can run the same check yourself at any time:
 
-LDA will automatically check if these have been installed and won't initialize projects without them.
+```bash
+python <path-to-lda>/lib/lda/setup_check.py
+```
+
+What LDA needs, and how to install it (Windows uses [winget](https://learn.microsoft.com/windows/package-manager/winget/), macOS [Homebrew](https://brew.sh), Linux the commands of Debian and Ubuntu; use your distribution's package manager otherwise):
+
+| Prerequisite | Version | Windows | macOS | Linux |
+|---|---|---|---|---|
+| **Docker** with Compose v2, running, 8 GB of memory | | `winget install -e --id Docker.DockerDesktop` | `brew install --cask docker` (or Colima, OrbStack) | [Docker Engine](https://docs.docker.com/engine/install/) and `sudo apt install docker-compose-plugin` |
+| **Liferay Docker Manager (LDM)** | 2.28.0+ ([COMPATIBILITY.md](COMPATIBILITY.md#supported-ldm-versions)) | `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://github.com/peterrichards-lr/liferay-docker-manager/releases/latest/download/install.ps1 \| iex"` | `curl -fsSL https://github.com/peterrichards-lr/liferay-docker-manager/releases/latest/download/install.sh \| sh` | same as macOS |
+| **mkcert**, its root CA trusted (LDA always uses HTTPS) | | `scoop install mkcert` (or as Administrator `choco install mkcert`), then `mkcert -install` | `brew install mkcert nss`, then `mkcert -install` | `sudo apt install mkcert libnss3-tools`, then `mkcert -install` |
+| **Java JDK** | 17 or 21 | `winget install -e --id Microsoft.OpenJDK.21` | `brew install --cask zulu@21` | `sudo apt install openjdk-21-jdk` |
+| **Blade CLI** | 8.0.1+ | the Liferay Project SDK installer from [liferay-ide releases](https://github.com/liferay/liferay-ide/releases/) | `curl -L https://raw.githubusercontent.com/liferay/liferay-blade-cli/master/cli/installers/local \| sh` | same as macOS |
+| **Node.js** (runs the Liferay API proxy) | 18+ | `winget install -e --id OpenJS.NodeJS.LTS` | `brew install node` | `sudo apt install nodejs` (or [nodejs.org](https://nodejs.org/en/download) if that is older than 18) |
+| **Python**, as the command `python` | 3.10+ | `winget install -e --id Python.Python.3.12` | `brew install python` | `sudo apt install python3 python3-pip python-is-python3` |
+| **Playwright, pypdf, Pillow and Chromium** (browser tests, PDFs, images) | | `python -m pip install playwright pypdf Pillow`, then `python -m playwright install chromium` | same | same |
+| **Git and GitHub CLI** (optional: only for a GitHub repository of the workspace; `gh auth status` must say you are logged in) | | `winget install -e --id Git.Git` and `winget install -e --id GitHub.cli` | `brew install git gh` | `sudo apt install git gh` |
+
+Open a new terminal after installing a tool, so that it is on your PATH. A Local URL other than `localhost` (such as `https://acme.demo`) needs a hosts entry `127.0.0.1 acme.demo`; `/lda:init` prints the command for your system and waits while you run it, because it needs admin rights.
 
 **Liferay version:** use one of the versions in [COMPATIBILITY.md](COMPATIBILITY.md). LDA supports the latest two quarterly releases and the latest LTS release, each on its newest patch release.
 
