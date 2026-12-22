@@ -138,8 +138,16 @@ def test_release_candidate_on_develop():
 
 def test_release_candidate_fails_off_develop_or_for_another_version():
     problems, _, _ = rn.check("v1.2.0-rc.1", DEV, CHANGELOG, on_master=True, on_develop=False)
-    assert any("not on develop" in p for p in problems)
+    assert any("neither on release/1.2.0 nor on develop" in p for p in problems)
     assert any("needs 1.2.0-dev.<n>" in p for p in problems)
+
+
+def test_release_candidate_on_its_release_branch():
+    """Candidates are tagged on release/X.Y.Z (#569), so develop stays open while they are tested."""
+    problems, _, prerelease = rn.check(
+        "v1.1.0-rc.2", DEV, CHANGELOG, on_master=False, on_develop=False, on_release_branch=True
+    )
+    assert problems == [] and prerelease is True
 
 
 def test_release_candidate_needs_unreleased_entries():

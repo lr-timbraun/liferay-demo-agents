@@ -5,13 +5,14 @@ name: Release
 #   vX.Y.Z       on master, both manifests say X.Y.Z, CHANGELOG.md has a dated X.Y.Z section (the notes), and
 #                COMPATIBILITY.md records current, passing runs of both test suites on every supported version (#189);
 #                the same gate runs before, on the pull request into master (release-gate.yml, #562);
-#   vX.Y.Z-rc.N  on develop, both manifests say X.Y.Z-dev.<n>, Unreleased has entries (the notes); a pre-release.
+#   vX.Y.Z-rc.N  on release/X.Y.Z (#569; earlier candidates on develop), both manifests say X.Y.Z-dev.<n>, Unreleased
+#                has entries (the notes); a pre-release.
 # A release that already exists gets its notes updated. The default token is enough: only contents are written.
 #
-# A release candidate is tagged on develop's newest commit, which is always a version stamp commit
+# The first release candidate is tagged on the head of a new release/X.Y.Z, which is develop's version stamp commit
 # (dev-version.yml) whose message carries the skip-ci marker. GitHub then starts no push workflow, not even for
-# the tag push, so a candidate is published by hand (#561):
-#   gh workflow run release.yml --ref develop -f tag=vX.Y.Z-rc.N
+# the tag push, so such a candidate is published by hand (#561; scripts/release.py --candidate does it):
+#   gh workflow run release.yml --ref release/X.Y.Z -f tag=vX.Y.Z-rc.N
 # The run checks out the tag and applies the same checks as for a push.
 
 on:
@@ -52,7 +53,8 @@ jobs:
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          git fetch -q origin "+refs/heads/master:refs/remotes/origin/master" "+refs/heads/develop:refs/remotes/origin/develop"
+          git fetch -q origin "+refs/heads/master:refs/remotes/origin/master" "+refs/heads/develop:refs/remotes/origin/develop" \
+            "+refs/heads/release/*:refs/remotes/origin/release/*"
           python scripts/release-notes.py "$TAG" --notes "$RUNNER_TEMP/notes.md"
           case "$TAG" in *-rc.*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
           cp "$RUNNER_TEMP/notes.md" notes.md
