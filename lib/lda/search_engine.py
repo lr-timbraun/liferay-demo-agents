@@ -115,6 +115,22 @@ def wait_until_up(name, seconds=180):
     return False
 
 
+SEARCH_WAIT_SECONDS = 120  # the index can still be filling after Liferay starts or a snapshot is restored (#584)
+
+
+def wait_for_hits(search, seconds=SEARCH_WAIT_SECONDS, interval=5, sleep=time.sleep, clock=time.monotonic):
+    """Runs search() (returning (status, data)) until it finds something or the time is up. Right after a start or a
+    restore, Liferay answers searches before its index holds the items, so one empty answer is no failure (#584).
+    Returns (status, data, seconds waited)."""
+    start = clock()
+    while True:
+        status, data = search()
+        waited = clock() - start
+        if (status == 200 and (data or {}).get("totalCount", 0) > 0) or waited >= seconds:
+            return status, data, waited
+        sleep(min(interval, max(seconds - waited, 0)))
+
+
 def repair():
     name = container()
     if not name:

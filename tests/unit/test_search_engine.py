@@ -56,3 +56,40 @@ def test_check_accepts_the_repaired_limit(monkeypatch):
 def test_check_without_container_is_unknown(monkeypatch):
     monkeypatch.setattr(se, "container", lambda: None)
     assert se.check()[0] == "unknown"
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 0.0
+
+    def time(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+def test_search_waits_until_the_index_answers():
+    # #584: right after a restore the admin user is found only some seconds later
+    answers = iter([(200, {"totalCount": 0}), (200, {"totalCount": 0}), (200, {"totalCount": 1})])
+    clock = FakeClock()
+    status, data, waited = se.wait_for_hits(lambda: next(answers), sleep=clock.sleep, clock=clock.time)
+    assert (status, data["totalCount"], waited) == (200, 1, 10)
+
+
+def test_search_gives_up_after_the_wait():
+    clock = FakeClock()
+    calls = []
+
+    def search():
+        calls.append(clock.now)
+        return 200, {"totalCount": 0}
+
+    status, data, waited = se.wait_for_hits(search, seconds=30, sleep=clock.sleep, clock=clock.time)
+    assert (status, data["totalCount"], waited) == (200, 0, 30)
+    assert calls == [0, 5, 10, 15, 20, 25, 30]
+
+
+def test_search_that_answers_at_once_does_not_wait():
+    clock = FakeClock()
+    assert se.wait_for_hits(lambda: (200, {"totalCount": 3}), sleep=clock.sleep, clock=clock.time)[2] == 0
