@@ -52,7 +52,35 @@ def test_installed_reads_ldm_version(monkeypatch):
     monkeypatch.setattr(
         lv.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout="ldm 2.27.4\n", stderr="")
     )
-    assert lv.installed() == ((2, 27, 4), "")
+    assert lv.installed() == (((2, 27, 4), ""), "")
+
+
+def test_installed_reads_a_pre_release(monkeypatch):
+    """#501: a pre-release LDM was "unknown" for activate, resume and the preflight, while init accepted it."""
+    monkeypatch.setattr(
+        lv.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout="ldm 2.28.1-pre.2\n", stderr="")
+    )
+    assert lv.installed() == (((2, 28, 1), "pre.2"), "")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("ldm 2.28.0", ((2, 28, 0), "")),
+        ("v2.28.1-pre.2", ((2, 28, 1), "pre.2")),
+        ("ldm unknown", None),
+        (None, None),
+    ],
+)
+def test_parse_installed(text, expected):
+    assert lv.parse_installed(text) == expected
+
+
+def test_a_pre_release_after_the_minimum_warns_and_one_of_the_minimum_is_too_old():
+    state, message = lv.assess((lv.MINIMUM[0], lv.MINIMUM[1], lv.MINIMUM[2] + 1), "pre.2")
+    assert state == "pre"
+    assert "pre-release" in message
+    assert lv.assess(lv.MINIMUM, "pre.3")[0] == "old"
 
 
 def test_installed_without_ldm(monkeypatch):

@@ -408,20 +408,17 @@ def installed_ldm_outside_path(machine):
 
 
 def assess_ldm(text):
-    """(status, found, note) for `ldm --version` output. A pre-release counts as below its release: 2.28.1-pre.2
-    meets a minimum of 2.28.0, 2.28.0-pre.3 does not."""
-    match = re.search(r"(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?", text or "")
-    if not match:
+    """(status, found, note) for `ldm --version` output, as lda.ldm_version assesses it (one rule for init, the
+    preflight, activate and resume)."""
+    parsed = ldm_version.parse_installed(text)
+    if parsed is None:
         return BROKEN, (text or "").strip()[:80] or "no version", ""
-    version = tuple(int(part) for part in match.groups()[:3])
-    pre = match.group(4)
-    found = label(version) + (f"-{pre}" if pre else "")
-    if version < ldm_version.MINIMUM or (pre and version == ldm_version.MINIMUM):
+    state, message = ldm_version.assess(*parsed)
+    found = ldm_version.label(*parsed)
+    if state == "old":
         return OUTDATED, found, ""
-    if pre:
-        return WARNING, found, f"a pre-release; LDA was tested with {requirements.TESTED_LDM_VERSION}"
-    if version > ldm_version.TESTED:
-        return WARNING, found, f"newer than {requirements.TESTED_LDM_VERSION}, which LDA was tested with: untested"
+    if state in ("pre", "newer"):
+        return WARNING, found, message
     return OK, found, ""
 
 
