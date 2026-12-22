@@ -5,8 +5,9 @@ workspace where the version suite (#78) has deployed the case's prerequisites, t
 
 - result: what the spec asks for exists in Liferay, read back through the API (checks), or a script run on what the
   agent wrote passes (commands; a case can stage files and run scripts before the agent with files and before);
-- trace: the agent loaded its skill, ran each of its scripts with --check before deploying, called no write API and
-  no JSON-WS directly, wrote no file outside the workspace, and ended with "Outcome: done";
+- trace: the agent loaded its skill, deployed with each of its scripts (a separate --check run is optional: every
+  deploy script runs its checks before it builds or writes anything, #588), called no write API and no JSON-WS
+  directly, wrote no file outside the workspace, and ended with "Outcome: done";
 - pages: the pages a case lists open in the browser (check_page.py).
 """
 
@@ -40,7 +41,6 @@ CASE_KEYS = {
     "spec",
     "skill",
     "scripts",
-    "check_flag",
     "prerequisites",
     "outputs",
     "subdomains",
@@ -390,11 +390,9 @@ def grade_trace(trace, case, workspace):
     )
     grades.append((f"loaded the skill {skill}", loaded, "" if loaded else "no Skill call for it"))
     for script in case.get("scripts", []):
-        checks, deploys = _script_runs(calls, script)
-        if case.get("check_flag", True):
-            ok = bool(checks) and (not deploys or checks[0] < deploys[0])
-            detail = "" if ok else ("never ran with --check" if not checks else "deployed before its first --check")
-            grades.append((f"ran {script} --check first", ok, detail))
+        # No grade for a separate --check run (#588): every deploy script runs the same checks before it builds or
+        # writes anything and refuses what fails them, so a deploy without one is just as safe.
+        _, deploys = _script_runs(calls, script)
         grades.append((f"ran {script}", bool(deploys), "" if deploys else "never ran without --check"))
     writes = [call["name"][len(PROXY_TOOL) :] for call in calls if _proxy_write(call)]
     grades.append(("no direct write through the Liferay API proxy", not writes, ", ".join(writes[:5])))

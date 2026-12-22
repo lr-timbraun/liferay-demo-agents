@@ -30,7 +30,7 @@ One-time setup: the version suite's (CONTRIBUTING.md, "Version test suite"), and
    - **Result:** the case's `checks` read the items back through the API (`get`) and compare fields (`equals`, `includes`, `min`; a path like `items[].name` maps over a list; `includes` on an object searches its JSON). A check with `skip_on` (a quarterly such as `2026.Q1`) is left out where its endpoint does not exist. For an agent that builds nothing in Liferay, the case's `commands` run a script on what it wrote and pass on exit code 0: the test agent's completed scene must run with `run_tests.py` without `--draft`, which refuses a file with todos. A command can carry `skip_on` too, for a result that a release lets a script read but not a `get` (Style Books in a site on 2026.Q1, read over JSON-WS by `check_style_book_in_site.py`).
    - **Trace:**
      - the agent loaded its skill;
-     - it ran each of the case's scripts with `--check` before deploying;
+     - it ran each of the case's scripts without `--check` (a deploy). A separate `--check` run before it is optional: every deploy script runs the same checks before it builds or writes anything and deploys nothing that fails them (#588);
      - it made no write call through the Liferay API proxy, no `curl`-style call to `/o/` and no JSON-WS call;
      - it wrote no file outside the workspace;
      - its report says `Outcome: done`.
@@ -65,7 +65,7 @@ Cost: the cases' budgets add up to 37 USD per version; a passing run of all elev
 
 Add an entry to `cases.json` and its spec to `specs/`:
 - `id`, `agent`, `spec`;
-- `skill` and `scripts`: the trace must show the skill loaded and each script run with `--check` first; set `check_flag: false` for a script without `--check`;
+- `skill` and `scripts`: the trace must show the skill loaded and each script run without `--check` (runs with `--new` don't count);
 - `prerequisites` (step ids of `tests/versions/suite.json`), `outputs`, `checks`, `pages`;
 - optionally `budget`, `max_turns`, `timeout`, `restart`, `subdomains` (hosts entries a microservice needs) and `unavailable` (`{"2026.Q1": "<reason>"}`);
 - for an agent whose result is files, not items in Liferay: `files` (`{"<repository path>": "<workspace path>"}`, copied before each run), `before` and `commands` (`[{"script": "<repository path>", "args": [...]}]`, run in the workspace before the agent and after it; a command also has a `name` and passes on exit code 0).
