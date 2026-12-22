@@ -73,7 +73,7 @@ For anything beyond a small fix, write your plan as a comment on the issue first
 
 ## Development setup
 
-You need Git, Python 3.10 or newer, and for live checks [Liferay Docker Manager (LDM)](https://github.com/peterrichards-lr/liferay-docker-manager) with Docker. Node is needed for the MCP proxy (`index.js`).
+You need Git, Python 3.11 or newer (Pillow 13 in `requirements-dev.txt` needs it; demo users only need 3.10, see the README), and for live checks [Liferay Docker Manager (LDM)](https://github.com/peterrichards-lr/liferay-docker-manager) with Docker. Node is needed for the MCP proxy (`index.js`).
 
 1. Clone the repository and switch to `develop` (a fresh clone checks out `master`, the release branch; all work starts from `develop`):
 

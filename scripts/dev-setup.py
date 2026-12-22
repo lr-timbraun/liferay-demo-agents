@@ -51,9 +51,9 @@ def check_tools():
     """Prints the tools LDA development uses; returns False when a required one is missing."""
     print("Tools:")
     ok = True
-    # The project targets 3.10, but this check is what tells someone on an older Python why setup stops.
-    if sys.version_info < (3, 10):  # noqa: UP036
-        print(f"  Python {sys.version.split()[0]}: too old, LDA needs 3.10 or newer")
+    # Contributors need 3.11 (Pillow 13 in requirements-dev.txt); demo users still run LDA's scripts on 3.10.
+    if sys.version_info < (3, 11):
+        print(f"  Python {sys.version.split()[0]}: too old, LDA development needs 3.11 or newer")
         ok = False
     else:
         print(f"  Python {sys.version.split()[0]}")
