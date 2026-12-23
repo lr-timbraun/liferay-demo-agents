@@ -81,7 +81,7 @@ LDA runs every workspace with [Liferay Docker Manager (LDM)](https://github.com/
 
 When Liferay ships a new patch, quarterly or LTS release:
 
-1. Update the table above by the policy, the version columns of "Results per skill" (with "Not run yet" in the new ones), the rows of "Suite runs" (two per version, "Not run yet"), the list `SUPPORTED_VERSIONS` in `lib/lda/requirements.py` and the Liferay versions of the bug report form (`.github/ISSUE_TEMPLATE/1-bug.yml`) in the same change (the audit fails when they differ).
+1. Update the table above by the policy, the version columns of "Results per skill" (with "Not run yet" in the new ones), the rows of "Suite runs" (two per version, "Not run yet"), the list `SUPPORTED_VERSIONS` in `lib/lda/requirements.py` and the Liferay versions of the bug report form (`.github/ISSUE_TEMPLATE/1-bug.yml`) and the version columns of the agent test suite's table (`tests/agents/RESULTS.md`, "Not run yet" in the new ones) in the same change (the audit fails when they differ).
 2. Run the version test suite and the agent test suite on the new versions.
 3. Record the results here, and open issues for every failure.
 

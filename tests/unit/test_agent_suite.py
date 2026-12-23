@@ -6,6 +6,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "lib"))
 sys.path.insert(0, str(ROOT / "tests" / "agents"))
@@ -365,7 +367,10 @@ def without_results(text):
 
 def test_results_table_sets_one_version_column():
     text = without_results(agents.RESULTS_TABLE.read_text(encoding="utf-8"))
-    updated = agents.update_results_table(text, Q4, "2026-12-20", [{"agent": "object-agent", "status": agents.PASS}])
+    latest = liferay_version.parse(liferay_version.SUPPORTED_VERSIONS[0]["tag"])  # the table's first column (#624)
+    updated = agents.update_results_table(
+        text, latest, "2026-12-20", [{"agent": "object-agent", "status": agents.PASS}]
+    )
     row = next(line for line in updated.splitlines() if line.startswith("| object-agent |"))
     assert row.startswith("| object-agent | Pass (2026-12-20) | Not run yet |")
     agents_in_table = {
@@ -765,3 +770,27 @@ def test_a_timeout_alone_is_a_failure(tmp_path, monkeypatch):
 
     _, records = run_version_with_fakes(tmp_path, monkeypatch, [dict(CASE, id="slow")], 1, case_run)
     assert records[0]["status"] == agents.FAIL and not records[0]["load_timeouts"]
+
+
+def test_a_full_run_refuses_to_start_without_its_results_column(tmp_path, monkeypatch, capsys):
+    """#624: the run used to fail only after every case, when it wrote RESULTS.md."""
+    run = load_runner_module()
+    table = tmp_path / "RESULTS.md"
+    table.write_text("| Agent | 2026.Q3.11 |\n| --- | --- |\n| object-agent | Pass (2026-12-23) |\n", encoding="utf-8")
+    monkeypatch.setattr(run.agents, "RESULTS_TABLE", table)
+    monkeypatch.setattr(run, "preconditions", lambda *a: [])
+    monkeypatch.setattr(run, "_run_version", lambda *a: pytest.fail("the run started"))
+    code = run.run_version(Q4, {}, {}, [], fake_args(cases=None, workspace=str(tmp_path)), {}, "claude")
+    assert code == 1
+    assert f"RESULTS.md has no column for {Q4.label}" in capsys.readouterr().out
+
+
+def test_a_partial_run_needs_no_results_column(tmp_path, monkeypatch):
+    run = load_runner_module()
+    table = tmp_path / "RESULTS.md"
+    table.write_text("| Agent | 2026.Q3.11 |\n| --- | --- |\n", encoding="utf-8")
+    monkeypatch.setattr(run.agents, "RESULTS_TABLE", table)
+    monkeypatch.setattr(run, "preconditions", lambda *a: [])
+    monkeypatch.setattr(run.versions, "acquire_lock", lambda workspace: tmp_path / "lock")
+    monkeypatch.setattr(run, "_run_version", lambda *a: 0)
+    assert run.run_version(Q4, {}, {}, [], fake_args(cases="object", workspace=str(tmp_path)), {}, "claude") == 0

@@ -216,3 +216,20 @@ def test_a_stale_version_in_the_bug_form_is_found(monkeypatch):
 
 def test_a_form_without_the_dropdown_is_reported():
     assert lv.bug_template_problems("name: Bug\n") == ["no 'liferay-version' dropdown with options"]
+
+
+AGENT_RESULTS = ROOT / "tests" / "agents" / "RESULTS.md"
+
+
+def test_the_agent_results_table_has_the_supported_columns(monkeypatch):
+    monkeypatch.undo()  # the repository's own list and table
+    assert lv.agent_results_problems(AGENT_RESULTS.read_text(encoding="utf-8")) == []
+
+
+def test_a_stale_column_in_the_agent_results_table_is_found(monkeypatch):
+    """#624: RESULTS.md kept 2026.Q4.3 after the list had moved to 2026.Q4.4, and the release run failed at its end."""
+    monkeypatch.undo()
+    current = lv.SUPPORTED_VERSIONS[0]["version"]
+    text = AGENT_RESULTS.read_text(encoding="utf-8").replace(f"| Agent | {current} |", "| Agent | 2026.Q4.0 |")
+    assert "2026.Q4.0" in lv.agent_results_problems(text)[0]
+    assert lv.agent_results_problems("# nothing\n") == ["no '| Agent |' table"]
