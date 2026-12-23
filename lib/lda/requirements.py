@@ -8,7 +8,7 @@ starts) and the preflight (which checks the running instance), and the Liferay a
 # /lda:init recommends them, the preflight warns on any other version, /lda:resume recommends an upgrade to one of
 # them, and the upgrade skill moves a workspace to one (lib/lda/liferay_version.py).
 SUPPORTED_VERSIONS = [
-    {"version": "2026.Q4.3", "tag": "2026.q4.3", "why": "Latest quarterly release"},
+    {"version": "2026.Q4.4", "tag": "2026.q4.4", "why": "Latest quarterly release"},
     {"version": "2026.Q3.11", "tag": "2026.q3.11", "why": "Previous quarterly release"},
     {"version": "2026.Q1.16 LTS", "tag": "2026.q1.16-lts", "why": "Latest LTS release"},
 ]
