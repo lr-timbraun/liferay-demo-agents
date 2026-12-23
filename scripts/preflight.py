@@ -101,7 +101,7 @@ def main():
     if ldm_found is None:
         print(f"  warn  LDM version unknown ({reason}); LDA needs {ldm_version.MIN_LDM_VERSION} or newer")
     else:
-        state, message = ldm_version.assess(ldm_found)
+        state, message = ldm_version.assess(*ldm_found)
         if state == "old":
             problems.append(message)
         else:

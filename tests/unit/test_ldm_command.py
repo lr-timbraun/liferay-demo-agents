@@ -54,7 +54,7 @@ def test_a_plain_name_does_not_start_an_ldm_cmd(shim_only):
 def test_the_installed_version_is_read_through_an_ldm_cmd(shim_only):
     version, reason = ldm_version.installed()
     assert reason == ""
-    assert ldm_version.label(version) == "2.28.0"
+    assert ldm_version.label(*version) == "2.28.0"
 
 
 def test_without_ldm_the_plain_name_stays(tmp_path, monkeypatch):

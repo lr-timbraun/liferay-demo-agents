@@ -1,0 +1,5 @@
+### Added
+- **Setup check in `/lda:init`** (`init`): before anything is created, init checks every prerequisite once (Docker running with Compose v2 and enough memory, LDM, mkcert with a trusted root CA, a Java JDK 17 or 21, Blade, Node.js, Python 3.10 or newer, the Python libraries and Chromium, optionally Git and the GitHub CLI) and names the fix for your operating system. With your consent it installs what needs no admin rights (LDM, `ldm upgrade`, `blade update`, the Python libraries, Chromium); `mkcert -install`, hosts entries and other steps that need admin rights are printed for you to run, never run by LDA. After you choose the Local URL, it checks that the host name resolves before LDM creates the project. Run it yourself with `python <path-to-lda>/lib/lda/setup_check.py`. The README lists every prerequisite with its install command per OS.
+
+### Changed
+- **LDA needs LDM 2.28.0 or newer** (`init`, `activate`, `resume`): the first release that installs and upgrades without admin rights, and the one every test run of LDA 1.0.0 passed on. Update with `ldm upgrade -y`.
