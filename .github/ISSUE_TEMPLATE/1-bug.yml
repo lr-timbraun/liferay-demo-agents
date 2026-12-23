@@ -44,7 +44,7 @@ body:
       label: Liferay version
       description: The supported versions are listed in COMPATIBILITY.md. For any other version, choose Other and name it below.
       options:
-        - 2026.Q4.3
+        - 2026.Q4.4
         - 2026.Q3.11
         - 2026.Q1.16 LTS
         - Other (name it in the description)
