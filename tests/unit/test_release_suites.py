@@ -156,16 +156,31 @@ def test_one_at_a_time_keeps_the_suites_default_workspace_and_host(tmp_path):
     assert rs.hosts_for(plan, ["acmeclaimsactions"]) == ["versions.demo", "acmeclaimsactions.versions.demo"]
 
 
+def test_side_by_side_names_are_roles_not_quarterlies():
+    """#621: the hosts file keeps working when the supported versions move on."""
+    assert rs.roles(label for label, _ in VERSIONS) == {
+        "2026.Q4.3": "latest",
+        "2026.Q3.11": "previous",
+        "2026.Q1.16 LTS": "lts",
+    }
+    assert rs.roles(["2027.Q1.2", "2026.Q4.9", "2027.Q1.0 LTS"]) == {
+        "2027.Q1.2": "latest",
+        "2026.Q4.9": "previous",
+        "2027.Q1.0 LTS": "lts",
+    }
+    assert rs.roles(["2026.Q4.3", "2026.Q3.11", "2026.Q2.5"])["2026.Q2.5"] == "2026q2"
+
+
 def test_side_by_side_versions_get_their_own_workspace_and_host(tmp_path):
-    plan = rs.plan_version("2026.Q1.16 LTS", "2026.q1.16-lts", tmp_path, 2, options(license="key.xml"), "c")
-    assert plan["workspace"].name == "versions-2026q1"
-    assert plan["host"] == "2026q1.versions.demo"
+    plan = rs.plan_version("2026.Q1.16 LTS", "2026.q1.16-lts", tmp_path, 2, options(license="key.xml"), "c", "lts")
+    assert plan["workspace"].name == "versions-lts"
+    assert plan["host"] == "lts.versions.demo"
     for command in (plan["scripts"], plan["agents"]):
-        assert command[command.index("--host") + 1] == "2026q1.versions.demo"
+        assert command[command.index("--host") + 1] == "lts.versions.demo"
         assert command[command.index("--workspace") + 1] == str(plan["workspace"])
         assert command[command.index("--version") + 1] == "2026.q1.16-lts"
         assert command[command.index("--license") + 1] == "key.xml"
-    assert rs.hosts_for(plan, ["agtclaimtriage"]) == ["2026q1.versions.demo", "agtclaimtriage.2026q1.versions.demo"]
+    assert rs.hosts_for(plan, ["agtclaimtriage"]) == ["lts.versions.demo", "agtclaimtriage.lts.versions.demo"]
 
 
 def test_subdomains_of_both_suites():
