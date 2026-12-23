@@ -937,16 +937,42 @@ def check_version_policy(r):
             )
         else:
             r.ok(check)
-    elif re.fullmatch(r"\d+\.\d+\.\d+-dev", str(now)) and version_tuple(now) > version_tuple(before):
-        r.ok(check)  # planning a higher next release (a major or patch instead of the next minor)
+    elif planned_release_ok(before, now, _manifest_version("master")):
+        r.ok(check)  # planning the next release (a major, or a patch, instead of the next minor)
     else:
         r.error(
             check,
             "gemini-extension.json",
             f"changes the version from {before!r} to {now!r}; only the dev-version Action on develop and the "
-            "release pull request into master change it, or a pull request into develop that raises the next "
-            "release as 'X.Y.Z-dev'",
+            "release pull request into master change it, or a pull request into develop that plans the next "
+            "release as 'X.Y.Z-dev', above the latest release",
         )
+
+
+def _manifest_version(branch):
+    """The version in origin/<branch>'s gemini-extension.json, or None when it can't be read."""
+    result = subprocess.run(
+        ["git", "show", f"origin/{branch}:gemini-extension.json"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    if result.returncode != 0:
+        return None
+    return json.loads(result.stdout).get("version")
+
+
+def planned_release_ok(before, now, released):
+    """Whether a pull request into develop may set its manifests to `now`, a plan for the next release ('X.Y.Z-dev').
+
+    The plan must lie above the latest release (master's version, `released`), not above develop's current plan
+    (`before`): after v1.0.0, develop leads to 1.1.0 by itself, and a patch release of fixes merged into develop needs
+    '1.0.1-dev' (#617). Without master's version, it must at least lie above `before`."""
+    if not re.fullmatch(r"\d+\.\d+\.\d+-dev", str(now)):
+        return False
+    floor = released if released else before
+    return version_tuple(now) > version_tuple(floor)
 
 
 CHECKS = [
