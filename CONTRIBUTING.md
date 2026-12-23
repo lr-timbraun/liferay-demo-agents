@@ -265,7 +265,7 @@ One-time setup: the suite's workspace answers at `versions.demo`, and its micros
 - the trace: its skill loaded, its scripts run with `--check` first, no direct API writes or JSON-WS;
 - the pages it lists.
 
-Each case run has a cost limit (3 USD by default), and each version run a total limit (40 USD). A run of every case records the "Agents" row of `COMPATIBILITY.md`, Suite runs, and the version's column of `tests/agents/RESULTS.md`. Which run a change needs:
+Each case run has a cost limit (3 USD by default), and each version run a total limit (40 USD). `--parallel M` runs M cases at once and `--parallel all` every case at once except those marked `"alone"` in `cases.json` (they change the whole instance, such as the microservice case's restart), which run last, one at a time; a case that times out beside others runs again alone (#595). A run of every case records the "Agents" row of `COMPATIBILITY.md`, Suite runs, and the version's column of `tests/agents/RESULTS.md`. Which run a change needs:
 
 - **Before every release:** every case on every supported version, next to the version test suite: `python tests/release_suites.py vX.Y.Z-rc.N` runs both.
 - **A change to an agent, a skill's `SKILL.md` or references, or a profile:** that agent's case on the newest supported quarterly. It can be the change's live test.

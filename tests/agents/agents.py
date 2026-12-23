@@ -14,6 +14,8 @@ workspace where the version suite (#78) has deployed the case's prerequisites, t
 import json
 import re
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -51,6 +53,7 @@ CASE_KEYS = {
     "timeout",
     "unavailable",
     "restart",
+    "alone",
     "files",
     "before",
     "commands",
@@ -135,6 +138,12 @@ def case_problems(manifest, steps, repo=REPO, supported_quarterlies=None):
         for page in case.get("pages", []):
             if not str(page.get("path", "")).startswith("/") or not page.get("as"):
                 problems.append(f"{name}: a page needs a path and 'as'")
+        if "alone" in case and not isinstance(case["alone"], bool):
+            problems.append(f"{name}: 'alone' must be true or false")
+        if case.get("restart") and not case.get("alone"):
+            problems.append(
+                f"{name}: a case that restarts Liferay ('restart') changes the whole instance: mark it 'alone'"
+            )
         for release in case.get("unavailable", {}):
             if not suite.QUARTERLY.match(release):
                 problems.append(f"{name}: unavailable key '{release}' is no quarterly release (2026.Q1)")
@@ -170,6 +179,81 @@ def prerequisite_closure(cases, steps):
 def subdomains(manifest, cases):
     """The host name subdomains the cases need besides the version suite's (microservices get one each)."""
     return sorted({sub for case in cases for sub in case.get("subdomains", [])})
+
+
+# --- scheduling (#595) ----------------------------------------------------------------------------------------------
+
+
+def parallel_width(value, cases):
+    """How many cases run at once for --parallel: a number of at least 1, or 'all' (every case that may run beside
+    others). Raises ValueError for anything else."""
+    if str(value).strip().lower() == "all":
+        return max(1, sum(1 for case in cases if not case.get("alone")))
+    try:
+        width = int(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"'{value}' is neither a number nor 'all'") from None
+    if width < 1:
+        raise ValueError("it must be at least 1")
+    return width
+
+
+def run_scheduled(cases, width, run_case, rerun_alone=lambda record: False):
+    """Runs the cases and returns their records in the cases' order.
+
+    run_case(case, previous, beside) runs one case and returns its record; previous is None, or the case's record
+    when it runs again; beside says whether other cases may run at the same time. First the cases that may run beside
+    others, up to width at once, in the cases' order; then, one at a time, those whose record rerun_alone() names (a
+    run that timed out under load runs again alone); last the cases marked "alone" (they change the whole instance,
+    such as a restart of Liferay), one at a time with nothing beside them."""
+    shared = [case for case in cases if not case.get("alone")]
+    alone = [case for case in cases if case.get("alone")]
+    records = {}
+    beside = width > 1 and len(shared) > 1
+    if beside:
+        with ThreadPoolExecutor(max_workers=width) as pool:
+            futures = {case["id"]: pool.submit(run_case, case, None, True) for case in shared}
+            for case_id, future in futures.items():
+                records[case_id] = future.result()
+    else:
+        for case in shared:
+            records[case["id"]] = run_case(case, None, False)
+    for case in shared:
+        if rerun_alone(records[case["id"]]):
+            records[case["id"]] = run_case(case, records[case["id"]], False)
+    for case in alone:
+        records[case["id"]] = run_case(case, None, False)
+    return [records[case["id"]] for case in cases]
+
+
+def overlaps(records):
+    """{case id: sorted ids of the other cases whose runs overlapped its runs in time}. A run records its wall-clock
+    'started' and 'ended' (seconds); runs without them are left out."""
+    spans = [
+        (record["id"], run["started"], run["ended"])
+        for record in records
+        for run in [*record.get("runs", []), *record.get("load_timeouts", [])]
+        if run.get("started") is not None and run.get("ended") is not None
+    ]
+    found = {record["id"]: set() for record in records}
+    for case_id, start, end in spans:
+        for other, other_start, other_end in spans:
+            if other != case_id and start < other_end and other_start < end:
+                found[case_id].add(other)
+    return {case_id: sorted(others) for case_id, others in found.items()}
+
+
+class Console:
+    """Console output of cases that run at once: one line at a time, or a case's lines as one block."""
+
+    def __init__(self, write=print):
+        self._write = write
+        self._lock = threading.Lock()
+
+    def say(self, *lines):
+        with self._lock:
+            for line in lines:
+                self._write(line)
 
 
 # --- the claude command --------------------------------------------------------------------------------------------
@@ -508,13 +592,14 @@ def run_status(grades, problem=None):
 
 
 def case_status(runs):
-    """A case's status over its runs: Fail when any run failed; Skipped when none ran."""
+    """A case's status over its runs: Fail when any run failed; Skipped when none ran. A run that timed out while
+    other cases ran beside it (load_timeout) and could not run again alone counts as skipped, not as failed."""
     if not runs:
         return SKIPPED
-    return min((run["status"] for run in runs), key=suite.SEVERITY.index)
+    return min((SKIPPED if run.get("load_timeout") else run["status"] for run in runs), key=suite.SEVERITY.index)
 
 
-def render_report(version, ldm_version, date, setup, cases, total_cost, plugin_dir):
+def render_report(version, ldm_version, date, setup, cases, total_cost, plugin_dir, width=1, cases_seconds=None):
     lines = [
         f"# Agent test suite: Liferay {version.label}",
         "",
@@ -523,16 +608,19 @@ def render_report(version, ldm_version, date, setup, cases, total_cost, plugin_d
         f"- LDM: {ldm_version or 'unknown'}",
         f"- Plugin: {plugin_dir}",
         f"- Cost: {total_cost:.2f} USD",
+        *([f"- Cases: {cases_seconds:.0f} s, up to {width} at once"] if cases_seconds is not None else []),
         "",
         "Written by `tests/agents/run.py`; do not edit by hand.",
         "",
         "## Cases",
         "",
-        "| Case | Agent | Result | Runs | Turns | Cost (USD) | Failed checks |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        "| Case | Agent | Result | Runs | Turns | Seconds | Cost (USD) | Ran beside | Failed checks |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
+    beside = overlaps(cases)
     for case in cases:
         runs = case["runs"]
+        timeouts = case.get("load_timeouts", [])
         failed = [
             f"{name}: {detail}" if detail else name
             for run in runs
@@ -540,6 +628,11 @@ def render_report(version, ldm_version, date, setup, cases, total_cost, plugin_d
             if not ok
         ]
         failed += [run["problem"] for run in runs if run.get("problem")]
+        if timeouts:
+            failed.append(
+                f"{len(timeouts)} run(s) timed out while other cases ran beside it; "
+                + ("ran again alone" if not any(run.get("load_timeout") for run in runs) else "not run again")
+            )
         if case.get("reason"):
             failed.append(case["reason"])
         lines.append(
@@ -551,7 +644,9 @@ def render_report(version, ldm_version, date, setup, cases, total_cost, plugin_d
                     LABELS[case["status"]],
                     str(len(runs)),
                     "/".join(str(run.get("turns", 0)) for run in runs) or "-",
-                    f"{sum(run.get('cost', 0.0) for run in runs):.2f}",
+                    "/".join(f"{run.get('seconds', 0):.0f}" for run in runs) or "-",
+                    f"{sum(run.get('cost', 0.0) for run in [*runs, *timeouts]):.2f}",
+                    ", ".join(beside.get(case["id"], [])) or "-",
                     suite._cell("; ".join(failed)),
                 ]
             )
