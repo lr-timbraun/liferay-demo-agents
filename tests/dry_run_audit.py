@@ -895,7 +895,11 @@ def check_supported_versions(r):
     template_problems = liferay_version.bug_template_problems(read(template))
     for problem in template_problems:
         r.error(check, rel(template), problem)
-    if not problems and not template_problems:
+    agent_results = ROOT / "tests" / "agents" / "RESULTS.md"
+    agent_problems = liferay_version.agent_results_problems(read(agent_results))
+    for problem in agent_problems:
+        r.error(check, rel(agent_results), problem)
+    if not problems and not template_problems and not agent_problems:
         r.ok(check)
 
 

@@ -210,6 +210,20 @@ def bug_template_problems(text):
     return []
 
 
+def agent_results_problems(text):
+    """Where the version columns of the agent test suite's table (tests/agents/RESULTS.md, '| Agent | ...') differ from
+    SUPPORTED_VERSIONS, in order (#624): a run on a version without its column fails after all its cases. An empty
+    list when they match."""
+    header = next((line for line in text.splitlines() if line.startswith("| Agent |")), None)
+    if header is None:
+        return ["no '| Agent |' table"]
+    found = [cell.strip() for cell in header.strip().strip("|").split("|")][1:]
+    expected = [item["version"] for item in SUPPORTED_VERSIONS]
+    if found != expected:
+        return [f"the version columns are {found}, lib/lda/requirements.py SUPPORTED_VERSIONS has {expected}"]
+    return []
+
+
 #: Skills whose scripts don't call Liferay, so they get no row in "Results per skill".
 LOCAL_SKILLS = {"demo-planning", "spec-creation"}
 
