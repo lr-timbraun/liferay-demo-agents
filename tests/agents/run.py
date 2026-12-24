@@ -300,6 +300,11 @@ def stage_specs(runner, cases):
 def run_version(version, manifest, steps_manifest, cases, args, env, claude):
     workspace = Path(args.workspace).resolve()
     problems = preconditions(steps_manifest, cases, args, env, workspace, claude)
+    if not args.cases and args.budget is None:  # a full run records its results in RESULTS.md at the end (#624)
+        try:
+            agents.update_results_table(agents.RESULTS_TABLE.read_text(encoding="utf-8"), version, "", [])
+        except ValueError as error:
+            problems.append(f"{error}: add the column first (COMPATIBILITY.md, 'Keeping this list current')")
     lock = None if problems else versions.acquire_lock(workspace)
     if not problems and lock is None:
         problems.append(f"another run uses {workspace}; wait for it, or delete its lock file if no run is left")
