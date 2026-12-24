@@ -4,6 +4,24 @@ All notable changes to LDA are documented in this file. The format follows [Keep
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-24
+
+### Added
+- **Setup check in `/lda:init`** (`init`): before anything is created, init checks every prerequisite once (Docker running with Compose v2 and enough memory, LDM, mkcert with a trusted root CA, a Java JDK 17 or 21, Blade, Node.js, Python 3.10 or newer, the Python libraries and Chromium, optionally Git and the GitHub CLI) and names the fix for your operating system. With your consent it installs what needs no admin rights (LDM, `ldm upgrade`, `blade update`, the Python libraries, Chromium); `mkcert -install`, hosts entries and other steps that need admin rights are printed for you to run, never run by LDA. After you choose the Local URL, it checks that the host name resolves before LDM creates the project. Run it yourself with `python <path-to-lda>/lib/lda/setup_check.py`. The README lists every prerequisite with its install command per OS.
+- **One command for the release suites** (repository): `python tests/release_suites.py vX.Y.Z-rc.N` runs the version test suite and the agent test suite on a release candidate, on every supported Liferay version, in a checkout of the candidate: per version the version suite with `--keep`, the agent suite with `--reuse`, then the teardown. It cleans up when stopped, prints one summary with results, durations, cost and the date until which the runs count, and runs two versions side by side with `--parallel 2`. `--dry-run` shows what it would do.
+- **Agent test suite cases at once** (repository): `python tests/agents/run.py --parallel M` runs M cases of a version at once, `--parallel all` every case that may run beside others; cases that change the whole instance (`"alone": true` in `cases.json`, the microservice case) run afterwards, one at a time. A case that times out while others run beside it runs again alone instead of failing. The report lists each case run's seconds and the cases it ran beside, and `tests/release_suites.py --parallel-cases M|all` passes the option through.
+
+### Changed
+- **LDA needs LDM 2.28.0 or newer** (`init`, `activate`, `resume`): the first release that installs and upgrades without admin rights, and the one every test run of LDA 1.0.0 passed on. Update with `ldm upgrade -y`.
+- **Python 3.11 for contributors** (`repo`): developing LDA now needs Python 3.11 or newer, because the pinned development tools moved to Pillow 13, which no longer supports Python 3.10 (end of life since October 2026). `python scripts/dev-setup.py` says so on an older Python. Demo users are not affected: LDA still runs on Python 3.10, where pip installs a Pillow that supports it.
+- **Release gate on the release pull request** (repository): a pull request into `master` must now pass the check `release-gate`, which applies the same suite gate as the release tag to the pull request's head (`python scripts/release-notes.py --head <rev>`), so untested code can't reach `master`, from which users install. Hotfixes pass the same gate.
+- **Release process** (repository): one feature per minor release, each with its own milestone. Release candidates are tagged on `release/X.Y.Z` instead of `develop`, so `develop` is no longer frozen while a candidate is tested; fixes for candidate findings go into the release branch, then into `develop`. `python scripts/release.py X.Y.Z` cuts the branch and tags candidates (`--candidate`), prepares the release pull request, and tags the release and brings its changelog to `develop` (`--finish`).
+- **Deploys check first, `--check` is optional** (all build agents, agent test suite): the agents no longer treat a separate `--check` run as a required step. Every deploy script runs the same checks before it builds or writes anything and deploys nothing that fails them; `--check` remains the way to validate a file offline, before Liferay is involved. The agent test suite no longer fails a correct build because the agent deployed without a `--check` run first.
+- **Liferay 2026.Q4.4 replaces 2026.Q4.3** (`init`, `resume`, `upgrade`): `/lda:init` recommends 2026.Q4.4 as the latest quarterly release, the preflight warns on 2026.Q4.3, and `/lda:resume` recommends upgrading a workspace on it. 2026.Q3.11 and 2026.Q1.16 LTS stay supported.
+
+### Fixed
+- **Microservices reach Liferay after a page view** (`liferay-microservices`, `init`, `resume`): Liferay appends a request's port to the domains it writes into the microservice routes every two minutes. After the first page view through LDM's proxy it wrote Liferay's internal port (`<host>:8080`, where nothing listens) until the next restart, so services built from older templates failed every callback. The workspace's Tomcat setting now gives Liferay the proxy's port (`<host>:443`); run `/lda:resume` and restart Liferay once to get it. Both templates drop either port themselves, deploy and `--verify` strip both, and the preflight reports only services whose code doesn't ignore the port, with the lasting fix.
+
 ## [1.0.0] - 2026-12-22
 
 ### Added
@@ -393,6 +411,7 @@ Every builder skill has a deploy script. Each one validates its input file first
 - Several skills still work from guides without a deploy script, among them workflows and custom elements.
 
 [Unreleased]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.4...develop
+[1.0.1]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.4...v1.0.0
 [0.3.4]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/lr-timbraun/liferay-demo-agents/compare/v0.3.2...v0.3.3
