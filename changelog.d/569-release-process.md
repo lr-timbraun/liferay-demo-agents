@@ -1,2 +1,0 @@
-### Changed
-- **Release process** (repository): one feature per minor release, each with its own milestone. Release candidates are tagged on `release/X.Y.Z` instead of `develop`, so `develop` is no longer frozen while a candidate is tested; fixes for candidate findings go into the release branch, then into `develop`. `python scripts/release.py X.Y.Z` cuts the branch and tags candidates (`--candidate`), prepares the release pull request, and tags the release and brings its changelog to `develop` (`--finish`).
