@@ -1,2 +1,0 @@
-### Added
-- **One command for the release suites** (repository): `python tests/release_suites.py vX.Y.Z-rc.N` runs the version test suite and the agent test suite on a release candidate, on every supported Liferay version, in a checkout of the candidate: per version the version suite with `--keep`, the agent suite with `--reuse`, then the teardown. It cleans up when stopped, prints one summary with results, durations, cost and the date until which the runs count, and runs two versions side by side with `--parallel 2`. `--dry-run` shows what it would do.

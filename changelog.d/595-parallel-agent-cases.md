@@ -1,2 +1,0 @@
-### Added
-- **Agent test suite cases at once** (repository): `python tests/agents/run.py --parallel M` runs M cases of a version at once, `--parallel all` every case that may run beside others; cases that change the whole instance (`"alone": true` in `cases.json`, the microservice case) run afterwards, one at a time. A case that times out while others run beside it runs again alone instead of failing. The report lists each case run's seconds and the cases it ran beside, and `tests/release_suites.py --parallel-cases M|all` passes the option through.
