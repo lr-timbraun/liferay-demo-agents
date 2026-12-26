@@ -19,8 +19,8 @@ test-projects/release-suite-logs/ in the checkout and to this console, each line
 
 --parallel N runs up to N versions at once, never more than max_running (test-projects/envs.json of this clone,
 default 2) minus the Liferay containers that already run. Side by side, each version gets its own workspace
-(~/lda-test-workspaces/versions-<2026q4>) and host name (<2026q4>.versions.demo, with the suites' microservice
-subdomains): add them to the hosts file (CONTRIBUTING.md, "Version test suite"). One at a time, every version uses
+(~/lda-test-workspaces/versions-<role>) and host name (<role>.versions.demo, with the suites' microservice
+subdomains), named after its role in the supported list: latest, previous or lts (#621): add them to the hosts file (CONTRIBUTING.md, "Version test suite"). One at a time, every version uses
 the suites' default workspace and versions.demo.
 
 --parallel-cases M|all is the agent suite's --parallel (tests/agents/run.py): how many agent cases of a version run
@@ -112,6 +112,20 @@ def slug(label):
     return f"{match[1]}q{match[2]}" if match else re.sub(r"[^a-z0-9]", "", label.lower())
 
 
+def roles(labels):
+    """The side-by-side name of each supported version, by its role in the list rather than its quarterly, so that the
+    hosts file stays right when the versions move on (#621): the first quarterly 'latest', the second 'previous', an
+    LTS release 'lts'. Any other version keeps its quarterly's slug."""
+    names, quarterlies = {}, 0
+    for label in labels:
+        if "lts" in label.lower():
+            names[label] = "lts"
+        else:
+            names[label] = ("latest", "previous")[quarterlies] if quarterlies < 2 else slug(label)
+            quarterlies += 1
+    return names
+
+
 def checkout_problems(path, commit, head, changed):
     """Why an existing checkout can't be reused: it must be on the tag's commit (head) with nothing but the suites'
     outputs changed (changed: the paths `git status` lists)."""
@@ -174,15 +188,17 @@ def effective_parallel(requested, limit, running, versions):
     return max(1, min(requested, free, versions)), None
 
 
-def plan_version(label, tag, checkout, parallel, args, claude):
-    """What one version runs: its workspace, host name and the three commands, in order."""
+def plan_version(label, tag, checkout, parallel, args, claude, name=None):
+    """What one version runs: its workspace, host name and the three commands, in order. name: its side-by-side
+    name (roles()); the quarterly's slug when left out."""
     side_by_side = parallel > 1
+    name = name or slug(label)
     base = Path(args.workspace) if args.workspace else None
     if side_by_side:
-        workspace = (base.parent if base else WORKSPACES) / f"versions-{slug(label)}"
+        workspace = (base.parent if base else WORKSPACES) / f"versions-{name}"
     else:
         workspace = base or DEFAULT_WORKSPACE
-    host = f"{slug(label)}.{BASE_HOST}" if side_by_side else None
+    host = f"{name}.{BASE_HOST}" if side_by_side else None
     common = ["--version", tag, "--workspace", str(workspace), "--max-running", str(args.max_running)]
     if host:
         common += ["--host", host]
@@ -488,7 +504,7 @@ def main(argv=None):
     parser.add_argument("--ldm", help="the ldm binary to use instead of the one on PATH")
     parser.add_argument("--checkout", help=f"the candidate's checkout (default {CANDIDATES}/<tag>)")
     parser.add_argument(
-        "--workspace", help=f"the workspace (default {DEFAULT_WORKSPACE}); side by side, versions-<2026q4> next to it"
+        "--workspace", help=f"the workspace (default {DEFAULT_WORKSPACE}); side by side, versions-<role> next to it"
     )
     parser.add_argument("--remote", default="origin", help="the remote whose develop and release branches to check")
     args = parser.parse_args(argv)
@@ -518,6 +534,7 @@ def main(argv=None):
 
     code, requirements = git("show", f"{commit}:lib/lda/requirements.py")
     versions = supported_versions(requirements) if code == 0 else []
+    names = roles(label for label, _ in versions)  # before --version picks one: the role is in the whole list
     if args.version:
         wanted = slug(args.version), re.sub(r"\D", "", args.version)
         versions = [(label, tag) for label, tag in versions if (slug(label), re.sub(r"\D", "", label)) == wanted]
@@ -557,7 +574,7 @@ def main(argv=None):
             return 1
         print(f"Now a run would refuse to start: {problem}.")
 
-    plans = [plan_version(label, tag, checkout, parallel, args, claude) for label, tag in versions]
+    plans = [plan_version(label, tag, checkout, parallel, args, claude, names[label]) for label, tag in versions]
     print(
         f"Versions: {', '.join(label for label, _ in versions)}; {parallel} at a time "
         f"(asked {args.parallel}, max_running {args.max_running}, {running if running is not None else '?'} running)"
