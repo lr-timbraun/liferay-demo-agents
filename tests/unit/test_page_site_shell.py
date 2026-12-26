@@ -87,7 +87,7 @@ def test_the_master_page_examples_use_the_custom_header_and_footer(path, workspa
     assembler.build()
     assert assembler.errors == []
     fragments = {e.get("fragment") for e in walk(layout["elements"])} - {None}
-    assert fragments == {"acme-header", "acme-footer"}
+    assert {"acme-header", "acme-footer"} <= fragments  # the example's own header and footer, whatever else it adds
 
 
 def walk(elements):

@@ -136,7 +136,9 @@ def test_hook_command_runs_through_the_shell(workspace, event, matcher, command)
 
 
 def test_a_broken_command_fails(workspace):
-    event, matcher, command = commands()[0]
+    event, matcher, command = next(
+        c for c in commands() if "hooks/compaction.py" in c[2]
+    )  # hooks.json's order may change
     broken = command.replace("hooks/compaction.py", "hooks/missing.py")
     assert broken != command
     result = run(broken, workspace, event)

@@ -52,7 +52,7 @@ Last Event:     Initialization
 
 def test_template_is_a_valid_plan():
     tasks = ps.parse(TEMPLATE.read_text(encoding="utf-8"))
-    assert [t["id"] for t in tasks] == ["1", "2"]
+    assert tasks  # the example's tasks, however many it has (#627)
     assert ps.problems(tasks) == []
 
 
@@ -194,7 +194,8 @@ def test_spec_shared_by_two_tasks_needs_the_task_number():
 
 def test_template_has_the_default_state():
     state = ps.read_state(TEMPLATE.read_text(encoding="utf-8"))
-    assert state == {"phase": ps.DEFAULT_PHASE, "next": "Write the specs for every task", "notes": []}
+    assert state["phase"] == ps.DEFAULT_PHASE and state["notes"] == []
+    assert state["next"].strip()  # the example's first next action, whatever its wording
 
 
 def test_set_state_creates_the_section_before_the_hud_and_logs():

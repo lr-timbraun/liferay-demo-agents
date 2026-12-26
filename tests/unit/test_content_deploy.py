@@ -50,12 +50,14 @@ def test_url_title_needs_the_default_language():
 
 def test_url_title_must_be_unique_per_language():
     data = copy.deepcopy(TEMPLATE)
-    second = copy.deepcopy(data["items"][0])
+    first = data["items"][0]  # the example's first item, whatever it is called (#627)
+    language, taken = list(first["urlTitle"].items())[-1]
+    second = copy.deepcopy(first)
     second["erc"] = "ACME_NEWS_SECOND"
-    second["urlTitle"] = {"en-US": "other-title", "de-DE": "solarkraftwerk-augsburg"}
+    second["urlTitle"] = {code: "other-title" for code in first["urlTitle"]} | {language: taken}
     data["items"].append(second)
     problems = problems_for(data)
-    assert "'solarkraftwerk-augsburg' [de-DE] is already the URL title of item 'ACME_NEWS_PLANT_OPENING'" in problems
+    assert f"'{taken}' [{language}] is already the URL title of item '{first['erc']}'" in problems
     assert "other-title" not in problems
 
 
