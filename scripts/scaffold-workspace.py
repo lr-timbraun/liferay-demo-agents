@@ -131,7 +131,7 @@ def ensure_osgi_configs():
 
 
 def ensure_tomcat_proxy():
-    """Makes Tomcat take the scheme from LDM's proxy (lib/lda/tomcat.py, #522). Returns the files that changed."""
+    """Makes Tomcat take the scheme and port from LDM's proxy (lib/lda/tomcat.py, #522, #558). Returns the files that changed."""
     result = tomcat.ensure_root_context()
     path = tomcat.ROOT_CONTEXT.as_posix()
     if result == "unreadable":
@@ -141,9 +141,11 @@ def ensure_tomcat_proxy():
         )
         return []
     if result is None:
-        print(f"{path} already takes the scheme from LDM's proxy")
+        print(f"{path} already takes the scheme and port from LDM's proxy")
         return []
-    print(f"{'Created' if result == 'created' else 'Updated'} {path}: Tomcat takes the scheme from LDM's proxy")
+    print(
+        f"{'Created' if result == 'created' else 'Updated'} {path}: Tomcat takes the scheme and port from LDM's proxy"
+    )
     return [path]
 
 

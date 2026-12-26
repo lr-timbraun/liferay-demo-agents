@@ -1,0 +1,44 @@
+name: Release gate
+
+# Every commit on master is a release, and users install from master as soon as a pull request is merged. So the
+# release gate runs on every pull request into master, before the merge (#562), and again on the vX.Y.Z tag
+# (release.yml). Both run scripts/release-notes.py with the same rules: the pull request's head commit is checked as
+# the release its manifests name (both say X.Y.Z, CHANGELOG.md has a dated X.Y.Z section, the tag doesn't exist yet),
+# and COMPATIBILITY.md must record passing runs of both test suites on every supported version, at most 7 days old,
+# on a commit after which only results, changelog and version changed (#189, #553). Hotfixes (fix/*) included: a
+# patch tag passes the same gate.
+#
+# The ruleset "master: checks" requires the job below by its name, release-gate.
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  release-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}  # the release's commit, not GitHub's test merge
+          fetch-depth: 0  # the tested commits and their history, and the tags
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Check the head commit as a release
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch -q --tags origin
+          python scripts/release-notes.py --head "$HEAD_SHA"

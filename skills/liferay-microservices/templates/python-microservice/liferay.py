@@ -110,13 +110,14 @@ def config():
     return values
 
 
-INTERNAL_PORT = re.compile(r":8080(?=\s|$)")
+INTERNAL_PORT = re.compile(r":(?:8080|443)(?=\s|$)")
 
 
 def portal_url(values=None):
-    """Liferay's address for calls back (the token check's signing keys, the API). LDM workaround (LDA #158, #554):
-    the routes publish Liferay's internal port, host:8080 under https, which this container cannot reach, and
-    Liferay writes them again every two minutes; the port is dropped from an https domain here, on every call."""
+    """Liferay's address for calls back (the token check's signing keys, the API). Workaround for a Liferay defect
+    (LDA #158, #554, #558): Liferay appends a request's local port to the domains in the routes, its internal 8080
+    (host:8080 under https, which this container cannot reach) or the proxy's 443, and writes them again every two
+    minutes; either port is dropped from an https domain here, on every call."""
     values = values or config()
     protocol = values.get("com.liferay.lxc.dxp.server.protocol", "https")
     domain = values["com.liferay.lxc.dxp.mainDomain"]

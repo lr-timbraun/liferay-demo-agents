@@ -138,8 +138,16 @@ def test_release_candidate_on_develop():
 
 def test_release_candidate_fails_off_develop_or_for_another_version():
     problems, _, _ = rn.check("v1.2.0-rc.1", DEV, CHANGELOG, on_master=True, on_develop=False)
-    assert any("not on develop" in p for p in problems)
+    assert any("neither on release/1.2.0 nor on develop" in p for p in problems)
     assert any("needs 1.2.0-dev.<n>" in p for p in problems)
+
+
+def test_release_candidate_on_its_release_branch():
+    """Candidates are tagged on release/X.Y.Z (#569), so develop stays open while they are tested."""
+    problems, _, prerelease = rn.check(
+        "v1.1.0-rc.2", DEV, CHANGELOG, on_master=False, on_develop=False, on_release_branch=True
+    )
+    assert problems == [] and prerelease is True
 
 
 def test_release_candidate_needs_unreleased_entries():
@@ -240,3 +248,92 @@ def test_release_refused_when_code_changed_after_the_tested_commit():
 def test_a_commit_outside_the_release_is_reported_before_its_changes():
     problems = release_problems(in_release=lambda commit: False, changed_since=lambda commit: ["lib/lda/rest.py"])
     assert all("not part of the release" in p for p in problems)
+
+
+# --head: a pull request into master, checked before its tag exists (#562)
+
+
+def head_problems(manifests=MANIFESTS, changelog=CHANGELOG, tag_exists=lambda tag: False, **kwargs):
+    """check_head() of a release head 1.0.0 on 2027-01-15, with the suite gate's arguments from gate(kwargs)."""
+    arguments = gate(**kwargs)
+    problems, _ = rn.check_head(
+        "HEAD",
+        manifests,
+        changelog,
+        tag_exists=tag_exists,
+        compatibility=arguments["compatibility"],
+        supported=arguments["supported"],
+        date=arguments["tag_date"],
+        in_release=arguments["in_release"],
+        changed_since=arguments["changed_since"],
+    )
+    return problems
+
+
+def test_head_with_current_runs_and_only_release_files_after_them_passes():
+    assert head_problems() == []
+    problems, section = rn.check_head(
+        "HEAD", MANIFESTS, CHANGELOG, lambda tag: False, compatibility(), SUPPORTED, datetime.date(2027, 1, 15),
+        lambda commit: True, lambda commit: RELEASE_ONLY,
+    )  # fmt: skip
+    assert (problems, section) == ([], "### Fixed\n\n- A bug.")
+
+
+def test_head_refused_when_code_changed_after_the_tested_commit():
+    changed = [*RELEASE_ONLY, "lib/lda/rest.py"]
+    problems = head_problems(changed_since=lambda commit: changed)
+    assert len(problems) == 6
+    assert all("the release changes code after it (lib/lda/rest.py)" in p for p in problems)
+
+
+def test_head_refused_for_a_missing_or_failing_run():
+    missing = compatibility({("2026.Q4.5", "Agents"): ("", "", "Not run yet")})
+    assert head_problems(text=missing) == ["no recorded run of the Agents suite on 2026.Q4.5"]
+    failed = compatibility({("2027.Q1.2", "Scripts"): ("2027-01-12", f"1.0.0-dev.540 (`{TESTED}`)", "Fail")})
+    assert head_problems(text=failed) == [
+        "the last run of the Scripts suite on 2027.Q1.2 (2027-01-12) did not pass: Fail"
+    ]
+    old = compatibility({("2027.Q1.2", "Scripts"): ("2027-01-01", f"1.0.0-dev.530 (`{TESTED}`)", "Pass")})
+    assert "more than 7 days before" in head_problems(text=old)[0]
+    assert head_problems(text="# Supported versions\n") == [
+        "COMPATIBILITY.md has no '## Suite runs' table: no suite run is recorded"
+    ]
+    problems, _ = rn.check_head(
+        "HEAD", MANIFESTS, CHANGELOG, lambda tag: False, None, SUPPORTED, datetime.date(2027, 1, 15),
+        lambda commit: True, lambda commit: [],
+    )  # fmt: skip
+    assert problems == ["the head commit has no COMPATIBILITY.md: no suite run is recorded"]
+
+
+def test_head_needs_a_release_version_in_both_manifests():
+    problems = head_problems(manifests=DEV)
+    assert len(problems) == 1
+    assert "the manifests say '1.1.0-dev.300', not a release version X.Y.Z" in problems[0]
+    problems = head_problems(manifests={**MANIFESTS, "gemini-extension.json": "1.0.1"})
+    assert len(problems) == 1 and "the manifests disagree on the version" in problems[0]
+
+
+def test_head_needs_a_new_tag_and_a_dated_changelog_section():
+    problems = head_problems(tag_exists=lambda tag: tag == "v1.0.0")
+    assert problems == ["the tag v1.0.0 exists already: a release or hotfix sets the next version"]
+    undated = CHANGELOG.replace("## [1.0.0] - 2027-01-15", "## [1.0.0]")
+    assert any("has no date" in p for p in head_problems(changelog=undated))
+
+
+def test_head_and_tag_apply_the_same_suite_gate():
+    """The pull request check and the tag check never disagree on the suites (#562): same problems for the same
+    COMPATIBILITY.md and changes, patch releases included."""
+    patch = {path: "1.0.1" for path in MANIFESTS}
+    changelog = CHANGELOG.replace(
+        "## [Unreleased]", "## [Unreleased]\n\n## [1.0.1] - 2027-01-16\n\n### Fixed\n\n- Hot."
+    )
+    cases = [
+        {},
+        {"text": compatibility({("2026.Q4.5", "Agents"): ("", "", "Not run yet")})},
+        {"changed_since": lambda commit: ["skills/x/scripts/deploy.py"]},
+        {"in_release": lambda commit: False},
+        {"text": compatibility(failed_skill="2026.Q4.5")},
+    ]
+    for case in cases:
+        tag, _, _ = rn.check("v1.0.1", patch, changelog, on_master=True, on_develop=False, **gate(**case))
+        assert head_problems(manifests=patch, changelog=changelog, **case) == tag

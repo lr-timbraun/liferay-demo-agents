@@ -6,7 +6,7 @@ name: Live test
 
 on:
   pull_request:
-    branches: [develop, master, "feature/**"]
+    branches: [develop, master, "feature/**", "release/**"]
     types: [opened, edited, reopened, synchronize, ready_for_review]
 
 permissions:

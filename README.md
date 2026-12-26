@@ -29,7 +29,7 @@ LDA has two channels:
 
 *   **Releases** (recommended) come from the `master` branch. They change only when a new version is released (see [CHANGELOG.md](CHANGELOG.md)).
 *   **Development builds** come from the `develop` branch and change with every merged change. Use them only if you want to try unreleased work, and choose them explicitly as shown below.
-*   **Release candidates** are tagged development builds published before a release so that it can be tested, for example `v1.0.0-rc.1`. They are listed as pre-releases on the [Releases](https://github.com/lr-timbraun/liferay-demo-agents/releases) page and show the version `X.Y.Z-dev.<n>`. Install one only if you were asked to test it.
+*   **Release candidates** are tagged builds of an upcoming release, published before it so that it can be tested, for example `v1.1.0-rc.1`. They are listed as pre-releases on the [Releases](https://github.com/lr-timbraun/liferay-demo-agents/releases) page and show the version `X.Y.Z-dev.<n>`. Install one only if you were asked to test it.
 
 All commands below run in a terminal and are the same on Windows, macOS and Linux.
 
@@ -106,15 +106,28 @@ gemini extensions link .
 
 ## 🛠️ Project Setup & Prerequisites
 
-### 1. Verification
-Before starting, ensure you have the following installed and configured locally:
-*   **Blade CLI (8.0.1+):** Liferay Workspace tooling.
-*   **Liferay Docker Manager (LDM) (2.27.6+):** Local container orchestrator. [COMPATIBILITY.md](COMPATIBILITY.md#supported-ldm-versions) names the minimum and the version LDA was tested with.
-*   **Python (3.10+):** Available in your shell PATH (`python --version`).
-*   **GitHub CLI (`Optional, only required if you plan to use a github repository`):** Logged in (`gh auth status`) and configured for Git operations.
-*   **Playwright, pypdf and Pillow:** Python libraries for the browser tests, for reading PDFs and for preparing demo images (`python -m pip install playwright pypdf Pillow`, then `python -m playwright install chromium`).
+### 1. Prerequisites
+`/lda:init` starts with a setup check (`lib/lda/setup_check.py`) before it creates anything: it reports each missing or too old prerequisite once, with its fix for your operating system. With your consent it installs what needs no admin rights (LDM, the Python libraries, Chromium); everything else it prints for you to run, and waits. You can run the same check yourself at any time:
 
-LDA will automatically check if these have been installed and won't initialize projects without them.
+```bash
+python <path-to-lda>/lib/lda/setup_check.py
+```
+
+What LDA needs, and how to install it (Windows uses [winget](https://learn.microsoft.com/windows/package-manager/winget/), macOS [Homebrew](https://brew.sh), Linux the commands of Debian and Ubuntu; use your distribution's package manager otherwise):
+
+| Prerequisite | Version | Windows | macOS | Linux |
+|---|---|---|---|---|
+| **Docker** with Compose v2, running, 8 GB of memory | | `winget install -e --id Docker.DockerDesktop` | `brew install --cask docker` (or Colima, OrbStack) | [Docker Engine](https://docs.docker.com/engine/install/) and `sudo apt install docker-compose-plugin` |
+| **Liferay Docker Manager (LDM)** | 2.28.0+ ([COMPATIBILITY.md](COMPATIBILITY.md#supported-ldm-versions)) | `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://github.com/peterrichards-lr/liferay-docker-manager/releases/latest/download/install.ps1 \| iex"` | `curl -fsSL https://github.com/peterrichards-lr/liferay-docker-manager/releases/latest/download/install.sh \| sh` | same as macOS |
+| **mkcert**, its root CA trusted (LDA always uses HTTPS) | | `scoop install mkcert` (or as Administrator `choco install mkcert`), then `mkcert -install` | `brew install mkcert nss`, then `mkcert -install` | `sudo apt install mkcert libnss3-tools`, then `mkcert -install` |
+| **Java JDK** | 17 or 21 | `winget install -e --id Microsoft.OpenJDK.21` | `brew install --cask zulu@21` | `sudo apt install openjdk-21-jdk` |
+| **Blade CLI** | 8.0.1+ | the Liferay Project SDK installer from [liferay-ide releases](https://github.com/liferay/liferay-ide/releases/) | `curl -L https://raw.githubusercontent.com/liferay/liferay-blade-cli/master/cli/installers/local \| sh` | same as macOS |
+| **Node.js** (runs the Liferay API proxy) | 18+ | `winget install -e --id OpenJS.NodeJS.LTS` | `brew install node` | `sudo apt install nodejs` (or [nodejs.org](https://nodejs.org/en/download) if that is older than 18) |
+| **Python**, as the command `python` | 3.10+ | `winget install -e --id Python.Python.3.12` | `brew install python` | `sudo apt install python3 python3-pip python-is-python3` |
+| **Playwright, pypdf, Pillow and Chromium** (browser tests, PDFs, images) | | `python -m pip install playwright pypdf Pillow`, then `python -m playwright install chromium` | same | same |
+| **Git and GitHub CLI** (optional: only for a GitHub repository of the workspace; `gh auth status` must say you are logged in) | | `winget install -e --id Git.Git` and `winget install -e --id GitHub.cli` | `brew install git gh` | `sudo apt install git gh` |
+
+Open a new terminal after installing a tool, so that it is on your PATH. A Local URL other than `localhost` (such as `https://acme.demo`) needs a hosts entry `127.0.0.1 acme.demo`; `/lda:init` prints the command for your system and waits while you run it, because it needs admin rights.
 
 **Liferay version:** use one of the versions in [COMPATIBILITY.md](COMPATIBILITY.md). LDA supports the latest two quarterly releases and the latest LTS release, each on its newest patch release.
 
@@ -135,7 +148,7 @@ Always start your CLI from the project root, where LDA keeps the `.env` file the
 
 The scaffolding writes the orchestrator instructions into the project root: `ORCHESTRATOR.md`, one addendum per CLI (`ORCHESTRATOR.claude.md`, `ORCHESTRATOR.gemini.md`) and `SWARM_REGISTRY.md`. These belong to LDA and are replaced on every `/lda:init`, `/lda:activate` and `/lda:resume`, so a plugin update reaches existing projects. Put project-specific rules into `ORCHESTRATOR.local.md`: LDA creates it once and never changes it. `CLAUDE.md` and `GEMINI.md` import the plugin's files first and `ORCHESTRATOR.local.md` last, so your rules refine or override the plugin's.
 
-The scaffolding also sets the feature flags LDA needs in the project's own `files/portal-ext.properties`, enables automatic fragment propagation, and adds a Tomcat setting (`files/tomcat/conf/Catalina/localhost/ROOT.xml`) that takes https from LDM's proxy, so that redirects Liferay builds from the request stay on https. You don't need to add flags to LDM's `common` folder; the project's settings take precedence over it. After Liferay has booted, and on every `/lda:resume`, a read-only preflight confirms that every flag, setting and API is active and names the fix (usually a restart) when one is not.
+The scaffolding also sets the feature flags LDA needs in the project's own `files/portal-ext.properties`, enables automatic fragment propagation, and adds a Tomcat setting (`files/tomcat/conf/Catalina/localhost/ROOT.xml`) that takes https and its port from LDM's proxy, so that redirects Liferay builds from the request stay on https and microservices get a reachable Liferay address. You don't need to add flags to LDM's `common` folder; the project's settings take precedence over it. After Liferay has booted, and on every `/lda:resume`, a read-only preflight confirms that every flag, setting and API is active and names the fix (usually a restart) when one is not.
 
 At the end of every phase, the orchestrator records the project state (phase, next action, handoff notes) at the top of `liferay/specs/IMPLEMENTATION_PLAN.md`. In Claude Code, the whole project runs in one session: before the specs are written the orchestrator asks you to type `/compact`, and the plugin's hooks keep what the next phase needs (see *Context size* below); each later phase starts in the same session with its entry steps (the preflight before the build; the preflight and the scene test check before testing) and your confirmation of the next action. In Gemini CLI, each phase after planning starts in a new session with `/lda:resume` (see *Continuing your work*).
 

@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / "tests" / "versions"))
 
 import suite  # noqa: E402
 
-from lda import liferay_version  # noqa: E402
+from lda import liferay_version, requirements  # noqa: E402
 
 Q4 = liferay_version.parse("2026.q4.3")
 LTS = liferay_version.parse("2026.q1.16-lts")
@@ -231,7 +231,9 @@ def without_results(text):
 
 def test_compatibility_gets_the_versions_cells_only():
     text = without_results((ROOT / "COMPATIBILITY.md").read_text(encoding="utf-8"))
-    updated = suite.update_compatibility(text, Q4, "2026-12-20", "2.28.0", RESULTS)
+    # The repository's table: its columns are the supported versions, whichever patch is current (#616).
+    latest = liferay_version.parse(requirements.SUPPORTED_VERSIONS[0]["tag"])
+    updated = suite.update_compatibility(text, latest, "2026-12-20", "2.28.0", RESULTS)
     lines = updated.splitlines()
     objects = next(line for line in lines if line.startswith("| `liferay-objects`"))
     assert objects.split("|")[2].strip() == "Fail (2026-12-20)"
@@ -239,7 +241,7 @@ def test_compatibility_gets_the_versions_cells_only():
     sites = next(line for line in lines if line.startswith("| `space-site-management`"))
     assert sites.split("|")[2].strip() == "Pass (2026-12-20)"
     assert "2026-12-20 (LDM 2.28.0)" not in updated
-    row = next(line for line in lines if line.startswith("| 2026.Q4.3 |"))
+    row = next(line for line in lines if line.startswith(f"| {latest.label} |"))
     assert row.split("|")[4].strip() == "2026-12-20, LDM 2.28.0: 1 pass, 1 fail"
     untouched = next(line for line in lines if line.startswith("| `workspace-snapshots`"))
     assert untouched == next(line for line in text.splitlines() if line.startswith("| `workspace-snapshots`"))

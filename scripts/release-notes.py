@@ -9,15 +9,22 @@ every pushed v* tag and publishes the GitHub Release only when it passes; mainta
                 (SUPPORTED_VERSIONS), at most 7 days older than the tag, on a commit in the tag's history after which
                 only results and release files changed (#553), and no skill fails on a supported version (#189). The
                 notes are the changelog section.
-  vX.Y.Z-rc.N   a release candidate: the tagged commit is on develop, both manifests say X.Y.Z-dev.<n> (the release it
-                leads to), and the Unreleased section or changelog.d/ has entries. The notes are the Unreleased section
+  vX.Y.Z-rc.N   a release candidate: the tagged commit is on release/X.Y.Z (or, before #569, on develop), both
+                manifests say X.Y.Z-dev.<n> (the release it leads to), and the Unreleased section or changelog.d/ has entries. The notes are the Unreleased section
                 with the changelog.d/ files merged in (#367).
 
-Everything is read from the tagged commit, so the working tree doesn't matter.
+Everything is read from the tagged (or given) commit, so the working tree doesn't matter.
 
   python scripts/release-notes.py <tag>                  Check the tag; print the notes.
   python scripts/release-notes.py <tag> --notes <file>   Check the tag; write the notes into <file>.
-  python scripts/release-notes.py <tag> --remote <name>  Look up master and develop on that remote (default origin).
+  python scripts/release-notes.py <tag> --remote <name>  Look up master, develop and release/X.Y.Z on that remote
+                                                         (default origin).
+  python scripts/release-notes.py --head <rev>           Check a commit before its tag exists (#562): the head of a
+                                                         pull request into master, as the release vX.Y.Z its manifests
+                                                         name. The same rules as for a vX.Y.Z tag, except that the
+                                                         commit isn't on master yet; the tag must not exist yet and
+                                                         the runs count up to 7 days before today. The Release gate
+                                                         workflow runs it on every pull request into master.
 
 Exit code 1 and one line per problem when the tag doesn't qualify.
 """
@@ -78,6 +85,63 @@ def supported_labels(requirements_source):
     return None
 
 
+def release_problems(
+    version, manifest_versions, changelog, compatibility, supported, date, in_release, changed_since, what="tag"
+):
+    """(problems, changelog section) of a release X.Y.Z: the rules a vX.Y.Z tag and a pull request into master share.
+
+    Both manifests say the version, CHANGELOG.md has a dated section with entries, and the suite gate passes
+    (suite_runs.gate_problems, #189, #553). what names the checked commit in messages ("tag" or "head").
+    """
+    problems = []
+    for path, found in manifest_versions.items():
+        if found != version:
+            problems.append(f"{path} has version {found!r}, the {what} says {version!r}")
+    section = changelog_section(changelog, version)
+    if section is None:
+        problems.append(f"CHANGELOG.md has no '## [{version}] - <date>' section")
+    elif not re.search(rf"^## \[{re.escape(version)}\] - \d{{4}}-\d\d-\d\d\s*$", changelog, re.M):
+        problems.append(f"CHANGELOG.md's '## [{version}]' heading has no date (## [{version}] - YYYY-MM-DD)")
+    elif not has_entries(section):
+        problems.append(f"CHANGELOG.md's {version} section has no entries")
+    if compatibility is None:
+        problems.append(
+            f"the {'tagged' if what == 'tag' else 'head'} commit has no COMPATIBILITY.md: no suite run is recorded"
+        )
+    elif not supported:
+        problems.append(
+            f"the {'tagged' if what == 'tag' else 'head'} commit's lib/lda/requirements.py has no SUPPORTED_VERSIONS"
+        )
+    else:
+        problems += suite_runs.gate_problems(compatibility, supported, date, in_release, changed_since)
+    return problems, section
+
+
+def check_head(
+    head, manifest_versions, changelog, tag_exists, compatibility, supported, date, in_release, changed_since
+):
+    """(problems, notes) for a commit that is to become a release, before its tag exists: the head of a pull request
+    into master (#562). The version comes from the manifests; the rules are the tag's (release_problems), except that
+    the commit isn't on master yet. The tag vX.Y.Z must not exist yet: a pull request into master is a new release."""
+    versions = set(manifest_versions.values())
+    if len(versions) != 1:
+        shown = ", ".join(f"{path} says {found!r}" for path, found in manifest_versions.items())
+        return [f"{head}: the manifests disagree on the version ({shown})"], None
+    version = versions.pop()
+    if not re.fullmatch(r"\d+\.\d+\.\d+", str(version)):
+        return [
+            f"{head}: the manifests say {version!r}, not a release version X.Y.Z: a pull request into master is a "
+            "release (release/X.Y.Z) or a hotfix (fix/...) that sets the release version"
+        ], None
+    problems = []
+    if tag_exists(f"v{version}"):
+        problems.append(f"the tag v{version} exists already: a release or hotfix sets the next version")
+    found, section = release_problems(
+        version, manifest_versions, changelog, compatibility, supported, date, in_release, changed_since, "head"
+    )
+    return problems + found, section
+
+
 def check(
     tag,
     manifest_versions,
@@ -90,8 +154,12 @@ def check(
     tag_date=None,
     in_release=None,
     changed_since=None,
+    on_release_branch=False,
 ):
     """(problems, notes, prerelease) for a tag, given what the tagged commit holds and where it is.
+
+    on_develop, on_release_branch: whether the tagged commit is on develop, or on release/X.Y.Z of the tag's version
+    (#569: release candidates are tagged on the release branch; earlier ones on develop).
 
     files: [(name, text)] of the tagged commit's changelog.d/ files, merged into a release candidate's notes.
     compatibility, supported, tag_date, in_release, changed_since: for a release, the tagged commit's COMPATIBILITY.md,
@@ -106,25 +174,14 @@ def check(
     if rc is None:
         if not on_master:
             problems.append(f"{tag} is not on master: tag the merge commit of the release pull request")
-        for path, found in manifest_versions.items():
-            if found != version:
-                problems.append(f"{path} has version {found!r}, the tag says {version!r}")
-        section = changelog_section(changelog, version)
-        if section is None:
-            problems.append(f"CHANGELOG.md has no '## [{version}] - <date>' section")
-        elif not re.search(rf"^## \[{re.escape(version)}\] - \d{{4}}-\d\d-\d\d\s*$", changelog, re.M):
-            problems.append(f"CHANGELOG.md's '## [{version}]' heading has no date (## [{version}] - YYYY-MM-DD)")
-        elif not has_entries(section):
-            problems.append(f"CHANGELOG.md's {version} section has no entries")
-        if compatibility is None:
-            problems.append("the tagged commit has no COMPATIBILITY.md: no suite run is recorded")
-        elif not supported:
-            problems.append("the tagged commit's lib/lda/requirements.py has no SUPPORTED_VERSIONS")
-        else:
-            problems += suite_runs.gate_problems(compatibility, supported, tag_date, in_release, changed_since)
-        return problems, section, False
-    if not on_develop:
-        problems.append(f"{tag} is not on develop: release candidates are tagged on develop")
+        found, section = release_problems(
+            version, manifest_versions, changelog, compatibility, supported, tag_date, in_release, changed_since, "tag"
+        )
+        return problems + found, section, False
+    if not on_develop and not on_release_branch:
+        problems.append(
+            f"{tag} is neither on release/{version} nor on develop: tag release candidates on release/{version}"
+        )
     for path, found in manifest_versions.items():
         if not re.fullmatch(rf"{re.escape(version)}-dev(\.\d+)?", str(found)):
             problems.append(f"{path} has version {found!r}; a release candidate for {version} needs {version}-dev.<n>")
@@ -157,44 +214,94 @@ def _tag_date(tag):
     return datetime.date.fromisoformat(shown) if shown else datetime.date.today()
 
 
+def _manifests(rev):
+    found = {}
+    for path in MANIFESTS:
+        shown = _git("show", f"{rev}:{path}")
+        found[path] = json.loads(shown.stdout).get("version") if shown.returncode == 0 else None
+    return found
+
+
+def _show(rev, path):
+    """The text of path in rev; None when rev has no such file."""
+    shown = _git("show", f"{rev}:{path}")
+    return shown.stdout if shown.returncode == 0 else None
+
+
+def _report(problems):
+    for problem in problems:
+        print(f"release-notes: {problem}", file=sys.stderr)
+    return 1
+
+
+def _check_head(head):
+    """The --head mode: check a commit that is to become a release, before its tag exists (#562)."""
+    commit = _git("rev-parse", "--verify", "--quiet", f"{head}^{{commit}}").stdout.strip()
+    if not commit:
+        sys.exit(f"release-notes: no commit {head!r} (fetch it first)")
+    requirements = _show(commit, "lib/lda/requirements.py")
+    problems, _ = check_head(
+        head,
+        _manifests(commit),
+        _show(commit, "CHANGELOG.md") or "",
+        tag_exists=lambda tag: _git("rev-parse", "--verify", "--quiet", f"refs/tags/{tag}").returncode == 0,
+        compatibility=_show(commit, "COMPATIBILITY.md"),
+        supported=supported_labels(requirements) if requirements is not None else None,
+        date=datetime.date.today(),
+        in_release=lambda tested: _is_ancestor(tested, commit),
+        changed_since=lambda tested: _changed_files(tested, commit),
+    )
+    if problems:
+        return _report(problems)
+    version = _manifests(commit)[MANIFESTS[0]]
+    print(f"{head} ({commit[:12]}) passes the release gate as v{version}: it may be merged into master and tagged")
+    return 0
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description="Check a release tag and write its release notes.")
-    parser.add_argument("tag")
+    parser.add_argument("tag", nargs="?")
+    parser.add_argument(
+        "--head",
+        metavar="REV",
+        help="instead of a tag, check this commit (the head of a pull request into master) as the release its "
+        "manifests name, before the tag exists",
+    )
     parser.add_argument("--notes", help="write the notes into this file instead of printing them")
     parser.add_argument("--remote", default="origin", help="remote whose master and develop to check (origin)")
     args = parser.parse_args(argv)
+    if bool(args.tag) == bool(args.head):
+        parser.error("give either a tag or --head REV")
+    if args.head:
+        return _check_head(args.head)
 
     if _git("rev-parse", "--verify", "--quiet", f"{args.tag}^{{commit}}").returncode != 0:
         sys.exit(f"release-notes: no tag {args.tag!r} (fetch tags first)")
-    manifests = {}
-    for path in MANIFESTS:
-        shown = _git("show", f"{args.tag}:{path}")
-        manifests[path] = json.loads(shown.stdout).get("version") if shown.returncode == 0 else None
+    manifests = _manifests(args.tag)
     changelog = _git("show", f"{args.tag}:CHANGELOG.md").stdout
     files = []
     listed = _git("ls-tree", "--name-only", f"{args.tag}", f"{changelog_files.DIRECTORY}/")
     for path in sorted(listed.stdout.split(), key=lambda p: changelog_files.sort_key(Path(p).name)):
         if path.endswith(".md") and Path(path).name != "README.md":
             files.append((Path(path).name, _git("show", f"{args.tag}:{path}").stdout))
-    compatibility = _git("show", f"{args.tag}:COMPATIBILITY.md")
-    requirements = _git("show", f"{args.tag}:lib/lda/requirements.py")
+    requirements = _show(args.tag, "lib/lda/requirements.py")
     problems, notes, prerelease = check(
         args.tag,
         manifests,
         changelog,
         on_master=_is_ancestor(args.tag, f"{args.remote}/master"),
         on_develop=_is_ancestor(args.tag, f"{args.remote}/develop"),
+        on_release_branch=bool(parse_tag(args.tag))
+        and _is_ancestor(args.tag, f"{args.remote}/release/{parse_tag(args.tag)[0]}"),
         files=files,
-        compatibility=compatibility.stdout if compatibility.returncode == 0 else None,
-        supported=supported_labels(requirements.stdout) if requirements.returncode == 0 else None,
+        compatibility=_show(args.tag, "COMPATIBILITY.md"),
+        supported=supported_labels(requirements) if requirements is not None else None,
         tag_date=_tag_date(args.tag),
         in_release=lambda commit: _is_ancestor(commit, args.tag),
         changed_since=lambda commit: _changed_files(commit, args.tag),
     )
     if problems:
-        for problem in problems:
-            print(f"release-notes: {problem}", file=sys.stderr)
-        return 1
+        return _report(problems)
     if args.notes:
         Path(args.notes).write_text(notes + "\n", encoding="utf-8")
         print(f"{args.tag}: {'pre-release' if prerelease else 'release'}, notes written to {args.notes}")

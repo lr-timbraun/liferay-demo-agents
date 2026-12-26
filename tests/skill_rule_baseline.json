@@ -829,7 +829,6 @@
     "'{}' oAuth2ApplicationExternalReferenceCode is '{}', not the project's OAuth application '{}'",
     "LCP.json env.{} must be '{}' (Liferay Cloud's path, as in Liferay's samples; LDM sets its own on purpose)",
     "LCP.json id is '{}', expected '{}' (the project name without '-')",
-    "Liferay's routes carry its container port :8080 (LDM bug, LDA #158)",
     "OAuth application '{}' is not registered in Liferay",
     "application-default.properties needs server.port",
     "cannot read the database in {}: {}",

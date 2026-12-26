@@ -6,6 +6,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "lib"))
 sys.path.insert(0, str(ROOT / "tests" / "agents"))
@@ -148,8 +150,7 @@ def test_trace_checks_catch_each_shortcut(tmp_path):
     workspace = tmp_path / "ws"
     lines = [
         init(ROOT),
-        tool("Bash", command="python x/create-object-definition.py d.json"),  # deploys before any --check
-        tool("Bash", command="python x/create-object-definition.py d.json --check"),
+        tool("Bash", command="python x/create-object-definition.py d.json --check"),  # never deploys
         tool("mcp__plugin_lda_liferay-api-proxy__liferay_call_http_endpoint", method="POST", path="/o/c/x"),
         tool("Bash", command='curl -X POST "https://h/o/c/agtvisits"'),
         tool("Bash", command="curl https://h/api/jsonws/invoke"),
@@ -159,8 +160,7 @@ def test_trace_checks_catch_each_shortcut(tmp_path):
     names = failed(agents.grade_trace(agents.parse_trace(lines), CASE, workspace))
     assert names == [
         "loaded the skill liferay-objects",
-        "ran create-object-definition.py --check first",
-        "ran deploy_entries.py --check first",
+        "ran create-object-definition.py",
         "ran deploy_entries.py",
         "no direct write through the Liferay API proxy",
         "no direct HTTP call to /o/ APIs",
@@ -351,9 +351,11 @@ def test_report_lists_each_case_with_its_failed_checks():
         },
     ]
     text = agents.render_report(Q4, "2.28.0", "2026-12-20", [], cases, 4.1, ROOT)
-    assert "| object | object-agent | Pass | 1 | 12 | 1.20 |  |" in text
+    assert "| object | object-agent | Pass | 1 | 12 | 0 | 1.20 | - |  |" in text
     assert "ran deploy_fragments.py: never ran; stopped at the cost limit" in text
-    assert "| commerce | commerce-agent | Skipped | 0 | - | 0.00 | the total budget of 4 USD was spent |" in text
+    assert (
+        "| commerce | commerce-agent | Skipped | 0 | - | - | 0.00 | - | the total budget of 4 USD was spent |" in text
+    )
     assert "Cost: 4.10 USD" in text
 
 
@@ -365,7 +367,10 @@ def without_results(text):
 
 def test_results_table_sets_one_version_column():
     text = without_results(agents.RESULTS_TABLE.read_text(encoding="utf-8"))
-    updated = agents.update_results_table(text, Q4, "2026-12-20", [{"agent": "object-agent", "status": agents.PASS}])
+    latest = liferay_version.parse(liferay_version.SUPPORTED_VERSIONS[0]["tag"])  # the table's first column (#624)
+    updated = agents.update_results_table(
+        text, latest, "2026-12-20", [{"agent": "object-agent", "status": agents.PASS}]
+    )
     row = next(line for line in updated.splitlines() if line.startswith("| object-agent |"))
     assert row.startswith("| object-agent | Pass (2026-12-20) | Not run yet |")
     agents_in_table = {
@@ -413,17 +418,34 @@ def test_chained_check_and_deploy_in_one_command_count_in_order(tmp_path):
     assert failed(agents.grade_trace(agents.parse_trace(bash), case, workspace)) == []
 
 
-def test_a_deploy_chained_before_its_check_still_fails(tmp_path):
-    case = dict(CASE, scripts=["deploy_fragments.py"], skill="create-fragment")
+def test_a_deploy_without_a_separate_check_run_passes(tmp_path):
+    """#588: every deploy script runs its checks before it builds or writes anything, so the trace needs no separate
+    --check run, before the deploy or at all."""
+    case = dict(CASE, scripts=["deploy_custom_element.py"], skill="create-custom-element")
     lines = [
         init(ROOT),
-        tool("Skill", skill="create-fragment"),
-        tool("Bash", command="python deploy_fragments.py f; python deploy_fragments.py f --check"),
+        tool("Skill", skill="lda:create-custom-element"),
+        tool("Bash", command="python /x/deploy_custom_element.py --new agt-claim-counter"),
+        tool("Bash", command="python /x/deploy_custom_element.py agt-claim-counter"),
         result(),
     ]
-    assert "ran deploy_fragments.py --check first" in failed(
-        agents.grade_trace(agents.parse_trace(lines), case, tmp_path)
-    )
+    grades = agents.grade_trace(agents.parse_trace(lines), case, tmp_path)
+    assert failed(grades) == []
+    assert not any("--check" in name for name, _, _ in grades)
+    checked_after = [*lines[:-1], tool("Bash", command="python /x/deploy_custom_element.py agt-claim-counter --check")]
+    assert failed(agents.grade_trace(agents.parse_trace([*checked_after, result()]), case, tmp_path)) == []
+
+
+def test_only_check_and_new_runs_are_no_deploy(tmp_path):
+    case = dict(CASE, scripts=["deploy_custom_element.py"], skill="create-custom-element")
+    lines = [
+        init(ROOT),
+        tool("Skill", skill="create-custom-element"),
+        tool("Bash", command="python /x/deploy_custom_element.py --new agt-claim-counter"),
+        tool("Bash", command="python /x/deploy_custom_element.py agt-claim-counter --check"),
+        result(),
+    ]
+    assert failed(agents.grade_trace(agents.parse_trace(lines), case, tmp_path)) == ["ran deploy_custom_element.py"]
 
 
 def test_manifest_problems_name_bad_files_before_and_commands():
@@ -491,3 +513,284 @@ def test_the_report_says_when_no_case_ran():
     text = agents.render_report(Q4, "2.28.0", "2026-12-20", setup, [], 0.0, ROOT)
     assert "No case ran: the workspace setup or a prerequisite failed" in text
     assert "### prerequisite fragment-new" in text
+
+
+# --- cases at once (#595) ------------------------------------------------------------------------------------------
+
+
+def fake_cases(*ids, alone=()):
+    return [{"id": i, "agent": f"{i}-agent", **({"alone": True} if i in alone else {})} for i in ids]
+
+
+class Tracker:
+    """A fake case run that holds for a moment and records how many ran at once, and what ran beside what."""
+
+    def __init__(self, hold=0.05):
+        import threading
+
+        self.hold = hold
+        self.lock = threading.Lock()
+        self.running, self.peak, self.order, self.calls = set(), 0, [], []
+
+    def __call__(self, case, previous, beside):
+        import time
+
+        with self.lock:
+            self.running.add(case["id"])
+            self.peak = max(self.peak, len(self.running))
+            self.calls.append((case["id"], previous is not None, beside, sorted(self.running - {case["id"]})))
+            self.order.append(case["id"])
+        time.sleep(self.hold)
+        with self.lock:
+            self.running.discard(case["id"])
+        return {"id": case["id"], "again": previous is not None}
+
+
+def test_parallel_width_takes_a_number_or_all():
+    cases = fake_cases("a", "b", "c", "m", alone={"m"})
+    assert agents.parallel_width("3", cases) == 3
+    assert agents.parallel_width("all", cases) == 3
+    assert agents.parallel_width("ALL", fake_cases("m", alone={"m"})) == 1
+    for bad in ("0", "-2", "many"):
+        try:
+            agents.parallel_width(bad, cases)
+        except ValueError:
+            continue
+        raise AssertionError(bad)
+
+
+def test_cases_run_m_at_a_time_and_the_report_keeps_the_manifest_order():
+    cases = fake_cases("a", "b", "c", "d", "e")
+    tracker = Tracker()
+    records = agents.run_scheduled(cases, 2, tracker)
+    assert tracker.peak == 2
+    assert [r["id"] for r in records] == ["a", "b", "c", "d", "e"]
+    assert all(beside for _, _, beside, _ in tracker.calls)
+
+
+def test_all_runs_every_shared_case_at_once_then_the_alone_cases_alone():
+    cases = fake_cases("a", "m", "b", "c", "n", alone={"m", "n"})
+    tracker = Tracker()
+    records = agents.run_scheduled(cases, agents.parallel_width("all", cases), tracker)
+    assert tracker.peak == 3
+    assert tracker.order[-2:] == ["m", "n"]
+    alone = [call for call in tracker.calls if call[0] in ("m", "n")]
+    assert alone == [("m", False, False, []), ("n", False, False, [])]
+    assert [r["id"] for r in records] == ["a", "m", "b", "c", "n"]
+
+
+def test_one_at_a_time_runs_nothing_beside():
+    tracker = Tracker(hold=0)
+    agents.run_scheduled(fake_cases("a", "b", "m", alone={"m"}), 1, tracker)
+    assert tracker.peak == 1 and not any(beside for _, _, beside, _ in tracker.calls)
+    assert tracker.order == ["a", "b", "m"]
+
+
+def test_a_case_named_for_a_rerun_runs_again_alone_before_the_alone_cases():
+    cases = fake_cases("a", "b", "m", alone={"m"})
+    tracker = Tracker()
+    records = agents.run_scheduled(cases, 3, tracker, rerun_alone=lambda record: record["id"] == "b")
+    assert tracker.order[-2:] == ["b", "m"]
+    assert ("b", True, False, []) in tracker.calls
+    assert records[1] == {"id": "b", "again": True}
+
+
+def test_overlaps_name_the_cases_that_ran_at_the_same_time():
+    records = [
+        {"id": "a", "runs": [{"started": 0, "ended": 10}]},
+        {"id": "b", "runs": [{"started": 5, "ended": 20}]},
+        {"id": "m", "runs": [{"started": 20, "ended": 30}]},
+        {"id": "x", "runs": []},
+    ]
+    assert agents.overlaps(records) == {"a": ["b"], "b": ["a"], "m": [], "x": []}
+
+
+def test_a_restarting_case_must_run_alone():
+    case = dict(CASE, restart=True)
+    assert any("mark it 'alone'" in p for p in agents.case_problems({"cases": [case]}, []))
+    assert not agents.case_problems({"cases": [dict(case, alone=True)]}, [])
+    microservice = next(c for c in agents.load_cases()["cases"] if c.get("restart"))
+    assert microservice["alone"] is True
+
+
+def test_a_load_timeout_that_could_not_run_again_is_skipped_not_failed():
+    assert agents.case_status([{"status": agents.FAIL, "load_timeout": True}]) == agents.SKIPPED
+    assert agents.case_status([{"status": agents.PASS}, {"status": agents.FAIL, "load_timeout": True}]) == (
+        agents.SKIPPED
+    )
+
+
+def test_the_report_shows_seconds_overlaps_and_load_timeouts():
+    cases = [
+        {
+            "id": "object",
+            "agent": "object-agent",
+            "status": agents.PASS,
+            "runs": [{"turns": 12, "cost": 1.0, "seconds": 49.4, "started": 0, "ended": 50, "grades": []}],
+            "load_timeouts": [{"cost": 0.5, "started": 0, "ended": 40, "status": agents.FAIL}],
+        },
+        {
+            "id": "content",
+            "agent": "content-agent",
+            "status": agents.PASS,
+            "runs": [{"turns": 9, "cost": 0.8, "seconds": 48, "started": 10, "ended": 58, "grades": []}],
+        },
+    ]
+    text = agents.render_report(Q4, "2.28.0", "2026-12-20", [], cases, 2.3, ROOT)
+    assert "| object | object-agent | Pass | 1 | 12 | 49 | 1.50 | content | 1 run(s) timed out" in text
+    assert "ran again alone |" in text
+    assert "| content | content-agent | Pass | 1 | 9 | 48 | 0.80 | object |  |" in text
+
+
+# --- run.py with fake case runs -------------------------------------------------------------------------------------
+
+
+def load_runner_module():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("agent_suite_run", ROOT / "tests" / "agents" / "run.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def fake_args(**kwargs):
+    import types
+
+    defaults = dict(runs=1, total_budget=40.0, budget=None, width=1, plugin_dir=str(ROOT), cases="x", keep=True)
+    defaults.update(kwargs)
+    defaults.setdefault("reuse", True)
+    return types.SimpleNamespace(**defaults)
+
+
+def run_version_with_fakes(tmp_path, monkeypatch, cases, width, case_run):
+    """tests/agents/run.py's _run_version with the setup, the prerequisites, the Liferay client and every case run
+    faked. Returns (the events in order, the records)."""
+    import lda.rest
+
+    run = load_runner_module()
+    events = []
+    monkeypatch.setattr(run, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(run.versions, "ldm_version", lambda runner: "2.28.0")
+    monkeypatch.setattr(run.versions, "setup", lambda *a: [{"id": "setup", "status": suite.PASS, "detail": ""}])
+    monkeypatch.setattr(lda.rest, "Liferay", lambda: object())
+    monkeypatch.setattr(run, "stage_specs", lambda runner, cases: None)
+    monkeypatch.setattr(run.agents, "report_path", lambda version: tmp_path / "report.md")
+    monkeypatch.setattr(run.agents, "REPO", tmp_path)  # the report path is printed relative to it
+
+    def run_steps(steps, version, execute, restart, only, run_id, exists):
+        events.append(("prerequisites", sorted(only)))
+        return [{"id": step, "status": suite.PASS} for step in only]
+
+    monkeypatch.setattr(run.suite, "run_steps", run_steps)
+    records = {}
+    original = run.run_cases
+
+    def run_cases(*a, **k):
+        found = original(*a, **k)
+        records["found"] = found
+        return found
+
+    monkeypatch.setattr(run, "run_cases", run_cases)
+    monkeypatch.setattr(run, "run_case_once", lambda *a, **k: case_run(events, *a, **k))
+    monkeypatch.chdir(tmp_path)
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    manifest = {"host": "versions.demo", "steps": [{"id": "site"}, {"id": "users", "after": ["site"]}]}
+    run._run_version(Q4, manifest, cases, fake_args(width=width), {}, "claude", workspace)
+    return events, records["found"][0]
+
+
+def passing_run(events, runner, case, number, args, claude, trace_dir, client, say, name, hold=0.05):
+    import time
+
+    started = time.time()
+    events.append(("start", case["id"]))
+    time.sleep(hold)
+    events.append(("end", case["id"]))
+    assert runner.log_path.name == f"{name}.log"
+    return {
+        "trace": "",
+        "cost": 0.5,
+        "turns": 3,
+        "seconds": hold,
+        "grades": [],
+        "problem": None,
+        "status": agents.PASS,
+        "timed_out": False,
+        "started": started,
+        "ended": time.time(),
+    }
+
+
+def test_shared_prerequisites_are_deployed_once_before_any_case_starts(tmp_path, monkeypatch):
+    cases = [
+        dict(CASE, id="a", prerequisites=["users"]),
+        dict(CASE, id="b", prerequisites=["site"]),
+        dict(CASE, id="c", prerequisites=["users"]),
+    ]
+    events, records = run_version_with_fakes(tmp_path, monkeypatch, cases, 3, passing_run)
+    assert events[0] == ("prerequisites", ["site", "users"])
+    assert [e for e in events if e[0] == "prerequisites"] == [events[0]]
+    starts = [i for i, e in enumerate(events) if e[0] == "start"]
+    ends = [i for i, e in enumerate(events) if e[0] == "end"]
+    assert max(starts) < min(ends)  # all three ran at once
+    assert [r["status"] for r in records] == [agents.PASS] * 3
+    report = (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert "| a | object-agent | Pass | 1 | 3 | 0 | 0.50 | b, c |" in report
+    assert re.search(r"- Cases: \d+ s, up to 3 at once", report)
+
+
+def test_a_load_timeout_runs_again_alone_and_is_no_failure(tmp_path, monkeypatch):
+    attempts = {}
+
+    def case_run(events, runner, case, number, *rest, **kwargs):
+        record = passing_run(events, runner, case, number, *rest, **kwargs)
+        attempts[case["id"]] = attempts.get(case["id"], 0) + 1
+        if case["id"] == "slow" and attempts["slow"] == 1:
+            record.update(status=agents.FAIL, problem="claude exited 124: timed out after 2400 s", timed_out=True)
+        return record
+
+    cases = [dict(CASE, id="slow"), dict(CASE, id="quick")]
+    events, records = run_version_with_fakes(tmp_path, monkeypatch, cases, 2, case_run)
+    assert attempts == {"slow": 2, "quick": 1}
+    slow = records[0]
+    assert slow["status"] == agents.PASS
+    assert len(slow["runs"]) == 1 and len(slow["load_timeouts"]) == 1
+    assert events[-2:] == [("start", "slow"), ("end", "slow")]  # again, alone, after the others
+    report = (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert "| slow | object-agent | Pass | 1 | 3 | 0 | 1.00 | quick | 1 run(s) timed out" in report
+
+
+def test_a_timeout_alone_is_a_failure(tmp_path, monkeypatch):
+    def case_run(events, *a, **k):
+        record = passing_run(events, *a, **k)
+        record.update(status=agents.FAIL, problem="timed out", timed_out=True)
+        return record
+
+    _, records = run_version_with_fakes(tmp_path, monkeypatch, [dict(CASE, id="slow")], 1, case_run)
+    assert records[0]["status"] == agents.FAIL and not records[0]["load_timeouts"]
+
+
+def test_a_full_run_refuses_to_start_without_its_results_column(tmp_path, monkeypatch, capsys):
+    """#624: the run used to fail only after every case, when it wrote RESULTS.md."""
+    run = load_runner_module()
+    table = tmp_path / "RESULTS.md"
+    table.write_text("| Agent | 2026.Q3.11 |\n| --- | --- |\n| object-agent | Pass (2026-12-23) |\n", encoding="utf-8")
+    monkeypatch.setattr(run.agents, "RESULTS_TABLE", table)
+    monkeypatch.setattr(run, "preconditions", lambda *a: [])
+    monkeypatch.setattr(run, "_run_version", lambda *a: pytest.fail("the run started"))
+    code = run.run_version(Q4, {}, {}, [], fake_args(cases=None, workspace=str(tmp_path)), {}, "claude")
+    assert code == 1
+    assert f"RESULTS.md has no column for {Q4.label}" in capsys.readouterr().out
+
+
+def test_a_partial_run_needs_no_results_column(tmp_path, monkeypatch):
+    run = load_runner_module()
+    table = tmp_path / "RESULTS.md"
+    table.write_text("| Agent | 2026.Q3.11 |\n| --- | --- |\n", encoding="utf-8")
+    monkeypatch.setattr(run.agents, "RESULTS_TABLE", table)
+    monkeypatch.setattr(run, "preconditions", lambda *a: [])
+    monkeypatch.setattr(run.versions, "acquire_lock", lambda workspace: tmp_path / "lock")
+    monkeypatch.setattr(run, "_run_version", lambda *a: 0)
+    assert run.run_version(Q4, {}, {}, [], fake_args(cases="object", workspace=str(tmp_path)), {}, "claude") == 0

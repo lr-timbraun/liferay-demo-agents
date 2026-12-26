@@ -8,7 +8,7 @@ starts) and the preflight (which checks the running instance), and the Liferay a
 # /lda:init recommends them, the preflight warns on any other version, /lda:resume recommends an upgrade to one of
 # them, and the upgrade skill moves a workspace to one (lib/lda/liferay_version.py).
 SUPPORTED_VERSIONS = [
-    {"version": "2026.Q4.3", "tag": "2026.q4.3", "why": "Latest quarterly release"},
+    {"version": "2026.Q4.4", "tag": "2026.q4.4", "why": "Latest quarterly release"},
     {"version": "2026.Q3.11", "tag": "2026.q3.11", "why": "Previous quarterly release"},
     {"version": "2026.Q1.16 LTS", "tag": "2026.q1.16-lts", "why": "Latest LTS release"},
 ]
@@ -17,8 +17,25 @@ SUPPORTED_VERSIONS = [
 # the audit checks it). MIN_LDM_VERSION is the oldest release whose behavior LDA relies on: the preflight fails below
 # it. TESTED_LDM_VERSION is the newest release a test run passed on: the preflight warns above it, and the weekly
 # check (scripts/check-ldm-releases.py) opens an issue when LDM releases a newer one (lib/lda/ldm_version.py).
-MIN_LDM_VERSION = "2.27.6"  # `ldm deploy` writes OAuth addresses, `ldm undeploy`, consistent snapshots (#402)
+# 2.28.0: the installer that needs no admin rights (the fix the setup check offers, #501), a self-contained install
+# that needs no system Python, `ldm.cmd` on Windows (#516); from 2.27.6: `ldm deploy` writes OAuth addresses,
+# `ldm undeploy`, consistent snapshots (#402). Every suite run for LDA 1.0.0 passed on it.
+MIN_LDM_VERSION = "2.28.0"
 TESTED_LDM_VERSION = "2.28.0"
+
+# The other tools a workspace needs (lib/lda/setup_check.py checks them before /lda:init creates anything; README,
+# Prerequisites, lists them). Java: the JDK releases Liferay supports, which the Liferay Workspace's Gradle builds run
+# on (Blade, client extensions, microservices). Node runs the Liferay API proxy (index.js).
+MIN_PYTHON_VERSION = (3, 10)
+JAVA_VERSIONS = (17, 21)
+MIN_NODE_VERSION = (18, 0, 0)
+MIN_BLADE_VERSION = (8, 0, 1)
+# Docker memory in GB: LDM refuses below 4 and warns below 7.5 (its doctor's "Docker Memory" check); one Liferay
+# needs about 8.
+MIN_DOCKER_MEMORY_GB = 4.0
+RECOMMENDED_DOCKER_MEMORY_GB = 7.5
+# Python libraries of the browser scripts, PDF reading and image preparation: import name -> pip package.
+PYTHON_PACKAGES = {"playwright": "playwright", "pypdf": "pypdf", "PIL": "Pillow"}
 
 # Feature flags every LDA workspace needs. The scaffold adds them to files/portal-ext.properties; the preflight
 # reads their state from the page's Liferay.FeatureFlags.

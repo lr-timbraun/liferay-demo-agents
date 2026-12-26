@@ -1,5 +1,5 @@
 """Tomcat takes the scheme from LDM's TLS proxy (lib/lda/tomcat.py): the scaffold writes the ROOT context file with a
-RemoteIpValve and the preflight reports a workspace without it (#522)."""
+RemoteIpValve that also takes the port (#558), and the preflight reports a workspace without it (#522)."""
 
 import importlib.util
 import sys
@@ -82,4 +82,39 @@ def test_scaffold_reports_the_new_file_as_a_change_that_needs_a_restart(tmp_path
     monkeypatch.chdir(tmp_path)
     assert scaffold.ensure_tomcat_proxy() == [tomcat.ROOT_CONTEXT.as_posix()]
     assert scaffold.ensure_tomcat_proxy() == []
-    assert "already takes the scheme" in capsys.readouterr().out
+    assert "already takes the scheme and port" in capsys.readouterr().out
+
+
+OLD_VALVE = '<Valve className="org.apache.catalina.valves.RemoteIpValve" protocolHeader="X-Forwarded-Proto" />'
+
+
+def test_the_valve_sets_the_local_port_to_the_proxy_port():
+    """#558: without changeLocalPort, Liferay writes its connector port :8080 into the microservice routes."""
+    assert tomcat.has_local_port(tomcat.DEFAULT_CONTEXT)
+    assert tomcat.has_valve(OLD_VALVE) and not tomcat.has_local_port(OLD_VALVE)
+    assert not tomcat.has_local_port(f"<Context><!-- {tomcat.VALVE} -->{OLD_VALVE}</Context>")
+
+
+def test_adds_change_local_port_to_the_valve_of_an_earlier_scaffold(tmp_path):
+    path = tmp_path / tomcat.ROOT_CONTEXT
+    path.parent.mkdir(parents=True)
+    path.write_text(IMAGE_CONTEXT.replace("</Context>", f"\t{OLD_VALVE}\n</Context>"))
+    assert "changeLocalPort" in tomcat.problem(tmp_path) and "#558" in tomcat.problem(tmp_path)
+    assert tomcat.ensure_root_context(tmp_path) == "updated"
+    text = path.read_text(encoding="utf-8")
+    assert text == tomcat.DEFAULT_CONTEXT.rstrip("\n")  # one valve, the image line kept
+    assert tomcat.problem(tmp_path) is None
+    assert tomcat.ensure_root_context(tmp_path) is None
+
+
+def test_replaces_change_local_port_false_and_keeps_other_attributes(tmp_path):
+    path = tmp_path / tomcat.ROOT_CONTEXT
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        '<Context><Valve className="org.apache.catalina.valves.RemoteIpValve" changeLocalPort="false" '
+        'protocolHeader="X-Forwarded-Proto" internalProxies=".*"></Valve></Context>'
+    )
+    assert tomcat.ensure_root_context(tmp_path) == "updated"
+    text = path.read_text(encoding="utf-8")
+    assert text.count("changeLocalPort") == 1 and 'changeLocalPort="true">' in text
+    assert 'internalProxies=".*"' in text and text.endswith("</Valve></Context>")

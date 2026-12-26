@@ -12,7 +12,7 @@ Keep shared texts CLI-neutral. Variants hold what only pays off in one CLI: Gemi
 
 ## Sets
 
-<!-- set agent: grounded-guess grounded-read grounded-follow parallel-tools whole-file first-turn change no-traversal trust-scripts stack-down spec-conflict feedback image-review report -->
+<!-- set agent: grounded-guess grounded-read grounded-follow parallel-tools whole-file first-turn change no-traversal trust-scripts deploy-checks stack-down spec-conflict feedback image-review report -->
 <!-- set orchestrator: parallel-tools whole-file first-turn no-traversal trust-scripts feedback image-review -->
 
 ## Examples
@@ -54,6 +54,9 @@ You must strictly follow the procedural and structural rules defined in those re
 
 <!-- rule trust-scripts -->
 **Trust Provided Scripts & Utilities (No Auditing):** NEVER waste turns researching, reading, or auditing the internal code of provided automation/deployment scripts (e.g., `create-object-definition.py`) or utilities (e.g., `lib/lda/env.py`). Treat them as trusted, fully-functional black-box tools. Always run scripts from the workspace project root directory, using the exact path documented in the skill (e.g., `python <skill_dir>/scripts/<script_name>.py <args>`). `<skill_dir>` is the folder of the skill you loaded in this session: never search the file system for a skill, its scripts or references, and never use another copy of LDA (an older plugin version in a cache, another clone), whose scripts may not fit this Liferay. When a skill cannot be loaded, report `failed` with `Open:` naming the skill. Do NOT try to modify, debug, or trace import paths unless you are explicitly assigned a task to fix/edit the script itself.
+
+<!-- rule deploy-checks -->
+**A Deploy Run Checks First:** Every deploy script runs all of its checks before it builds or writes anything, and deploys nothing that fails them. Its `--check` option runs the checks offline and stops there: use it to validate a file before Liferay is involved, for example while you are still writing it, but it is not a required step. A deploy without a `--check` run before it is just as safe; fix what either run reports and run it again.
 
 <!-- rule stack-down -->
 **Liferay Not Answering Ends the Task:** When Liferay does not answer (connection refused, reset or timed out), returns HTTP 5xx, or returns 404 for an `/o/` API, run the failing command once more at most. If it fails again, do not poll, wait, retry or work around it: report `failed` with the error lines and `Open: Liferay stack problem, run the preflight`. The Conductor checks the stack and delegates the task again once it works.

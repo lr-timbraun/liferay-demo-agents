@@ -30,7 +30,7 @@ Your workflow is a four-turn timeline:
 
 1.  **Turn 1: Discovery:** Load the catalog-management skill, then read the specification, its `SKILL.md`, its file references and examples in parallel.
 2.  **Turn 2: Files:** When the spec defines product categories, write the product categories file, check it and deploy it (it must exist before the catalog validates against Liferay). Write the catalog file into the spec's output folder and generate the product images the spec briefs into the same folder.
-3.  **Turn 3: Validation:** Run the script with `--check` and fix every reported problem.
+3.  **Turn 3: Validation (optional):** Run the script with `--check` to validate the file offline, before Liferay is involved, and fix every reported problem. The deploy runs the same checks first.
 4.  **Turn 4: Deployment & Verification:** Run the script without `--check`. The task succeeds only when it reports `deployed and verified`; its message goes into your report's `Verified:` line.
 
 ## Implementation Standard

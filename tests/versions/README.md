@@ -12,6 +12,8 @@ One-time setup (CONTRIBUTING.md, "Version test suite"):
 - add `versions.demo` and `acmeclaimsactions.versions.demo` to your hosts file;
 - put a DXP activation key (`activation-key-*.xml`) into LDM's common folder `~/.ldm/common/`, from where LDM copies it into every project it starts, or pass it with `--license` on every run. Without a key, every page redirects to license activation. LDM copies everything else in that folder (portal properties, OSGi configurations) into the suite's workspace too, so keep it to what every project should get.
 
+Before a release, run both suites on the release candidate with one command, `python tests/release_suites.py vX.Y.Z-rc.N` ([#564](https://github.com/lr-timbraun/liferay-demo-agents/issues/564); CONTRIBUTING.md, *Release candidates*): per version this suite with `--keep`, then the agent suite with `--reuse`, then the teardown.
+
 ## What a run does
 
 1. **Preconditions:** `ldm`, `docker` and `blade` are on PATH, the host names resolve, Docker answers, a DXP activation key is available, and fewer than `--max-running` (default 2) Liferay containers run.
@@ -32,6 +34,7 @@ A step whose dependency did not pass is skipped. A step listed as `unavailable` 
 | `--license <file>` | The DXP activation key, copied into the workspace's `osgi/modules/`; needed when `~/.ldm/common/` has none. |
 | `--ldm <path>` | Use this `ldm` binary instead of the one on PATH: its folder goes first on PATH for every command. This tests a new LDM release before you install it. |
 | `--workspace <dir>` | Another folder than `~/lda-test-workspaces/versions/`. |
+| `--host <name>` | Another host name than `suite.json`'s `versions.demo`, so that two runs can work side by side (`tests/release_suites.py --parallel`); its microservice subdomains need hosts entries too. |
 | `--max-running <n>` | How many Liferay containers fit into Docker's memory (default 2). |
 
 ## LDM releases

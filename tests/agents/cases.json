@@ -693,7 +693,8 @@
       "budget": 5,
       "max_turns": 90,
       "timeout": 3600,
-      "restart": true
+      "restart": true,
+      "alone": true
     },
     {
       "id": "test",
@@ -703,7 +704,6 @@
       "scripts": [
         "run_tests.py"
       ],
-      "check_flag": false,
       "prerequisites": [
         "navigation-menu",
         "display-page"

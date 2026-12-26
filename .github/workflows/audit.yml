@@ -36,6 +36,11 @@ jobs:
         if: github.event_name == 'pull_request'
         run: git fetch --depth=1 origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
 
+      # A planned next release ('X.Y.Z-dev') must lie above the latest release, master's version (#617).
+      - name: Fetch master
+        if: github.event_name == 'pull_request' && github.base_ref != 'master'
+        run: git fetch --depth=1 origin "+refs/heads/master:refs/remotes/origin/master"
+
       - name: Run audit
         run: python tests/dry_run_audit.py
 
