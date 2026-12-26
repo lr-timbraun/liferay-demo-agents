@@ -18,8 +18,11 @@ spec = importlib.util.spec_from_file_location("deploy_workflow", SKILL / "script
 deploy_workflow = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(deploy_workflow)
 
-TEMPLATE = (SKILL / "templates/workflow.xml").read_text(encoding="utf-8")
-SETTINGS = json.loads((SKILL / "templates/workflow.json").read_text(encoding="utf-8"))
+# The tests edit a frozen copy of the skill's example workflow, so rewording the example the skill ships breaks none of
+# them (#627); test_the_shipped_template_is_valid checks the example itself.
+FIXTURE = ROOT / "tests/unit/fixtures/liferay-workflows"
+TEMPLATE = (FIXTURE / "workflow.xml").read_text(encoding="utf-8")
+SETTINGS = json.loads((FIXTURE / "workflow.json").read_text(encoding="utf-8"))
 APPROVE = "<status>0</status>"
 REJECT_TRANSITION = """<transition>
 				<labels>
@@ -49,6 +52,12 @@ def only(problems, text):
 
 def test_template_is_valid():
     assert check() == []
+
+
+def test_the_shipped_template_is_valid():
+    xml = (SKILL / "templates/workflow.xml").read_text(encoding="utf-8")
+    settings = json.loads((SKILL / "templates/workflow.json").read_text(encoding="utf-8"))
+    assert workflows.validate_folder(xml, settings) == []  # a copy's folder takes its name: not checked here
 
 
 def test_folder_name_must_match():
@@ -135,7 +144,8 @@ def test_two_initial_states():
 
 def test_terminal_state_needed():
     loop = "<transitions><transition><name>again</name><target>review</target></transition></transitions>"
-    xml = TEMPLATE.replace("</actions>\n\t</state>", "</actions>\n\t\t" + loop + "\n\t</state>")
+    assert "</actions>\n\t</state>" in TEMPLATE
+    xml = TEMPLATE.replace("</actions>\n\t</state>", "</actions>\n\t\t" + loop + "\n\t</state>")  # every state
     only(check(xml), "needs a terminal state")
 
 
@@ -160,7 +170,7 @@ def test_fork_needs_join():
 
 def test_node_name_length():
     long = "r" * 201
-    xml = TEMPLATE.replace("<name>review</name>", f"<name>{long}</name>").replace(
+    xml = edited("<name>review</name>", f"<name>{long}</name>").replace(
         "<target>review</target>", f"<target>{long}</target>"
     )
     only(check(xml), "longer than 200")

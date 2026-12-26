@@ -106,7 +106,8 @@ def test_missing_files(project):
             "does not appear",
         ),
         ("src/index.jsx", "const ATTRIBUTES = ['heading'];", "const ATTRIBUTES = [];", "property 'heading'"),
-        ("package.json", '"esbuild": "0.28.2"', '"react-scripts": "5.0.1"', "react-scripts"),
+        # whatever esbuild version the template pins (#627): react-scripts goes in before it
+        ("package.json", '"esbuild": ', '"react-scripts": "5.0.1",\n    "esbuild": ', "react-scripts"),
     ],
 )
 def test_source_rules(project, file, old, new, expected):
