@@ -1,6 +1,6 @@
 {
   "name": "lda",
-  "version": "1.0.1-dev.646",
+  "version": "1.0.1-dev.648",
   "description": "Liferay Demo Builder & Orchestrator with Blade CLI and Liferay Docker Manager (LDM). Community project, not supported by Liferay.",
   "author": {
     "name": "Tim Braun"
