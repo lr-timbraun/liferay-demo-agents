@@ -43,8 +43,9 @@ def test_summary_picks_the_steps_own_result_line():
 
 
 def test_fast_leaves_out_only_the_unit_tests():
-    assert [name for name, *_ in check.steps(fast=True)] == ["audit", "lint", "format", "changelog"]
-    assert [name for name, *_ in check.steps()] == ["audit", "lint", "format", "unit tests", "changelog"]
+    full = [name for name, *_ in check.steps()]
+    assert "unit tests" in full and "audit" in full
+    assert [name for name, *_ in check.steps(fast=True)] == [name for name in full if name != "unit tests"]
 
 
 def test_main_exits_non_zero_and_names_the_failures(monkeypatch, capsys):

@@ -52,8 +52,12 @@ def test_invalid_values_are_refused(value):
     assert settings.validate_set(settings.COMPACT_WINDOW, value or " ")
 
 
-def test_default_is_250k(workspace):
-    assert settings.choice(settings.COMPACT_WINDOW) == ("250000", "default")
+DEFAULT = settings.find(settings.COMPACT_WINDOW).default  # the setting's default, whatever it is tuned to (#627)
+
+
+def test_the_default_is_the_settings_default(workspace):
+    settings.compact_window_value(DEFAULT)  # a valid value: raises otherwise
+    assert settings.choice(settings.COMPACT_WINDOW) == (DEFAULT, "default")
 
 
 def test_merge_into_a_missing_file(workspace):
@@ -108,7 +112,7 @@ def test_invalid_json_is_refused_and_unchanged(workspace, text):
 def test_sync_writes_the_resolved_value(workspace):
     local(workspace).parent.mkdir()
     local(workspace).write_text(json.dumps(USER_FILE), encoding="utf-8")
-    assert settings.sync_compact_window() == ("250000", "default", "added")
+    assert settings.sync_compact_window() == (DEFAULT, "default", "added")
     settings.write_workspace(settings.COMPACT_WINDOW, "auto")
     assert settings.sync_compact_window() == ("auto", "workspace", "removed")
     assert json.loads(local(workspace).read_text(encoding="utf-8")) == USER_FILE
@@ -164,4 +168,4 @@ def test_check_reports_a_mismatch(workspace):
 def test_show_lists_the_setting(workspace):
     result = run("show")
     assert result.returncode == 0
-    assert "orchestrator.compact_window" in result.stdout and "250000 (default)" in result.stdout
+    assert "orchestrator.compact_window" in result.stdout and f"{DEFAULT} (default)" in result.stdout

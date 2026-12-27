@@ -6,7 +6,20 @@ from pathlib import Path
 import pytest
 
 from lda import setup_check as sc
-from lda.requirements import MIN_LDM_VERSION, TESTED_LDM_VERSION
+from lda.requirements import (
+    JAVA_VERSIONS,
+    MIN_BLADE_VERSION,
+    MIN_DOCKER_MEMORY_GB,
+    MIN_LDM_VERSION,
+    MIN_NODE_VERSION,
+    MIN_PYTHON_VERSION,
+    RECOMMENDED_DOCKER_MEMORY_GB,
+    TESTED_LDM_VERSION,
+)
+
+# Values that move with lib/lda/requirements.py are built from it, so an update there breaks no test (#627).
+NEXT_LDM = ".".join([*TESTED_LDM_VERSION.split(".")[:-1], str(int(TESTED_LDM_VERSION.split(".")[-1]) + 1)])
+UNSUPPORTED_JAVA = max(JAVA_VERSIONS) + 1
 
 ALL_TOOLS = ("python", "docker", "ldm", "mkcert", "java", "javac", "blade", "node", "git", "gh")
 
@@ -31,12 +44,12 @@ class FakeMachine(sc.Machine):
         self.home = Path("/home/demo")
         self.tools = set(tools)
         self.outputs = {
-            "python --version": (0, "Python 3.12.2\n", ""),
+            "python --version": (0, f"Python {MIN_PYTHON_VERSION[0]}.{MIN_PYTHON_VERSION[1]}.2\n", ""),
             "ldm --version": (0, f"ldm {TESTED_LDM_VERSION}\n", ""),
             "ldm doctor --json": (1, json.dumps(DOCTOR), "=== LDM Doctor ===\n"),
-            "java -version": (0, "", 'openjdk version "21.0.5" 2024-10-15 LTS\n'),
-            "blade version": (0, "blade version 8.1.0.202610291858\n", ""),
-            "node --version": (0, "v24.24.0\n", ""),
+            "java -version": (0, "", f'openjdk version "{max(JAVA_VERSIONS)}.0.5" 2024-10-15 LTS\n'),
+            "blade version": (0, f"blade version {'.'.join(map(str, MIN_BLADE_VERSION))}.202610291858\n", ""),
+            "node --version": (0, f"v{'.'.join(map(str, MIN_NODE_VERSION))}\n", ""),
             "docker version --format {{.Server.Version}}": (0, "29.9.2\n", ""),
             "docker compose version": (0, "Docker Compose version v2.40.0\n", ""),
             "docker info --format {{.MemTotal}}": (0, str(16 * 1024**3), ""),
@@ -137,7 +150,7 @@ def test_a_too_old_ldm_blocks_with_the_upgrade_command():
         (f"ldm {MIN_LDM_VERSION}", "ok"),
         ("ldm 2.27.7", "outdated"),
         (f"ldm {MIN_LDM_VERSION}-pre.3", "outdated"),  # a pre-release comes before its release
-        ("ldm 2.28.1-pre.2", "warning"),  # newer than the minimum, but a pre-release
+        (f"ldm {NEXT_LDM}-pre.2", "warning"),  # newer than the tested version, but a pre-release
         ("ldm 99.0.0", "warning"),  # newer than the tested version
         ("ldm unknown", "broken"),
     ],
@@ -147,7 +160,7 @@ def test_assess_ldm(text, status):
 
 
 def test_an_untested_ldm_warns_without_a_fix_and_does_not_block():
-    machine = FakeMachine(outputs={"ldm --version": (0, "ldm 2.28.1-pre.2\n", "")})
+    machine = FakeMachine(outputs={"ldm --version": (0, f"ldm {NEXT_LDM}-pre.2\n", "")})
     ldm = by_id(machine)["ldm"]
     assert ldm["status"] == "warning"
     assert not ldm["blocking"]
@@ -192,7 +205,12 @@ def test_docker_without_ldm_is_checked_with_docker_itself():
 
 
 def test_docker_memory_below_the_floor_blocks_and_below_the_recommendation_warns():
-    for gb, status, blocking in ((3.0, "too_low", True), (6.0, "warning", False), (15.4, "ok", False)):
+    low, mid, high = (
+        MIN_DOCKER_MEMORY_GB - 1,
+        (MIN_DOCKER_MEMORY_GB + RECOMMENDED_DOCKER_MEMORY_GB) / 2,
+        RECOMMENDED_DOCKER_MEMORY_GB + 8,
+    )
+    for gb, status, blocking in ((low, "too_low", True), (mid, "warning", False), (high, "ok", False)):
         doctor = dict(DOCTOR, checks=DOCTOR["checks"][:2] + [{"name": "Docker Memory", "detail": f"{gb} GB"}])
         memory = by_id(FakeMachine(outputs={"ldm doctor --json": (0, json.dumps(doctor), "")}))["docker-memory"]
         assert (memory["status"], memory["blocking"]) == (status, blocking)
@@ -220,7 +238,10 @@ def test_parse_java(text, major):
 
 
 def test_java_versions_liferay_does_not_support_block():
-    for text, status in (('java version "1.8.0_381"', "outdated"), ('openjdk version "25"', "unsupported")):
+    for text, status in (
+        ('java version "1.8.0_381"', "outdated"),
+        (f'openjdk version "{UNSUPPORTED_JAVA}"', "unsupported"),
+    ):
         java = by_id(FakeMachine(outputs={"java -version": (0, "", text)}))["java"]
         assert java["status"] == status
         assert java["blocking"]

@@ -295,11 +295,12 @@ def test_a_full_run_is_recorded_in_suite_runs():
     text = (ROOT / "COMPATIBILITY.md").read_text(encoding="utf-8")
     setup = [{"id": "ldm-init", "skill": "workspace", "status": suite.PASS, "detail": ""}]
     passed = [{"id": "a", "skill": "x", "status": suite.PASS}, {"id": "b", "skill": "x", "status": suite.UNAVAILABLE}]
-    updated = suite.record_run(text, LTS, "2026-12-20", "1.0.0-dev.570", "0123456789abcdef", setup, passed)
-    row = next(line for line in updated.splitlines() if line.startswith("| 2026.Q1.16 LTS | Scripts |"))
-    assert row == "| 2026.Q1.16 LTS | Scripts | 2026-12-20 | 1.0.0-dev.570 (`0123456789ab`) | Pass |"
-    assert next(line for line in updated.splitlines() if line.startswith("| 2026.Q1.16 LTS | Agents |")) == next(
-        line for line in text.splitlines() if line.startswith("| 2026.Q1.16 LTS | Agents |")
+    lts = next(v for v in liferay_version.supported() if v.lts)  # the file's row, whatever the LTS is now (#627)
+    updated = suite.record_run(text, lts, "2026-12-20", "1.0.0-dev.570", "0123456789abcdef", setup, passed)
+    row = next(line for line in updated.splitlines() if line.startswith(f"| {lts.label} | Scripts |"))
+    assert row == f"| {lts.label} | Scripts | 2026-12-20 | 1.0.0-dev.570 (`0123456789ab`) | Pass |"
+    assert next(line for line in updated.splitlines() if line.startswith(f"| {lts.label} | Agents |")) == next(
+        line for line in text.splitlines() if line.startswith(f"| {lts.label} | Agents |")
     )
 
 

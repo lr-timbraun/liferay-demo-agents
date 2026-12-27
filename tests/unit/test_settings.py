@@ -11,6 +11,9 @@ from lda import settings
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "settings.py"
 
+# The setting's default, whatever model it names now (#627).
+GEMINI_DEFAULT = settings.find("images.gemini-model").default
+
 
 @pytest.fixture
 def workspace(tmp_path, monkeypatch):
@@ -93,9 +96,9 @@ def test_write_keeps_comments_and_other_keys(workspace):
 
 
 def test_workspace_value_falls_back_to_the_default(workspace):
-    assert settings.workspace_value("images.gemini-model") == "gemini-3.1-flash-image"
-    settings.write_workspace("images.gemini-model", "gemini-3-pro-image")
-    assert settings.workspace_value("images.gemini-model") == "gemini-3-pro-image"
+    assert GEMINI_DEFAULT and settings.workspace_value("images.gemini-model") == GEMINI_DEFAULT
+    settings.write_workspace("images.gemini-model", "another-image-model")
+    assert settings.workspace_value("images.gemini-model") == "another-image-model"
 
 
 def test_flag_and_osgi_helpers(workspace):
@@ -134,7 +137,7 @@ def test_remove_restores_the_default(workspace):
     settings.write_workspace("images.gemini-model", "x")
     settings.write_workspace("images.provider", "openverse")
     settings.remove_workspace("images.gemini-model")
-    assert settings.workspace_value("images.gemini-model") == "gemini-3.1-flash-image"
+    assert settings.workspace_value("images.gemini-model") == GEMINI_DEFAULT
     assert settings.read_workspace()["images.provider"] == "openverse"
 
 
@@ -147,7 +150,7 @@ def test_global_file_location(monkeypatch, tmp_path):
 
 def test_choices_cascade_workspace_global_default(workspace):
     key = "images.gemini-model"
-    assert settings.choice(key) == ("gemini-3.1-flash-image", "default")
+    assert settings.choice(key) == (GEMINI_DEFAULT, "default")
     settings.write_file(settings.global_file(), key, "global-model", settings.GLOBAL_HEADER)
     assert settings.choice(key) == ("global-model", "global")
     settings.write_workspace(key, "workspace-model")
@@ -199,7 +202,7 @@ def test_show_names_the_layer(workspace):
     )
     result = run("show", environment={"LDA_HOME": str(home)})
     assert "openverse (global)" in result.stdout
-    assert "gemini-3.1-flash-image (default)" in result.stdout
+    assert f"{GEMINI_DEFAULT} (default)" in result.stdout
     assert "set (global)" in result.stdout
     assert "pixabay-global-secret" not in result.stdout
 

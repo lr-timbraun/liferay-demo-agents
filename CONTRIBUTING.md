@@ -227,6 +227,12 @@ CI runs them on Linux, macOS and Windows (the `unit-tests` jobs, #421), because 
 
 A bug fix in a script comes with a unit test that fails without the fix, wherever the bug can be reproduced without Liferay.
 
+A test that reads the repository's own files or constants takes every value that changes over time from its source, never as a literal ([#627](https://github.com/lr-timbraun/liferay-demo-agents/issues/627)). Otherwise an ordinary update elsewhere breaks it in an unrelated pull request.
+- Take the value from its source: the supported Liferay versions from `SUPPORTED_VERSIONS`, the LDM versions, tool minimums and memory limits from `lib/lda/requirements.py`, a setting's default from `lib/lda/settings.py`, the version from the manifest.
+- Or give the test a frozen copy of a skill's example (`tests/unit/fixtures/`) when it edits the example's text, and keep one test that checks the shipped example itself.
+- A test that depends on today's date freezes or injects it.
+- Fixed examples stay where they are the point: a version string in a parser test, a sample table in a fixture, a value below every minimum. So do tests of the data they describe (which flag a release needs): those change in the same pull request as the data.
+
 To see what the unit tests reach (line and branch coverage of `lib/lda`, `skills`, `scripts` and `hooks`; settings in `pyproject.toml`):
 
 ```bash
