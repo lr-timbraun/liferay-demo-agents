@@ -222,19 +222,124 @@ def test_candidate_pushes_a_candidate_whose_push_failed(clone, capsys):
     assert remote_tag(clone, "v1.1.0-rc.1") == head
 
 
-def test_finish_pushes_a_release_tag_that_exists_only_in_the_clone(clone):
+class Pushes:
+    """Records the remote commands of a Repo: git pushes run (into the local bare remote), gh calls are only
+    recorded (no GitHub in unit tests)."""
+
+    def __init__(self, monkeypatch):
+        self.calls = []
+        real = release.Repo.remote_change
+
+        def remote_change(repo, argv, cwd=None):
+            self.calls.append([str(a) for a in argv])
+            return "" if argv[0] == "gh" else real(repo, argv, cwd)
+
+        monkeypatch.setattr(release.Repo, "remote_change", remote_change)
+
+    def git_pushes(self):
+        return [call for call in self.calls if call[:2] == ["git", "push"]]
+
+
+def released(clone, fix=False, develop_has_fix=False):
+    """A release 1.1.0 merged into master the way release.py makes it: release/1.1.0 from develop (with a candidate
+    fix when fix), rc.1 on its head, then the suite results, the version and the changelog. Returns the merge commit."""
     git(clone, "checkout", "-q", "-b", "release/1.1.0", "origin/develop")
+    if fix:
+        fixed = commit(clone, "fix(repo): a candidate fix (#9)", {"lib/code.py": "A = 3\n"})
+    git(clone, "tag", "v1.1.0-rc.1")
+    commit(clone, "test(repo): suite results of v1.1.0-rc.1", {"tests/agents/RESULTS.md": "| Pass |\n"})
     commit(clone, "chore(release): 1.1.0", manifests("1.1.0"))
+    commit(clone, "chore(release): changelog for 1.1.0", {"CHANGELOG.md": "## 1.1.0\n"})
+    git(clone, "push", "-q", "origin", "release/1.1.0", "v1.1.0-rc.1")
+    if develop_has_fix:  # the fix's own pull request into develop: another commit, the same change
+        git(clone, "checkout", "-q", "develop")
+        git(clone, "cherry-pick", fixed)
+        git(clone, "push", "-q", "origin", "develop")
     git(clone, "checkout", "-q", "master")
     git(clone, "merge", "-q", "--no-ff", "-m", "chore(release): 1.1.0 (#1)", "release/1.1.0")
     git(clone, "push", "-q", "origin", "master")
     git(clone, "fetch", "-q", "origin")
-    merge = git(clone, "rev-parse", "HEAD")
+    return git(clone, "rev-parse", "HEAD")
+
+
+def test_finish_pushes_a_release_tag_that_exists_only_in_the_clone(clone, monkeypatch):
+    merge = released(clone)
     git(clone, "tag", "v1.1.0", merge)  # the earlier run's push failed
-    # finish stops later (this repository has no candidate tag), after the tag step
-    with pytest.raises(release.ReleaseError, match="no candidate"):
-        release.finish(release.Repo(clone, dry_run=False), "1.1.0", merge_commit=merge)
+    pushes = Pushes(monkeypatch)
+    release.finish(release.Repo(clone, dry_run=False), "1.1.0", merge_commit=merge)
     assert remote_tag(clone, "v1.1.0") == merge
+    assert ["git", "push", "origin", "refs/tags/v1.1.0"] in pushes.calls
+    assert any(call[:3] == ["gh", "pr", "create"] for call in pushes.calls)
+
+
+def test_finish_refuses_before_tagging_while_a_release_fix_is_missing_on_develop(clone, monkeypatch):
+    # #635: the fix went into release/1.1.0, its pull request into develop isn't merged
+    merge = released(clone, fix=True)
+    pushes = Pushes(monkeypatch)
+    with pytest.raises(release.ReleaseError, match=r"isn't on develop yet: \w{12} fix\(repo\): a candidate fix \(#9\)"):
+        release.finish(release.Repo(clone, dry_run=False), "1.1.0", merge_commit=merge)
+    assert not pushes.calls
+    assert not remote_tag(clone, "v1.1.0")
+    assert not git(clone, "tag", "--list", "v1.1.0")
+
+
+def test_finish_goes_on_when_the_fix_reached_develop_as_another_commit(clone, monkeypatch, capsys):
+    merge = released(clone, fix=True, develop_has_fix=True)
+    Pushes(monkeypatch)
+    release.finish(release.Repo(clone, dry_run=False), "1.1.0", merge_commit=merge)
+    assert "Every fix on release/1.1.0 is on develop" in capsys.readouterr().out
+    assert remote_tag(clone, "v1.1.0") == merge
+
+
+def test_finish_tags_only_after_the_cherry_picks_applied(clone, monkeypatch):
+    merge = released(clone)
+    git(clone, "checkout", "-q", "develop")  # develop changed the results file the release commits change too
+    commit(clone, "test(repo): other results", {"tests/agents/RESULTS.md": "| Fail |\n"})
+    git(clone, "push", "-q", "origin", "develop")
+    git(clone, "fetch", "-q", "origin")
+    pushes = Pushes(monkeypatch)
+    with pytest.raises(release.ReleaseError, match="conflicts, so nothing was tagged"):
+        release.finish(release.Repo(clone, dry_run=False), "1.1.0", merge_commit=merge)
+    assert not pushes.calls
+    assert not remote_tag(clone, "v1.1.0")
+
+
+def test_prepare_refuses_while_a_release_fix_is_missing_on_develop(clone):
+    git(clone, "checkout", "-q", "-b", "release/1.1.0", "origin/develop")
+    commit(clone, "fix(repo): a candidate fix (#9)", {"lib/code.py": "A = 3\n"})
+    git(clone, "tag", "v1.1.0-rc.1")
+    git(clone, "push", "-q", "origin", "release/1.1.0", "v1.1.0-rc.1")
+    git(clone, "fetch", "-q", "origin")
+    with pytest.raises(release.ReleaseError, match="isn't on develop yet"):
+        release.prepare(release.Repo(clone, dry_run=True), "1.1.0")
+
+
+def test_candidate_pushes_the_new_branch_and_its_tag_in_one_push(clone, monkeypatch, capsys):
+    # #636: every push runs the pre-push checks (about 2 minutes); a new candidate pushes once, and says so
+    pushes = Pushes(monkeypatch)
+    release.candidate(release.Repo(clone, dry_run=False), "1.1.0")
+    develop = git(clone, "rev-parse", "origin/develop")
+    assert pushes.git_pushes() == [
+        ["git", "push", "origin", f"{develop}:refs/heads/release/1.1.0", "refs/tags/v1.1.0-rc.1"]
+    ]
+    assert "the pre-push checks run in" in capsys.readouterr().out
+    assert git(clone, "ls-remote", "origin", "refs/heads/release/1.1.0").split()[0] == develop
+
+
+def test_a_failed_push_is_reported(clone, monkeypatch):
+    repo = release.Repo(clone, dry_run=False)
+    with pytest.raises(release.ReleaseError, match="its output is above"):
+        repo.remote_change(["git", "push", "origin", "refs/tags/no-such-tag"])
+
+
+def test_main_warns_when_the_clone_checks_out_an_older_version(clone, capsys):
+    git(clone, "checkout", "-q", "master")  # 1.0.0
+    assert release.checkout_version(clone) == (1, 0, 0)
+    release.main(["1.1.0", "--candidate", "--dry-run", "--repo", str(clone)])
+    assert "has 1.0.0 checked out; the pre-push hook checks that checkout" in capsys.readouterr().out
+    git(clone, "checkout", "-q", "develop")  # 1.1.0-dev.5 leads to the release: no warning
+    release.main(["1.1.0", "--candidate", "--dry-run", "--repo", str(clone)])
+    assert "checked out" not in capsys.readouterr().out
 
 
 def compatibility(commit_sha, date):
