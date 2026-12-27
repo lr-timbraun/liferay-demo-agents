@@ -22,6 +22,7 @@ Options: --dry-run does the local work (in a worktree) and checks, but pushes no
 request; it prints those commands instead. --issue N adds "Refs #N" to commits and pull requests. --results <dir> is
 the candidate's suite checkout (default: tests/release_suites.py's). --merge-commit <sha> names the merge commit for
 --finish instead of looking up the pull request. --repo <dir> runs on another clone (default: this one).
+Tags are checked on the remote, not only in the clone: a tag whose push failed is pushed on the next run (#634).
 
 The maintainer merges the two pull requests; nothing else is done by hand. Patch releases (fix/* into master) don't use
 this script: they have no candidate (CONTRIBUTING.md).
@@ -181,6 +182,13 @@ class Repo:
     def tags(self):
         return self.git("tag", "--list", "v*").split()
 
+    def remote_tag_commit(self, tag):
+        """The commit tag names on the remote, or "" when the remote has no such tag (#634). An annotated tag's line
+        ends in ^{}: the commit it points to, not the tag object."""
+        out = self.git("ls-remote", "--tags", self.remote, f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}")
+        refs = dict(reversed(line.split("\t", 1)) for line in out.splitlines() if "\t" in line)
+        return refs.get(f"refs/tags/{tag}^{{}}") or refs.get(f"refs/tags/{tag}", "")
+
     def worktree(self, name, branch, start):
         """A fresh worktree worktrees/<name> on a new local branch from start."""
         path = self.path / "worktrees" / name
@@ -195,6 +203,28 @@ def _python(script, *args, cwd):
         [sys.executable, str(Path(cwd) / script), *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8"
     )
     return result.returncode, (result.stdout + result.stderr).strip()
+
+
+def publish_tag(repo, tag, commit):
+    """Makes tag name commit in this clone and on the remote (#634). The local clone alone doesn't say whether a tag
+    was published: a tag is created before its push, and the push can fail (ruleset, network, hook). Returns whether
+    the tag was pushed now, so that the caller knows a push workflow starts."""
+    local = repo.commit_of(tag)
+    remote = repo.remote_tag_commit(tag)
+    for where, found in (("in this clone", local), (f"on {repo.remote}", remote)):
+        if found and found != commit:
+            raise ReleaseError(f"{tag} exists {where} on {found[:12]}, not {commit[:12]}: find out why before going on")
+    if remote:
+        print(f"{tag} is on {repo.remote} already ({commit[:12]}): nothing to push")
+        return False
+    if local:
+        print(f"{tag} exists in this clone but not on {repo.remote}: pushing it")
+    else:
+        print(f"Tagging {tag} on {commit[:12]}")
+        if not repo.dry_run:
+            repo.git("tag", tag, commit)
+    repo.remote_change(["git", "push", repo.remote, f"refs/tags/{tag}"])
+    return True
 
 
 # --- The modes -------------------------------------------------------------------------------------------------------
@@ -218,17 +248,13 @@ def candidate(repo, version, issue=None):
         print(f"Cutting {branch} from {repo.remote}/develop ({head[:12]})")
         repo.remote_change(["git", "push", repo.remote, f"{head}:refs/heads/{branch}"])
     tags = repo.tags()
-    on_head = [n for n, tag in candidates(tags, version) if repo.commit_of(tag) == head]
-    if on_head:
-        raise ReleaseError(
-            f"the head of {branch} ({head[:12]}) is already v{version}-rc.{on_head[-1]}: merge a fix first"
-        )
-    tag = next_candidate(tags, version)
-    print(f"Tagging {tag} on {head[:12]}")
-    if not repo.dry_run:
-        repo.git("tag", tag, head)
-    repo.remote_change(["git", "push", repo.remote, tag])
-    if needs_dispatch(repo.git("log", "-1", "--format=%B", head)):
+    on_head = [tag for _, tag in candidates(tags, version) if repo.commit_of(tag) == head]
+    if on_head and repo.remote_tag_commit(on_head[-1]) == head:
+        raise ReleaseError(f"the head of {branch} ({head[:12]}) is already {on_head[-1]}: merge a fix first")
+    # a candidate tag on the head that never reached the remote (a failed push) is pushed, not replaced (#634)
+    tag = on_head[-1] if on_head else next_candidate(tags, version)
+    pushed = publish_tag(repo, tag, head)
+    if pushed and needs_dispatch(repo.git("log", "-1", "--format=%B", head)):
         print("The tagged commit is a version stamp commit, whose marker starts no workflow: starting it by hand")
         repo.remote_change(["gh", "workflow", "run", "release.yml", "--ref", branch, "-f", f"tag={tag}"])
     print(
@@ -424,14 +450,7 @@ def finish(repo, version, merge_commit=None, issue=None):
         found = json.loads(repo.git("show", f"{merge}:{path}")).get("version")
         if found != version:
             raise ReleaseError(f"{merge[:12]}'s {path} says {found!r}, not {version}")
-    existing = repo.commit_of(tag)
-    if existing and existing != merge:
-        raise ReleaseError(f"{tag} exists already on {existing[:12]}")
-    if not existing:
-        print(f"Tagging {tag} on {merge[:12]}")
-        if not repo.dry_run:
-            repo.git("tag", tag, merge)
-        repo.remote_change(["git", "push", repo.remote, tag])
+    publish_tag(repo, tag, merge)
     rc = newest_candidate(repo.tags(), version)
     if not rc:
         raise ReleaseError(f"no candidate v{version}-rc.N to find the release commits from")

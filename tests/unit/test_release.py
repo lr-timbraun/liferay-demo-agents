@@ -167,6 +167,76 @@ def test_candidate_refuses_a_version_develop_does_not_lead_to(clone):
         release.candidate(release.Repo(clone, dry_run=True), "1.2.0")
 
 
+def remote_tag(clone, tag):
+    out = git(clone, "ls-remote", "origin", f"refs/tags/{tag}")
+    return out.split()[0] if out else ""
+
+
+def test_publish_tag_pushes_a_tag_that_exists_only_in_the_clone(clone, capsys):
+    # #634: a tag whose push failed exists locally; the next run must push it, not skip it
+    develop = git(clone, "rev-parse", "origin/develop")
+    git(clone, "tag", "v1.1.0", develop)
+    assert release.publish_tag(release.Repo(clone, dry_run=False), "v1.1.0", develop)
+    assert "exists in this clone but not on origin: pushing it" in capsys.readouterr().out
+    assert remote_tag(clone, "v1.1.0") == develop
+
+
+def test_publish_tag_creates_and_pushes_a_new_tag(clone, capsys):
+    develop = git(clone, "rev-parse", "origin/develop")
+    assert release.publish_tag(release.Repo(clone, dry_run=False), "v1.1.0", develop)
+    assert "Tagging v1.1.0" in capsys.readouterr().out
+    assert remote_tag(clone, "v1.1.0") == develop == git(clone, "rev-parse", "v1.1.0^{commit}")
+
+
+def test_publish_tag_does_nothing_when_both_have_it(clone, capsys):
+    develop = git(clone, "rev-parse", "origin/develop")
+    git(clone, "tag", "-a", "-m", "annotated", "v1.1.0", develop)  # ls-remote names an annotated tag's commit by ^{}
+    git(clone, "push", "-q", "origin", "v1.1.0")
+    repo = release.Repo(clone, dry_run=False)
+    assert repo.remote_tag_commit("v1.1.0") == develop
+    assert not release.publish_tag(repo, "v1.1.0", develop)
+    assert "nothing to push" in capsys.readouterr().out
+
+
+def test_publish_tag_refuses_a_tag_on_another_commit(clone):
+    master = git(clone, "rev-parse", "origin/master")
+    develop = git(clone, "rev-parse", "origin/develop")
+    git(clone, "push", "-q", "origin", f"{master}:refs/tags/v1.1.0")  # on the remote only, on another commit
+    repo = release.Repo(clone, dry_run=False)
+    with pytest.raises(release.ReleaseError, match="exists on origin on"):
+        release.publish_tag(repo, "v1.1.0", develop)
+    git(clone, "tag", "v1.2.0", master)  # in the clone only, on another commit
+    with pytest.raises(release.ReleaseError, match="exists in this clone on"):
+        release.publish_tag(repo, "v1.2.0", develop)
+    assert not remote_tag(clone, "v1.2.0")
+
+
+def test_candidate_pushes_a_candidate_whose_push_failed(clone, capsys):
+    release.candidate(release.Repo(clone, dry_run=False), "1.1.0")
+    head = git(clone, "rev-parse", "v1.1.0-rc.1^{commit}")
+    git(clone, "push", "-q", "origin", ":refs/tags/v1.1.0-rc.1")  # as if the tag push had failed
+    git(clone, "fetch", "-q", "origin")
+    capsys.readouterr()
+    assert release.candidate(release.Repo(clone, dry_run=False), "1.1.0") == "v1.1.0-rc.1"  # not rc.2
+    assert "v1.1.0-rc.1 exists in this clone but not on origin: pushing it" in capsys.readouterr().out
+    assert remote_tag(clone, "v1.1.0-rc.1") == head
+
+
+def test_finish_pushes_a_release_tag_that_exists_only_in_the_clone(clone):
+    git(clone, "checkout", "-q", "-b", "release/1.1.0", "origin/develop")
+    commit(clone, "chore(release): 1.1.0", manifests("1.1.0"))
+    git(clone, "checkout", "-q", "master")
+    git(clone, "merge", "-q", "--no-ff", "-m", "chore(release): 1.1.0 (#1)", "release/1.1.0")
+    git(clone, "push", "-q", "origin", "master")
+    git(clone, "fetch", "-q", "origin")
+    merge = git(clone, "rev-parse", "HEAD")
+    git(clone, "tag", "v1.1.0", merge)  # the earlier run's push failed
+    # finish stops later (this repository has no candidate tag), after the tag step
+    with pytest.raises(release.ReleaseError, match="no candidate"):
+        release.finish(release.Repo(clone, dry_run=False), "1.1.0", merge_commit=merge)
+    assert remote_tag(clone, "v1.1.0") == merge
+
+
 def compatibility(commit_sha, date):
     rows = "\n".join(
         f"| {version} | {suite} | {date} | 1.1.0-dev.5 (`{commit_sha[:12]}`) | Pass |"
