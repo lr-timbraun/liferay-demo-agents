@@ -20,8 +20,9 @@ SUPPORTED_VERSIONS = [
 # 2.28.0: the installer that needs no admin rights (the fix the setup check offers, #501), a self-contained install
 # that needs no system Python, `ldm.cmd` on Windows (#516); from 2.27.6: `ldm deploy` writes OAuth addresses,
 # `ldm undeploy`, consistent snapshots (#402). Every suite run for LDA 1.0.0 passed on it.
+# 2.28.1: every suite run for LDA 1.0.1 passed on it (#620).
 MIN_LDM_VERSION = "2.28.0"
-TESTED_LDM_VERSION = "2.28.0"
+TESTED_LDM_VERSION = "2.28.1"
 
 # The other tools a workspace needs (lib/lda/setup_check.py checks them before /lda:init creates anything; README,
 # Prerequisites, lists them). Java: the JDK releases Liferay supports, which the Liferay Workspace's Gradle builds run
