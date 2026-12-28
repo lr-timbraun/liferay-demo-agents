@@ -41,7 +41,8 @@ function getLiferayConfig() {
 // 2. TLS: the local LDM host is verified against mkcert's root CA, every other host the normal way.
 // LDM serves a project with SSL on its own host name (meta "host_name") with a certificate mkcert issues. Node
 // never reads the operating system's trust store, so mkcert's root CA is added for that host only, per request.
-// Only when the CA cannot be found does the LDM host, and no other, go unverified.
+// When the CA cannot be found, a call to the LDM host fails with a message that says how to fix it: it is never made
+// without verification (#625).
 // lib/lda/tls.py makes the same decision for the Python scripts; keep the two in step.
 function mkcertCaRootCandidates(env = process.env, platform = process.platform, home = os.homedir()) {
     const folders = [];
@@ -57,25 +58,30 @@ function mkcertCaRootCandidates(env = process.env, platform = process.platform, 
     return folders;
 }
 
-let cachedCaFile;
-function mkcertCaFile() {
-    if (cachedCaFile !== undefined) return cachedCaFile;
-    cachedCaFile = null;
+// { file: mkcert's root CA or null, folders: the folders searched for it, in order }
+let cachedCaSearch;
+function mkcertCaSearch() {
+    if (cachedCaSearch !== undefined) return cachedCaSearch;
     const folders = mkcertCaRootCandidates();
     try {
         const caroot = execFileSync('mkcert', ['-CAROOT'], { encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-        if (caroot) folders.push(caroot);
+        if (caroot && !folders.includes(caroot)) folders.push(caroot);
     } catch (e) {
         // mkcert is not on the PATH: the default folders are all there is
     }
-    for (const folder of folders) {
-        const file = path.join(folder, 'rootCA.pem');
-        if (fs.existsSync(file)) {
-            cachedCaFile = file;
-            break;
-        }
-    }
-    return cachedCaFile;
+    const found = folders.map((folder) => path.join(folder, 'rootCA.pem')).find((file) => fs.existsSync(file));
+    cachedCaSearch = { file: found || null, folders };
+    return cachedCaSearch;
+}
+
+function mkcertCaFile() {
+    return mkcertCaSearch().file;
+}
+
+// The message for a call to the LDM host while mkcert's root CA can't be found; lib/lda/tls.py says the same.
+function missingCaError(hostname, folders) {
+    const searched = folders.length ? folders.join(', ') : 'none (CAROOT is not set and mkcert is not on the PATH)';
+    return `mkcert's root CA (rootCA.pem) was not found, so the certificate of the local LDM host ${hostname} can't be verified, and LDA doesn't call it unverified. Searched: ${searched}. Fix: run 'mkcert -install' (it creates the CA and trusts it; it needs administrator rights), or set the environment variable CAROOT to the folder that holds rootCA.pem, then restart the session.`;
 }
 
 function findMeta(start = process.cwd()) {
@@ -113,11 +119,13 @@ function isLocalHost(hostname, hosts = localHosts()) {
     return hosts.has(host);
 }
 
-// Extra https.request options for a host: none for other hosts, mkcert's CA for the LDM host.
+// Extra https.request options for a host: none for other hosts, mkcert's CA for the LDM host. Throws when the LDM
+// host's CA can't be found (#625).
 function tlsOptions(hostname, { hosts, caFile } = {}) {
     if (!isLocalHost(hostname, hosts || localHosts())) return {};
-    const file = caFile !== undefined ? caFile : mkcertCaFile();
-    if (!file) return { rejectUnauthorized: false };
+    const search = caFile !== undefined ? { file: caFile, folders: [] } : mkcertCaSearch();
+    const file = search.file;
+    if (!file) throw new Error(missingCaError(hostname, search.folders));
     return { ca: [...tls.rootCertificates, fs.readFileSync(file, 'utf8')] };
 }
 
@@ -182,7 +190,11 @@ function rawRequest(config, endpointPath, method = 'GET', payload = null, extraH
             }
         };
         if (isHttps) {
-            Object.assign(options, tlsOptions(parsedUrl.hostname));
+            try {
+                Object.assign(options, tlsOptions(parsedUrl.hostname));
+            } catch (e) {
+                return reject(e); // no CA for the LDM host: nothing is sent (#625)
+            }
         }
 
         let bodyData = null;
@@ -403,4 +415,4 @@ if (require.main === module) {
     startServer();
 }
 
-module.exports = { mkcertCaRootCandidates, mkcertCaFile, localHosts, isLocalHost, tlsOptions, hostProblem, getLiferayConfig, rawRequest, makeHttpRequest, pluginVersion, messagesOf, dropEarlierServerTools, EARLIER_SERVER_TOOLS };
+module.exports = { mkcertCaRootCandidates, mkcertCaSearch, mkcertCaFile, missingCaError, localHosts, isLocalHost, tlsOptions, hostProblem, getLiferayConfig, rawRequest, makeHttpRequest, pluginVersion, messagesOf, dropEarlierServerTools, EARLIER_SERVER_TOOLS };

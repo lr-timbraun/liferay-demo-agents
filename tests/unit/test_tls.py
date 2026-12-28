@@ -95,9 +95,39 @@ def test_other_hosts_are_verified_even_without_a_ca():
     assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
 
 
-def test_local_host_without_ca_falls_back_to_unverified():
-    context = tls.context_for("https://acme.demo/", {"acme.demo"}, ca_file="")
-    assert context.verify_mode == ssl.CERT_NONE and not context.check_hostname
+def test_local_host_without_ca_is_refused_never_unverified():
+    # #625: a missing CA stops the call with the fix, instead of a context that doesn't verify
+    with pytest.raises(SystemExit) as stop:
+        tls.context_for("https://acme.demo/", {"acme.demo"}, ca_file="")
+    message = str(stop.value)
+    assert "acme.demo" in message and "mkcert -install" in message and "CAROOT" in message
+
+
+def test_missing_ca_message_names_the_folders_searched(tmp_path, monkeypatch):
+    empty = tmp_path / "no-ca"
+    caroot = tmp_path / "mkcert-says"
+    monkeypatch.setattr(tls, "mkcert_ca_root_candidates", lambda: [empty])
+    monkeypatch.setattr(tls, "_mkcert_caroot", lambda: caroot)
+    tls.mkcert_ca_search.cache_clear()
+    try:
+        with pytest.raises(SystemExit) as stop:
+            tls.context_for("https://acme.demo/", {"acme.demo"})
+    finally:
+        tls.mkcert_ca_search.cache_clear()
+    assert f"Searched: {empty}, {caroot}." in str(stop.value)
+
+
+def test_ca_search_finds_the_ca_mkcert_names(tmp_path, monkeypatch):
+    caroot = tmp_path / "mkcert-says"
+    caroot.mkdir()
+    (caroot / "rootCA.pem").write_text("pem", encoding="utf-8")
+    monkeypatch.setattr(tls, "mkcert_ca_root_candidates", lambda: [tmp_path / "no-ca"])
+    monkeypatch.setattr(tls, "_mkcert_caroot", lambda: caroot)
+    tls.mkcert_ca_search.cache_clear()
+    try:
+        assert tls.mkcert_ca_search() == (caroot / "rootCA.pem", (tmp_path / "no-ca", caroot))
+    finally:
+        tls.mkcert_ca_search.cache_clear()
 
 
 # --- real handshakes -------------------------------------------------------------------------------------------
@@ -160,10 +190,14 @@ def certificates(tmp_path_factory):
     return folder
 
 
+SERVED = []  # the paths the test server answered, to show that a refused call sent nothing
+
+
 @pytest.fixture(scope="module")
 def server(certificates):
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
+            SERVED.append(self.path)
             body = b'{"ok": true}'
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -234,6 +268,36 @@ def test_proxy_verifies_the_local_host_against_the_ca(tmp_path, certificates, se
     assert node_get(tmp_path, certificates, f"https://localhost:{server}") == {"ok": True}
 
 
+NODE_CALL_WITHOUT_MKCERT = (
+    "require('child_process').execFileSync = () => { throw new Error('mkcert is not on the PATH'); };\n" + NODE_CALL
+)
+
+
+@pytest.mark.skipif(not HAS_NODE, reason="Node is not installed")
+def test_proxy_refuses_the_local_host_without_a_ca_and_sends_nothing(tmp_path, server):
+    # #625: no mkcert CA anywhere: the call fails with the fix, and no request reaches the server
+    write_meta(tmp_path, "localhost")
+    empty = tmp_path / "no-ca"
+    empty.mkdir()
+    env = {**os.environ, "CAROOT": str(empty), "LOCALAPPDATA": str(empty), "XDG_DATA_HOME": str(empty)}
+    env.update({"HOME": str(empty), "USERPROFILE": str(empty)})
+    env.pop("NODE_TLS_REJECT_UNAUTHORIZED", None)
+    served = len(SERVED)
+    result = subprocess.run(
+        ["node", "-e", NODE_CALL_WITHOUT_MKCERT, str(ROOT / "index.js"), f"https://localhost:{server}"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    error = json.loads(result.stdout)["error"]
+    assert "mkcert's root CA (rootCA.pem) was not found" in error
+    assert str(empty) in error and "mkcert -install" in error and "CAROOT" in error
+    assert len(SERVED) == served
+
+
 @pytest.mark.skipif(not HAS_NODE, reason="Node is not installed")
 def test_proxy_refuses_another_host_with_an_untrusted_certificate(tmp_path, certificates, server):
     write_meta(tmp_path, "acme.demo")
@@ -248,7 +312,7 @@ const p = require(process.argv[1]);
 const hosts = new Set(['localhost', 'acme.demo']);
 console.log(JSON.stringify({
     other: p.tlsOptions('www.example.com', { hosts, caFile: null }),
-    fallback: p.tlsOptions('acme.demo', { hosts, caFile: null }),
+    fallback: (() => { try { return p.tlsOptions('acme.demo', { hosts, caFile: null }); } catch (e) { return 'error'; } })(),
     subdomain: p.isLocalHost('app.localhost', hosts),
     lookalike: p.isLocalHost('acme.demo.example.com', hosts),
 }));
@@ -259,7 +323,7 @@ console.log(JSON.stringify({
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
         "other": {},
-        "fallback": {"rejectUnauthorized": False},
+        "fallback": "error",
         "subdomain": True,
         "lookalike": False,
     }

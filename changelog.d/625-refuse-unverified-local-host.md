@@ -1,0 +1,2 @@
+### Security
+- **No unverified calls to the local Liferay** (API proxy, every script): when mkcert's root CA can't be found, LDA no longer calls the local LDM host without checking its certificate. The call stops with a message that names the folders searched and the fix (`mkcert -install`, or set `CAROOT` to the folder that holds `rootCA.pem`). `/lda:init`'s setup check already reports a missing CA.
