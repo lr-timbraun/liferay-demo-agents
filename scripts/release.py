@@ -25,12 +25,15 @@ the candidate's suite checkout (default: tests/release_suites.py's). --merge-com
 Tags are checked on the remote, not only in the clone: a tag whose push failed is pushed on the next run (#634).
 The release and --finish refuse while a fix on the release branch isn't on develop (#635; --skip-fix-check). Every
 push runs the pre-push checks with their output shown; --candidate pushes a new branch and its tag at once (#636).
+--candidate first compares the candidate's supported Liferay versions with today's releases and refuses when they are
+out of date (#623); --skip-release-checks goes on without it.
 
 The maintainer merges the two pull requests; nothing else is done by hand. Patch releases (fix/* into master) don't use
 this script: they have no candidate (CONTRIBUTING.md).
 """
 
 import argparse
+import ast
 import importlib.util
 import json
 import re
@@ -273,15 +276,97 @@ def check_fixes_on_develop(repo, release_head, version, master):
     print(f"Every fix on release/{version} is on develop")
 
 
+def _script(name):
+    """scripts/<name>.py as a module (check-liferay-releases, check-ldm-releases)."""
+    module_name = name.replace("-", "_")  # not a language key
+    spec = importlib.util.spec_from_file_location(module_name, Path(__file__).with_name(f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def requirements_at(repo, commit):
+    """SUPPORTED_VERSIONS and TESTED_LDM_VERSION as lib/lda/requirements.py names them in commit: the candidate's
+    lists, not this checkout's."""
+    tree = ast.parse(repo.git("show", f"{commit}:lib/lda/requirements.py"))
+    found = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            if node.targets[0].id in ("SUPPORTED_VERSIONS", "TESTED_LDM_VERSION"):
+                found[node.targets[0].id] = ast.literal_eval(node.value)
+    return found["SUPPORTED_VERSIONS"], found["TESTED_LDM_VERSION"]
+
+
+def _check_issues(repo):
+    """'#N (title)' of the open issues the release checks opened (label release-check), or [] when gh can't say."""
+    listed = subprocess.run(
+        ["gh", "issue", "list", "--state", "open", "--label", "release-check", "--json", "number,title"],
+        cwd=repo.path,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    if listed.returncode != 0:
+        return []
+    return [f"#{item['number']} ({item['title']})" for item in json.loads(listed.stdout or "[]")]
+
+
+def release_checks(repo, commit, liferay_tags=None, ldm_latest=None):
+    """Before a candidate (#623): the supported Liferay versions in commit must be the ones the policy asks for today
+    (scripts/check-liferay-releases.py), or the candidate would be tested on outdated patches; a newer LDM release
+    than the tested one is only a warning, because the release run tests it (scripts/check-ldm-releases.py).
+    liferay_tags() and ldm_latest() read Docker Hub and GitHub; tests pass their own."""
+    from lda.ldm_version import label, parse
+    from lda.liferay_version import supported_from_tags
+
+    if liferay_tags is None or ldm_latest is None:
+        import datetime
+
+        year = datetime.date.today().year
+        liferay_tags = liferay_tags or (
+            lambda: _script("check-liferay-releases").fetch_tags([year - 1, year, year + 1])
+        )
+        ldm_latest = ldm_latest or (lambda: _script("check-ldm-releases").fetch_latest()[0])
+    supported, tested_ldm = requirements_at(repo, commit)
+    try:
+        wanted = supported_from_tags(liferay_tags())
+        latest = parse(ldm_latest())
+    except (OSError, ValueError) as error:
+        raise ReleaseError(
+            f"can't run the release checks ({error}): retry, or pass --skip-release-checks to go on without them"
+        ) from error
+    if not wanted:
+        raise ReleaseError("Docker Hub returned no Liferay release tags: retry, or pass --skip-release-checks")
+    issues = _check_issues(repo)
+    named = f" Open release check issues: {', '.join(issues)}." if issues else ""
+    have = [item["tag"] for item in supported]
+    if [item["tag"] for item in wanted] != have:
+        raise ReleaseError(
+            f"the supported Liferay versions in {commit[:12]} ({', '.join(i['version'] for i in supported)}) are not "
+            f"the ones the policy asks for today ({', '.join(i['version'] for i in wanted)}).{named} Update them first "
+            "(CONTRIBUTING.md, Release candidates, step 1): python scripts/check-liferay-releases.py shows the list."
+        )
+    print(f"Release checks: the supported Liferay versions are current ({', '.join(have)})")
+    if latest and latest > parse(tested_ldm):
+        print(
+            f"  warning: LDM {label(latest)} is newer than the tested {tested_ldm}; run the suites with it, and raise "
+            f"TESTED_LDM_VERSION after they pass.{named}"
+        )
+    else:
+        print(f"Release checks: LDM {tested_ldm} is the latest release")
+
+
 # --- The modes -------------------------------------------------------------------------------------------------------
 
 
-def candidate(repo, version, issue=None):
+def candidate(repo, version, issue=None, run_checks=True):
     """--candidate: cut release/X.Y.Z if it doesn't exist and tag the next candidate on its head."""
     branch = f"release/{version}"
     remote_branch = f"{repo.remote}/{branch}"
     head = repo.commit_of(remote_branch)
     cut = []
+    if head and run_checks:
+        release_checks(repo, head)
     if not head:
         head = repo.commit_of(f"{repo.remote}/develop")
         if not head:
@@ -292,6 +377,8 @@ def candidate(repo, version, issue=None):
                 f"develop's manifests say {manifest.get('version')!r}, not {version}-dev.<n>: develop doesn't lead to "
                 f"{version}. To plan it, set '{version}-dev' in both manifests in a pull request into develop."
             )
+        if run_checks:
+            release_checks(repo, head)
         print(f"Cutting {branch} from {repo.remote}/develop ({head[:12]}): pushed with the tag below")
         cut = [f"{head}:refs/heads/{branch}"]
     tags = repo.tags()
@@ -577,6 +664,11 @@ def main(argv=None):
         action="store_true",
         help="prepare and --finish: don't refuse release fixes whose change isn't on develop by patch id",
     )
+    parser.add_argument(
+        "--skip-release-checks",
+        action="store_true",
+        help="--candidate: don't compare the supported Liferay and tested LDM versions with today's releases",
+    )
     args = parser.parse_args(argv)
     if not valid_version(args.version):
         parser.error("the version must be X.Y.Z")
@@ -590,7 +682,9 @@ def main(argv=None):
     try:
         repo.git("fetch", "-q", "--tags", args.remote)
         if args.candidate:
-            candidate(repo, args.version, args.issue)
+            if args.skip_release_checks:
+                print("warning: --skip-release-checks: the supported Liferay versions were not compared with today's")
+            candidate(repo, args.version, args.issue, run_checks=not args.skip_release_checks)
         elif args.finish:
             finish(repo, args.version, args.merge_commit, args.issue, fix_check=not args.skip_fix_check)
         else:

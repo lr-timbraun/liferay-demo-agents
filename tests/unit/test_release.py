@@ -9,6 +9,8 @@ import subprocess
 
 import pytest
 
+from lda.requirements import SUPPORTED_VERSIONS, TESTED_LDM_VERSION
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("release", ROOT / "scripts" / "release.py")
 release = importlib.util.module_from_spec(_spec)
@@ -113,6 +115,15 @@ def commit(root, message, files):
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", message)
     return git(root, "rev-parse", "HEAD")
+
+
+REAL_RELEASE_CHECKS = release.release_checks
+
+
+@pytest.fixture(autouse=True)
+def no_network_release_checks(monkeypatch):
+    """--candidate compares with Docker Hub and GitHub (#623); the tests of the other steps don't."""
+    monkeypatch.setattr(release, "release_checks", lambda repo, commit: None)
 
 
 @pytest.fixture
@@ -374,3 +385,87 @@ def test_gate_passes_release_files_only_and_refuses_code_after_the_candidate(clo
     problems = release.gate(repo, clone, "1.1.0", candidate_sha)
     assert problems[0] == "lib/code.py differs from the candidate"
     assert any("the release changes code after it (lib/code.py)" in p for p in problems)
+
+
+# --- release checks before a candidate (#623) -------------------------------------------------------------------------
+
+LIFERAY_TAGS = [item["tag"] for item in SUPPORTED_VERSIONS]
+
+
+def newer_patch(tag):
+    """The next patch of a tag such as 2026.q4.4: 2026.q4.5."""
+    head, patch = tag.rsplit(".", 1)
+    return f"{head}.{int(patch) + 1}"
+
+
+@pytest.fixture
+def requirements_clone(clone):
+    """The clone, with develop's head naming this repository's SUPPORTED_VERSIONS and TESTED_LDM_VERSION."""
+    git(clone, "checkout", "-q", "develop")
+    text = (ROOT / "lib" / "lda" / "requirements.py").read_text(encoding="utf-8")
+    head = commit(clone, "feat(repo): requirements", {"lib/lda/requirements.py": text})
+    return clone, head
+
+
+def checks(clone, head, monkeypatch, tags=LIFERAY_TAGS, ldm=None, issues=()):
+    monkeypatch.setattr(release, "_check_issues", lambda repo: list(issues))
+    latest = ldm or TESTED_LDM_VERSION
+    return REAL_RELEASE_CHECKS(release.Repo(clone, dry_run=True), head, lambda: tags, lambda: f"v{latest}")
+
+
+def test_release_checks_pass_when_the_versions_are_current(requirements_clone, monkeypatch, capsys):
+    checks(*requirements_clone, monkeypatch)
+    out = capsys.readouterr().out
+    assert "supported Liferay versions are current" in out
+    assert "warning" not in out
+
+
+def test_release_checks_refuse_outdated_liferay_versions_and_name_the_issue(requirements_clone, monkeypatch):
+    tags = [*LIFERAY_TAGS, newer_patch(LIFERAY_TAGS[0])]
+    issue = "#700 (Liferay releases changed the supported versions)"
+    with pytest.raises(release.ReleaseError, match="not the ones the policy asks for today") as error:
+        checks(*requirements_clone, monkeypatch, tags=tags, issues=[issue])
+    assert issue in str(error.value)
+    assert "Release candidates, step 1" in str(error.value)
+
+
+def test_release_checks_read_the_candidate_commit_not_the_checkout(requirements_clone, monkeypatch):
+    clone, _ = requirements_clone
+    outdated = (
+        (ROOT / "lib" / "lda" / "requirements.py")
+        .read_text(encoding="utf-8")
+        .replace(f'"tag": "{LIFERAY_TAGS[0]}"', f'"tag": "{newer_patch(LIFERAY_TAGS[0])}"')
+    )
+    head = commit(clone, "feat(repo): other requirements", {"lib/lda/requirements.py": outdated})
+    with pytest.raises(release.ReleaseError, match="not the ones the policy asks"):
+        checks(clone, head, monkeypatch)
+
+
+def test_release_checks_only_warn_on_a_newer_ldm_release(requirements_clone, monkeypatch, capsys):
+    major, minor, patch = TESTED_LDM_VERSION.split(".")[:3]
+    checks(*requirements_clone, monkeypatch, ldm=f"{major}.{minor}.{int(patch) + 1}", issues=["#701 (New LDM release)"])
+    out = capsys.readouterr().out
+    assert "warning: LDM" in out
+    assert "#701" in out
+
+
+def test_release_checks_refuse_when_the_releases_cant_be_read(requirements_clone, monkeypatch):
+    def offline():
+        raise OSError("no network")
+
+    monkeypatch.setattr(release, "_check_issues", lambda repo: [])
+    clone, head = requirements_clone
+    with pytest.raises(release.ReleaseError, match="--skip-release-checks"):
+        REAL_RELEASE_CHECKS(release.Repo(clone, dry_run=True), head, offline, lambda: "v9.9.9")
+
+
+def test_candidate_runs_the_release_checks_before_cutting_the_branch(clone, monkeypatch):
+    def refuse(repo, commit):
+        raise release.ReleaseError("outdated")
+
+    monkeypatch.setattr(release, "release_checks", refuse)
+    with pytest.raises(release.ReleaseError, match="outdated"):
+        release.candidate(release.Repo(clone, dry_run=False), "1.1.0")
+    assert not git(clone, "ls-remote", "origin", "refs/heads/release/1.1.0")
+    release.candidate(release.Repo(clone, dry_run=False), "1.1.0", run_checks=False)
+    assert git(clone, "ls-remote", "origin", "refs/heads/release/1.1.0")

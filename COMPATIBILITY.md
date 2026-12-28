@@ -88,3 +88,5 @@ When Liferay ships a new patch, quarterly or LTS release:
 A weekly check (`.github/workflows/liferay-releases.yml`) reads the `liferay/dxp` tags on Docker Hub and opens an issue, "Liferay releases changed the supported versions", when a new release changes the list. To run the same comparison locally: `python scripts/check-liferay-releases.py`.
 
 A daily check (`.github/workflows/ldm-releases.yml`) reads LDM's latest release on GitHub and opens an issue, "New LDM release: test LDA on it", when it is newer than the tested version. After a test run passes on it, raise `TESTED_LDM_VERSION` and the table above. To check locally: `python scripts/check-ldm-releases.py`.
+
+Both checks file their issue in the next release: the earliest open milestone whose title starts with a version, with the label `release-check` and, in the LDA Roadmap, Priority P1, Area "Repository / CI" and the matching Target version (`.github/scripts/release_check_issue.py`). Before a release candidate, `scripts/release.py X.Y.Z --candidate` runs the Liferay comparison on the candidate's commit and refuses while the list is out of date; it only warns about a newer LDM release.
