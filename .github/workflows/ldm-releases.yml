@@ -3,8 +3,9 @@ name: LDM releases
 # Daily check whether LDM released a version newer than the one LDA was tested with (#209). LDM ships stable releases
 # every few days, so this runs daily; Liferay's releases are checked weekly (liferay-releases.yml).
 # scripts/check-ldm-releases.py reads LDM's latest GitHub release (never a pre-release) and compares it with
-# TESTED_LDM_VERSION. When it is newer, this opens one issue, or updates the open one. It uses only the default token,
-# writes nothing but issues and never changes the repository.
+# TESTED_LDM_VERSION. When it is newer, this opens one issue, or updates the open one, and files it in the next release
+# (.github/scripts/release_check_issue.py, #623). It writes nothing but issues (and, with
+# ROADMAP_TOKEN, their Roadmap fields) and never changes the repository.
 
 on:
   schedule:
@@ -47,18 +48,11 @@ jobs:
             exit "$status"
           fi
 
-      - name: Open or update the issue
+      - name: Open or update the issue in the next release
         if: steps.compare.outputs.newer == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          ROADMAP_TOKEN: ${{ secrets.ROADMAP_TOKEN }}  # Roadmap fields; without it, a warning (#623)
           TITLE: "New LDM release: test LDA on it"
-        run: |
-          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
-            --jq "map(select(.title == \"$TITLE\")) | first | .number // empty")
-          if [ -n "$number" ]; then
-            gh issue edit "$number" --body-file "$RUNNER_TEMP/issue.md"
-            echo "Updated issue #$number"
-          else
-            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/issue.md"
-          fi
+        run: python .github/scripts/release_check_issue.py --title "$TITLE" --body-file "$RUNNER_TEMP/issue.md"
