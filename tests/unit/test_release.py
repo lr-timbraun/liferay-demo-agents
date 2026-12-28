@@ -122,6 +122,9 @@ def clone(tmp_path):
     git(tmp_path, "init", "-q", "--bare", str(remote))
     work = tmp_path / "work"
     git(tmp_path, "clone", "-q", str(remote), str(work))
+    # release.py's own commits (finish's cherry-picks) need an identity on runners without a global one
+    git(work, "config", "user.name", "t")
+    git(work, "config", "user.email", "t@example.invalid")
     git(work, "checkout", "-q", "-b", "master")
     commit(work, "chore(release): 1.0.0", {**manifests("1.0.0"), "lib/code.py": "A = 1\n"})
     git(work, "push", "-q", "origin", "master")
