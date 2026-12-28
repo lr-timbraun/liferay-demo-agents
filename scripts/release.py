@@ -22,6 +22,9 @@ Options: --dry-run does the local work (in a worktree) and checks, but pushes no
 request; it prints those commands instead. --issue N adds "Refs #N" to commits and pull requests. --results <dir> is
 the candidate's suite checkout (default: tests/release_suites.py's). --merge-commit <sha> names the merge commit for
 --finish instead of looking up the pull request. --repo <dir> runs on another clone (default: this one).
+Tags are checked on the remote, not only in the clone: a tag whose push failed is pushed on the next run (#634).
+The release and --finish refuse while a fix on the release branch isn't on develop (#635; --skip-fix-check). Every
+push runs the pre-push checks with their output shown; --candidate pushes a new branch and its tag at once (#636).
 --candidate first compares the candidate's supported Liferay versions with today's releases and refuses when they are
 out of date (#623); --skip-release-checks goes on without it.
 
@@ -171,6 +174,13 @@ class Repo:
             print(f"  dry run, not run: {shown}")
             return ""
         print(f"  $ {shown}")
+        if [str(a) for a in argv[:2]] == ["git", "push"]:
+            # The pre-push hook runs scripts/check.py (about 2 minutes): show its output instead of capturing it, so
+            # the script never looks hung (#636). The hook checks this clone's checkout, not the pushed commits.
+            print(f"  the pre-push checks run in {self.path} (about 2 minutes)", flush=True)
+            if subprocess.run([str(a) for a in argv], cwd=cwd or self.path).returncode != 0:
+                raise ReleaseError(f"{shown} failed (its output is above)")
+            return ""
         result = subprocess.run(
             [str(a) for a in argv], cwd=cwd or self.path, capture_output=True, text=True, encoding="utf-8"
         )
@@ -183,6 +193,13 @@ class Repo:
 
     def tags(self):
         return self.git("tag", "--list", "v*").split()
+
+    def remote_tag_commit(self, tag):
+        """The commit tag names on the remote, or "" when the remote has no such tag (#634). An annotated tag's line
+        ends in ^{}: the commit it points to, not the tag object."""
+        out = self.git("ls-remote", "--tags", self.remote, f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}")
+        refs = dict(reversed(line.split("\t", 1)) for line in out.splitlines() if "\t" in line)
+        return refs.get(f"refs/tags/{tag}^{{}}") or refs.get(f"refs/tags/{tag}", "")
 
     def worktree(self, name, branch, start):
         """A fresh worktree worktrees/<name> on a new local branch from start."""
@@ -198,6 +215,65 @@ def _python(script, *args, cwd):
         [sys.executable, str(Path(cwd) / script), *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8"
     )
     return result.returncode, (result.stdout + result.stderr).strip()
+
+
+def publish_tag(repo, tag, commit, also=()):
+    """Makes tag name commit in this clone and on the remote (#634). The local clone alone doesn't say whether a tag
+    was published: a tag is created before its push, and the push can fail (ruleset, network, hook). Returns whether
+    the tag was pushed now, so that the caller knows a push workflow starts. also: more refspecs for the same push
+    (the release branch a candidate cuts), so that the pre-push checks run once (#636)."""
+    local = repo.commit_of(tag)
+    remote = repo.remote_tag_commit(tag)
+    for where, found in (("in this clone", local), (f"on {repo.remote}", remote)):
+        if found and found != commit:
+            raise ReleaseError(f"{tag} exists {where} on {found[:12]}, not {commit[:12]}: find out why before going on")
+    if remote:
+        print(f"{tag} is on {repo.remote} already ({commit[:12]}): nothing to push")
+        if also:
+            repo.remote_change(["git", "push", repo.remote, *also])
+        return False
+    if local:
+        print(f"{tag} exists in this clone but not on {repo.remote}: pushing it")
+    else:
+        print(f"Tagging {tag} on {commit[:12]}")
+        if not repo.dry_run:
+            repo.git("tag", tag, commit)
+    repo.remote_change(["git", "push", repo.remote, *also, f"refs/tags/{tag}"])
+    return True
+
+
+def is_release_commit(subject):
+    """A commit the release process makes itself (version, changelog, suite results, master's history), not a fix."""
+    return subject.startswith(("chore(release):", "test(repo): suite results of "))
+
+
+def missing_fixes(repo, release_head, master):
+    """'<sha> <subject>' of the fixes on the release branch whose change isn't on develop (#635). A fix for a
+    candidate's finding goes into release/X.Y.Z first and into develop by a second pull request; until that one is
+    merged, the release's commits may not apply to develop, and develop lacks the fix. Compared by patch id (git
+    cherry); commits from master (as it was before the release merge: master's history merged into the release
+    branch, and any hotfix) don't count."""
+    develop = f"{repo.remote}/develop"
+    base = repo.git("merge-base", release_head, develop)
+    exclude = [f"^{master}"] if master and repo.commit_of(master) else []
+    fixes = {}
+    for line in repo.git("log", "--no-merges", "--format=%H %s", f"{base}..{release_head}", *exclude).splitlines():
+        sha, _, subject = line.partition(" ")
+        if not is_release_commit(subject):
+            fixes[sha] = subject
+    missing = [line[2:] for line in repo.git("cherry", develop, release_head, base).splitlines() if line[:2] == "+ "]
+    return [f"{sha[:12]} {fixes[sha]}" for sha in missing if sha in fixes]
+
+
+def check_fixes_on_develop(repo, release_head, version, master):
+    missing = missing_fixes(repo, release_head, master)
+    if missing:
+        raise ReleaseError(
+            f"release/{version} has fixes whose change isn't on develop yet: {'; '.join(missing)}. Merge their pull "
+            "requests into develop first (CONTRIBUTING.md, Release candidates); --skip-fix-check when a fix reached "
+            "develop in another form"
+        )
+    print(f"Every fix on release/{version} is on develop")
 
 
 def _script(name):
@@ -288,6 +364,7 @@ def candidate(repo, version, issue=None, run_checks=True):
     branch = f"release/{version}"
     remote_branch = f"{repo.remote}/{branch}"
     head = repo.commit_of(remote_branch)
+    cut = []
     if head and run_checks:
         release_checks(repo, head)
     if not head:
@@ -302,20 +379,16 @@ def candidate(repo, version, issue=None, run_checks=True):
             )
         if run_checks:
             release_checks(repo, head)
-        print(f"Cutting {branch} from {repo.remote}/develop ({head[:12]})")
-        repo.remote_change(["git", "push", repo.remote, f"{head}:refs/heads/{branch}"])
+        print(f"Cutting {branch} from {repo.remote}/develop ({head[:12]}): pushed with the tag below")
+        cut = [f"{head}:refs/heads/{branch}"]
     tags = repo.tags()
-    on_head = [n for n, tag in candidates(tags, version) if repo.commit_of(tag) == head]
-    if on_head:
-        raise ReleaseError(
-            f"the head of {branch} ({head[:12]}) is already v{version}-rc.{on_head[-1]}: merge a fix first"
-        )
-    tag = next_candidate(tags, version)
-    print(f"Tagging {tag} on {head[:12]}")
-    if not repo.dry_run:
-        repo.git("tag", tag, head)
-    repo.remote_change(["git", "push", repo.remote, tag])
-    if needs_dispatch(repo.git("log", "-1", "--format=%B", head)):
+    on_head = [tag for _, tag in candidates(tags, version) if repo.commit_of(tag) == head]
+    if on_head and repo.remote_tag_commit(on_head[-1]) == head:
+        raise ReleaseError(f"the head of {branch} ({head[:12]}) is already {on_head[-1]}: merge a fix first")
+    # a candidate tag on the head that never reached the remote (a failed push) is pushed, not replaced (#634)
+    tag = on_head[-1] if on_head else next_candidate(tags, version)
+    pushed = publish_tag(repo, tag, head, also=cut)
+    if pushed and needs_dispatch(repo.git("log", "-1", "--format=%B", head)):
         print("The tagged commit is a version stamp commit, whose marker starts no workflow: starting it by hand")
         repo.remote_change(["gh", "workflow", "run", "release.yml", "--ref", branch, "-f", f"tag={tag}"])
     print(
@@ -325,7 +398,7 @@ def candidate(repo, version, issue=None, run_checks=True):
     return tag
 
 
-def prepare(repo, version, results=None, issue=None, run_checks=True):
+def prepare(repo, version, results=None, issue=None, run_checks=True, fix_check=True):
     """The default mode: the release branch, ready to merge into master, and its pull request."""
     branch = f"release/{version}"
     head = repo.commit_of(f"{repo.remote}/{branch}")
@@ -341,6 +414,8 @@ def prepare(repo, version, results=None, issue=None, run_checks=True):
         )
     if repo.commit_of(f"v{version}"):
         raise ReleaseError(f"the tag v{version} exists already")
+    if fix_check:
+        check_fixes_on_develop(repo, head, version, f"{repo.remote}/master")
 
     results = Path(results) if results else CANDIDATES / tag
     if not (results / ".git").exists():
@@ -483,7 +558,7 @@ def gate(repo, work, version, candidate_commit):
     return problems + found
 
 
-def finish(repo, version, merge_commit=None, issue=None):
+def finish(repo, version, merge_commit=None, issue=None, fix_check=True):
     """--finish: tag the merge commit and bring the changelog and suite results to develop."""
     branch = f"release/{version}"
     tag = f"v{version}"
@@ -511,14 +586,8 @@ def finish(repo, version, merge_commit=None, issue=None):
         found = json.loads(repo.git("show", f"{merge}:{path}")).get("version")
         if found != version:
             raise ReleaseError(f"{merge[:12]}'s {path} says {found!r}, not {version}")
-    existing = repo.commit_of(tag)
-    if existing and existing != merge:
-        raise ReleaseError(f"{tag} exists already on {existing[:12]}")
-    if not existing:
-        print(f"Tagging {tag} on {merge[:12]}")
-        if not repo.dry_run:
-            repo.git("tag", tag, merge)
-        repo.remote_change(["git", "push", repo.remote, tag])
+    if fix_check:
+        check_fixes_on_develop(repo, parents[1], version, parents[0])  # master before the release merge
     rc = newest_candidate(repo.tags(), version)
     if not rc:
         raise ReleaseError(f"no candidate v{version}-rc.N to find the release commits from")
@@ -532,10 +601,13 @@ def finish(repo, version, merge_commit=None, issue=None):
     for sha in picks:
         if not repo.ok("cherry-pick", "-x", sha, cwd=work):
             raise ReleaseError(
-                f"cherry-picking {sha[:12]} onto develop conflicts: resolve it in {work}, commit, push and open the "
-                "pull request into develop by hand"
+                f"cherry-picking {sha[:12]} onto develop conflicts, so nothing was tagged. Usually a fix's pull "
+                f"request into develop isn't merged yet: merge it, remove {work} (git worktree remove --force) and run "
+                "--finish again"
             )
     print(f"Cherry-picked {len(picks)} commit(s) onto develop in {work}")
+    # the tag only after the cherry-picks applied: a conflict stops the release before anything is published (#635)
+    publish_tag(repo, tag, merge)
     repo.remote_change(["git", "push", "-u", repo.remote, f"HEAD:refs/heads/{work_branch}"], cwd=work)
     body = (
         f"Brings the {version} changelog section and the suite results of the release to develop, cherry-picked from "
@@ -564,6 +636,16 @@ def finish(repo, version, merge_commit=None, issue=None):
     return work
 
 
+def checkout_version(path):
+    """(X, Y, Z) of the version the clone at path has checked out (its manifest), or None."""
+    try:
+        found = json.loads((Path(path) / MANIFESTS[1]).read_text(encoding="utf-8")).get("version", "")
+    except (OSError, ValueError):
+        return None
+    match = re.match(r"(\d+)\.(\d+)\.(\d+)", str(found))
+    return tuple(int(n) for n in match.groups()) if match else None
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Make an LDA release from its release candidates (#569).")
     parser.add_argument("version", help="the release, X.Y.Z")
@@ -578,6 +660,11 @@ def main(argv=None):
     parser.add_argument("--remote", default="origin")
     parser.add_argument("--skip-checks", action="store_true", help="don't run scripts/check.py on the release branch")
     parser.add_argument(
+        "--skip-fix-check",
+        action="store_true",
+        help="prepare and --finish: don't refuse release fixes whose change isn't on develop by patch id",
+    )
+    parser.add_argument(
         "--skip-release-checks",
         action="store_true",
         help="--candidate: don't compare the supported Liferay and tested LDM versions with today's releases",
@@ -586,6 +673,12 @@ def main(argv=None):
     if not valid_version(args.version):
         parser.error("the version must be X.Y.Z")
     repo = Repo(args.repo, args.dry_run, args.remote)
+    checked_out = checkout_version(repo.path)
+    if checked_out and checked_out < tuple(int(n) for n in args.version.split(".")):
+        print(
+            f"warning: {repo.path} has {'.'.join(map(str, checked_out))} checked out; the pre-push hook checks that "
+            f"checkout, not the pushed {args.version} commits. Check out develop or release/{args.version} (#636)."
+        )
     try:
         repo.git("fetch", "-q", "--tags", args.remote)
         if args.candidate:
@@ -593,9 +686,16 @@ def main(argv=None):
                 print("warning: --skip-release-checks: the supported Liferay versions were not compared with today's")
             candidate(repo, args.version, args.issue, run_checks=not args.skip_release_checks)
         elif args.finish:
-            finish(repo, args.version, args.merge_commit, args.issue)
+            finish(repo, args.version, args.merge_commit, args.issue, fix_check=not args.skip_fix_check)
         else:
-            prepare(repo, args.version, args.results, args.issue, run_checks=not args.skip_checks)
+            prepare(
+                repo,
+                args.version,
+                args.results,
+                args.issue,
+                run_checks=not args.skip_checks,
+                fix_check=not args.skip_fix_check,
+            )
     except ReleaseError as error:
         print(f"release: {error}", file=sys.stderr)
         return 1
