@@ -292,7 +292,9 @@ def test_a_differing_component_names_its_differences(workspace, monkeypatch):
         "Validated.\nError: site 'acme' differs from the file in 2 point(s):\n"
         "  - name is 'Old', expected 'Acme'\n  - languages are ['en_US'], expected ['en_US', 'de_DE']\n"
     )
-    monkeypatch.setattr(uw, "capture", lambda command, timeout=600: (1, output))
+    monkeypatch.setattr(
+        uw, "capture", lambda command, timeout=600: (1, output) if command[-1] == "--verify" else (0, "")
+    )
     report = uw.Report()
     uw.verify_component(report, "site", "liferay/sites/acme/site.json", script(workspace, "deploy_site.py"))
     ok, step, detail = report.results[0]
@@ -319,3 +321,23 @@ def test_a_script_without_verify_is_listed_and_not_run(workspace, monkeypatch):
         (None, "role liferay/roles/r/role.json", "not verified (deploy_role.py has no --verify mode)")
     ]
     assert not report.failed
+
+
+def test_a_file_its_script_refuses_is_not_called_different(workspace, monkeypatch):
+    refused = (
+        "Error: liferay/taxonomy/t/taxonomy.json has 1 problem(s):\n  - space: [liferay-content.taxonomy-in-cms] ...\n"
+    )
+    monkeypatch.setattr(uw, "capture", lambda command, timeout=600: (1, refused))
+    report = uw.Report()
+    uw.verify_component(report, "taxonomy", "liferay/taxonomy/t/taxonomy.json", script(workspace, "deploy_taxonomy.py"))
+    assert report.failed[0][2].startswith("fails its script's --check: Error: liferay/taxonomy/t/taxonomy.json")
+
+
+def test_a_collection_file_is_not_taken_for_a_fragment_set(workspace):
+    write(workspace / "liferay/collections/news/collection.json")
+    write(workspace / "liferay/fragments/acme/collection.json")
+    targets = [(label, target) for label, target, _ in uw.component_targets(uw.COMPONENTS)]
+    assert targets == [
+        ("fragment set", "liferay/fragments/acme"),
+        ("collection", "liferay/collections/news/collection.json"),
+    ]

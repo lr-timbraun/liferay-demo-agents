@@ -18,8 +18,8 @@ source version (pre_upgrade_<version>_<time>), which must include the database; 
 the new image and runs Liferay's database upgrade; (5) the preflight and read-only checks: every component file in
 liferay/ (sites, style books, fragment sets, taxonomy, roles, users, objects, workflows, entries, content,
 Collections, data sets, catalogs, navigation menus, the instance) is compared with Liferay by its deploy script's
---verify, in dependency order, one line each: matches, differs (with the differences) or not verified (the script has
-no --verify mode); Liferay serves every deployed frontend client extension (their zips in osgi/modules/ survive the
+--verify, in dependency order, one line each: matches, differs (with the differences), fails its script's --check (not
+compared) or not verified (the script has no --verify mode); Liferay serves every deployed frontend client extension (their zips in osgi/modules/ survive the
 image change and are not rebuilt: they hold static files, nothing compiled against a Liferay version; microservices
 run in their own containers, which the preflight checks, and are not compared), every page matches its layout file
 and exists, content pages and the storyboard's start URL answer. Nothing in the demo is redeployed or changed; a
@@ -70,20 +70,21 @@ MICROSERVICE_SCRIPT = SKILLS / "liferay-microservices" / "scripts" / "deploy_mic
 PAGE_SCRIPT = SKILLS / "page-creation" / "scripts" / "page_assembly_api.py"
 PREFLIGHT = EXTENSION / "scripts" / "preflight.py"
 SCAFFOLD = EXTENSION / "scripts" / "scaffold-workspace.py"
+FOLDER = "folder:"
 PAGE_ENDPOINTS = {"MasterPage": "master-pages", "DisplayPageTemplate": "display-page-templates"}
 
 # Component files and folders in dependency order, each compared with Liferay by its deploy script's read-only
-# --verify. A folder pattern ends with the file that marks it. Navigation menus and the instance point at pages, so
+# --verify. A folder component is named by the file that marks it, with FOLDER: its script takes the folder. Navigation menus and the instance point at pages, so
 # they run after the pages (LATE_COMPONENTS). Microservices are missing on purpose: their --verify redeploys (#179).
 COMPONENTS = [
     ("site", "liferay/sites/*/site.json", "space-site-management/scripts/deploy_site.py"),
-    ("style book", "liferay/stylebooks/*/style-book.json", "style-book-creation/scripts/deploy_style_book.py"),
-    ("fragment set", "liferay/fragments/*/collection.json", "create-fragment/scripts/deploy_fragments.py"),
+    ("style book", FOLDER + "liferay/stylebooks/*/style-book.json", "style-book-creation/scripts/deploy_style_book.py"),
+    ("fragment set", FOLDER + "liferay/fragments/*/collection.json", "create-fragment/scripts/deploy_fragments.py"),
     ("taxonomy", "liferay/taxonomy/*/taxonomy.json", "liferay-content/scripts/deploy_taxonomy.py"),
     ("role", "liferay/roles/*/role.json", "user-permission-management/scripts/deploy_role.py"),
     ("users", "liferay/users/*/users.json", "user-permission-management/scripts/deploy_users.py"),
     ("object", "liferay/objects/*/definition.json", "liferay-objects/scripts/create-object-definition.py"),
-    ("workflow", "liferay/workflows/*/workflow.json", "liferay-workflows/scripts/deploy_workflow.py"),
+    ("workflow", FOLDER + "liferay/workflows/*/workflow.json", "liferay-workflows/scripts/deploy_workflow.py"),
     ("object entries", "liferay/objects/*/entries.json", "liferay-objects/scripts/deploy_entries.py"),
     ("content", "liferay/content/*/content.json", "liferay-content/scripts/deploy_content.py"),
     ("collection", "liferay/collections/*/collection.json", "collection-creation/scripts/deploy_collection.py"),
@@ -103,7 +104,6 @@ LATE_COMPONENTS = [
     ),
     ("instance", "liferay/instance.json", "space-site-management/scripts/deploy_instance_settings.py"),
 ]
-FOLDER_MARKERS = {"style-book.json", "collection.json", "workflow.json"}
 MAX_DIFFERENCES = 10
 
 
@@ -272,9 +272,9 @@ def component_targets(components, root=Path(".")):
     """(label, target, script) in the order of `components`; the target is the file, or the folder its marker names."""
     targets = []
     for label, pattern, script in components:
-        for path in sorted(root.glob(pattern)):
-            target = path.parent if path.name in FOLDER_MARKERS else path
-            targets.append((label, target.as_posix(), SKILLS / script))
+        folder = pattern.startswith(FOLDER)
+        for path in sorted(root.glob(pattern.removeprefix(FOLDER))):
+            targets.append((label, (path.parent if folder else path).as_posix(), SKILLS / script))
     return targets
 
 
@@ -296,6 +296,10 @@ def verify_component(report, label, target, script, *, prefix=()):
     code, output = capture(python_script(script, *prefix, target, "--verify"))
     if code == 0:
         return report.add(True, step, "matches")
+    # A file the script's own checks refuse (written before a newer rule) was not compared: say so, not "differs"
+    check_code, check_output = capture(python_script(script, *prefix, target, "--check"))
+    if check_code != 0:
+        return report.add(False, step, "fails its script's --check: " + " | ".join(differences(check_output)))
     return report.add(False, step, "differs: " + " | ".join(differences(output)))
 
 
