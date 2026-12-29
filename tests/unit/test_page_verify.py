@@ -268,6 +268,33 @@ def test_a_mapped_object_field_matches_its_stored_form():
     assert api.value_differences(other, sent) == [("mapping.fieldKey", "ObjectField_summary", "headline")]
 
 
+@pytest.mark.parametrize(
+    "stored_key, sent_key",
+    [
+        ("ObjectEntry_displayPageURL", "displayPageURL"),
+        ("CPDefinition_name", "name"),
+        ("ObjectField_40012#fileURL", "ObjectField_40012#fileURL"),
+    ],
+)
+def test_a_mapped_field_matches_with_its_class_prefix(stored_key, sent_key):
+    """Liferay answers a mapped field with its class prefix (seen live on 2026.Q4.3 for links and product names)."""
+    assert api.value_differences({"mapping": {"fieldKey": stored_key}}, {"mapping": {"fieldKey": sent_key}}) == []
+
+
+def test_a_field_key_with_another_name_still_differs():
+    found = {"mapping": {"fieldKey": "CPDefinition_description"}}
+    assert api.value_differences(found, {"mapping": {"fieldKey": "name"}}) == [
+        ("mapping.fieldKey", "CPDefinition_description", "name")
+    ]
+
+
+def test_a_configured_widget_instance_id_is_not_compared():
+    """A configured widget gets a fresh instance id on every deploy (LPD-117832): its id never matches the file's."""
+    sent = {"widgetInstance": {"widgetName": "com_liferay_x", "widgetInstanceId": "41dbee38473f"}}
+    stored = {"widgetInstance": {"widgetName": "com_liferay_x", "widgetInstanceId": "ac04479e49fc"}}
+    assert api.value_differences(stored, sent) == []
+
+
 RICH_SENT = {
     "fragmentEditableElementValue": {
         "type": "RichText",

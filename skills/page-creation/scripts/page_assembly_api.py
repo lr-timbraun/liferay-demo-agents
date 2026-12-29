@@ -2496,6 +2496,9 @@ NOT_COMPARED = {
     "js",
     "configuration",
     "widgetConfig",  # compared in verify(): some widgets don't report the decoration they render
+    # A configured widget gets a fresh instance id on every deploy (LPD-117832, see widget()), so the id the file
+    # would send never matches the stored one; the configuration is compared in verify()
+    "widgetInstanceId",
     "emptyCollectionConfig",  # empty_message_problems()
 }
 LOCALE_KEY = re.compile(r"^[a-z]{2,3}([_-][A-Za-z0-9]+)+$")
@@ -2532,6 +2535,12 @@ def editable_text(value):
     rest = {k: v for k, v in value.items() if k not in ("htmlFragmentValue", "fragmentLinkTextValue", "type")}
     link = {k: v for k, v in (value.get("fragmentLinkTextValue") or {}).items() if k != "textFragmentValue"}
     return dict(rest, text=text, **({"link": link} if link else {}))
+
+
+def field_key(key):
+    """A mapping's field key without the class prefix Liferay answers it with (CPDefinition_name -> name)."""
+    prefix, sep, rest = key.partition("_")
+    return rest if sep and rest and re.fullmatch(r"[A-Z][A-Za-z]*", prefix) else key
 
 
 def value_differences(found, expected, field=""):
@@ -2594,8 +2603,9 @@ def value_differences(found, expected, field=""):
     if found in (None, "") and expected in (None, ""):
         return []
     if field.endswith("fieldKey") and isinstance(found, str) and isinstance(expected, str):
-        # Liferay stores a mapped object field as ObjectField_<name> and accepts the plain name (2026.Q4.3)
-        if found.removeprefix("ObjectField_") == expected.removeprefix("ObjectField_"):
+        # Liferay answers a mapped field with the prefix of its class, e.g. ObjectField_<name>, ObjectEntry_displayPageURL,
+        # CPDefinition_name, and accepts the plain name (2026.Q4.3)
+        if field_key(found) == field_key(expected):
             return []
     if isinstance(found, (dict, list)) or normal_text(found) != normal_text(expected):
         return [(field, found, expected)]
