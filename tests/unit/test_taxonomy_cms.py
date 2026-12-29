@@ -1,5 +1,5 @@
 """Unit tests for taxonomy in the CMS group (#291): deploy_taxonomy.py, the category check of deploy_content.py and
-the category filters of Collection Displays and Collections.
+the category filters of Collection Displays and Collections, and the read-only --verify mode (#178).
 
 The CMS editor offers a Space only vocabularies of the CMS group (ERC L_CMS) that are made available to the Space
 through assetLibraries: [] for all Spaces (read back as [{"id": -1}]), or the listed Spaces. Editors who are Space
@@ -7,6 +7,7 @@ members see a category only with a VIEW grant on it (User), guests with Guest VI
 """
 
 import importlib.util
+import json
 import pathlib
 import sys
 
@@ -147,7 +148,7 @@ class FakeLiferay:
         self.permissions = {}
         self.sent = []
 
-    def get(self, path):
+    def get(self, path, headers=None):
         return self.request("GET", path)
 
     def request(self, method, path, body=None):
@@ -290,3 +291,165 @@ def test_a_collection_display_refuses_category_filters():
         assert a.collection_filter("list", {"categories": categories}, {}) == {}
         assert "[page-creation.collection-display-limits]" in "\n".join(a.errors)
         assert "Collection with a 'categories' rule" in "\n".join(a.errors)
+
+
+# ---- read-only --verify (#178) -------------------------------------------------------------------------------------
+
+VIEWERS = {"items": [{"roleName": "User", "actionIds": ["VIEW"]}, {"roleName": "Guest", "actionIds": ["VIEW"]}]}
+
+
+def taxonomy_file(**extra):
+    return {
+        "spaces": ["ACME_A"],
+        "defaultLanguage": "en-US",
+        "vocabulary": {"erc": "ACME_TOPIC", "name": {"en-US": "Topic", "de-DE": "Thema"}, "description": "Topics"},
+        "categories": [
+            {"erc": "ACME_TOPIC_ENERGY", "name": "Energy"},
+            {"erc": "ACME_TOPIC_SOLAR", "parent": "ACME_TOPIC_ENERGY", "name": {"en-US": "Solar", "de-DE": "Solar"}},
+        ],
+        "tags": ["solar"],
+        **extra,
+    }
+
+
+def stored_taxonomy():
+    """Vocabulary, categories and tag as the taxonomy API answers them, with the fields Liferay fills in itself."""
+    vocabulary = {
+        "id": 7,
+        "externalReferenceCode": "ACME_TOPIC",
+        "name": "Topic",
+        "name_i18n": {"en-US": "Topic", "de-DE": "Thema"},
+        "description": "Topics",
+        "description_i18n": {"en-US": "Topics"},
+        "visibilityType": "PUBLIC",
+        "multiValued": True,
+        "assetTypes": [{"type": "AllAssetTypes", "subtype": "AllAssetSubtypes", "typeId": 0, "required": False}],
+        "assetLibraries": [{"externalReferenceCode": "ACME_A", "id": 100}],
+        "dateCreated": "2026-12-01T10:00:00Z",
+        "numberOfTaxonomyCategories": 1,
+    }
+    categories = {
+        "ACME_TOPIC_ENERGY": {"id": 50, "name": "Energy", "name_i18n": {"en-US": "Energy"}},
+        "ACME_TOPIC_SOLAR": {
+            "id": 51,
+            "name": "Solar",
+            "name_i18n": {"en-US": "Solar", "de-DE": "Solar"},
+            "parentTaxonomyCategory": {"id": 50, "externalReferenceCode": "ACME_TOPIC_ENERGY"},
+        },
+    }
+    for erc, category in categories.items():
+        category.update(externalReferenceCode=erc, taxonomyVocabularyId=7, dateCreated="2026-12-01T10:00:00Z")
+    tag = {
+        "id": 70,
+        "name": "solar",
+        "externalReferenceCode": "TAG_SOLAR",
+        "assetLibraries": [{"externalReferenceCode": "ACME_A"}],
+    }
+    return vocabulary, categories, tag
+
+
+class ReadOnlyTaxonomyLiferay:
+    """Answers the reads deploy_taxonomy.py makes and fails the test on any write."""
+
+    def __init__(self, vocabulary=None, categories=None, tag=None):
+        self.vocabulary, self.categories, self.tag = vocabulary, categories or {}, tag
+        self.spaces = {"ACME_A": 100, "ACME_B": 101}
+        self.headers = {}
+
+    def get(self, path, headers=None):
+        self.headers[path] = headers
+        return self.request("GET", path)
+
+    def request(self, method, path, body=None):
+        if method != "GET":
+            raise AssertionError(f"--verify wrote to Liferay: {method} {path}")
+        if path.startswith("/o/headless-asset-library/v1.0/asset-libraries/"):
+            erc = path.rsplit("/", 1)[1]
+            return (200, {"siteId": self.spaces[erc]}) if erc in self.spaces else (404, {})
+        if path.startswith("/o/headless-asset-library/v1.0/asset-libraries?"):
+            return 200, {
+                "items": [{"externalReferenceCode": e, "siteId": g, "type": "Space"} for e, g in self.spaces.items()]
+            }
+        if path == f"{T}/sites/L_CMS/taxonomy-vocabularies/by-external-reference-code/ACME_TOPIC":
+            return (200, self.vocabulary) if self.vocabulary else (404, {})
+        if path.startswith(f"{T}/taxonomy-vocabularies/7/taxonomy-categories?flatten=true"):
+            return 200, {"items": list(self.categories.values()), "lastPage": 1}
+        if "/taxonomy-vocabularies/7/taxonomy-categories/by-external-reference-code/" in path:
+            erc = path.rsplit("/", 1)[1]
+            return (200, self.categories[erc]) if erc in self.categories else (404, {})
+        if path.endswith("/permissions"):
+            return 200, VIEWERS
+        if "/asset-libraries/100/taxonomy-categories?filter=" in path:
+            return 200, {"items": list(self.categories.values()), "lastPage": 1}
+        if "/asset-libraries/101/taxonomy-categories?filter=" in path:
+            return 200, {"items": [], "lastPage": 1}
+        if path == f"{T}/sites/L_CMS/keywords/by-external-reference-code/TAG_SOLAR":
+            return (200, self.tag) if self.tag else (404, {})
+        raise AssertionError(f"unexpected {method} {path}")
+
+    def jsonws(self, method, **params):
+        raise AssertionError(f"--verify called JSON-WS: {method}")
+
+
+def taxonomy_verified(liferay, file=None):
+    deployer = taxonomy.Deployer(liferay, file or taxonomy_file())
+    return deployer.read_for_verify() or deployer.verify()
+
+
+def test_verify_an_unchanged_taxonomy_writes_nothing():
+    liferay = ReadOnlyTaxonomyLiferay(*stored_taxonomy())
+    assert taxonomy_verified(liferay) == []
+    # names are read in every language
+    vocabulary_path = f"{T}/sites/L_CMS/taxonomy-vocabularies/by-external-reference-code/ACME_TOPIC"
+    assert liferay.headers[vocabulary_path] == taxonomy.ALL_LANGUAGES
+
+
+def test_verify_names_each_changed_point_of_the_taxonomy():
+    vocabulary, categories, tag = stored_taxonomy()
+    vocabulary["name_i18n"]["de-DE"] = "Themen"
+    vocabulary["multiValued"] = False
+    categories["ACME_TOPIC_ENERGY"]["name_i18n"] = {"en-US": "Power"}
+    del categories["ACME_TOPIC_SOLAR"]["parentTaxonomyCategory"]
+    tag["assetLibraries"] = [{"id": -1}]
+    assert taxonomy_verified(ReadOnlyTaxonomyLiferay(vocabulary, categories, tag)) == [
+        "vocabulary 'ACME_TOPIC': name [de-DE] is 'Themen', expected 'Thema'",
+        "vocabulary 'ACME_TOPIC': multiValued is False, expected True",
+        "category 'ACME_TOPIC_ENERGY': name [en-US] is 'Power', expected 'Energy'",
+        "category 'ACME_TOPIC_SOLAR': parent is the vocabulary, expected ACME_TOPIC_ENERGY",
+        "tag 'solar' is available to all Spaces, expected spaces ACME_A",
+    ]
+
+
+def test_verify_reports_what_does_not_exist():
+    _, categories, _ = stored_taxonomy()
+    vocabulary, _, _ = stored_taxonomy()
+    del categories["ACME_TOPIC_SOLAR"]
+    problems = taxonomy_verified(ReadOnlyTaxonomyLiferay(vocabulary, categories), taxonomy_file(spaces=["ACME_A"]))
+    assert problems == [
+        "category 'ACME_TOPIC_SOLAR' does not exist in vocabulary 'ACME_TOPIC'",
+        "tag 'solar' does not exist in the CMS",
+    ]
+    assert taxonomy_verified(ReadOnlyTaxonomyLiferay(), taxonomy_file(spaces=["ACME_X"])) == [
+        "space 'ACME_X' does not exist"
+    ]
+    assert taxonomy_verified(ReadOnlyTaxonomyLiferay()) == [
+        "vocabulary 'ACME_TOPIC' does not exist in the CMS",
+        "tag 'solar' does not exist in the CMS",
+    ]
+
+
+def test_verify_command_prints_the_match_or_the_differences(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "taxonomy.json"
+    path.write_text(json.dumps(taxonomy_file()), encoding="utf-8")
+    vocabulary, categories, tag = stored_taxonomy()
+    monkeypatch.setattr(taxonomy, "Liferay", lambda: ReadOnlyTaxonomyLiferay(vocabulary, categories, tag))
+    monkeypatch.setattr(sys, "argv", ["deploy_taxonomy.py", str(path), "--verify"])
+    taxonomy.main()
+    assert f"matches {path}. Nothing was changed." in capsys.readouterr().out
+    categories["ACME_TOPIC_ENERGY"]["name_i18n"] = {"en-US": "Renamed"}
+    with pytest.raises(SystemExit) as stop:
+        taxonomy.main()
+    assert stop.value.code == 1
+    out = capsys.readouterr().out
+    assert "Error: the taxonomy (vocabulary 'ACME_TOPIC' and 1 tag(s)) differs from the file in 1 point(s):" in out
+    assert "  - category 'ACME_TOPIC_ENERGY': name [en-US] is 'Renamed', expected 'Energy'" in out
