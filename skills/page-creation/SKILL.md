@@ -39,8 +39,12 @@ Never write Page Management API requests by hand, and never place a building blo
    ```
    python <skill_dir>/scripts/page_assembly_api.py liferay/specs/pages/<page>.layout.json
    ```
-   Before sending, the script confirms that the site, master page, Style Book, custom fragments, content structures, objects, items, entries and fields exist. After sending, it reads the page back and checks that both specifications are published with every element. Success ends with `deployed and published` (followed by the page URL for content pages, or the URL pattern of the displayed items for display page templates). Any other outcome is a failure: report the script's message, do not work around it with manual API calls.
+   Before sending, the script confirms that the site, master page, Style Book, custom fragments, content structures, objects, items, entries and fields exist. After sending, it reads the page back and checks that both specifications are published with every element as the file sets it. Success ends with `deployed and published` (followed by the page URL for content pages, or the URL pattern of the displayed items for display page templates). Any other outcome is a failure: report the script's message, do not work around it with manual API calls.
    - `--dry-run` resolves everything against Liferay and prints the request without sending it.
+   - `--verify` checks the file and resolves its references, then reads the deployed page back and compares it with the file the same way a deploy does, writing nothing: the page's name, friendly URL and settings; both specifications (published and draft), their master page, Style Book, global CSS and JS and theme settings; and the element tree, element by element (missing, added or moved elements, fragment references, editable and configuration values, styles, links, mappings, widget configurations, Collection Displays, forms), plus the page's permissions and the documents of its local image files. It prints each difference (item, field, the value found and the value expected) and exits 1 when anything differs or the page is missing; when everything matches it ends with `Nothing was changed.` What Liferay fills in itself (ids, dates, generated keys) and the copy of a custom fragment's code stored on the page (fragment deploys update it) are not compared.
+     ```
+     python <skill_dir>/scripts/page_assembly_api.py liferay/specs/pages/<page>.layout.json --verify
+     ```
 
 Deploying the same layout file again replaces the page's layout, so redeploying is safe. Redeploy a page only when its layout file changed. **Never redeploy pages because a custom fragment changed:** importing the changed fragment updates it on every page that uses it (fragment propagation).
 
