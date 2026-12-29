@@ -1,0 +1,2 @@
+### Added
+- **Read-only `--verify` for Style Books** (`style-book-creation`): `deploy_style_book.py --verify` reads the Style Book back from the design library (or from each connected site on a Liferay without design libraries), compares its name, key, theme and token values with the files, writes nothing, names each difference with the value found and the value expected, and exits 1 when one is found. A deploy's read-back now names the differing tokens the same way instead of reporting "different token values".

@@ -35,11 +35,14 @@ Run from the workspace root:
 ```bash
 python <skill_dir>/scripts/deploy_style_book.py liferay/stylebooks/{stylebook-key} --check   # offline
 python <skill_dir>/scripts/deploy_style_book.py liferay/stylebooks/{stylebook-key}
+python <skill_dir>/scripts/deploy_style_book.py liferay/stylebooks/{stylebook-key} --verify  # read only
 ```
 
 The script checks every token (name, CSS variable, color and length values) against the Classic theme's token definition (`data/classic-tokens.json`), creates or updates the Style Book in the design library and reads it back. Success ends with `deployed and verified`; any other outcome is a failure: fix the files and run it again, or report the script's message.
 
 Some Liferay releases (the 2026.Q1 LTS) have no design libraries. There the script prints a note and puts the Style Book into each site that the site files connect its design library to (`connectedSites`); success then says `deployed and verified in site(s) ...`. That is the expected result, not a mismatch: keep `designLibrary` in `style-book.json` as the spec names it, and pages pick the Style Book by its key as usual.
+
+**Read-only check:** `--verify` checks the files, then reads the Style Book back from the design library (or from each connected site on a Liferay without design libraries) and compares it with the files the same way a deploy does: its name, key, theme and every token value, including tokens set in Liferay that the files leave at the Classic default. It writes nothing, prints each difference (token or field, the value found and the value expected) and exits 1 when anything differs or the Style Book is missing; when everything matches it ends with `Nothing was changed.` Ids, dates and the preview image are not compared, since Liferay sets them itself.
 
 To change the Style Book, edit the files and run the script again. Pages that use it show the change at once; they are never redeployed for it.
 

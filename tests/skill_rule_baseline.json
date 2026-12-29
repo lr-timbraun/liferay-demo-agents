@@ -551,8 +551,6 @@
   ],
   "skills/style-book-creation/scripts/deploy_style_book.py": [
     "Error: Liferay rejected Style Book '{}' (HTTP {}): {}",
-    "Liferay stored different token values",
-    "{} is {}, expected {}",
     "{}: style-book.json needs a 'name'",
     "{}: token '{}' is a color: use a hex value such as #0B5FFF or var(--other-token), not {}",
     "{}: token '{}' is a length: use a CSS length such as 1rem, not {}",
