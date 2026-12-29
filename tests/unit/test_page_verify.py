@@ -170,7 +170,7 @@ def test_a_changed_editable_is_named(monkeypatch, tmp_path, capsys):
     assert "Error: Page 'acme-home' differs from the file in 1 point(s):" in out
     assert (
         "  - specification 'acme-home': element 'title': fragmentInstance.fragmentEditableElements[element-text]"
-        ".fragmentEditableElementValue.fragmentLinkTextValue.textFragmentValue.fragmentInlineValue.value_i18n.en-US "
+        ".fragmentEditableElementValue.text.fragmentInlineValue.value_i18n.en-US "
         'is "Hello", expected "Welcome to Acme"'
     ) in out
 
@@ -257,3 +257,33 @@ def test_values_liferay_returns_in_another_form_match(found, expected):
 def test_differences_are_named(found, expected, field):
     [(named, _, _)] = api.value_differences(found, expected)
     assert named == field
+
+
+def test_a_mapped_object_field_matches_its_stored_form():
+    """Liferay stores the mapped field 'headline' as 'ObjectField_headline' (seen live on 2026.Q4.3)."""
+    sent = {"mapping": {"fieldKey": "headline", "itemReference": {"contextSource": "DisplayPageItem"}}}
+    stored = {"mapping": {"fieldKey": "ObjectField_headline", "itemReference": {"contextSource": "DisplayPageItem"}}}
+    assert api.value_differences(stored, sent) == []
+    other = {"mapping": {"fieldKey": "ObjectField_summary"}}
+    assert api.value_differences(other, sent) == [("mapping.fieldKey", "ObjectField_summary", "headline")]
+
+
+RICH_SENT = {
+    "fragmentEditableElementValue": {
+        "type": "RichText",
+        "htmlFragmentValue": {"type": "Inline", "fragmentInlineValue": {"value_i18n": {"en-US": "<p>Hello</p>"}}},
+    }
+}
+
+
+def rich_stored(text):
+    """How Liferay answers a rich-text editable (seen live on 2026.Q4.3): as a Text value."""
+    inline = {"type": "Inline", "fragmentInlineValue": {"value_i18n": {"en-US": text}}}
+    return {"fragmentEditableElementValue": {"type": "Text", "fragmentLinkTextValue": {"textFragmentValue": inline}}}
+
+
+def test_a_rich_text_editable_is_compared_in_the_form_liferay_answers():
+    assert api.value_differences(rich_stored("<p>Hello</p>"), RICH_SENT) == []
+    [(field, found, expected)] = api.value_differences(rich_stored("<p>Edited</p>"), RICH_SENT)
+    assert field.endswith("fragmentInlineValue.value_i18n.en-US")
+    assert (found, expected) == ("<p>Edited</p>", "<p>Hello</p>")

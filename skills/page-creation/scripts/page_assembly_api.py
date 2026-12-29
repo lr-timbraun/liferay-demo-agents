@@ -2522,6 +2522,18 @@ def keyed(items):
     return None
 
 
+def editable_text(value):
+    """An editable's value with its text in one place. Liferay answers a rich-text or HTML editable (sent as
+    htmlFragmentValue, type RichText or HTML) as fragmentLinkTextValue.textFragmentValue with type Text (2026.Q4.3),
+    so the text is compared wherever it sits and the type is not."""
+    text = value.get("htmlFragmentValue") or (value.get("fragmentLinkTextValue") or {}).get("textFragmentValue")
+    if text is None:
+        return value
+    rest = {k: v for k, v in value.items() if k not in ("htmlFragmentValue", "fragmentLinkTextValue", "type")}
+    link = {k: v for k, v in (value.get("fragmentLinkTextValue") or {}).items() if k != "textFragmentValue"}
+    return dict(rest, text=text, **({"link": link} if link else {}))
+
+
 def value_differences(found, expected, field=""):
     """[(field, found, expected)] where what Liferay stored does not hold what the file sets.
 
@@ -2544,6 +2556,8 @@ def value_differences(found, expected, field=""):
             != expected["fragmentReferenceType"]
         ):
             return []  # Liferay may answer a built-in fragment by another kind of reference
+        if field.endswith("fragmentEditableElementValue"):
+            found, expected = editable_text(found), editable_text(expected)
         stored = {normal_key(k): v for k, v in found.items()}
         problems = []
         for key, value in expected.items():
@@ -2579,6 +2593,10 @@ def value_differences(found, expected, field=""):
         return problems
     if found in (None, "") and expected in (None, ""):
         return []
+    if field.endswith("fieldKey") and isinstance(found, str) and isinstance(expected, str):
+        # Liferay stores a mapped object field as ObjectField_<name> and accepts the plain name (2026.Q4.3)
+        if found.removeprefix("ObjectField_") == expected.removeprefix("ObjectField_"):
+            return []
     if isinstance(found, (dict, list)) or normal_text(found) != normal_text(expected):
         return [(field, found, expected)]
     return []
