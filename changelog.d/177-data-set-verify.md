@@ -1,0 +1,2 @@
+### Added
+- **Read-only `--verify` for data sets** (`data-set-creation`): `deploy_data_set.py --verify` compares the data set in Liferay with its file (settings, columns, list and card slots, filters, sorts and actions), writes nothing, names each difference with what it found and what the file expects, and exits 1 when one is found. The deploy run now checks the same fields after it saves, not only which columns, filters, sorts and actions exist.
