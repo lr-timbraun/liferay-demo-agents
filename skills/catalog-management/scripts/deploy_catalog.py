@@ -1733,6 +1733,8 @@ class Deployer:
         for field, expected, kind in fields:
             if expected is None:
                 continue
+            if kind == "bool" and field not in stored:
+                continue  # Liferay leaves some flags out of its answer (displayAvailability, 2026.Q4.3)
             found = stored.get(field)
             if kind == "text":
                 problems += self.text_differences(item, field, found, expected)
@@ -2135,7 +2137,7 @@ class Deployer:
                 stored,
                 [
                     ("title", discount["title"], "value"),
-                    ("target", discount["target"], "value"),
+                    ("target", discount["target"], "code"),  # Liferay answers Categories, Products
                     ("usePercentage", "percentage" in discount, "bool"),
                     ("percentageLevel1", discount.get("percentage", discount.get("amount")), "number"),
                     ("maximumDiscountAmount", discount.get("maxAmount"), "number"),

@@ -430,3 +430,16 @@ def test_a_renamed_product_category_is_named():
     )
     problems = categories_script.Deployer(ReadOnly(answers), CATEGORIES).verify()
     assert len(problems) == 1 and problems[0].startswith(f"category '{first['erc']}': name is 'Renamed', expected ")
+
+
+def test_liferay_answer_forms_are_not_differences():
+    """Seen live on 2026.Q4.3: discount targets come back capitalised, and the product configuration leaves out
+    displayAvailability and displayStockQuantity."""
+    answers = stored_catalog(TEMPLATE)
+    for path, stored in answers.items():
+        if isinstance(stored, dict) and "target" in stored and "/discounts/" in path:
+            stored["target"] = stored["target"].capitalize()
+        if isinstance(stored, dict):
+            stored.pop("displayAvailability", None)
+            stored.pop("displayStockQuantity", None)
+    assert verify_catalog(TEMPLATE, answers) == []
