@@ -18,7 +18,7 @@ source version (pre_upgrade_<version>_<time>), which must include the database; 
 the new image and runs Liferay's database upgrade; (5) the preflight and read-only checks: every component file in
 liferay/ (sites, style books, fragment sets, taxonomy, roles, users, objects, workflows, entries, content,
 Collections, data sets, catalogs, navigation menus, the instance) is compared with Liferay by its deploy script's
---verify, in dependency order, one line each: matches, differs (with the differences), fails its script's --check (not
+--verify, in dependency order, one line each: matches, differs (with the differences), fails its script's checks (not
 compared) or not verified (the script has no --verify mode); Liferay serves every deployed frontend client extension (their zips in osgi/modules/ survive the
 image change and are not rebuilt: they hold static files, nothing compiled against a Liferay version; microservices
 run in their own containers, which the preflight checks, and are not compared), every page matches its layout file
@@ -29,6 +29,7 @@ the summary names the rollback command.
 
 import argparse
 import datetime
+import functools
 import json
 import re
 import shutil
@@ -105,6 +106,7 @@ LATE_COMPONENTS = [
     ("instance", "liferay/instance.json", "space-site-management/scripts/deploy_instance_settings.py"),
 ]
 MAX_DIFFERENCES = 10
+RULE_ID = re.compile(r"\[[a-z0-9-]+\.[a-z0-9-]+\]")  # the id a refusal that enforces a skill rule starts with
 
 
 def rollback_hint(snapshot):
@@ -296,11 +298,19 @@ def verify_component(report, label, target, script, *, prefix=()):
     code, output = capture(python_script(script, *prefix, target, "--verify"))
     if code == 0:
         return report.add(True, step, "matches")
-    # A file the script's own checks refuse (written before a newer rule) was not compared: say so, not "differs"
-    check_code, check_output = capture(python_script(script, *prefix, target, "--check"))
+    return report.add(False, step, verdict(output, lambda: capture(python_script(script, *prefix, target, "--check"))))
+
+
+def verdict(output, check):
+    """The report detail of a failed --verify. A file its script refuses (written before a newer skill rule) was not
+    compared: its --check fails, or the refusal names the rule it enforces ('[skill.rule]', which a difference never
+    carries; rules that need Liferay's answer are only enforced online)."""
+    if RULE_ID.search(output):
+        return "fails its script's checks: " + " | ".join(differences(output))
+    check_code, check_output = check()
     if check_code != 0:
-        return report.add(False, step, "fails its script's --check: " + " | ".join(differences(check_output)))
-    return report.add(False, step, "differs: " + " | ".join(differences(output)))
+        return "fails its script's checks: " + " | ".join(differences(check_output))
+    return "differs: " + " | ".join(differences(output))
 
 
 def verify_components(report, components):
@@ -344,7 +354,8 @@ def verify_pages(report, liferay):
         mode = "--verify" if has_verify(PAGE_SCRIPT) else "--dry-run"
         code, output = capture(python_script(PAGE_SCRIPT, str(path), mode))
         if code != 0 and mode == "--verify":
-            report.add(False, f"page {path.name}", "differs: " + " | ".join(differences(output)))
+            check = functools.partial(capture, python_script(PAGE_SCRIPT, str(path), "--dry-run"))
+            report.add(False, f"page {path.name}", verdict(output, check))
             continue
         if code != 0:
             last = [line.strip() for line in output.strip().splitlines() if line.strip()][-3:]

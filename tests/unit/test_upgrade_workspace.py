@@ -330,7 +330,7 @@ def test_a_file_its_script_refuses_is_not_called_different(workspace, monkeypatc
     monkeypatch.setattr(uw, "capture", lambda command, timeout=600: (1, refused))
     report = uw.Report()
     uw.verify_component(report, "taxonomy", "liferay/taxonomy/t/taxonomy.json", script(workspace, "deploy_taxonomy.py"))
-    assert report.failed[0][2].startswith("fails its script's --check: Error: liferay/taxonomy/t/taxonomy.json")
+    assert report.failed[0][2].startswith("fails its script's checks: Error: liferay/taxonomy/t/taxonomy.json")
 
 
 def test_a_collection_file_is_not_taken_for_a_fragment_set(workspace):
@@ -341,3 +341,16 @@ def test_a_collection_file_is_not_taken_for_a_fragment_set(workspace):
         ("fragment set", "liferay/fragments/acme"),
         ("collection", "liferay/collections/news/collection.json"),
     ]
+
+
+def test_a_rule_refusal_after_reading_liferay_is_not_called_different(workspace, monkeypatch):
+    # data-set-creation refuses slot field types only once it has read the object's fields: --check passes
+    refused = "Error: nothing was sent:\n  - list.title: [data-set-creation.slot-field-types] 'stage' (Picklist) ...\n"
+    monkeypatch.setattr(
+        uw, "capture", lambda command, timeout=600: (1, refused) if command[-1] == "--verify" else (0, "")
+    )
+    report = uw.Report()
+    uw.verify_component(
+        report, "data set", "liferay/data-sets/d/data-set.json", script(workspace, "deploy_data_set.py")
+    )
+    assert report.failed[0][2].startswith("fails its script's checks: Error: nothing was sent")
