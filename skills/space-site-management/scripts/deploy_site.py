@@ -4,6 +4,7 @@ Creates or updates one site, its Spaces and its design libraries from a site fil
 
   python <skill_dir>/scripts/deploy_site.py liferay/sites/<slug>/site.json           Deploy and verify.
   python <skill_dir>/scripts/deploy_site.py liferay/sites/<slug>/site.json --check   Validate the file offline.
+  python <skill_dir>/scripts/deploy_site.py liferay/sites/<slug>/site.json --verify  Compare, write nothing.
 
 Run it from the workspace root. The file format is documented in references/SITE_FILE_REFERENCE.md.
 Everything is matched by external reference code, so running the same file again updates in place.
@@ -23,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import cms, design_libraries
 from lda import roles as lda_roles
-from lda.languages import language_id
+from lda.languages import by_language_id, language_code, language_id
 from lda.rest import Liferay, error_text, quote
 
 SITES = "/o/headless-admin-site/v1.0/sites"
@@ -686,15 +687,167 @@ def without_libraries(liferay, spaces):
     return [space for space in spaces if space["type"] != "DesignLibrary"]
 
 
-def deploy(liferay, site_body, spaces):
-    problems = []
+def prepare(liferay, spaces):
+    """What both modes decide first by what the instance offers (reads only): the Spaces this Liferay can hold, and
+    whether it has the earlier CMS API. Returns (spaces, earlier)."""
     spaces = without_libraries(liferay, spaces)
     earlier = any(space["create"] and space["type"] == "Space" for space in spaces) and cms.earlier_api(liferay.get)
+    return spaces, earlier
+
+
+def access_spaces(spaces):
+    """The Spaces whose guestView and signedInView the file sets."""
+    return (
+        [space for space in spaces if space.get("guestView") is not None],
+        [space for space in spaces if space.get("signedInView") is not None],
+    )
+
+
+def differ(problems, item, field, found, expected):
+    """Adds one difference: the item, its field, the value Liferay holds and the value the file asks for."""
+    problems.append(f"{item}: {field} is {found!r}, expected {expected!r}")  # builder-only
+
+
+def text_differences(problems, item, field, stored, wanted):
+    """Compares the translations the file gives with a stored _i18n map (Liferay keys it by language tag). A map the
+    response leaves out is not compared; languages the file does not give are not either."""
+    if not wanted or not isinstance(stored, dict):
+        return
+    found = by_language_id(stored)
+    for language, text in by_language_id(wanted).items():
+        if found.get(language) != text:
+            differ(problems, item, f"{field} ({language_code(language)})", found.get(language), text)
+
+
+def site_differences(liferay, site_body):
+    """The site read back and compared with the file: one line per difference, or that it is missing."""
+    erc = site_body["externalReferenceCode"]
+    item = f"site '{erc}'"
+    status, site = liferay.get(f"{SITES}/{quote(erc)}")
+    if status != 200 or not isinstance(site, dict):
+        return [f"{item} does not exist"]  # builder-only
+    problems = []
+    text_differences(problems, item, "name", site.get("name_i18n"), site_body["name_i18n"])
+    text_differences(problems, item, "description", site.get("description_i18n"), site_body["description_i18n"])
+    if site.get("friendlyUrlPath") != site_body["friendlyUrlPath"]:
+        differ(problems, item, "friendly URL", site.get("friendlyUrlPath"), site_body["friendlyUrlPath"])
+    if "membershipType" in site and str(site["membershipType"]).lower() != site_body["membershipType"]:
+        differ(problems, item, "membership type", site["membershipType"], site_body["membershipType"])
+    stored = sorted(language_code(lang) for lang in site.get("locales") or [])
+    wanted = sorted(language_code(lang) for lang in site_body["locales"])
+    if stored != wanted:
+        differ(problems, item, "languages", stored, wanted)
+    if language_id(site.get("defaultLanguageId") or "") != site_body["defaultLanguageId"]:
+        differ(
+            problems,
+            item,
+            "default language",
+            language_code(site.get("defaultLanguageId") or ""),
+            language_code(site_body["defaultLanguageId"]),
+        )
+    host = site_body.get("virtualHost")
+    if host is not None:
+        # No API returns the hostname; the site's display URL drops /web/<friendly URL> while it has one. A read:
+        # JSON-WS group/get-group-display-url changes nothing.
+        status, url = liferay.jsonws(
+            "group/get-group-display-url", groupId=site["id"], privateLayout="false", secureConnection="false"
+        )
+        has_host = (
+            status == 200
+            and isinstance(url, str)
+            and not url.rstrip("/").endswith(f"/web{site_body['friendlyUrlPath']}")
+        )
+        if has_host != bool(host):
+            differ(
+                problems,
+                item,
+                "virtual host",
+                f"{'a' if has_host else 'no'} virtual host (display URL {url})",
+                host or "no virtual host",
+            )
+    return problems
+
+
+def space_differences(liferay, space, earlier):
+    """One Space or design library read back and compared with the file. Returns (its group id or None, problems)."""
+    erc, label = space["erc"], space["label"]
+    item = f"{label} '{erc}'"
+    status, stored = liferay.get(f"{SPACES}/{quote(erc)}")
+    if status != 200 or not isinstance(stored, dict):
+        return None, [f"{item} does not exist"]  # builder-only
+    problems = []
+    if stored.get("type") != space["type"]:
+        differ(problems, item, "type", stored.get("type"), space["type"])
+    body = space["body"] if space["create"] else None
+    if body:
+        text_differences(problems, item, "name", stored.get("name_i18n"), body["name_i18n"])
+        text_differences(problems, item, "description", stored.get("description_i18n"), body["description_i18n"])
+    if body and space["type"] == "Space":
+        url = space_friendly_url(liferay, stored, earlier)
+        if url != body["friendlyURL"]:
+            differ(problems, item, "friendly URL", url, body["friendlyURL"])
+        wanted = body["settings"]
+        settings = stored.get("settings") or {}
+        found = sorted(language_code(lang) for lang in settings.get("availableLanguageIds") or [])
+        expected = sorted(language_code(lang) for lang in wanted["availableLanguageIds"])
+        if found != expected:
+            differ(problems, item, "languages", found, expected)
+        if language_id(settings.get("defaultLanguageId") or "") != wanted["defaultLanguageId"]:
+            differ(
+                problems,
+                item,
+                "default language",
+                language_code(settings.get("defaultLanguageId") or ""),
+                language_code(wanted["defaultLanguageId"]),
+            )
+    status, sites = liferay.get(f"{SPACES}/{quote(erc)}/connected-sites?pageSize=200")
+    connected = {s.get("externalReferenceCode"): s for s in ((sites or {}).get("items") or [] if status == 200 else [])}
+    for site_erc, searchable in space["connected"]:
+        if site_erc not in connected:
+            problems.append(f"{item} is not connected to site '{site_erc}'")  # builder-only
+        elif (
+            isinstance(connected[site_erc].get("searchable"), bool) and connected[site_erc]["searchable"] != searchable
+        ):
+            differ(problems, item, f"searchable in site '{site_erc}'", connected[site_erc]["searchable"], searchable)
+    return stored.get("siteId"), problems
+
+
+def differences(liferay, site_body, spaces, earlier, definitions):
+    """What differs between Liferay and the site file, one line per difference (empty: they match). The deploy run's
+    read-back and --verify both use it, and it only reads. Ids, group ids, dates and other values Liferay fills in
+    itself are not compared, and neither are a map's languages the file does not give."""
+    problems = site_differences(liferay, site_body)
+    groups = {}
+    for space in spaces:
+        group_id, space_problems = space_differences(liferay, space, earlier)
+        problems += space_problems
+        if group_id:
+            groups[space["erc"]] = group_id
+    guest_spaces, user_spaces = access_spaces(spaces)
+    # A missing Space is reported above; its permissions cannot be read
+    guest_spaces = [space for space in guest_spaces if space["erc"] in groups]
+    user_spaces = [space for space in user_spaces if space["erc"] in groups]
+    if guest_spaces:
+        status, guest = liferay.get(f"{ROLES}/by-external-reference-code/{GUEST}")
+        if status != 200:
+            problems.append("the Guest role cannot be read back")
+        else:
+            guest = lda_roles.normalize(liferay, guest)
+            for space in guest_spaces:
+                erc = space["erc"]
+                problems += check_guest_view(liferay, erc, space["guestView"], groups[erc], guest, definitions)
+    for space in user_spaces:
+        problems += check_signed_in_view(liferay, space["erc"], space["signedInView"], definitions)
+    return problems
+
+
+def deploy(liferay, site_body, spaces):
+    spaces, earlier = prepare(liferay, spaces)
     if earlier:
         print(f"Note: {cms.EARLIER_NOTE}; Spaces get their names, languages and friendly URLs through JSON-WS.")
-    site_body = dict(site_body)
-    host = site_body.pop("virtualHost", None)
-    saved = upsert(liferay, SITES, site_body["externalReferenceCode"], site_body, "site")
+    host = site_body.get("virtualHost")
+    body = {key: value for key, value in site_body.items() if key != "virtualHost"}
+    saved = upsert(liferay, SITES, body["externalReferenceCode"], body, "site")
     if host is not None:
         set_virtual_host(liferay, saved, host)
     for space in spaces:
@@ -719,8 +872,7 @@ def deploy(liferay, site_body, spaces):
                     f"Error: connecting {label} '{erc}' to site '{site_erc}' failed (HTTP {status}): {error_text(data)}"
                 )
             print(f"{label.capitalize()} '{erc}' connected to site '{site_erc}'.")
-    guest_spaces = [space for space in spaces if space.get("guestView") is not None]
-    user_spaces = [space for space in spaces if space.get("signedInView") is not None]
+    guest_spaces, user_spaces = access_spaces(spaces)
     definitions = cms_structures(liferay) if guest_spaces or user_spaces else []
     if guest_spaces:
         company_id = company_id_of(liferay)
@@ -728,87 +880,28 @@ def deploy(liferay, site_body, spaces):
         guest = lda_roles.normalize(liferay, guest) if status == 200 else guest
         if status != 200:
             sys.exit(f"Error: the Guest role cannot be read (HTTP {status}).")
-        groups = {
-            s["erc"]: set_guest_view(liferay, s["erc"], s["guestView"], company_id, guest, definitions)
-            for s in guest_spaces
-        }
+        for space in guest_spaces:
+            set_guest_view(liferay, space["erc"], space["guestView"], company_id, guest, definitions)
     for space in user_spaces:
         set_signed_in_view(liferay, space["erc"], space["signedInView"], definitions)
-
     # Verify: read everything back.
-    status, site = liferay.get(f"{SITES}/{quote(site_body['externalReferenceCode'])}")
-    if status != 200:
-        problems.append("the site cannot be read back")
-    else:
-        if site.get("friendlyUrlPath") != site_body["friendlyUrlPath"]:
-            problems.append(
-                f"site friendly URL is {site.get('friendlyUrlPath')}, expected {site_body['friendlyUrlPath']}"
-            )
-        stored = sorted(language_id(lang) for lang in site.get("locales") or [])
-        if stored != sorted(site_body["locales"]):
-            problems.append(f"site languages are {stored}, expected {sorted(site_body['locales'])}")
-        if language_id(site.get("defaultLanguageId") or "") != site_body["defaultLanguageId"]:
-            problems.append(
-                f"site default language is {site.get('defaultLanguageId')}, expected {site_body['defaultLanguageId']}"
-            )
-        if host is not None:
-            # No API returns the hostname; the site's display URL drops /web/<friendly URL> while it has one
-            status, url = liferay.jsonws(
-                "group/get-group-display-url", groupId=site["id"], privateLayout="false", secureConnection="false"
-            )
-            has_host = (
-                status == 200
-                and isinstance(url, str)
-                and not url.rstrip("/").endswith(f"/web{site_body['friendlyUrlPath']}")
-            )
-            if has_host != bool(host):
-                problems.append(f"site virtual host is not {'set' if host else 'removed'} (display URL {url})")
-    for space in spaces:
-        erc = space["erc"]
-        label = space["label"]
-        status, stored = liferay.get(f"{SPACES}/{quote(erc)}")
-        if status != 200:
-            problems.append(f"{label} '{erc}' cannot be read back")
-            continue
-        if stored.get("type") != space["type"]:
-            problems.append(f"{label} '{erc}' has type {stored.get('type')}, expected {space['type']}")
-        if space["create"] and space["type"] == "Space":
-            url = space_friendly_url(liferay, stored, earlier)
-            if url != space["body"]["friendlyURL"]:
-                problems.append(f"space '{erc}' friendly URL is {url}, expected {space['body']['friendlyURL']}")
-            wanted = space["body"]["settings"]
-            settings = stored.get("settings") or {}
-            if sorted(settings.get("availableLanguageIds") or []) != sorted(wanted["availableLanguageIds"]) or (
-                settings.get("defaultLanguageId") != wanted["defaultLanguageId"]
-            ):
-                problems.append(  # builder-only
-                    f"space '{erc}' languages are {settings.get('availableLanguageIds')} (default "
-                    f"{settings.get('defaultLanguageId')}), expected {wanted['availableLanguageIds']} (default "
-                    f"{wanted['defaultLanguageId']})"
-                )
-        status, sites = liferay.get(f"{SPACES}/{quote(erc)}/connected-sites?pageSize=200")
-        connected = {s.get("externalReferenceCode") for s in (sites or {}).get("items", [])} if status == 200 else set()
-        for site_erc, _ in space["connected"]:
-            if site_erc not in connected:
-                problems.append(f"{label} '{erc}' is not connected to site '{site_erc}'")
-    if guest_spaces:
-        status, guest = liferay.get(f"{ROLES}/by-external-reference-code/{GUEST}")
-        guest = lda_roles.normalize(liferay, guest) if status == 200 else guest
-        if status != 200:
-            problems.append("the Guest role cannot be read back")
-        else:
-            for space in guest_spaces:
-                erc = space["erc"]
-                problems += check_guest_view(liferay, erc, space["guestView"], groups[erc], guest, definitions)
-    for space in user_spaces:
-        problems += check_signed_in_view(liferay, space["erc"], space["signedInView"], definitions)
-    return problems
+    return differences(liferay, site_body, spaces, earlier, definitions)
+
+
+def verify(liferay, site_body, spaces):
+    """--verify: the deploy run's read-back without its writes. Returns the differences."""
+    spaces, earlier = prepare(liferay, spaces)
+    guest_spaces, user_spaces = access_spaces(spaces)
+    definitions = cms_structures(liferay) if guest_spaces or user_spaces else []
+    return differences(liferay, site_body, spaces, earlier, definitions)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", help="the site file (liferay/sites/<slug>/site.json)")
-    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode.add_argument("--verify", action="store_true", help="compare Liferay with the file and write nothing")
     args = parser.parse_args()
     try:
         data = json.loads(Path(args.file).read_text(encoding="utf-8"))
@@ -820,18 +913,25 @@ def main():
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
+    erc = site_body["externalReferenceCode"]
+    counts = (
+        f"{sum(e['type'] == 'Space' for e in spaces)} Space(s), "
+        f"{sum(e['type'] == 'DesignLibrary' for e in spaces)} design library(ies)"
+    )
     if args.check:
-        print(
-            f"OK: {args.file} is valid (site '{site_body['externalReferenceCode']}', {sum(e['type'] == 'Space' for e in spaces)} Space(s), {sum(e['type'] == 'DesignLibrary' for e in spaces)} design library(ies)). Liferay was not contacted."
-        )
+        print(f"OK: {args.file} is valid (site '{erc}', {counts}). Liferay was not contacted.")
         return
-    problems = deploy(Liferay(), site_body, spaces)
+    problems = (verify if args.verify else deploy)(Liferay(), site_body, spaces)
     if problems:
-        print("Error: the site was sent but does not match the file:")
+        heading = "differs from the file" if args.verify else "was sent but does not match the file"
+        print(f"Error: site '{erc}' {heading} in {len(problems)} point(s):")
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    print(f"Site '{site_body['externalReferenceCode']}' deployed and verified: /web{site_body['friendlyUrlPath']}")
+    if args.verify:
+        print(f"Site '{erc}' with {counts} matches {args.file}. Nothing was changed.")
+        return
+    print(f"Site '{erc}' deployed and verified: /web{site_body['friendlyUrlPath']}")
 
 
 if __name__ == "__main__":

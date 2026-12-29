@@ -16,7 +16,7 @@ Set at least one property. A property you leave out keeps its current value.
 ## Behavior
 
 - Only the keys in the file change. All other instance settings stay as they are.
-- Liferay can't read these settings back remotely, so the script checks that each page responds instead. A page that doesn't exist yet only gives a warning, because pages are usually built after the site. To get a clean check, deploy the file again once the pages exist.
+- Liferay can't read these settings back remotely, so the script checks that each page responds instead. A page that doesn't exist yet only gives a warning, because pages are usually built after the site. To get a clean check, deploy the file again once the pages exist. `--verify` makes the same check without saving anything and fails when a page answers 404; it cannot tell whether the stored values are still the file's.
 - Liferay has no headless API for these settings, so the script uses JSON-WS (`company/update-preferences`, `company/remove-preferences`).
 
 ## Not Covered
