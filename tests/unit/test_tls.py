@@ -210,6 +210,7 @@ def server(certificates):
 
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2  # no TLS 1.0 or 1.1, not even for a test server (#626)
     context.load_cert_chain(certificates / "server.pem", certificates / "server-key.pem")
     httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
