@@ -34,6 +34,7 @@ Never create Collections with hand-written API calls: the script handles what Li
    python <skill_dir>/scripts/deploy_collection.py liferay/collections/<slug>/collection.json --check
    ```
 3. **Deploy** (from the workspace root), the same command without `--check`. Success ends with `deployed and verified` and prints the items the Collection lists. Any other outcome is a failure: report the script's message, do not work around it with manual API calls.
+4. **Read-only check** (for example after a Liferay upgrade): the same command with `--verify` reads the Collection back as the deploy does (type, item type, title, the items it lists in order: `items` of a manual Collection, `expect` of a dynamic one), writes nothing, prints every difference with what it found and what the file expects, and exits 1 if there is one. Success ends with `Nothing was changed.` Liferay has no API that reads a Collection's filters, sort or Spaces back, so a dynamic Collection's rules are checked only through `expect`: give it one.
 
 The site or Space, the structure or object, the items, categories and picklists must exist first; the script stops and names what is missing. A field the Collection filters or sorts by must be searchable: when it is not, the script names the content or definition file to change, which is a change for the task that owns that file.
 

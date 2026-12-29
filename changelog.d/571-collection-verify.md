@@ -1,0 +1,2 @@
+### Added
+- **Read-only check of a Collection** (`collection-creation`): `deploy_collection.py --verify` compares the Collection in Liferay with its file (type, item type, title, and the items it lists in order: the hand-picked `items`, or a dynamic Collection's `expect`), writes nothing, prints each difference with what it found and what the file expects, and exits 1 when anything differs or the Collection is missing. Use it after a Liferay upgrade.
