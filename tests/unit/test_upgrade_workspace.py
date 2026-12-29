@@ -176,6 +176,7 @@ def _frontend_project(workspace, name, deployed=True):
 
 
 def test_client_extensions_served(workspace, monkeypatch):
+    monkeypatch.setattr(uw, "has_verify", lambda script: False)  # the check before the scripts had --verify
     _frontend_project(workspace, "acme-css")
     asked = []
     monkeypatch.setattr(uw.client_extensions, "url_status", lambda url, timeout=20: asked.append(url) or 200)
@@ -186,6 +187,7 @@ def test_client_extensions_served(workspace, monkeypatch):
 
 
 def test_client_extension_not_served_names_the_repair(workspace, monkeypatch):
+    monkeypatch.setattr(uw, "has_verify", lambda script: False)  # the check before the scripts had --verify
     _frontend_project(workspace, "acme-css")
     monkeypatch.setattr(uw.client_extensions, "url_status", lambda url, timeout=20: 404)
     monkeypatch.setattr(uw.client_extensions.time, "sleep", lambda seconds: None)
@@ -195,14 +197,28 @@ def test_client_extension_not_served_names_the_repair(workspace, monkeypatch):
     assert len(report.failed) == 1 and "deploy_global_css.py" in report.failed[0][2]
 
 
-def test_client_extension_not_deployed(workspace):
+def test_client_extension_not_deployed(workspace, monkeypatch):
+    monkeypatch.setattr(uw, "has_verify", lambda script: False)
     _frontend_project(workspace, "acme-css", deployed=False)
     report = uw.Report()
     uw.check_client_extensions(report, "https://acme.demo")
     assert len(report.failed) == 1 and "not deployed" in report.failed[0][2]
 
 
-def test_microservices_are_left_to_the_preflight(workspace):
+def test_client_extension_uses_its_script_verify(workspace, monkeypatch):
+    _frontend_project(workspace, "acme-css")
+    monkeypatch.setattr(uw, "has_verify", lambda script: True)
+    calls = []
+    monkeypatch.setattr(uw, "capture", lambda command, timeout=600: calls.append(command) or (0, "matches"))
+    report = uw.Report()
+    uw.check_client_extensions(report, "https://acme.demo")
+    assert calls[0][1].name == "deploy_global_css.py" and calls[0][-2:] == ["acme-css", "--verify"]
+    assert report.results == [(True, "client extension acme-css", "matches")]
+
+
+def test_microservices_are_left_to_the_preflight(workspace, monkeypatch):
+    monkeypatch.setattr(uw, "has_verify", lambda script: True)
+    monkeypatch.setattr(uw, "capture", lambda *a, **k: pytest.fail("a microservice's --verify redeploys it"))
     project = workspace / "liferay/client-extensions/acme-actions"
     project.mkdir(parents=True)
     (project / "client-extension.yaml").write_text(
