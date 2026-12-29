@@ -6,6 +6,7 @@ price lists with tiers, discounts, warehouses, stock and orders. Then verifies t
 
   python <skill_dir>/scripts/deploy_catalog.py liferay/commerce/<slug>/catalog.json           Deploy and verify.
   python <skill_dir>/scripts/deploy_catalog.py liferay/commerce/<slug>/catalog.json --check   Validate offline.
+  python <skill_dir>/scripts/deploy_catalog.py liferay/commerce/<slug>/catalog.json --verify  Compare, write nothing.
 
 Run it from the workspace root. The file format is documented in references/CATALOG_FILE_REFERENCE.md.
 Everything is matched by external reference code, so running the file again updates in place.
@@ -76,6 +77,19 @@ SKU_SIGNATURES = (
     "com.liferay.headless.commerce.delivery.catalog.internal.resource.v1_0.SkuResourceImpl#getChannelProductSku",
 )
 DATE_TIME = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?Z?)?$")
+
+
+def differ(item, field, found, expected):
+    """One difference between Liferay and the file: item, field, the value found and the value expected."""
+    return f"{item}: {field} is {found!r}, expected {expected!r}"
+
+
+def same_number(found, expected):
+    """Amounts and quantities Liferay may return as 10, 10.0 or "10.00"; no value counts as 0."""
+    try:
+        return abs(float(found or 0) - float(expected)) <= 0.001
+    except (TypeError, ValueError):
+        return False
 
 
 class Problems(list):
@@ -624,6 +638,7 @@ class Deployer:
         self.channel_id = None
         self.catalog_id = None
         self.tax_category_ids = {}
+        self.category_ids = {}
         self.ids = {}
 
     def i18n(self, value):
@@ -1692,77 +1707,502 @@ class Deployer:
         return value if value.endswith("Z") else f"{value}Z"
 
     # ---- verification ----------------------------------------------------------------------------
+    # The deploy run's read-back and --verify both call verify(): it reads every item of the file by its ERC, compares
+    # what the file sets and writes nothing. Ids, dates, generated keys and computed amounts are not compared.
+
+    def text_differences(self, item, field, stored, expected):
+        """A text the file sets (a string or a map of translations) against Liferay's: a map keyed by language id, or
+        a plain string in one language, which then must be one of the file's translations."""
+        if expected is None:
+            return []
+        wanted = {key: value.strip() for key, value in self.i18n(expected).items()}
+        if isinstance(stored, dict):
+            return [
+                differ(item, f"{field} ({key})", stored.get(key), value)
+                for key, value in wanted.items()
+                if str(stored.get(key) or "").strip() != value
+            ]
+        if str(stored or "").strip() in wanted.values():
+            return []
+        return [differ(item, field, stored, wanted.get(language_id(self.default)))]
+
+    def field_differences(self, item, stored, fields):
+        """(stored field, expected value, kind) triples the file sets; kind is 'text', 'number', 'bool', 'code' (case
+        does not matter) or 'value'. An expected value of None is not compared."""
+        problems = []
+        for field, expected, kind in fields:
+            if expected is None:
+                continue
+            found = stored.get(field)
+            if kind == "text":
+                problems += self.text_differences(item, field, found, expected)
+            elif (
+                (kind == "number" and not same_number(found, expected))
+                or (kind == "bool" and bool(found) != bool(expected))
+                or (kind == "code" and str(found or "").upper() != str(expected).upper())
+                or (kind == "value" and found != expected)
+            ):
+                problems.append(differ(item, field, found, expected))
+        return problems
+
+    def read(self, path):
+        """A stored item, or None when Liferay does not answer it with 200."""
+        status, data = self.liferay.get(path)
+        return data if status == 200 and isinstance(data, dict) else None
+
+    def items(self, path):
+        """The items of a list endpoint, or None when it cannot be read."""
+        status, data = self.liferay.get(path)
+        return (data or {}).get("items") or [] if status == 200 and isinstance(data, dict) else None
 
     def verify(self):
-        problems = []
-        get = self.liferay.get
+        c = self.data["catalog"]
+        item = f"catalog '{c['erc']}'"
+        catalog = self.read(f"{CATALOG}/catalog/by-externalReferenceCode/{quote(c['erc'])}")
+        if catalog is None:
+            return [f"{item} does not exist"]  # builder-only
+        self.catalog_id = catalog.get("id")
+        problems = self.field_differences(
+            item,
+            catalog,
+            [
+                ("name", c["name"], "value"),
+                ("currencyCode", self.currency, "code"),
+                ("defaultLanguageId", language_id(self.default), "value"),
+            ],
+        )
+        if self.data.get("basePriceList") is not None:
+            for base in self.base_price_lists():
+                problems += self.field_differences(
+                    f"base price list of {item}",
+                    base,
+                    [("netPrice", bool(self.data["basePriceList"].get("net", True)), "bool")],
+                )
+        problems += self.verify_channel()
+        problems += self.verify_specifications()
+        problems += self.verify_options()
         for product in self.data.get("products") or []:
-            path = f"{CATALOG}/products/by-externalReferenceCode/{quote(product['erc'])}"
-            if get(path)[0] != 200:
-                problems.append(f"product '{product['erc']}' cannot be read back")
-                continue
-            status, data = get(f"{path}/skus?pageSize=200")
-            stored = {s.get("externalReferenceCode"): s for s in (data or {}).get("items", [])}
-            for sku in product.get("skus") or []:
-                if sku["erc"] not in stored:
-                    problems.append(f"SKU '{sku['sku']}' is missing")
-                elif abs(float(stored[sku["erc"]].get("price") or 0) - float(sku["price"])) > 0.001:
-                    problems.append(
-                        f"SKU '{sku['sku']}' price is {stored[sku['erc']].get('price')}, expected {sku['price']}"
-                    )
-            if product.get("specifications"):
-                status, data = get(f"{path}/product-specifications?pageSize=200")
-                keys = {s.get("specificationKey") for s in (data or {}).get("items", [])}
-                for key in product["specifications"]:
-                    if key not in keys:
-                        problems.append(f"product '{product['erc']}' lacks specification '{key}'")
-            if product.get("categories"):
-                status, data = get(f"{path}/categories?pageSize=200")
-                held = {c.get("externalReferenceCode") for c in (data or {}).get("items", [])}
-                for category in product["categories"]:
-                    if category not in held:
-                        problems.append(f"product '{product['erc']}' lacks category '{category}'")
-            for image in product.get("images") or []:
-                if (
-                    get(
-                        f"{CATALOG}/attachment/by-externalReferenceCode/{quote(self.image_erc(product['erc'], image['file']))}"
-                    )[0]
-                    != 200
-                ):
-                    problems.append(f"product '{product['erc']}' lacks image {image['file']}")
-        for price_list in self.data.get("priceLists") or []:
-            status, data = get(
-                f"{PRICING}/price-lists/by-externalReferenceCode/{quote(price_list['erc'])}/price-entries?pageSize=500"
-            )
-            entries = (
-                {e.get("externalReferenceCode"): e for e in (data or {}).get("items", [])} if status == 200 else {}
-            )
-            for entry in price_list.get("entries") or []:
-                stored = entries.get(f"{price_list['erc']}_{self.sku_ercs[entry['sku']]}")
-                if stored is None:
-                    problems.append(f"price list '{price_list['erc']}' has no price for '{entry['sku']}'")
-                elif abs(float(stored.get("price") or 0) - float(entry["price"])) > 0.001:
-                    problems.append(
-                        f"price of '{entry['sku']}' in '{price_list['erc']}' is {stored.get('price')}, expected {entry['price']}"
-                    )
-        for discount in self.data.get("discounts") or []:
-            if get(f"{PRICING}/discounts/by-externalReferenceCode/{quote(discount['erc'])}")[0] != 200:
-                problems.append(f"discount '{discount['erc']}' cannot be read back")
+            problems += self.verify_product(product)
+        problems += self.verify_price_lists()
+        problems += self.verify_discounts()
         problems += self.verify_settings() + self.verify_orders()
-        if self.data.get("channel"):
+        if self.data.get("channel") and self.channel_id is not None:
             problems += self.verify_guest_skus()
+        problems += self.verify_inventory()
+        return problems
+
+    def verify_channel(self):
+        ch = self.data.get("channel")
+        if not ch:
+            return []
+        item = f"channel '{ch['erc']}'"
+        channel = self.read(f"{CHANNEL}/channels/by-externalReferenceCode/{quote(ch['erc'])}")
+        if channel is None:
+            return [f"{item} does not exist"]  # builder-only
+        self.channel_id = channel.get("id")
+        problems = self.field_differences(
+            item,
+            channel,
+            [("name", ch["name"], "value"), ("currencyCode", ch.get("currency", self.currency), "code")],
+        )
+        site = self.read(f"{SITES}/{quote(ch['site'])}")
+        if site is None:
+            problems.append(f"{item}: its site '{ch['site']}' does not exist")  # builder-only
+        elif channel.get("siteGroupId") is not None and str(channel["siteGroupId"]) != str(site.get("id")):
+            problems.append(differ(item, "siteGroupId", channel["siteGroupId"], site.get("id")))
+        return problems
+
+    def verify_specifications(self):
+        problems = []
+        groups = {}
+        for group in self.data.get("specificationGroups") or []:
+            item = f"specification group '{group['erc']}'"
+            stored = self.read(f"{CATALOG}/optionCategories/by-externalReferenceCode/{quote(group['erc'])}")
+            if stored is None:
+                problems.append(f"{item} does not exist")  # builder-only
+                continue
+            groups[group["key"]] = group["erc"]
+            problems += self.field_differences(
+                item,
+                stored,
+                [
+                    ("key", group["key"], "value"),
+                    ("title", group["title"], "text"),
+                    ("priority", group.get("priority", 0), "number"),
+                ],
+            )
+        for spec in self.data.get("specifications") or []:
+            item = f"specification '{spec['erc']}'"
+            stored = self.read(f"{CATALOG}/specifications/by-external-reference-code/{quote(spec['erc'])}")
+            if stored is None:
+                problems.append(f"{item} does not exist")  # builder-only
+                continue
+            fields = [
+                ("key", spec["key"], "value"),
+                ("title", spec["title"], "text"),
+                ("facetable", bool(spec.get("facetable")), "bool"),
+                ("priority", spec.get("priority", 0), "number"),
+            ]
+            if "visible" in stored:
+                fields.append(("visible", spec.get("visible", True), "bool"))
+            problems += self.field_differences(item, stored, fields)
+            held = (stored.get("optionCategory") or {}).get("key")
+            if spec.get("group") and held is not None and held != spec["group"]:
+                problems.append(differ(item, "group", held, spec["group"]))
+        return problems
+
+    def verify_options(self):
+        problems = []
+        for option in self.data.get("options") or []:
+            item = f"option template '{option['erc']}'"
+            stored = self.read(f"{CATALOG}/options/by-externalReferenceCode/{quote(option['erc'])}")
+            if stored is None:
+                problems.append(f"{item} does not exist")  # builder-only
+                continue
+            problems += self.field_differences(
+                item,
+                stored,
+                [
+                    ("key", option["key"], "value"),
+                    ("name", option["name"], "text"),
+                    ("fieldType", option["fieldType"], "value"),
+                    ("required", bool(option.get("required")), "bool"),
+                    ("skuContributor", bool(option.get("skuContributor")), "bool"),
+                    ("facetable", bool(option.get("facetable")), "bool"),
+                    ("priority", option.get("priority", 0), "number"),
+                ],
+            )
+            for value in option.get("values") or []:
+                value_item = f"value '{value['erc']}' of {item}"
+                held = self.read(f"{CATALOG}/optionValues/by-externalReferenceCode/{quote(value['erc'])}")
+                if held is None:
+                    problems.append(f"{value_item} does not exist")  # builder-only
+                    continue
+                problems += self.field_differences(
+                    value_item,
+                    held,
+                    [
+                        ("key", value["key"], "value"),
+                        ("name", value["name"], "text"),
+                        ("priority", value.get("priority", 0), "number"),
+                    ],
+                )
+        return problems
+
+    def verify_product(self, product):
+        erc = product["erc"]
+        item = f"product '{erc}'"
+        path = f"{CATALOG}/products/by-externalReferenceCode/{quote(erc)}"
+        stored = self.read(path)
+        if stored is None:
+            return [f"{item} does not exist"]  # builder-only
+        problems = self.field_differences(
+            item,
+            stored,
+            [
+                ("name", product["name"], "text"),
+                ("shortDescription", product.get("shortDescription"), "text"),
+                ("productType", product.get("type", "simple"), "value"),
+                ("productStatus", 0 if product.get("status", "published") == "published" else 2, "value"),
+            ],
+        )
+        skus = self.items(f"{path}/skus?pageSize=200")
+        held = {s.get("externalReferenceCode"): s for s in skus or []}
+        for sku in product.get("skus") or []:
+            sku_item = f"SKU '{sku['sku']}' of {item}"
+            found = held.get(sku["erc"])
+            if found is None:
+                problems.append(f"{sku_item} does not exist")  # builder-only
+                continue
+            problems += self.field_differences(
+                sku_item,
+                found,
+                [
+                    ("sku", sku["sku"], "value"),
+                    ("price", sku["price"], "number"),
+                    ("promoPrice", sku.get("promoPrice"), "number"),
+                    ("cost", sku.get("cost"), "number"),
+                    ("purchasable", sku.get("purchasable"), "bool"),
+                    ("published", sku.get("published"), "bool"),
+                    ("gtin", sku.get("gtin"), "value"),
+                    ("manufacturerPartNumber", sku.get("mpn"), "value"),
+                    ("weight", sku.get("weight"), "number"),
+                ],
+            )
+            problems += self.sku_option_differences(sku_item, found, sku)
+        if product.get("specifications"):
+            values = {
+                s.get("specificationKey"): s for s in self.items(f"{path}/product-specifications?pageSize=200") or []
+            }
+            for key, value in product["specifications"].items():
+                if key not in values:
+                    problems.append(f"{item}: specification '{key}' is not set")  # builder-only
+                else:
+                    problems += self.text_differences(item, f"specification '{key}'", values[key].get("value"), value)
+        if product.get("categories"):
+            held = {c.get("externalReferenceCode") for c in self.items(f"{path}/categories?pageSize=200") or []}
+            for category in product["categories"]:
+                if category not in held:
+                    problems.append(f"{item}: category '{category}' is not assigned")  # builder-only
+        if product.get("options"):
+            held = {o.get("key") for o in self.items(f"{path}/productOptions?pageSize=100") or []}
+            for key in product["options"]:
+                if key not in held:
+                    problems.append(f"{item}: option '{key}' is not assigned")  # builder-only
+        for image in product.get("images") or []:
+            attachment = self.read(
+                f"{CATALOG}/attachment/by-externalReferenceCode/{quote(self.image_erc(erc, image['file']))}"
+            )
+            if attachment is None:
+                problems.append(f"{item}: image {image['file']} does not exist")  # builder-only
+                continue
+            content = self.stored_file(attachment.get("fileEntryId"))
+            if content is not None and content != (self.base_dir / image["file"]).read_bytes():
+                problems.append(f"{item}: image {image['file']} differs from the local file")  # builder-only
+        if product.get("related"):
+            held = {
+                (r.get("productExternalReferenceCode"), r.get("type"))
+                for r in self.items(f"{path}/relatedProducts?pageSize=200") or []
+            }
+            for relation in product["related"]:
+                if (relation["product"], relation.get("type", "related")) not in held:
+                    problems.append(  # builder-only
+                        f"{item}: {relation.get('type', 'related')} product '{relation['product']}' is not related"
+                    )
+        if product.get("grouped"):
+            held = {
+                g.get("entryProductExternalReferenceCode")
+                for g in self.items(f"{path}/grouped-products?pageSize=200") or []
+            }
+            for entry in product["grouped"]:
+                if entry["product"] not in held:
+                    problems.append(f"{item}: grouped product '{entry['product']}' is not in it")  # builder-only
+        return problems
+
+    def sku_option_differences(self, item, stored, sku):
+        """The SKU's option values. Liferay names a value by its key or, on some releases, by its name; an option the
+        stored SKU does not list by key is not compared."""
+        held = {o.get("key"): o.get("value") for o in stored.get("skuOptions") or [] if isinstance(o, dict)}
+        problems = []
+        for key, value in (sku.get("options") or {}).items():
+            if key not in held or held[key] == value:
+                continue
+            option = next((o for o in self.data.get("options") or [] if o["key"] == key), {})
+            names = next((self.i18n(v["name"]).values() for v in option.get("values") or [] if v["key"] == value), ())
+            if held[key] not in names:
+                problems.append(differ(item, f"option '{key}'", held[key], value))
+        return problems
+
+    def verify_price_lists(self):
+        problems = []
+        for price_list in self.data.get("priceLists") or []:
+            erc = price_list["erc"]
+            item = f"price list '{erc}'"
+            path = f"{PRICING}/price-lists/by-externalReferenceCode/{quote(erc)}"
+            stored = self.read(path)
+            if stored is None:
+                problems.append(f"{item} does not exist")  # builder-only
+                continue
+            problems += self.field_differences(
+                item,
+                stored,
+                [
+                    ("name", price_list["name"], "value"),
+                    ("type", price_list.get("type", "price-list"), "value"),
+                    ("currencyCode", self.currency, "code"),
+                    ("priority", price_list.get("priority", 0), "number"),
+                    ("netPrice", price_list.get("net", True), "bool"),
+                ],
+            )
+            problems += self.link_differences(
+                item, f"{path}/price-list-channels", "channelId", "channel", price_list.get("channels")
+            )
+            problems += self.link_differences(
+                item,
+                f"{path}/price-list-account-groups",
+                "accountGroupId",
+                "account group",
+                price_list.get("accountGroups"),
+            )
+            entries = {
+                e.get("externalReferenceCode"): e for e in self.items(f"{path}/price-entries?pageSize=500") or []
+            }
+            for entry in price_list.get("entries") or []:
+                entry_erc = f"{erc}_{self.sku_ercs[entry['sku']]}"
+                entry_item = f"price of '{entry['sku']}' in {item}"
+                found = entries.get(entry_erc)
+                if found is None:
+                    problems.append(f"{entry_item} does not exist")  # builder-only
+                    continue
+                problems += self.field_differences(entry_item, found, [("price", entry["price"], "number")])
+                problems += self.tier_differences(entry_item, entry_erc, found, entry.get("tiers") or [])
+        return problems
+
+    def tier_differences(self, item, entry_erc, entry, tiers):
+        """The tier prices of a price entry, matched by minimum quantity. A list Liferay does not answer is skipped."""
+        if not tiers:
+            return []
+        entry_id = entry.get("priceEntryId")
+        if entry_id is None:
+            entry_id = (self.read(f"{PRICING}/price-entries/by-externalReferenceCode/{quote(entry_erc)}") or {}).get(
+                "priceEntryId"
+            )
+        stored = self.items(f"{PRICING}/price-entries/{entry_id}/tier-prices?pageSize=200") if entry_id else None
+        if stored is None:
+            return []
+        by_quantity = {}
+        for tier in stored:
+            try:
+                by_quantity[int(float(tier.get("minimumQuantity")))] = tier
+            except (TypeError, ValueError):
+                continue
+        problems = []
+        for tier in tiers:
+            found = by_quantity.get(int(tier["minQuantity"]))
+            if found is None:
+                problems.append(f"{item}: the tier from {tier['minQuantity']} does not exist")  # builder-only
+            elif not same_number(found.get("price"), tier["price"]):
+                problems.append(
+                    differ(f"{item}, tier from {tier['minQuantity']}", "price", found.get("price"), tier["price"])
+                )
+        return problems
+
+    def link_differences(self, item, path, key, kind, ercs):
+        """Associations the file lists (channels, account groups, discount targets), matched by id."""
+        if not ercs:
+            return []
+        held = self.items(f"{path}?pageSize=500")
+        if held is None:
+            return [f"{item}: its {kind}s cannot be read"]  # builder-only
+        ids = {str(link.get(key)) for link in held}
+        problems = []
+        for erc in ercs:
+            wanted = self.stored_id(kind, erc)
+            if wanted is None:
+                problems.append(f"{item}: its {kind} '{erc}' does not exist")  # builder-only
+            elif str(wanted) not in ids:
+                problems.append(f"{item}: {kind} '{erc}' is not linked")  # builder-only
+        return problems
+
+    def stored_id(self, kind, erc):
+        """The id of a linked item by its ERC, or None when it does not exist (reads only, never exits)."""
+        if kind == "category":
+            return self.category(erc)
+        if kind == "SKU":
+            kind, erc = "sku", self.sku_ercs.get(erc, erc)
+        if (kind, erc) not in self.ids:
+            if kind == "channel" and self.channel_id and erc == (self.data.get("channel") or {}).get("erc"):
+                self.ids[(kind, erc)] = self.channel_id
+            else:
+                path, key = {
+                    "channel": (f"{CHANNEL}/channels/by-externalReferenceCode/{quote(erc)}", "id"),
+                    "account group": (f"{ACCOUNT_GROUPS}/by-external-reference-code/{quote(erc)}", "id"),
+                    "product": (f"{CATALOG}/products/by-externalReferenceCode/{quote(erc)}", "productId"),
+                    "sku": (f"{CATALOG}/skus/by-externalReferenceCode/{quote(erc)}", "id"),
+                }[kind]
+                stored = self.read(path)
+                if stored is None:
+                    return None
+                self.ids[(kind, erc)] = stored.get(key)
+        return self.ids[(kind, erc)]
+
+    def verify_discounts(self):
+        problems = []
+        for discount in self.data.get("discounts") or []:
+            erc = discount["erc"]
+            item = f"discount '{erc}'"
+            path = f"{PRICING}/discounts/by-externalReferenceCode/{quote(erc)}"
+            stored = self.read(path)
+            if stored is None:
+                problems.append(f"{item} does not exist")  # builder-only
+                continue
+            limit = discount.get("usageLimit", "unlimited")
+            if limit == "unlimited":
+                limitation = [("limitationType", "unlimited", "value")]
+            else:
+                kind = {
+                    (True, True): "limited-for-accounts-and-total",
+                    (False, True): "limited-for-accounts",
+                    (True, False): "limited",
+                }[("total" in limit, "perAccount" in limit)]
+                limitation = [
+                    ("limitationType", kind, "value"),
+                    ("limitationTimes", limit.get("total"), "number"),
+                    ("limitationTimesPerAccount", limit.get("perAccount"), "number"),
+                ]
+            problems += self.field_differences(
+                item,
+                stored,
+                [
+                    ("title", discount["title"], "value"),
+                    ("target", discount["target"], "value"),
+                    ("usePercentage", "percentage" in discount, "bool"),
+                    ("percentageLevel1", discount.get("percentage", discount.get("amount")), "number"),
+                    ("maximumDiscountAmount", discount.get("maxAmount"), "number"),
+                    ("useCouponCode", bool(discount.get("couponCode")), "bool"),
+                    ("couponCode", discount.get("couponCode"), "value"),
+                ]
+                + limitation,
+            )
+            association = DISCOUNT_TARGETS[discount["target"]]
+            if association:
+                kind, key = {
+                    "discount-products": ("product", "productId"),
+                    "discount-categories": ("category", "categoryId"),
+                    "discount-skus": ("SKU", "skuId"),
+                }[association]
+                problems += self.link_differences(item, f"{path}/{association}", key, kind, discount.get("appliesTo"))
+            problems += self.link_differences(
+                item, f"{path}/discount-channels", "channelId", "channel", discount.get("channels")
+            )
+            problems += self.link_differences(
+                item,
+                f"{path}/discount-account-groups",
+                "accountGroupId",
+                "account group",
+                discount.get("accountGroups"),
+            )
+        return problems
+
+    def verify_inventory(self):
+        problems = []
+        for warehouse in self.data.get("warehouses") or []:
+            erc = warehouse["erc"]
+            item = f"warehouse '{erc}'"
+            path = f"{INVENTORY}/warehouses/by-externalReferenceCode/{quote(erc)}"
+            stored = self.read(path)
+            if stored is None:
+                problems.append(f"{item} does not exist")  # builder-only
+                continue
+            problems += self.field_differences(
+                item,
+                stored,
+                [
+                    ("name", warehouse["name"], "text"),
+                    ("active", warehouse.get("active", True), "bool"),
+                    ("street1", warehouse.get("street"), "value"),
+                    ("zip", warehouse.get("postalCode"), "value"),
+                    ("city", warehouse.get("city"), "value"),
+                    ("countryISOCode", warehouse["country"], "code"),
+                ],
+            )
+            problems += self.link_differences(
+                item, f"{path}/warehouse-channels", "channelId", "channel", warehouse.get("channels")
+            )
         for stock in self.data.get("stock") or []:
             item_erc = f"{stock['warehouse']}_{self.sku_ercs[stock['sku']]}"
-            status, data = get(f"{INVENTORY}/warehouseItems/by-externalReferenceCode/{quote(item_erc)}")
-            if status != 200 or int(float(data.get("quantity") or 0)) != stock["quantity"]:
-                problems.append(
-                    f"stock of '{stock['sku']}' in '{stock['warehouse']}' is {data.get('quantity') if status == 200 else 'missing'}, expected {stock['quantity']}"
-                )
+            stored = self.read(f"{INVENTORY}/warehouseItems/by-externalReferenceCode/{quote(item_erc)}")
+            item = f"stock of '{stock['sku']}' in '{stock['warehouse']}'"
+            if stored is None:
+                problems.append(f"{item} does not exist")  # builder-only
+            elif not same_number(stored.get("quantity"), stock["quantity"]):
+                problems.append(differ(item, "quantity", stored.get("quantity"), stock["quantity"]))
         return problems
 
     def verify_settings(self):
         problems = []
-        channel = self.data.get("channel") or {}
+        # A channel that does not exist is reported by verify_channel; its settings cannot be read then.
+        channel = (self.data.get("channel") or {}) if self.channel_id is not None else {}
         if channel.get("productDisplayPage"):
             status, data = self.liferay.get(
                 f"{CHANNEL}/channels/by-externalReferenceCode/{quote(channel['erc'])}/default-product-display-page"
@@ -1798,6 +2238,15 @@ class Deployer:
                     problems.append(  # builder-only
                         f"payment method '{method['engine']}' is {'active' if stored.get('active') else 'inactive'}, expected the opposite"
                     )
+                elif not same_number(stored.get("priority"), method.get("priority", 0)):
+                    problems.append(
+                        differ(
+                            f"payment method '{method['engine']}' of channel '{channel['erc']}'",
+                            "priority",
+                            stored.get("priority"),
+                            method.get("priority", 0),
+                        )
+                    )
         for tax in self.data.get("taxCategories") or []:
             if not self.tax_categories_writable():
                 try:
@@ -1806,8 +2255,14 @@ class Deployer:
                     found, problems = None, problems + [str(error)]
                 if found is None:
                     problems.append(f"tax category '{tax['erc']}' cannot be read back")  # builder-only
-            elif self.liferay.get(f"{TAX_CATEGORIES}/by-externalReferenceCode/{quote(tax['erc'])}")[0] != 200:
+                else:
+                    self.tax_category_ids.setdefault(tax["erc"], found.get("CPTaxCategoryId"))
+                continue
+            found = self.read(f"{TAX_CATEGORIES}/by-externalReferenceCode/{quote(tax['erc'])}")
+            if found is None:
                 problems.append(f"tax category '{tax['erc']}' cannot be read back")  # builder-only
+            else:
+                self.tax_category_ids.setdefault(tax["erc"], found.get("id"))
         for product in self.data.get("products") or []:
             status, configuration = self.liferay.get(
                 f"{CATALOG}/products/by-externalReferenceCode/{quote(product['erc'])}/configuration"
@@ -1815,6 +2270,21 @@ class Deployer:
             if status != 200:
                 problems.append(f"the configuration of product '{product['erc']}' cannot be read back")  # builder-only
                 continue
+            # Order rules and availability: only what the file sets (the deploy sends defaults for the rest).
+            rules, availability = product.get("orderRules") or {}, product.get("availability") or {}
+            problems += self.field_differences(
+                f"configuration of product '{product['erc']}'",
+                configuration,
+                [
+                    ("minOrderQuantity", rules.get("min"), "number"),
+                    ("maxOrderQuantity", rules.get("max"), "number"),
+                    ("multipleOrderQuantity", rules.get("multiple"), "number"),
+                    ("allowBackOrder", availability.get("backOrders"), "bool"),
+                    ("displayAvailability", availability.get("showAvailability"), "bool"),
+                    ("displayStockQuantity", availability.get("showStockQuantity"), "bool"),
+                    ("minStockQuantity", availability.get("lowStockThreshold"), "number"),
+                ],
+            )
             shipping = configuration.get("productShippingConfiguration") or {}
             if shipping.get("shippable") != product.get("shippable", True):
                 problems.append(  # builder-only
@@ -1909,7 +2379,9 @@ class Deployer:
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", help="the catalog file (liferay/commerce/<slug>/catalog.json)")
-    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode.add_argument("--verify", action="store_true", help="compare Liferay with the file and write nothing")
     args = parser.parse_args()
     path = Path(args.file)
     try:
@@ -1927,15 +2399,23 @@ def main():
     if args.check:
         print(f"OK: {args.file} is valid ({summary}). Liferay was not contacted.")
         return
+    erc = data["catalog"]["erc"]
     deployer = Deployer(Liferay(), data, path.parent)
-    deployer.deploy()
+    if not args.verify:
+        deployer.deploy()
+    # --verify: the deploy run's read-back alone. It reads (REST GETs and the JSON-WS reads of payment methods, tax
+    # categories and the guest policy) and writes nothing.
     problems = deployer.verify()
     if problems:
-        print("Error: the catalog was sent but does not match the file:")
+        heading = "differs from the file" if args.verify else "was sent but does not match the file"
+        print(f"Error: catalog '{erc}' {heading} in {len(problems)} point(s):")
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    print(f"Catalog '{data['catalog']['erc']}' deployed and verified ({summary}).")
+    if args.verify:
+        print(f"Catalog '{erc}' matches {args.file} ({summary}). Nothing was changed.")
+        return
+    print(f"Catalog '{erc}' deployed and verified ({summary}).")
 
 
 if __name__ == "__main__":
