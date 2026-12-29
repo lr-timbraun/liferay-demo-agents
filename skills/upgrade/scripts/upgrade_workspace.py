@@ -15,11 +15,15 @@ current version are refused.
 
 The upgrade: (1) checks; (2) Liferay stops (the database keeps running) and LDM takes a snapshot named after the
 source version (pre_upgrade_<version>_<time>), which must include the database; (3) the scaffold's settings (feature flags, OSGi configs) and the Blade workspace's product version; (4) the project stops, and LDM boots
-the new image and runs Liferay's database upgrade; (5) the preflight and read-only checks: Liferay serves every
-deployed frontend client extension (their zips in osgi/modules/ survive the image change and are not rebuilt: they
-hold static files, nothing compiled against a Liferay version; microservices run in their own containers, which the
-preflight checks), every page layout resolves against Liferay, every page exists, content pages and the storyboard's
-start URL answer. Nothing in the demo is redeployed or changed. (6) A summary. Exit code 0 when every step and check passed, 1 otherwise; on a failure after the snapshot
+the new image and runs Liferay's database upgrade; (5) the preflight and read-only checks: every component file in
+liferay/ (sites, style books, fragment sets, taxonomy, roles, users, objects, workflows, entries, content,
+Collections, data sets, catalogs, navigation menus, the instance) is compared with Liferay by its deploy script's
+--verify, in dependency order, one line each: matches, differs (with the differences) or not verified (the script has
+no --verify mode); Liferay serves every deployed frontend client extension (their zips in osgi/modules/ survive the
+image change and are not rebuilt: they hold static files, nothing compiled against a Liferay version; microservices
+run in their own containers, which the preflight checks, and are not compared), every page matches its layout file
+and exists, content pages and the storyboard's start URL answer. Nothing in the demo is redeployed or changed; a
+difference fails the check. (6) A summary. Exit code 0 when every step and check passed, 1 otherwise; on a failure after the snapshot
 the summary names the rollback command.
 """
 
@@ -68,6 +72,40 @@ PREFLIGHT = EXTENSION / "scripts" / "preflight.py"
 SCAFFOLD = EXTENSION / "scripts" / "scaffold-workspace.py"
 PAGE_ENDPOINTS = {"MasterPage": "master-pages", "DisplayPageTemplate": "display-page-templates"}
 
+# Component files and folders in dependency order, each compared with Liferay by its deploy script's read-only
+# --verify. A folder pattern ends with the file that marks it. Navigation menus and the instance point at pages, so
+# they run after the pages (LATE_COMPONENTS). Microservices are missing on purpose: their --verify redeploys (#179).
+COMPONENTS = [
+    ("site", "liferay/sites/*/site.json", "space-site-management/scripts/deploy_site.py"),
+    ("style book", "liferay/stylebooks/*/style-book.json", "style-book-creation/scripts/deploy_style_book.py"),
+    ("fragment set", "liferay/fragments/*/collection.json", "create-fragment/scripts/deploy_fragments.py"),
+    ("taxonomy", "liferay/taxonomy/*/taxonomy.json", "liferay-content/scripts/deploy_taxonomy.py"),
+    ("role", "liferay/roles/*/role.json", "user-permission-management/scripts/deploy_role.py"),
+    ("users", "liferay/users/*/users.json", "user-permission-management/scripts/deploy_users.py"),
+    ("object", "liferay/objects/*/definition.json", "liferay-objects/scripts/create-object-definition.py"),
+    ("workflow", "liferay/workflows/*/workflow.json", "liferay-workflows/scripts/deploy_workflow.py"),
+    ("object entries", "liferay/objects/*/entries.json", "liferay-objects/scripts/deploy_entries.py"),
+    ("content", "liferay/content/*/content.json", "liferay-content/scripts/deploy_content.py"),
+    ("collection", "liferay/collections/*/collection.json", "collection-creation/scripts/deploy_collection.py"),
+    ("data set", "liferay/data-sets/*/data-set.json", "data-set-creation/scripts/deploy_data_set.py"),
+    (
+        "product categories",
+        "liferay/commerce/*/categories.json",
+        "catalog-management/scripts/deploy_product_categories.py",
+    ),
+    ("catalog", "liferay/commerce/*/catalog.json", "catalog-management/scripts/deploy_catalog.py"),
+]
+LATE_COMPONENTS = [
+    (
+        "navigation menu",
+        "liferay/navigation/*/navigation-menu.json",
+        "space-site-management/scripts/deploy_navigation_menu.py",
+    ),
+    ("instance", "liferay/instance.json", "space-site-management/scripts/deploy_instance_settings.py"),
+]
+FOLDER_MARKERS = {"style-book.json", "collection.json", "workflow.json"}
+MAX_DIFFERENCES = 10
+
 
 def rollback_hint(snapshot):
     return f'To undo the upgrade: python "{Path(__file__).resolve()}" --rollback {snapshot}'
@@ -75,6 +113,14 @@ def rollback_hint(snapshot):
 
 def python_script(script, *args):
     return [sys.executable, script, *args]
+
+
+def has_verify(script):
+    """True when the script has a read-only --verify mode."""
+    try:
+        return '"--verify"' in Path(script).read_text(encoding="utf-8")
+    except OSError:
+        return False
 
 
 # ---------------------------------------------------------------- versions and checks
@@ -200,7 +246,11 @@ def check_client_extensions(report, host, modules=Path("osgi/modules")):
     for project in projects:
         script, args = cx_script(project)
         if script == MICROSERVICE_SCRIPT:
-            report.note(f"client extension {project.name}", "microservice: checked by the preflight")
+            # Its --verify redeploys and restarts the service, so it is not run here; the preflight checks the container
+            report.note(f"client extension {project.name}", "microservice: not verified (the preflight checks it)")
+            continue
+        if script and has_verify(script):
+            verify_component(report, "client extension", project.name, script)
             continue
         repair = f'; redeploy it: python "{script}" {" ".join(args)}' if script else ""
         deployed = modules / f"{project.name}.zip"
@@ -216,6 +266,44 @@ def check_client_extensions(report, host, modules=Path("osgi/modules")):
         files = len(client_extensions.asset_paths(entries))
         detail = "; ".join(problems) + repair if problems else f"Liferay serves its {files} file(s)"
         report.add(not problems, f"client extension {project.name}", detail)
+
+
+def component_targets(components, root=Path(".")):
+    """(label, target, script) in the order of `components`; the target is the file, or the folder its marker names."""
+    targets = []
+    for label, pattern, script in components:
+        for path in sorted(root.glob(pattern)):
+            target = path.parent if path.name in FOLDER_MARKERS else path
+            targets.append((label, target.as_posix(), SKILLS / script))
+    return targets
+
+
+def differences(output):
+    """The lines of a --verify answer that name what differs: its Error line and the '  - ' lines under it."""
+    lines = [line.rstrip() for line in output.splitlines() if line.strip()]
+    found = [line.strip() for line in lines if line.startswith("Error") or line.lstrip().startswith("- ")]
+    found = found or lines[-3:]
+    more = len(found) - MAX_DIFFERENCES
+    return found[:MAX_DIFFERENCES] + ([f"(and {more} more)"] if more > 0 else [])
+
+
+def verify_component(report, label, target, script, *, prefix=()):
+    """Runs one deploy script's read-only --verify; one report line: matches, differs, or not verified."""
+    step = f"{label} {target}"
+    if not has_verify(script):
+        report.note(step, f"not verified ({Path(script).name} has no --verify mode)")
+        return None
+    code, output = capture(python_script(script, *prefix, target, "--verify"))
+    if code == 0:
+        return report.add(True, step, "matches")
+    return report.add(False, step, "differs: " + " | ".join(differences(output)))
+
+
+def verify_components(report, components):
+    targets = component_targets(components)
+    for label, target, script in targets:
+        verify_component(report, label, target, script)
+    return targets
 
 
 def start_urls(host, plan=Path("liferay/specs/DEMO_PLAN.md")):
@@ -248,7 +336,12 @@ def verify_pages(report, liferay):
         except (OSError, ValueError) as error:
             report.add(False, f"page {path.name}", f"cannot read the layout file ({error})")
             continue
-        code, output = capture(python_script(PAGE_SCRIPT, str(path), "--dry-run"))
+        # --verify also resolves the references, as --dry-run does, and compares the deployed page with the file
+        mode = "--verify" if has_verify(PAGE_SCRIPT) else "--dry-run"
+        code, output = capture(python_script(PAGE_SCRIPT, str(path), mode))
+        if code != 0 and mode == "--verify":
+            report.add(False, f"page {path.name}", "differs: " + " | ".join(differences(output)))
+            continue
         if code != 0:
             last = [line.strip() for line in output.strip().splitlines() if line.strip()][-3:]
             report.add(False, f"page {path.name} references", " | ".join(last))
@@ -261,21 +354,22 @@ def verify_pages(report, liferay):
         if status != 200:
             report.add(False, f"page {path.name}", f"{endpoint} '{page}' in site '{site}' answered HTTP {status}")
             continue
+        resolved = "matches its file" if mode == "--verify" else "references resolve"
         if endpoint != "site-pages":
-            report.add(True, f"page {path.name}", "references resolve, the page exists")
+            report.add(True, f"page {path.name}", f"{resolved}, the page exists")
             continue
         if site not in site_paths:
             site_status, site_data = liferay.get(f"/o/headless-admin-site/v1.0/sites/{urllib.parse.quote(site)}")
             site_paths[site] = (site_data or {}).get("friendlyUrlPath") if site_status == 200 else None
         url = page_url(liferay.host, site_paths[site], data if isinstance(data, dict) else {})
         if not url:
-            report.add(True, f"page {path.name}", "references resolve, the page exists (no URL to open)")
+            report.add(True, f"page {path.name}", f"{resolved}, the page exists (no URL to open)")
             continue
         code = guest_status(url)
         if code == 200:
-            report.add(True, f"page {path.name}", f"references resolve, {url} answers")
+            report.add(True, f"page {path.name}", f"{resolved}, {url} answers")
         elif code in (401, 403, 404):
-            report.add(True, f"page {path.name}", f"references resolve, the page exists (HTTP {code} as guest)")
+            report.add(True, f"page {path.name}", f"{resolved}, the page exists (HTTP {code} as guest)")
         else:
             report.add(False, f"page {path.name}", f"{url} answered HTTP {code}")
 
@@ -286,10 +380,16 @@ def verify(report):
     section("Preflight")
     report.add(run(python_script(PREFLIGHT), timeout=600), "preflight")
     liferay = Liferay()
+    section("Components")
+    if not verify_components(report, COMPONENTS):
+        report.note("components", "no component files in liferay/")
     section("Client extensions")
     check_client_extensions(report, liferay.host)
     section("Pages")
     verify_pages(report, liferay)
+    section("Navigation menus and instance")
+    if not verify_components(report, LATE_COMPONENTS):
+        report.note("navigation menus and instance", "none in liferay/")
     section("Storyboard start URL")
     urls = start_urls(liferay.host)
     if not urls:
@@ -322,7 +422,10 @@ def upgrade(args):
         print(f"  1. take the LDM snapshot {snapshot} (with the database and the search index)")
         print(f"  2. refresh the scaffold's settings and set {PRODUCT_KEY}={target.blade}")
         print(f"  3. run ldm run --tag {target.tag} --upgrade-db (Liferay's database upgrade)")
-        print("  4. run the preflight and check the client extensions, every page and the storyboard's start URL")
+        print(
+            "  4. run the preflight, compare every component file with Liferay (--verify), and check the client "
+            "extensions, every page and the storyboard's start URL"
+        )
         return 0
 
     report = Report()

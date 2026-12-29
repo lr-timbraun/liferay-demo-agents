@@ -211,3 +211,95 @@ def test_microservices_are_left_to_the_preflight(workspace):
     report = uw.Report()
     uw.check_client_extensions(report, "https://acme.demo")
     assert not report.failed and report.results[0][0] is None
+
+
+# ---------------------------------------------------------------- component --verify (#185)
+
+
+def write(path, text="{}"):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def script(tmp_path, name, verify=True):
+    path = tmp_path / "scripts" / name
+    write(path, 'parser.add_argument("--verify")\n' if verify else 'parser.add_argument("--check")\n')
+    return path
+
+
+def test_component_files_are_found_in_dependency_order(workspace):
+    for rel in [
+        "liferay/commerce/shop/catalog.json",
+        "liferay/objects/TICKET/entries.json",
+        "liferay/objects/TICKET/definition.json",
+        "liferay/sites/acme/site.json",
+        "liferay/stylebooks/acme-style/style-book.json",
+        "liferay/fragments/acme/collection.json",
+        "liferay/workflows/approval/workflow.json",
+        "liferay/commerce/shop/categories.json",
+    ]:
+        write(workspace / rel)
+    targets = [(label, target) for label, target, _ in uw.component_targets(uw.COMPONENTS)]
+    assert targets == [
+        ("site", "liferay/sites/acme/site.json"),
+        ("style book", "liferay/stylebooks/acme-style"),
+        ("fragment set", "liferay/fragments/acme"),
+        ("object", "liferay/objects/TICKET/definition.json"),
+        ("workflow", "liferay/workflows/approval"),
+        ("object entries", "liferay/objects/TICKET/entries.json"),
+        ("product categories", "liferay/commerce/shop/categories.json"),
+        ("catalog", "liferay/commerce/shop/catalog.json"),
+    ]
+
+
+def test_every_component_script_exists():
+    for _, _, rel in uw.COMPONENTS + uw.LATE_COMPONENTS:
+        assert (uw.SKILLS / rel).is_file(), rel
+
+
+def test_microservices_are_never_compared():
+    # deploy_microservice.py --verify redeploys and restarts the service (#179)
+    assert all("liferay-microservices" not in rel for _, _, rel in uw.COMPONENTS + uw.LATE_COMPONENTS)
+
+
+def test_a_matching_component(workspace, monkeypatch):
+    calls = []
+    monkeypatch.setattr(uw, "capture", lambda command, timeout=600: calls.append(command) or (0, "matches"))
+    report = uw.Report()
+    uw.verify_component(report, "site", "liferay/sites/acme/site.json", script(workspace, "deploy_site.py"))
+    assert report.results == [(True, "site liferay/sites/acme/site.json", "matches")]
+    assert calls[0][-2:] == ["liferay/sites/acme/site.json", "--verify"]
+
+
+def test_a_differing_component_names_its_differences(workspace, monkeypatch):
+    output = (
+        "Validated.\nError: site 'acme' differs from the file in 2 point(s):\n"
+        "  - name is 'Old', expected 'Acme'\n  - languages are ['en_US'], expected ['en_US', 'de_DE']\n"
+    )
+    monkeypatch.setattr(uw, "capture", lambda command, timeout=600: (1, output))
+    report = uw.Report()
+    uw.verify_component(report, "site", "liferay/sites/acme/site.json", script(workspace, "deploy_site.py"))
+    ok, step, detail = report.results[0]
+    assert ok is False
+    assert report.failed
+    assert detail == (
+        "differs: Error: site 'acme' differs from the file in 2 point(s): | - name is 'Old', expected 'Acme' "
+        "| - languages are ['en_US'], expected ['en_US', 'de_DE']"
+    )
+
+
+def test_long_difference_lists_are_cut(workspace):
+    output = "Error: x differs\n" + "".join(f"  - field {i}\n" for i in range(20))
+    lines = uw.differences(output)
+    assert len(lines) == uw.MAX_DIFFERENCES + 1
+    assert lines[-1] == f"(and {21 - uw.MAX_DIFFERENCES} more)"
+
+
+def test_a_script_without_verify_is_listed_and_not_run(workspace, monkeypatch):
+    monkeypatch.setattr(uw, "capture", lambda *a, **k: pytest.fail("a script without --verify must not run"))
+    report = uw.Report()
+    uw.verify_component(report, "role", "liferay/roles/r/role.json", script(workspace, "deploy_role.py", False))
+    assert report.results == [
+        (None, "role liferay/roles/r/role.json", "not verified (deploy_role.py has no --verify mode)")
+    ]
+    assert not report.failed
