@@ -513,7 +513,7 @@ def verify_deployed(project, timeout=30):
     entries = read_config(built)
     host = ldm.get_host(ldm.read_meta())
     missing = verify_assets(host, entries, timeout=timeout)
-    problems += missing
+    problems += [f"{problem}: Liferay runs another build of it, or none; deploy it" for problem in missing]
     with zipfile.ZipFile(built) as archive:
         for path in asset_paths(entries):
             if any(path in problem for problem in missing):

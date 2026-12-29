@@ -333,7 +333,9 @@ def test_verify_deployed_names_another_build(tmp_path, monkeypatch):
 
 def test_verify_deployed_names_a_file_liferay_does_not_serve(tmp_path, monkeypatch):
     project = deployed_project(tmp_path, monkeypatch, {})
-    assert cx.verify_deployed(project, timeout=0) == [f"https://h{CSS} answers 404"]
+    assert cx.verify_deployed(project, timeout=0) == [
+        f"https://h{CSS} answers 404: Liferay runs another build of it, or none; deploy it"
+    ]
 
 
 def test_verify_deployed_names_a_wrong_content_type(tmp_path, monkeypatch):
