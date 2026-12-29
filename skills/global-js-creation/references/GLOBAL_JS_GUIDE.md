@@ -18,7 +18,7 @@ python <skill_dir>/scripts/deploy_global_js.py <name>
 
 1. **`--new <name>`** copies `templates/global-js/` to `liferay/client-extensions/<name>/`. `<name>` is the spec's ERC: lowercase words joined by `-`. The script sets the ERC and display name, and prefixes the template's classes, data attributes and load flag with the name's initials (`acme-global-js` → `agj-reveal`, `data-agj-ready`).
 2. **Write the spec's behavior** in the project's `global.js` (folder `assets`), following the rules below.
-3. **`--check`** validates the descriptor and the script, builds the project and checks the zip. It parses the script with `node --check` when Node is installed. **`--dry-run`** validates without building.
+3. **`--check`** validates the descriptor and the script, builds the project and checks the zip. It parses the script with `node --check` when Node is installed. **`--dry-run`** validates without building. **`--verify`** builds and deploys nothing: it checks that the last build is current with the sources and that Liferay serves each of its files with status 200, the right content type and exactly the built content (`verify_deployed` in `lda.client_extensions`), and exits 1 on any difference.
 4. **Without a flag** it also deploys and verifies: Liferay starts the extension and the script answers 200 as JavaScript. Success ends with `Global JS '<name>' deployed and verified`.
 5. **Attach it** to the whole site with page-creation: `"globalJS": ["<name>"]` in the layout file of the site's master page, which every page of the site uses, then redeploy the master. With the default scope, the script runs nowhere until then.
 

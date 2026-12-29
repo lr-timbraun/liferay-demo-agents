@@ -14,7 +14,7 @@ python <skill_dir>/scripts/deploy_custom_element.py <name>
 
 1. **`--new <name>`** copies `templates/react-custom-element/` to `liferay/client-extensions/<name>/`. `<name>` is the spec's ERC: lowercase words joined by `-`, at least two words, because it is also the element's tag name. The script replaces the ERC, element name, class name and display name in every file. <!-- skill-rule create-custom-element.one-erc -->
 2. **Implement the spec** in `src/` and `client-extension.yaml` (below).
-3. **`--check`** validates the sources, builds the project, and checks the zip and the bundle. **`--dry-run`** validates the sources only.
+3. **`--check`** validates the sources, builds the project, and checks the zip and the bundle. **`--dry-run`** validates the sources only. **`--verify`** builds and deploys nothing: it checks that the last build is current with the sources and that Liferay serves each of its files with status 200, the right content type and exactly the built content (`verify_deployed` in `lda.client_extensions`), and exits 1 on any difference.
 4. **Without a flag** it also deploys and verifies. Success ends with `Custom element '<name>' deployed and verified`.
 
 ## Project layout

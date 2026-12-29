@@ -22,9 +22,11 @@ Run every command from the LDM project root.
 4. **Deploy:** the same command without `--check`. Done when it prints `Global JS '<ERC>' deployed and verified`.
 5. **Attach** it to the whole site with page-creation: `"globalJS": ["<ERC>"]` in the layout file of the site's master page, which every page of the site uses (scope `layout`, the default). <!-- skill-rule global-js-creation.master-page -->
 
+**Check without changing anything** (for example after a Liferay upgrade): `python <skill_dir>/scripts/deploy_global_js.py <ERC> --verify`. It builds and deploys nothing. It fails when the sources changed after the last build, or when Liferay doesn't serve each file of that build with status 200, the right content type and exactly the built content. Otherwise it prints `Global JS '<ERC>' matches the project`.
+
 Never build or deploy by hand: no Gradle or `ldm deploy` calls, and no copies into LDM's folders.
 
 ## Available Resources
-- Script: `scripts/deploy_global_js.py` (`--new`, `--check`, `--dry-run`)
+- Script: `scripts/deploy_global_js.py` (`--new`, `--check`, `--dry-run`, `--verify`)
 - Guide: `references/GLOBAL_JS_GUIDE.md`
 - Template: `templates/global-js/`

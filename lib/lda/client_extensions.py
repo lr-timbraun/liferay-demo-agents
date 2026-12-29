@@ -475,6 +475,66 @@ def fetch_asset(url, timeout=20):
         return None, "", ""
 
 
+SOURCE_SKIP = {"dist", "build", "node_modules", ".gradle"}
+
+
+def newer_sources(project, built):
+    """The project's source files changed after `built` was made (build output and dependencies aside)."""
+    made = Path(built).stat().st_mtime
+    return sorted(
+        path.relative_to(project).as_posix()
+        for path in Path(project).rglob("*")
+        if path.is_file()
+        and not SOURCE_SKIP.intersection(path.relative_to(project).parts)
+        and path.stat().st_mtime > made
+    )
+
+
+def verify_deployed(project, timeout=30):
+    """
+    Read-only check of a deployed frontend client extension (the --verify modes): its last build (dist/<name>.zip)
+    must be at least as new as its sources, and Liferay must serve every file the build names with 200, the right
+    content type and exactly the built content. Builds, deploys and writes nothing. Returns the problems, each
+    naming what differs (empty when Liferay serves the current build). Run from the LDM project root (reads `meta`).
+    """
+    from lda import ldm
+
+    project = Path(project)
+    built = project / "dist" / f"{project.name}.zip"
+    if not built.is_file():
+        return [f"{built.relative_to(project).as_posix()} does not exist: the project was never built; deploy it"]
+    problems = []
+    changed = newer_sources(project, built)
+    if changed:
+        problems.append(  # builder-only
+            f"sources changed after the last build ({', '.join(changed[:5])}"
+            f"{', ...' if len(changed) > 5 else ''}); deploy it to build and deploy them"
+        )
+    entries = read_config(built)
+    host = ldm.get_host(ldm.read_meta())
+    missing = verify_assets(host, entries, timeout=timeout)
+    problems += missing
+    with zipfile.ZipFile(built) as archive:
+        for path in asset_paths(entries):
+            if any(path in problem for problem in missing):
+                continue
+            status, content_type, body = fetch_asset(host + path)
+            wanted = CONTENT_TYPES.get(Path(path).suffix)
+            if status != 200:
+                problems.append(f"{host}{path} answers {status or 'nothing'}")  # builder-only
+                continue
+            if wanted and wanted not in content_type:
+                problems.append(f"{host}{path} is served as '{content_type}', expected {wanted}")  # builder-only
+            member = "static/" + path.split("/", 3)[3]
+            expected = archive.read(member).decode("utf-8", "replace")
+            if body != expected:
+                problems.append(  # builder-only
+                    f"{host}{path} is not the built file {member} ({len(body)} characters served, "
+                    f"{len(expected)} built): Liferay runs another build; deploy it"
+                )
+    return problems
+
+
 def deploy_and_verify(workspace, built, log=print):
     """
     Hot-deploys one built frontend zip into an LDM workspace and verifies it: removes competing copies, places the
