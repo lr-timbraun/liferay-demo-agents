@@ -1,0 +1,2 @@
+### Added
+- **Upgrade compares every component with its file** (`upgrade`): after the database upgrade, `upgrade_workspace.py` (and its `--verify`) runs each component file's read-only `--verify` in dependency order: sites, style books, fragment sets, taxonomy, roles, users, objects, workflows, entries, content, Collections, data sets, catalogs, client extensions, pages, navigation menus and the instance. It prints one line per file (matches, differs with the differences, or not verified) and fails when a component differs.
