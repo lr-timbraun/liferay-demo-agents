@@ -223,29 +223,29 @@ def main():
 
     # Microservices: Liferay re-registers their OAuth applications on every start and may drop scope grants then; a
     # code change or a snapshot restore can leave an older build deployed (#300).
-    verify_script = (
+    deploy_script = (
         Path(__file__).resolve().parents[1] / "skills" / "liferay-microservices" / "scripts" / "deploy_microservice.py"
     )
     meta = ldm.read_meta() if Path("meta").exists() else {}
     ldm_project = meta.get("project_name") or Path.cwd().name
     for project in microservices.find_projects():
-        verify = f'python "{verify_script}" liferay/client-extensions/{project.name} --verify'
-        deploy = f'python "{verify_script}" liferay/client-extensions/{project.name}'
+        repair_command = f'python "{deploy_script}" liferay/client-extensions/{project.name} --repair'
+        deploy = f'python "{deploy_script}" liferay/client-extensions/{project.name}'
         if meta:
             stale, notices = microservices.code_problems(Path.cwd(), ldm_project, project)
             for notice in notices:
                 print(f"  info  microservice {project.name}: {notice}")
             if stale:
                 problems.append(
-                    f"microservice {project.name}: {'; '.join(stale)}. Deploy the current code (not --verify, which "
+                    f"microservice {project.name}: {'; '.join(stale)}. Deploy the current code (not --repair, which "
                     f"builds nothing): {deploy}"
                 )
                 continue
         broken = microservices.container_problems(Path.cwd(), ldm_project, project) if meta else []
         if broken:
-            # LDM gives a changed LCP.json env to the container only at `ldm run`; --verify can't do that
+            # LDM gives a changed LCP.json env to the container only at `ldm run`; --repair can't do that
             restart = any("`ldm run`" in problem for problem in broken)
-            repair = f"run `ldm stop` and `ldm run`, then {deploy}" if restart else verify
+            repair = f"run `ldm stop` and `ldm run`, then {deploy}" if restart else repair_command
             problems.append(f"microservice {project.name}: {'; '.join(broken)}. Repair: {repair}")
             continue
         try:
@@ -256,7 +256,7 @@ def main():
         for notice in report["notices"]:
             print(f"  info  microservice {project.name}: {notice}")
         if report["problems"] and report["repairable"]:
-            problems.append(f"microservice {project.name}: {'; '.join(report['problems'])}. Repair: {verify}")
+            problems.append(f"microservice {project.name}: {'; '.join(report['problems'])}. Repair: {repair_command}")
         elif report["problems"]:
             problems.append(
                 f"microservice {project.name}: {'; '.join(report['problems'])}. A redeploy doesn't repair these: check "

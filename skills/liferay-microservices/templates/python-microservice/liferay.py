@@ -201,7 +201,7 @@ class Liferay:
             # Never treat this as "no permission, skip": it is usually a missing OAuth scope grant (Liferay can drop
             # grants when it starts), and swallowing it silently breaks the demo. Fail the action instead.
             log.error(
-                "%s %s -> 403: missing OAuth scope grant or role permission; run deploy_microservice.py --verify",
+                "%s %s -> 403: missing OAuth scope grant or role permission; run deploy_microservice.py --repair",
                 method,
                 path,
             )

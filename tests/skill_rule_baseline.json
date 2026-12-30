@@ -267,7 +267,6 @@
     "deleting object action '{}' failed (HTTP {}): {}",
     "deleting validation rule '{}' failed (HTTP {}): {}",
     "no liferay/ workspace in {}; run this from the LDM project root",
-    "no {}.zip to redeploy; run this script without --verify",
     "object '{}' does not exist; deploy it before wiring its action.",
     "object '{}' does not exist; deploy it before wiring its validation rule.",
     "saving object action '{}' on '{}' failed (HTTP {}): {}",

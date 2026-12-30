@@ -8,7 +8,8 @@ Liferay can reach it.
                                                                                                  New project.
   python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project>           Deploy and verify.
   python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --check   Validate offline.
-  python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --verify  Check, and repair, after a Liferay start.
+  python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --verify  Compare, change nothing.
+  python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --repair  Check and repair after a Liferay start.
   python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --remove  Unwire and remove a deployed microservice.
 
 --new copies the stack's template to liferay/client-extensions/<name>/ and derives every name from <name>: the OAuth
@@ -16,7 +17,10 @@ application ERC (<name>-oaua) in client-extension.yaml, LCP.json and the Spring 
 ERCs, LCP.json's id, the Java package and application class. --check verifies that these names, the port and the routes
 agree across the files.
 
---verify builds nothing, so it never picks up a code change: after a change to the code, always run the plain deploy.
+--verify compares the deployment with the project and changes nothing: it runs the checks of --repair and names, for each
+difference, whether --repair or a plain deploy fixes it.
+
+--repair builds nothing, so it never picks up a code change: after a change to the code, always run the plain deploy.
 It checks that the deployed build is the project's current source (the deploy records a hash of the source in the zip
 and the container), that Liferay reaches the service and that the extension's OAuth application holds every scope
 client-extension.yaml asks for, as that scope's family grants it. Liferay re-registers the application on every
@@ -30,7 +34,7 @@ The deploy hands the built zip to `ldm deploy`, which writes the service's addre
 payment integration is wired and placed by the script itself, because LDM gives its OAuth application the public host
 (LDM bug, LDA #410). Either way the script reads the deployed zip's addresses back.
 
-Workarounds for LDM bugs, each tracked in an LDA issue until LDM fixes it: deploy and --verify strip Liferay's
+Workarounds for LDM bugs, each tracked in an LDA issue until LDM fixes it: deploy and --repair strip Liferay's
 container port from routes/default/dxp (#158). The docker-compose.override.yml older LDA versions wrote for an LDM
 project with an uppercase name (#159) is deleted.
 
@@ -59,6 +63,7 @@ from lda.microservices import (
     code_problems,
     consistency_problems,
     container_source_hash,
+    dxp_route_ports,
     env_drift,
     home_page_problems,
     internal_applications,
@@ -357,9 +362,9 @@ def payment_address_problems(workspace, name, config, public_host, address):
     return address_problems(config, public_host, address), home_page_problems(routes, config, address)
 
 
-def verify(project, lcp):
+def repair(project, lcp):
     """
-    --verify: scope grants, a payment integration's home page URL, routes and reachability after a Liferay start.
+    --repair: scope grants, a payment integration's home page URL, routes and reachability after a Liferay start.
     Order matters (#217): redeploying the zip for missing grants or a wrong home page makes Liferay write the
     extension's routes again, so the routes are repaired and the container restarted only after that, and
     reachability is checked last, on the container that holds the final routes.
@@ -380,7 +385,7 @@ def verify(project, lcp):
         print(f"FAIL  {problem}")
         # builder-only: the deployment's state, not a spec choice
         problems.append(
-            f"{problem}: --verify builds nothing; run this script without --verify (a code change always needs the "
+            f"{problem}: --repair builds nothing; run this script without --repair (a code change always needs the "
             "plain deploy)"
         )
     if not stale and not notices:
@@ -407,11 +412,11 @@ def verify(project, lcp):
             None,
         )
         if source is None:
-            fail(f"no {name}.zip to redeploy; run this script without --verify")
+            fail(f"no {name}.zip to redeploy; run this script without --repair")  # builder-only
         if zip_source_hash(source) != current:
             print(
                 f"Warning: {source.relative_to(workspace).as_posix()} holds an older build than the project's source. "
-                "Redeploying it repairs grants and addresses only; run this script without --verify to deploy the "
+                "Redeploying it repairs grants and addresses only; run this script without --repair to deploy the "
                 "current code."
             )
         if wrong_zip:
@@ -446,7 +451,7 @@ def verify(project, lcp):
         elif before:
             print("ok    scope grants repaired")
         # builder-only: the deployment's state, not a spec choice
-        problems += [f"{p}; run this script without --verify to rebuild and deploy it" for p in wrong_home]
+        problems += [f"{p}; run this script without --repair to rebuild and deploy it" for p in wrong_home]
         if not wrong_home and internal_applications(config):
             print(f"ok    Liferay calls the payment integration at http://{address} (repaired)")
         if not missing and not wait_for_routes(workspace, name, redeployed_at):
@@ -471,7 +476,80 @@ def verify(project, lcp):
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
-    print(f"Microservice '{name}' verified: current code, reachable from Liferay, all scopes granted.")
+    print(f"Microservice '{name}' repaired and verified: current code, reachable from Liferay, all scopes granted.")
+
+
+def verify(project, lcp):
+    """
+    --verify: read-only. The checks of --repair (the build is the project's current source, every OAuth scope is
+    granted, a payment integration's home page URL, the routes, the container started after its routes were written,
+    the payment methods are on their channels, Liferay reaches the service), without its redeploys, route edits,
+    restarts and restored payment methods. Each difference names whether --repair or a plain deploy fixes it.
+    """
+    workspace = Path.cwd()
+    meta = ldm.read_meta()
+    name = project.name
+    ldm_project = meta.get("project_name") or workspace.name
+    service = f"{ldm_project}-{lcp['id']}"
+    address = f"{service}:{lcp['loadBalancer']['targetPort']}"
+    readiness = lcp["readinessProbe"]["httpGet"]["path"]
+    differences = []
+    stale, notices = code_problems(workspace, ldm_project, project)
+    for notice in notices:
+        print(f"info  {notice}")
+    # builder-only: the deployment's state, not a spec choice
+    differences += [f"{p}: deploy the current code (this script without --verify)" for p in stale]
+    report = grant_report(meta, project)
+    hint = "--repair redeploys the zip for it" if report["repairable"] else NOT_REPAIRABLE
+    differences += [f"missing OAuth scope grant: {p} ({hint})" for p in report["problems"]]  # builder-only
+    deployed = workspace / "osgi" / "client-extensions" / f"{name}.zip"
+    config = deployed_config(deployed, name) or {}
+    public_host = public_host_of(meta, lcp) if internal_applications(config) else ""
+    wrong_zip, wrong_home = payment_address_problems(workspace, name, config, public_host, address)
+    differences += [f"{p} (--repair rewires and redeploys it)" for p in wrong_zip + wrong_home]  # builder-only
+    routes = workspace / "routes" / "default"
+    differences += [  # builder-only
+        f"routes/default/dxp/{file} carries the port Liferay appends (Liferay defect, LDA #158, #558; --repair "
+        "strips it)"
+        for file in dxp_route_ports(routes / "dxp")
+    ]
+    if docker("ps", "-aq", "--filter", f"name=^{service}$") and started_before(
+        service, [routes / "dxp", routes / name]
+    ):
+        differences.append(  # builder-only
+            f"container {service} started before Liferay last wrote its routes, so it may hold old ones (--repair "
+            "restarts it)"
+        )
+    keys = payment_integration_keys(workspace, project)
+    if keys:
+        try:
+            gaps, skipped = commerce.missing_payment_methods(Liferay(), workspace, keys)
+        except commerce.CommerceError as error:
+            gaps, skipped = [], []
+            differences.append(f"the payment methods could not be read: {error}")  # builder-only
+        for line in skipped:
+            print(f"note  {line}; deploying its catalog adds the payment method")
+        differences += [  # builder-only
+            f"payment method '{m['engine']}' is missing on channel '{channel}' (Liferay deletes it on every shutdown "
+            "and redeploy; --repair restores it)"
+            for channel, _, _, missing in gaps
+            for m in missing
+        ]
+    ok, detail = reachable_from_liferay(meta, address, readiness)
+    if not ok:
+        differences.append(  # builder-only
+            f"Liferay cannot reach {address}{readiness}: {detail} (container {service}: `docker ps`, "
+            f"`docker logs {service}`)"
+        )
+    if differences:
+        print(f"Error: microservice '{name}' differs from the project in {len(differences)} point(s):")
+        for difference in differences:
+            print(f"  - {difference}")
+        sys.exit(1)
+    print(
+        f"Microservice '{name}' matches the project: current code, every OAuth scope granted, current routes, "
+        "reachable from Liferay. Nothing was changed."
+    )
 
 
 def all_items(liferay, path):
@@ -671,7 +749,8 @@ def main():
     parser.add_argument("--title", help="with --new: the OAuth application's display name (default: from NAME)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="validate the project offline")
-    mode.add_argument("--verify", action="store_true", help="check reachability and OAuth scope grants; repair them")
+    mode.add_argument("--verify", action="store_true", help="compare the deployment with the project; change nothing")
+    mode.add_argument("--repair", action="store_true", help="after a Liferay start: repair grants, routes, restarts")
     mode.add_argument("--remove", action="store_true", help="unwire and remove a deployed microservice")
     args = parser.parse_args()
     if args.new:
@@ -708,6 +787,9 @@ def main():
     if args.verify:
         verify(project, lcp)
         return
+    if args.repair:
+        repair(project, lcp)
+        return
 
     workspace = Path.cwd()
     meta = ldm.read_meta()
@@ -741,7 +823,7 @@ def main():
         # LDM gives every user agent application the public host over https, where Liferay can't call a payment
         # integration: LDA wires such an extension itself and deploys it past `ldm deploy` (LDM bug, #410)
         client_extensions.rewrite_config(built, lambda config: wire_addresses(config, public_host, address))
-    # --verify and the preflight compare it with the project's source (#300)
+    # --verify, --repair and the preflight compare it with the project's source (#300)
     add_source_hash(built, current)
     # Java does not trust LDM's self-signed certificates; the Dockerfile imports this CA if present. It goes into the
     # zip, not only into LDM's build folder: `ldm run` unpacks the zip there again and rebuilds the image.
@@ -944,7 +1026,7 @@ def main():
             "the OAuth application lacks scope grants:\n  - "
             + "\n  - ".join(missing)
             + "\n"
-            + ("Run this script with --verify to repair them." if report["repairable"] else NOT_REPAIRABLE)
+            + ("Run this script with --repair to repair them." if report["repairable"] else NOT_REPAIRABLE)
         )
     restored = restore_payment_methods(workspace, payment_integration_keys(workspace, project))
     if restored:
@@ -954,8 +1036,8 @@ def main():
         "and its OAuth application holds every scope."
     )
     print(
-        "After every Liferay restart, run this script with --verify (the preflight lists the projects). After a code "
-        "change, run it without --verify: --verify builds nothing."
+        "After every Liferay restart, run this script with --repair (the preflight lists the projects). After a code "
+        "change, run it without --repair: --repair builds nothing."
     )
     for erc in workflow_actions:
         print(
