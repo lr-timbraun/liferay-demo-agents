@@ -216,14 +216,31 @@ def test_client_extension_uses_its_script_verify(workspace, monkeypatch):
     assert report.results == [(True, "client extension acme-css", "matches")]
 
 
-def test_microservices_are_left_to_the_preflight(workspace, monkeypatch):
-    monkeypatch.setattr(uw, "has_verify", lambda script: True)
-    monkeypatch.setattr(uw, "capture", lambda *a, **k: pytest.fail("a microservice's --verify redeploys it"))
+def test_a_microservice_is_compared_by_its_read_only_verify(workspace, monkeypatch):
     project = workspace / "liferay/client-extensions/acme-actions"
     project.mkdir(parents=True)
     (project / "client-extension.yaml").write_text(
         "acme-action:\n    name: A\n    type: objectAction\n", encoding="utf-8"
     )
+    calls = []
+    monkeypatch.setattr(uw, "capture", lambda command, timeout=600: calls.append(command) or (0, "matches"))
+    report = uw.Report()
+    uw.check_client_extensions(report, "https://acme.demo")
+    assert calls[0][1] == uw.MICROSERVICE_SCRIPT
+    assert calls[0][-2:] == ["liferay/client-extensions/acme-actions", "--verify"]
+    assert report.results == [(True, "microservice liferay/client-extensions/acme-actions", "matches")]
+
+
+def test_a_microservice_script_whose_verify_repairs_is_not_run(workspace, monkeypatch, tmp_path):
+    # Before #179, deploy_microservice.py --verify redeployed and restarted the service; it had no --repair
+    old = tmp_path / "old_deploy_microservice.py"
+    old.write_text('mode.add_argument("--verify")\n', encoding="utf-8")
+    monkeypatch.setattr(uw, "MICROSERVICE_SCRIPT", old)
+    monkeypatch.setattr(uw, "cx_script", lambda project: (old, [f"liferay/client-extensions/{project.name}"]))
+    monkeypatch.setattr(uw, "capture", lambda *a, **k: pytest.fail("a --verify that repairs must not run"))
+    project = workspace / "liferay/client-extensions/acme-actions"
+    project.mkdir(parents=True)
+    (project / "client-extension.yaml").write_text("acme-action:\n    type: objectAction\n", encoding="utf-8")
     report = uw.Report()
     uw.check_client_extensions(report, "https://acme.demo")
     assert not report.failed and report.results[0][0] is None
@@ -271,11 +288,6 @@ def test_component_files_are_found_in_dependency_order(workspace):
 def test_every_component_script_exists():
     for _, _, rel in uw.COMPONENTS + uw.LATE_COMPONENTS:
         assert (uw.SKILLS / rel).is_file(), rel
-
-
-def test_microservices_are_never_compared():
-    # deploy_microservice.py --verify redeploys and restarts the service (#179)
-    assert all("liferay-microservices" not in rel for _, _, rel in uw.COMPONENTS + uw.LATE_COMPONENTS)
 
 
 def test_a_matching_component(workspace, monkeypatch):

@@ -17,11 +17,11 @@ The upgrade: (1) checks; (2) Liferay stops (the database keeps running) and LDM 
 source version (pre_upgrade_<version>_<time>), which must include the database; (3) the scaffold's settings (feature flags, OSGi configs) and the Blade workspace's product version; (4) the project stops, and LDM boots
 the new image and runs Liferay's database upgrade; (5) the preflight and read-only checks: every component file in
 liferay/ (sites, style books, fragment sets, taxonomy, roles, users, objects, workflows, entries, content,
-Collections, data sets, catalogs, navigation menus, the instance) is compared with Liferay by its deploy script's
+Collections, data sets, catalogs, microservices, navigation menus, the instance) is compared with Liferay by its deploy script's
 --verify, in dependency order, one line each: matches, differs (with the differences), fails its script's checks (not
 compared) or not verified (the script has no --verify mode); Liferay serves every deployed frontend client extension (their zips in osgi/modules/ survive the
 image change and are not rebuilt: they hold static files, nothing compiled against a Liferay version; microservices
-run in their own containers, which the preflight checks, and are not compared), every page matches its layout file
+run in their own containers, which the preflight checks), every page matches its layout file
 and exists, content pages and the storyboard's start URL answer. Nothing in the demo is redeployed or changed; a
 difference fails the check. (6) A summary. Exit code 0 when every step and check passed, 1 otherwise; on a failure after the snapshot
 the summary names the rollback command.
@@ -76,7 +76,7 @@ PAGE_ENDPOINTS = {"MasterPage": "master-pages", "DisplayPageTemplate": "display-
 
 # Component files and folders in dependency order, each compared with Liferay by its deploy script's read-only
 # --verify. A folder component is named by the file that marks it, with FOLDER: its script takes the folder. Navigation menus and the instance point at pages, so
-# they run after the pages (LATE_COMPONENTS). Microservices are missing on purpose: their --verify redeploys (#179).
+# they run after the pages (LATE_COMPONENTS). Microservices are compared with the client extensions.
 COMPONENTS = [
     ("site", "liferay/sites/*/site.json", "space-site-management/scripts/deploy_site.py"),
     ("style book", FOLDER + "liferay/stylebooks/*/style-book.json", "style-book-creation/scripts/deploy_style_book.py"),
@@ -248,8 +248,12 @@ def check_client_extensions(report, host, modules=Path("osgi/modules")):
     for project in projects:
         script, args = cx_script(project)
         if script == MICROSERVICE_SCRIPT:
-            # Its --verify redeploys and restarts the service, so it is not run here; the preflight checks the container
-            report.note(f"client extension {project.name}", "microservice: not verified (the preflight checks it)")
+            # Read-only since #179, which moved the repair to --repair: a script without --repair still repairs
+            # under --verify, so it is not run
+            if has_verify(script) and '"--repair"' in script.read_text(encoding="utf-8"):
+                verify_component(report, "microservice", args[0], script)
+            else:
+                report.note(f"client extension {project.name}", "microservice: not verified (the preflight checks it)")
             continue
         if script and has_verify(script):
             verify_component(report, "client extension", project.name, script)
