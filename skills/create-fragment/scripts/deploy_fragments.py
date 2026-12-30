@@ -7,6 +7,8 @@ Creates or updates one fragment set and its fragments in a design library, then 
   python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/<set>                Deploy the set and all its fragments.
   python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/<set>/<fragment>     Deploy the set and this one fragment.
   python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/<set> --check        Validate offline, without Liferay.
+  python <skill_dir>/scripts/deploy_fragments.py liferay/fragments/<set> --verify       Compare Liferay with the files,
+                                                                                       write nothing.
 
 Run it from the workspace root. The set's collection.json names the design library ("designLibrary"); the
 site file creates the library and connects it to the sites whose pages use the fragments. Sets and fragments are
@@ -17,7 +19,8 @@ the values pages set for its editables and configuration. Never redeploy pages b
 
 Liferay's Fragment Management API (headless-admin-fragment) can read design libraries but cannot write into them
 (verified on 2026.Q4.1 and in the master source, 2026-12-03), so the script writes through Liferay's fragment
-services (JSON-WS) and reads back through both.
+services (JSON-WS) and reads back through both. --verify reads with the fragment services' list calls only
+(get-fragment-collections, get-fragment-entries) and the REST APIs, and takes no deploy lock.
 
 A Liferay without design libraries (the 2026.Q1 LTS) gets the set in the Global site instead, which every site can
 use (#506); the script decides by what the instance offers, not by its release, and the set's designLibrary stays
@@ -401,6 +404,39 @@ def normalized(configuration):
         return configuration
 
 
+def type_name(value):
+    """A stored fragment type as fragment.json names it ('component', 'input'), or the stored value."""
+    return next((name for name, number in TYPES.items() if str(number) == str(value)), value)
+
+
+def field_types(type_options):
+    """The form field types in a fragment's typeOptions (JSON text), or [] when it names none."""
+    try:
+        options = json.loads(type_options) if (type_options or "").strip() else {}
+    except (TypeError, ValueError):
+        return type_options
+    return (options.get("fieldTypes") or []) if isinstance(options, dict) else options
+
+
+def text_difference(found, expected):
+    """Where a stored text differs from the file: 'at line N: found ..., expected ...', or '' when they are equal."""
+    if found == expected:
+        return ""
+    found_lines, expected_lines = found.split("\n"), expected.split("\n")
+    for number, (held, wanted) in enumerate(zip(found_lines, expected_lines, strict=False), 1):
+        if held != wanted:
+            return f"at line {number}: found {shorten(held)!r}, expected {shorten(wanted)!r}"
+    number = min(len(found_lines), len(expected_lines)) + 1
+    if len(found_lines) > len(expected_lines):
+        return f"at line {number}: found {shorten(found_lines[number - 1])!r}, expected the end of the file"
+    return f"at line {number}: found the end, expected {shorten(expected_lines[number - 1])!r}"
+
+
+def shorten(text, limit=80):
+    text = text.strip()
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
 class Deployer:
     def __init__(self, liferay, fragment_set, fragments):
         self.liferay, self.set, self.fragments = liferay, fragment_set, fragments
@@ -572,31 +608,29 @@ class Deployer:
             "description"
         ]
 
-    def verify(self):
-        problems = []
+    def differences(self):
+        """What differs between Liferay and the files, one line per difference (empty: they match). Reads only.
+
+        The deploy run's read-back and --verify both use it. It compares what the files define: the set's name and
+        description, and each fragment's set, type, publication, name, HTML, CSS, JS, configuration, icon, cacheable
+        and form field types. Ids, dates, versions and keys Liferay fills in itself are not compared."""
+        key = self.set["key"]
         collections, entries = self.existing(self.group_id)
-        collection = collections.get(self.set["key"])
+        collection = collections.get(key)
         if not collection:
-            return [f"fragment set '{self.set['key']}' is missing from {self.target}"]
-        if collection.get("name") != self.set["name"]:
-            problems.append(
-                f"fragment set '{self.set['key']}' is named {collection.get('name')!r}, expected {self.set['name']!r}"
+            return [f"fragment set '{key}' does not exist in {self.target}"]  # builder-only
+        self.collection_id = collection["fragmentCollectionId"]
+        item = f"fragment set '{key}'"
+        problems = [
+            f"{item}: {field} is {found!r}, expected {expected!r}"  # builder-only
+            for field, found, expected in (
+                ("name", collection.get("name") or "", self.set["name"]),
+                ("description", collection.get("description") or "", self.set["description"]),
             )
+            if found != expected
+        ]
         for fragment in self.fragments:
-            entry = entries.get(fragment["key"])
-            if not entry:
-                problems.append(f"fragment '{fragment['key']}' is missing")
-                continue
-            fragment["id"] = entry.get("fragmentEntryId")
-            if str(entry.get("fragmentCollectionId")) != str(self.collection_id):
-                problems.append(f"fragment '{fragment['key']}' is in another fragment set")
-            if int(entry.get("status", -1)) != 0:
-                problems.append(f"fragment '{fragment['key']}' is not published (status {entry.get('status')})")
-            for field in ("name", "html", "css", "js"):
-                if (entry.get(field) or "") != fragment[field]:
-                    problems.append(f"fragment '{fragment['key']}': Liferay stored a different {field}")
-            if normalized(entry.get("configuration") or "") != normalized(fragment["configuration"]):
-                problems.append(f"fragment '{fragment['key']}': Liferay stored a different configuration")
+            problems += self.fragment_differences(fragment, entries.get(fragment["key"]))
         if not self.in_library:
             return problems
         # The Fragment Management API sees the set in the library (what pages and the page editor use)
@@ -606,10 +640,60 @@ class Deployer:
         if status == 200 and collection.get("externalReferenceCode") not in [
             s.get("externalReferenceCode") for s in data.get("items", [])
         ]:
-            problems.append(
-                f"the Fragment Management API does not list fragment set '{self.set['key']}' in design library '{self.set['library']}'"
+            problems.append(  # builder-only
+                f"the Fragment Management API does not list fragment set '{key}' in design library '{self.set['library']}'"
             )
         return problems
+
+    def fragment_differences(self, fragment, entry):
+        """What differs between one stored fragment entry and its files."""
+        item = f"fragment '{fragment['key']}'"
+        if not entry:
+            return [f"{item} does not exist in {self.target}"]  # builder-only
+        fragment["id"] = entry.get("fragmentEntryId")
+        problems = []
+        if str(entry.get("fragmentCollectionId")) != str(self.collection_id):
+            problems.append(  # builder-only
+                f"{item} is in another fragment set (id {entry.get('fragmentCollectionId')})"
+            )
+        if str(entry.get("type")) != str(fragment["type"]):
+            problems.append(  # builder-only
+                f"{item}: type is {type_name(entry.get('type'))!r}, expected {type_name(fragment['type'])!r}"
+            )
+        if str(entry.get("status", -1)) != "0":
+            problems.append(  # builder-only
+                f"{item} is not published (status {entry.get('status')}), expected published"
+            )
+        if (entry.get("name") or "") != fragment["name"]:
+            problems.append(f"{item}: name is {entry.get('name')!r}, expected {fragment['name']!r}")  # builder-only
+        for field, file_name in (("html", "index.html"), ("css", "index.css"), ("js", "index.js")):
+            difference = text_difference(entry.get(field) or "", fragment[field])
+            if difference:
+                problems.append(f"{item}: {field} differs from {file_name} {difference}")  # builder-only
+        if normalized(entry.get("configuration") or "") != normalized(fragment["configuration"]):
+            difference = text_difference(entry.get("configuration") or "", fragment["configuration"])
+            problems.append(  # builder-only
+                f"{item}: configuration differs from configuration.json {difference or '(in its JSON values)'}"
+            )
+        # Fields older read-backs did not compare: only when Liferay returns them, so a Liferay that leaves one out
+        # does not fail every deploy
+        if "icon" in entry and (entry.get("icon") or "") != fragment["icon"]:
+            problems.append(f"{item}: icon is {entry.get('icon')!r}, expected {fragment['icon']!r}")  # builder-only
+        if "cacheable" in entry and str(entry.get("cacheable")).lower() != str(fragment["cacheable"]).lower():
+            problems.append(  # builder-only
+                f"{item}: cacheable is {entry.get('cacheable')!r}, expected {fragment['cacheable']!r}"
+            )
+        if "typeOptions" in entry and field_types(entry.get("typeOptions")) != field_types(fragment["typeOptions"]):
+            problems.append(  # builder-only
+                f"{item}: fieldTypes is {field_types(entry.get('typeOptions'))!r}, "
+                f"expected {field_types(fragment['typeOptions'])!r}"
+            )
+        return problems
+
+    def verify(self):
+        """--verify: the deploy run's library checks and read-back without its writes. Returns the differences."""
+        self.group_id = self.library_group()
+        return self.differences()
 
 
 def deploy(liferay, fragment_set, fragments, poll=2.0):
@@ -632,7 +716,7 @@ def deploy(liferay, fragment_set, fragments, poll=2.0):
             deployer.deploy()
     except locks.LockError as error:
         sys.exit(f"Error: {error}")  # builder-only
-    return deployer, deployer.verify()
+    return deployer, deployer.differences()
 
 
 def create(path, name, library=None, set_name=None):
@@ -676,7 +760,9 @@ def create(path, name, library=None, set_name=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("path", help="a fragment set folder (liferay/fragments/<set>) or one fragment folder inside it")
-    parser.add_argument("--check", action="store_true", help="validate the files offline, without Liferay")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate the files offline, without Liferay")
+    mode.add_argument("--verify", action="store_true", help="compare Liferay with the files and write nothing")
     parser.add_argument("--new", action="store_true", help="create the fragment folder from the template")
     parser.add_argument("--name", help="with --new: the fragment's name in the page editor")
     parser.add_argument("--library", help="with --new for a new set: the design library ERC (from the site file)")
@@ -720,15 +806,26 @@ def main():
     if args.check:
         print(f"OK: fragment set '{fragment_set['key']}' is valid ({keys}). Liferay was not contacted.")
         return
-    deployer, problems = deploy(Liferay(), fragment_set, fragments)
+    if args.verify:
+        deployer = Deployer(Liferay(), fragment_set, fragments)
+        problems = deployer.verify()
+    else:
+        deployer, problems = deploy(Liferay(), fragment_set, fragments)
     for warning in deployer.warnings:
         print(f"Warning: {warning}")
     if problems:
-        print("Error: the fragments were sent but do not match the files:")
+        heading = "differs from the files" if args.verify else "was sent but does not match the files"
+        print(f"Error: fragment set '{fragment_set['key']}' {heading} in {len(problems)} point(s):")
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
     keys = ", ".join(f"{f['key']} (id {f.get('id')})" for f in fragments)
+    if args.verify:
+        print(
+            f"Fragment set '{fragment_set['key']}' (id {deployer.collection_id}) in {deployer.target} and its fragments "
+            f"({keys}) match {Path(args.path).as_posix()}. Nothing was changed."
+        )
+        return
     print(
         f"Fragment set '{fragment_set['key']}' (id {deployer.collection_id}) deployed and verified in {deployer.target}: {keys}. "
         "Pages that use these fragments show the new version; do not redeploy them."
