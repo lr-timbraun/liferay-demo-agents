@@ -4,6 +4,7 @@ Creates or updates one site navigation menu from a navigation menu file, then ve
 
   python <skill_dir>/scripts/deploy_navigation_menu.py liferay/navigation/<slug>/navigation-menu.json           Deploy and verify.
   python <skill_dir>/scripts/deploy_navigation_menu.py liferay/navigation/<slug>/navigation-menu.json --check   Validate offline.
+  python <skill_dir>/scripts/deploy_navigation_menu.py liferay/navigation/<slug>/navigation-menu.json --verify  Compare, write nothing.
 
 Run it from the workspace root. The file format is documented in references/NAVIGATION_MENU_FILE_REFERENCE.md.
 The menu is matched by external reference code; its item tree is replaced by the file's on every run.
@@ -17,7 +18,7 @@ import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda.languages import by_language_id, language_id
+from lda.languages import by_language_id, language_code, language_id
 from lda.rest import Liferay, error_text, quote
 
 SITE_API = "/o/headless-admin-site/v1.0/sites"
@@ -202,15 +203,68 @@ def names(translations, languages, fallback):
     return {language: found.get(language) or default for language in languages}
 
 
-def missing_names(items, languages):
-    """The ERCs of stored items with a custom name that lacks one of the site's languages."""
-    missing = []
-    for item in items or []:
-        stored = by_language_id(item.get("name_i18n"))
-        if item.get("useCustomName") and any(not stored.get(language) for language in languages):
-            missing.append(item.get("externalReferenceCode"))
-        missing.extend(missing_names(item.get("navigationMenuItems"), languages))
-    return missing
+# The settings that say where an item leads; Liferay fills in the others (ids, titles of pages) itself
+TARGET_KEYS = ("externalReferenceCode", "scopeExternalReferenceCode", "url", "useNewTab")
+
+
+def same(found, expected):
+    """Equal, with a true/false that Liferay may return as a string read as the boolean it is."""
+    if isinstance(expected, bool) and isinstance(found, str):
+        return found.lower() == str(expected).lower()
+    return found == expected
+
+
+def differ(problems, item, field, found, expected):
+    """Adds one difference: the item, its field, the value Liferay holds and the value the file asks for."""
+    problems.append(f"{item}: {field} is {found!r}, expected {expected!r}")  # builder-only
+
+
+def item_differences(stored_items, sent_items, item, problems):
+    """Compares a stored item list with the one the file sends: the items in order, then each item's type, name,
+    target and submenu. A target setting the response leaves out is not compared (a product's is), and neither is
+    the name of an item the file gives none (Liferay shows the page's or product's own)."""
+    stored_items, sent_items = stored_items or [], sent_items or []
+    found = [i.get("externalReferenceCode") for i in stored_items]
+    expected = [i.get("externalReferenceCode") for i in sent_items]
+    if found != expected:
+        differ(problems, item, "items", found, expected)
+    stored_by_erc = {i.get("externalReferenceCode"): i for i in stored_items}
+    for sent in sent_items:
+        erc = sent["externalReferenceCode"]
+        stored = stored_by_erc.get(erc)
+        if stored is None:
+            continue
+        where = f"item '{erc}'"
+        if stored.get("type") != sent["type"]:
+            differ(problems, where, "type", stored.get("type"), sent["type"])
+            continue
+        if sent.get("useCustomName"):
+            names = by_language_id(stored.get("name_i18n")) if stored.get("useCustomName") else {}
+            for language, text in sent["name_i18n"].items():
+                if names.get(language) != text:
+                    differ(problems, where, f"name ({language_code(language)})", names.get(language), text)
+        held = stored.get("navigationMenuItemSettings") or {}
+        for key, value in (sent.get("navigationMenuItemSettings") or {}).items():
+            if key not in TARGET_KEYS or (key not in held and sent["type"] != PRODUCT_CLASS):
+                continue
+            if not same(held.get(key), value):
+                differ(problems, where, key, held.get(key), value)
+        item_differences(stored.get("navigationMenuItems"), sent.get("navigationMenuItems"), where, problems)
+    return problems
+
+
+def differences(stored, sent, role):
+    """What differs between a stored menu and the body the file sends, one line per difference (empty: they match).
+    The deploy run's read-back and --verify both use it. Ids and what Liferay fills in itself are not compared."""
+    item = f"navigation menu '{sent['externalReferenceCode']}'"
+    problems = []
+    if stored.get("name") != sent["name"]:
+        differ(problems, item, "name", stored.get("name"), sent["name"])
+    if "auto" in stored and not same(stored["auto"], sent["auto"]):
+        differ(problems, item, "addNewPages", stored["auto"], sent["auto"])
+    if role and stored.get("navigationType") != role:
+        differ(problems, item, "role", stored.get("navigationType"), role)
+    return item_differences(stored.get("navigationMenuItems"), sent["navigationMenuItems"], item, problems)
 
 
 class Deployer:
@@ -389,7 +443,8 @@ class Deployer:
                 "products: Liferay shows product items without a link and hides them from menus until one exists"
             )
 
-    def deploy(self):
+    def body(self):
+        """The menu as the deploy sends it, every target looked up in Liferay (reads only)."""
         d = self.data
         self.require(f"{SITE_API}/{quote(d['site'])}", f"site '{d['site']}'")
         self.products = False
@@ -403,6 +458,17 @@ class Deployer:
         if role:
             body["navigationType"] = role
         self.path = f"{SITE_API}/{quote(d['site'])}/navigation-menus/{quote(d['erc'])}"
+        return body
+
+    def expect(self):
+        """--verify: builds what the deploy would send and runs its read-only checks, without sending it."""
+        self.sent = self.body()
+        if self.products:
+            self.check_product_display_page()
+
+    def deploy(self):
+        d = self.data
+        body = self.body()
         # Liferay updates a stored item by its ERC but keeps its type (2026.Q4.3): an item whose type changed is
         # removed by a first PUT without it, so that the second PUT creates it anew.
         status, stored = self.liferay.get(self.path)
@@ -425,44 +491,18 @@ class Deployer:
 
     def verify(self):
         status, stored = self.liferay.get(self.path)
-        if status != 200:
-            return ["the menu cannot be read back"]
-
-        def tree(items):
-            return [
-                (i.get("externalReferenceCode"), i.get("type"), tree(i.get("navigationMenuItems"))) for i in items or []
-            ]
-
-        def products(items):
-            found = {}
-            for i in items or []:
-                if i.get("type") == PRODUCT_CLASS:
-                    found[i.get("externalReferenceCode")] = (i.get("navigationMenuItemSettings") or {}).get(
-                        "externalReferenceCode"
-                    )
-                found.update(products(i.get("navigationMenuItems")))
-            return found
-
-        problems = []
-        if tree(stored.get("navigationMenuItems")) != tree(self.sent["navigationMenuItems"]):
-            problems.append("the stored item tree differs from the file")
-        elif products(stored.get("navigationMenuItems")) != products(self.sent["navigationMenuItems"]):
-            problems.append("a stored product item links another product than the file")  # builder-only
-        missing = missing_names(stored.get("navigationMenuItems"), self.languages())
-        if missing:
-            problems.append(
-                f"items without a name in every site language ({', '.join(self.languages())}): {', '.join(missing)}"
-            )  # builder-only
-        role = ROLES[self.data.get("role", "none")]
-        if role and stored.get("navigationType") != role:
-            problems.append(f"the menu's role is {stored.get('navigationType')}, expected {role}")
-        return problems
+        if status != 200 or not isinstance(stored, dict):
+            menu, site = self.data["erc"], self.data["site"]
+            return [f"navigation menu '{menu}' does not exist on site '{site}'"]  # builder-only
+        return differences(stored, self.sent, ROLES[self.data.get("role", "none")])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", help="the navigation menu file (liferay/navigation/<slug>/navigation-menu.json)")
-    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode.add_argument("--verify", action="store_true", help="compare Liferay with the file and write nothing")
     args = parser.parse_args()
     try:
         data = json.loads(Path(args.file).read_text(encoding="utf-8"))
@@ -478,15 +518,22 @@ def main():
         print(f"OK: {args.file} is valid (menu '{data['erc']}'). Liferay was not contacted.")
         return
     deployer = Deployer(Liferay(), data)
-    deployer.deploy()
+    if args.verify:
+        deployer.expect()
+    else:
+        deployer.deploy()
     problems = deployer.verify()
     for warning in deployer.warnings:
         print(f"Warning: {warning}")
     if problems:
-        print("Error: the menu was sent but does not match the file:")
+        heading = "differs from the file" if args.verify else "was sent but does not match the file"
+        print(f"Error: navigation menu '{data['erc']}' {heading} in {len(problems)} point(s):")
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
+    if args.verify:
+        print(f"Navigation menu '{data['erc']}' on site '{data['site']}' matches {args.file}. Nothing was changed.")
+        return
     print(
         f'Navigation menu \'{data["erc"]}\' deployed and verified. Show it on a page with {{"menu": "{data["erc"]}"}} in a layout file.'
     )

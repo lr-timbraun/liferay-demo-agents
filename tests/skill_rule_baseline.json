@@ -488,8 +488,6 @@
     "file: unknown property '{}'",
     "name: the menu name is required (a plain string)",
     "role: must be one of {}",
-    "the menu's role is {}, expected {}",
-    "the stored item tree differs from the file",
     "{}.erc: letters, digits, '_' and '-'",
     "{}.label: must be a string or a map of translations",
     "{}.label: required (a string or a map such as {\"en-US\": \"...\"})",
@@ -523,20 +521,11 @@
     "must be true or false",
     "must be {\"site\": \"<site ERC>\", \"searchable\": true}",
     "needs a value in the default language '{}'",
-    "site default language is {}, expected {}",
-    "site friendly URL is {}, expected {}",
-    "site languages are {}, expected {}",
-    "site virtual host is not {} (display URL {})",
-    "space '{}' friendly URL is {}, expected {}",
     "space '{}' is {}public by its default permissions",
     "space '{}': Guest {} on {} is {}",
     "space '{}': the default permissions {} Guest",
     "the Guest role cannot be read back",
-    "the site cannot be read back",
-    "unknown property '{}' (allowed: {})",
-    "{} '{}' cannot be read back",
-    "{} '{}' has type {}, expected {}",
-    "{} '{}' is not connected to site '{}'"
+    "unknown property '{}' (allowed: {})"
   ],
   "skills/spec-creation/scripts/check_site_copy_specs.py": [
     "Error: {} is not a folder"

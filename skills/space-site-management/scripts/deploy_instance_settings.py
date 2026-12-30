@@ -4,13 +4,16 @@ Sets the instance-wide landing and logout pages from the instance file, then che
 
   python <skill_dir>/scripts/deploy_instance_settings.py liferay/instance.json           Deploy and check.
   python <skill_dir>/scripts/deploy_instance_settings.py liferay/instance.json --check   Validate the file offline.
+  python <skill_dir>/scripts/deploy_instance_settings.py liferay/instance.json --verify  Check the pages, write nothing.
 
 Run it from the workspace root. The file format is documented in references/INSTANCE_FILE_REFERENCE.md.
 
 Liferay has no headless API for these settings, so the script uses the JSON-WS method
 company/update-preferences. That call changes only the keys it sends and keeps every other instance setting.
 Liferay offers no remote way to read the values back, so the script checks that each target page answers
-instead and warns when one does not exist yet (pages are often built after the site).
+instead and warns when one does not exist yet (pages are often built after the site). --verify makes the same
+check without saving anything and fails when a page does not answer: it cannot tell whether the stored values
+still are the file's, since Liferay does not report them.
 """
 
 import argparse
@@ -74,6 +77,15 @@ def page_status(liferay, path):
         sys.exit(f"Error: cannot reach Liferay at {liferay.host} ({error.reason}). Is the instance running?")
 
 
+def page_answers(liferay, values):
+    """(setting, path, HTTP status) of each target page the file sets, asked as a guest. Both modes use it."""
+    return [
+        (key, values[preference], page_status(liferay, values[preference]))
+        for key, preference in SETTINGS.items()
+        if values.get(preference)
+    ]
+
+
 def deploy(liferay, values):
     status, user = liferay.jsonws("user/get-current-user")
     if status != 200 or not isinstance(user, dict):
@@ -92,11 +104,7 @@ def deploy(liferay, values):
         if status != 200:
             sys.exit(f"Error: Liferay rejected resetting {reset} (HTTP {status}): {error_text(data)}")
     warnings = []
-    for key, preference in SETTINGS.items():
-        path = values.get(preference)
-        if not path:
-            continue
-        code = page_status(liferay, path)
+    for key, path, code in page_answers(liferay, values):
         if code == 404:
             warnings.append(
                 f"{key} '{path}' does not exist yet (HTTP 404): it works once that page is deployed; check the path if it should exist"
@@ -106,10 +114,34 @@ def deploy(liferay, values):
     return company, warnings
 
 
+def verify(liferay, data, values, file):
+    """--verify: the deploy run's page check without saving the settings; exits 1 when a page does not exist (the
+    deploy only warns, since pages are often built after the instance settings)."""
+    problems = []
+    for key, path, code in page_answers(liferay, values):
+        if code == 404:
+            problems.append(f"{key} '{path}': the page answers HTTP 404, expected an existing page")  # builder-only
+        elif code >= 400:
+            # A private page answers 403 or sends guests to sign in: it exists
+            print(f"Warning: {key} '{path}' answers with HTTP {code}")
+    if problems:
+        print(f"Error: the instance settings differ from the file in {len(problems)} point(s):")
+        for problem in problems:
+            print(f"  - {problem}")
+        sys.exit(1)
+    shown = ", ".join(f"{key} {data[key] or '(Liferay default)'}" for key in SETTINGS if key in data)
+    print(
+        f"The pages of the instance settings match {file} ({shown}). Nothing was changed. Liferay does not report "
+        "the stored values, so only the pages were checked."
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", help="the instance file (liferay/instance.json)")
-    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode.add_argument("--verify", action="store_true", help="check the pages the file sets and write nothing")
     args = parser.parse_args()
     try:
         data = json.loads(Path(args.file).read_text(encoding="utf-8"))
@@ -123,6 +155,9 @@ def main():
         sys.exit(1)
     if args.check:
         print(f"OK: {args.file} is valid ({len(values)} setting(s)). Liferay was not contacted.")
+        return
+    if args.verify:
+        verify(Liferay(), data, values, args.file)
         return
     company, warnings = deploy(Liferay(), values)
     for warning in warnings:
