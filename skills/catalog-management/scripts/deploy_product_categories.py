@@ -5,6 +5,7 @@ with its category tree in the Global site. Then verifies the result.
 
   python <skill_dir>/scripts/deploy_product_categories.py liferay/commerce/<slug>/categories.json           Deploy and verify.
   python <skill_dir>/scripts/deploy_product_categories.py liferay/commerce/<slug>/categories.json --check   Validate offline.
+  python <skill_dir>/scripts/deploy_product_categories.py liferay/commerce/<slug>/categories.json --verify  Compare, write nothing.
 
 Run it from the workspace root, before the catalog that uses the categories (its categoryVocabulary). The file
 format is documented in references/PRODUCT_CATEGORIES_FILE_REFERENCE.md. Everything is matched by external
@@ -209,20 +210,50 @@ class Deployer:
             f"{TAXONOMY}/taxonomy-categories/{cid}" for cid in self.category_ids.values()
         ]
 
+    def name_differences(self, item, stored, expected):
+        """The stored name against the file's: name_i18n when Liferay sends it, else the name in one language, which
+        must then be one of the file's translations."""
+        names = i18n(expected, self.default)
+        held = stored.get("name_i18n")
+        if isinstance(held, dict) and held:
+            return [
+                f"{item}: name ({key}) is {held.get(key)!r}, expected {value!r}"
+                for key, value in names.items()
+                if held.get(key) != value
+            ]
+        if stored.get("name") in names.values():
+            return []
+        return [f"{item}: name is {stored.get('name')!r}, expected {names.get(self.default)!r}"]
+
     def verify(self):
-        problems = []
-        if self.liferay.get(self.vocabulary_path)[0] != 200:
-            return ["the vocabulary cannot be read back"]  # builder-only
+        """The deploy run's read-back and --verify: reads the vocabulary and its categories by ERC, compares names,
+        parents and Guest and User VIEW, and writes nothing. Ids and dates are not compared."""
+        v = self.data["vocabulary"]
+        if not hasattr(self, "vocabulary_path"):
+            # --verify: no deploy ran, so the paths and ids are read instead
+            self.site_id = global_site(self.liferay)["id"]
+            self.vocabulary_path = (
+                f"{TAXONOMY}/sites/{self.site_id}/taxonomy-vocabularies/by-external-reference-code/{quote(v['erc'])}"
+            )
+        status, vocabulary = self.liferay.get(self.vocabulary_path)
+        if status != 200 or not isinstance(vocabulary, dict):
+            return [f"vocabulary '{v['erc']}' does not exist in the Global site"]  # builder-only
+        self.vocabulary_id = vocabulary["id"]
+        problems = self.name_differences(f"vocabulary '{v['erc']}'", vocabulary, v["name"])
+        ids = {}
         for category in self.data["categories"]:
             status, stored = self.liferay.get(self.category_path(category["erc"]))
             if status != 200:
                 problems.append(f"category '{category['erc']}' cannot be read back")  # builder-only
                 continue
+            ids[category["erc"]] = stored["id"]
+            problems += self.name_differences(f"category '{category['erc']}'", stored, category["name"])
             parent = (stored.get("parentTaxonomyCategory") or {}).get("externalReferenceCode")
             if parent != category.get("parent"):
                 problems.append(  # builder-only
                     f"category '{category['erc']}' is below {parent or 'the vocabulary'}, expected {category.get('parent') or 'the vocabulary'}"
                 )
+        self.category_ids = ids
         for path in self.own_paths():
             held = viewers(self.liferay.get(f"{path}/permissions")[1]) & set(VIEW_ROLES)
             if self.guest_view and held != set(VIEW_ROLES):
@@ -235,7 +266,9 @@ class Deployer:
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", help="the product categories file (liferay/commerce/<slug>/categories.json)")
-    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode.add_argument("--verify", action="store_true", help="compare Liferay with the file and write nothing")
     args = parser.parse_args()
     try:
         data = json.loads(Path(args.file).read_text(encoding="utf-8"))
@@ -251,13 +284,22 @@ def main():
         print(f"OK: {args.file} is valid ({len(data['categories'])} categories). Liferay was not contacted.")
         return
     deployer = Deployer(Liferay(), data)
-    deployer.deploy()
+    if not args.verify:
+        deployer.deploy()
     problems = deployer.verify()
+    erc = data["vocabulary"]["erc"]
     if problems:
-        print("Error: the product categories were sent but do not match the file:")
+        heading = "differ from the file" if args.verify else "were sent but do not match the file"
+        print(f"Error: the product categories of vocabulary '{erc}' {heading} in {len(problems)} point(s):")
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
+    if args.verify:
+        print(
+            f"Product categories of vocabulary '{erc}' match {args.file} ({len(data['categories'])} categories). "
+            "Nothing was changed."
+        )
+        return
     print(
         f"Product categories deployed and verified ({len(data['categories'])} categories in vocabulary "
         f"'{data['vocabulary']['erc']}' of the Global site). Catalog files name the vocabulary as categoryVocabulary."

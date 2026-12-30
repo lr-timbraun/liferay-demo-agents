@@ -1,0 +1,2 @@
+### Added
+- **Read-only `--verify` for commerce catalogs** (`catalog-management`): `deploy_catalog.py --verify` and `deploy_product_categories.py --verify` read every item of the file back from Liferay by its ERC, compare it with the file, write nothing, name each difference with the item, the field, the value found and the value expected, and exit 1 when one is found. A deploy's read-back now compares the same fields, among them product, option and specification names, SKU prices, tier prices, discounts and warehouses, instead of only checking that the items exist.
