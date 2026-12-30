@@ -411,7 +411,7 @@ For a payment integration, `--repair` also checks the home page URL Liferay call
 python <skill_dir>/scripts/deploy_microservice.py liferay/client-extensions/<project> --verify
 ```
 
-`--verify` runs the checks of `--repair` and changes nothing: no redeploy, no route edit, no restart, no restored payment method. It reports, one line each, a deployed build older than the source (fixed by the plain deploy), missing scope grants, a payment integration's wrong home page URL, a port in the routes, a container that started before its routes were last written, a payment method Liferay deleted from its channel, and a service Liferay can't reach, each with the command that fixes it. It exits 1 when anything differs. The upgrade skill runs it after a Liferay upgrade; use `--repair` to fix what it reports.
+`--verify` runs the checks of `--repair` and changes nothing: no redeploy, no route edit, no restart, no restored payment method. It reports, one line each, a deployed build older than the source (fixed by the plain deploy), missing scope grants, a payment integration's wrong home page URL, the container problems the preflight reports (missing, stopped or unhealthy, a port in the routes that the service's code doesn't ignore, a Spring Boot service started before its OAuth routes changed, an `LCP.json` env LDM hasn't applied), a payment method Liferay deleted from its channel, and a service Liferay can't reach, each with the command that fixes it. It exits 1 when anything differs. The upgrade skill runs it after a Liferay upgrade; use `--repair` to fix what it reports.
 
 ## LDM workarounds
 
