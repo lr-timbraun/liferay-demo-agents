@@ -5,6 +5,7 @@ then verifies the result.
 
   python <skill_dir>/scripts/deploy_content.py liferay/content/<structure-erc>/content.json           Deploy and verify.
   python <skill_dir>/scripts/deploy_content.py liferay/content/<structure-erc>/content.json --check   Validate offline.
+  python <skill_dir>/scripts/deploy_content.py liferay/content/<structure-erc>/content.json --verify  Compare, write nothing.
 
 Run it from the workspace root. The file format is documented in references/CONTENT_FILE_REFERENCE.md.
 The structure and items are matched by external reference code, so running the file again updates in place.
@@ -12,9 +13,12 @@ The structure and items are matched by external reference code, so running the f
 
 import argparse
 import base64
+import html
 import json
+import math
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
@@ -329,11 +333,76 @@ def indexed(field):
     return field["type"] in TRANSLATABLE or field["type"] == "boolean" or bool(field.get("searchable"))
 
 
-def plan_field_updates(erc, fields, stored_fields, approved):
+def label_map(value, default):
+    """A name or label of the file as Liferay stores it: translations keyed by language id (en_US)."""
+    return {language_id(k): v for k, v in ({default: value} if isinstance(value, str) else value).items()}
+
+
+def label_update(stored, wanted):
+    """The label to PATCH when the stored one lacks a translation of the file (others Liferay holds stay), else None."""
+    if languages.covers(stored, wanted):
+        return None
+    return {**languages.by_language_id(stored), **wanted}
+
+
+def label_differences(item, what, stored, wanted):
+    """One line per translation of a name or label that differs; translations the file does not give are not
+    compared."""
+    held = languages.by_language_id(stored)
+    return [
+        f"{item}: {what} [{language}] is {held.get(language)!r}, expected {text!r}"  # builder-only
+        for language, text in wanted.items()
+        if held.get(language) != text
+    ]
+
+
+def plain_text(value):
+    """Rich text as a reader sees it: no tags, entities decoded, whitespace collapsed. Liferay sanitizes rich text
+    when it stores it (attributes, line breaks), so rich text is compared by its text."""
+    text = html.unescape(re.sub(r"<[^>]+>", " ", value or ""))
+    return " ".join(text.split())
+
+
+def same_value(kind, found, expected):
+    """Whether a stored field value is the file's, allowing the forms Liferay answers with: text with other line
+    endings, rich text sanitized, a decimal as a float, a date-time with seconds or milliseconds."""
+    if kind == "text":
+        return found == expected
+    if kind == "longText":
+        return isinstance(found, str) and found.replace("\r\n", "\n").strip() == expected.replace("\r\n", "\n").strip()
+    if kind == "richText":
+        return isinstance(found, str) and plain_text(found) == plain_text(expected)
+    if kind in ("boolean", "integer"):
+        return found == expected and isinstance(found, bool) == isinstance(expected, bool)
+    if kind == "decimal":
+        try:
+            return not isinstance(found, bool) and math.isclose(float(found), float(expected), rel_tol=1e-9)
+        except (TypeError, ValueError):
+            return False
+    if kind == "date":
+        return isinstance(found, str) and found[:10] == expected
+    if kind == "dateTime":
+        return moment(found) is not None and moment(found) == moment(expected)
+    return found == expected
+
+
+def moment(value):
+    """A date-time of the file or of Liferay as an aware datetime (UTC when it names no zone), or None."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def plan_field_updates(erc, fields, stored_fields, approved, default="en-US"):
     """Compares the file's fields with the stored ones. Returns (problems, updates): problems stop the deploy
     before anything is written; updates are {field id: changes} to PATCH. Liferay lets a field of a published
     structure stop being required, but refuses to make an existing field required (ObjectFieldRequiredException
-    in ObjectFieldLocalServiceImpl.validateRequired, whatever the default value or the number of items)."""
+    in ObjectFieldLocalServiceImpl.validateRequired, whatever the default value or the number of items). A changed
+    label is sent with the translations Liferay holds that the file does not give."""
     problems, updates = [], {}
     for field in fields:
         stored = stored_fields.get(field["name"])
@@ -360,6 +429,10 @@ def plan_field_updates(erc, fields, stored_fields, approved):
             # Collection Displays filter by indexed boolean fields, and Collections filter and sort by indexed
             # fields only; the items are re-saved (and so reindexed) after the structure
             changes["indexed"] = True
+        if "label" in field:
+            label = label_update(stored.get("label"), label_map(field["label"], default))
+            if label is not None:
+                changes["label"] = label
         if changes:
             updates[stored["id"]] = (field["name"], changes)
     return problems, updates
@@ -369,18 +442,25 @@ def stored_settings(definition):
     return {s["name"]: s.get("value") for s in definition.get("objectDefinitionSettings") or []}
 
 
-def definition_changes(definition, space_settings=None):
+def definition_changes(definition, space_settings=None, labels=None):
     """The PATCH that lets a stored structure take URL titles, puts it in the CMS "New" menu, keeps versions of its
-    items and keeps it a Space structure, or {} when it already does. The PATCH always carries every setting:
-    Liferay replaces objectDefinitionSettings with the list it is sent, and a PATCH without it deletes them all
-    (domain and acceptAllGroups included)."""
+    items, keeps it a Space structure and gives it the file's names (labels: {"label": ..., "pluralLabel": ...} by
+    language id), or {} when it already does. The PATCH always carries every setting: Liferay replaces
+    objectDefinitionSettings with the list it is sent, and a PATCH without it deletes them all (domain and
+    acceptAllGroups included)."""
     settings = stored_settings(definition)
     wanted = {**settings, **(SPACE_SETTINGS if space_settings is None else space_settings)}
+    names = {}
+    for key, value in (labels or {}).items():
+        label = label_update(definition.get(key), value)
+        if label is not None:
+            names[key] = label
     if (
         definition.get("enableFriendlyURLCustomization")
         and definition.get("enableObjectEntryDraft")
         and definition.get("enableObjectEntryVersioning")
         and settings == wanted
+        and not names
     ):
         return {}
     return {
@@ -389,6 +469,7 @@ def definition_changes(definition, space_settings=None):
         "enableObjectEntryDraft": True,
         "enableObjectEntryVersioning": True,
         "objectDefinitionSettings": [{"name": k, "value": v} for k, v in wanted.items()],
+        **names,
     }
 
 
@@ -451,6 +532,14 @@ class Deployer:
         if self._space_settings is None:
             self._space_settings = EARLIER_SPACE_SETTINGS if cms.earlier_api(self.liferay.get) else SPACE_SETTINGS
         return self._space_settings
+
+    def names(self):
+        """The structure's names as Liferay stores them: {"label": ..., "pluralLabel": ...} by language id."""
+        s = self.structure
+        return {
+            "label": label_map(s["name"], self.default),
+            "pluralLabel": label_map(s.get("pluralName", s["name"]), self.default),
+        }
 
     def call(self, method, path, body=None, what=""):
         status, data = self.liferay.request(method, path, body)
@@ -517,7 +606,7 @@ class Deployer:
             if self.kind == "file":
                 self.update_file_field(definition, existing.get(FILE_FIELD))
             approved = (definition.get("status") or {}).get("label") == "approved"
-            problems, updates = plan_field_updates(erc, s["fields"], existing, approved)
+            problems, updates = plan_field_updates(erc, s["fields"], existing, approved, self.default)
             if problems:
                 sys.exit("Error: nothing was changed: " + "; ".join(problems) + ".")
             for field in s["fields"]:
@@ -534,11 +623,12 @@ class Deployer:
                     "PATCH", f"/o/object-admin/v1.0/object-fields/{field_id}", changes, f"updating field '{name}'"
                 )
                 print(f"Field '{name}' of structure '{erc}': {', '.join(f'{k} {v}' for k, v in changes.items())}.")
-            changes = definition_changes(definition, self.space_settings)
+            changes = definition_changes(definition, self.space_settings, self.names())
             if changes:
                 self.call("PATCH", f"{OBJECTS}/{definition['id']}", changes, f"updating structure '{erc}'")
                 print(
-                    f"Structure '{erc}' updated: URL titles, drafts (for the CMS 'New' menu), versions and Space settings."
+                    f"Structure '{erc}' updated: names, URL titles, drafts (for the CMS 'New' menu), versions and "
+                    "Space settings."
                 )
             print(f"Structure '{erc}' up to date.")
         if (definition.get("status") or {}).get("label") != "approved":
@@ -602,12 +692,16 @@ class Deployer:
     def category_id(self, erc):
         return self.category_ids[erc]
 
+    def read_space(self):
+        """The group id of the items' Space, or None when the Space does not exist."""
+        status, stored_space = self.liferay.get(f"{SPACES}/{quote(self.data['space'])}")
+        self.space_group = stored_space.get("siteId") if status == 200 and isinstance(stored_space, dict) else None
+        return self.space_group
+
     def deploy_items(self):
         space = self.data["space"]
-        status, stored_space = self.liferay.get(f"{SPACES}/{quote(space)}")
-        if status != 200:
+        if self.read_space() is None:
             sys.exit(f"Error: space '{space}' does not exist; deploy its site file first.")
-        self.space_group = stored_space["siteId"]
         # Resolve every category before saving anything, so a missing vocabulary stops cleanly after the
         # structure exists (a vocabulary limited to this structure can only be created once it does).
         wanted = sorted({c for item in self.data.get("items") or [] for c in item.get("categories") or []})
@@ -692,13 +786,9 @@ class Deployer:
         """guestView as a rule: Guest's permission on the structure's items with the Space's group scope, which
         Liferay checks when an item is read, so it covers every item of the structure in the Space, also those
         created later by editors (lda.guest). true ensures it, false removes it, absent leaves it as it is."""
-        self.guest_view = self.data.get("guestView")
-        self.space_public = False
+        self.read_guest_rule()
         if self.guest_view is None:
             return
-        self.rule = guest.GuestRule(self.liferay)
-        if self.guest_view is False:
-            self.space_public = guest.space_is_public(self.liferay, self.data["space"])
         erc, space = self.structure["erc"], self.data["space"]
         added, removed, kept = self.rule.apply(
             self.definition["className"], self.space_group, self.guest_view, self.guest_actions(), self.space_public
@@ -716,6 +806,16 @@ class Deployer:
             print(f"Guest visibility of '{erc}' in space '{space}' unchanged.")
         if self.guest_view:
             self.open_list_to_guests()
+
+    def read_guest_rule(self):
+        """What the guest rule needs, read and not changed: guestView, the Guest role and whether the Space is public."""
+        self.guest_view = self.data.get("guestView")
+        self.space_public = False
+        if self.guest_view is None:
+            return
+        self.rule = guest.GuestRule(self.liferay)
+        if self.guest_view is False:
+            self.space_public = guest.space_is_public(self.liferay, self.data["space"])
 
     def open_list_to_guests(self):
         """Lets guests list the Space's approved items (CMS_LIST_POLICY). Never removed: the entry is company-wide,
@@ -748,81 +848,158 @@ class Deployer:
                 return found
             page += 1
 
-    def verify(self):
+    def structure_differences(self):
+        """What differs between the stored structure (self.definition) and the file. Ids, dates, the REST path and
+        settings Liferay adds itself are not compared; the title field and translatable fields are set once, when the
+        structure is created, and are not compared either."""
+        s, d = self.structure, self.definition
+        item = f"structure '{s['erc']}'"
         problems = []
-        stored_fields = {f["name"]: f for f in self.definition.get("objectFields") or []}
-        for name, field in self.fields.items():
-            if name not in stored_fields:
-                problems.append(f"structure field '{name}' is missing")
-            elif bool(stored_fields[name].get("required")) != bool(field.get("required")):
-                problems.append(
-                    f"structure field '{name}' has required {stored_fields[name].get('required')}, "
-                    f"expected {bool(field.get('required'))}"
-                )
-        if self.definition.get("objectFolderExternalReferenceCode") != FOLDERS[self.kind]:
-            problems.append(f"the structure is not in the CMS folder of kind '{self.kind}' ({FOLDERS[self.kind]})")
-        if not self.definition.get("enableObjectEntryDraft"):
-            problems.append("the structure is not offered in the CMS 'New' menu (enableObjectEntryDraft is off)")
-        if not self.definition.get("enableObjectEntryVersioning"):
-            problems.append(
-                "the structure keeps no versions of its items (enableObjectEntryVersioning is off)"
-            )  # builder-only
-        if not self.definition.get("enableFriendlyURLCustomization"):
-            problems.append("the structure does not take URL titles (enableFriendlyURLCustomization is off)")
-        settings = stored_settings(self.definition)
+        expected = (
+            ("scope", "depot"),
+            ("friendlyURLSeparator", s["urlSeparator"]),
+            ("objectFolderExternalReferenceCode", FOLDERS[self.kind]),
+        )
+        for key, value in expected:
+            if d.get(key) != value:
+                problems.append(f"{item}: {key} is {d.get(key)!r}, expected {value!r}")  # builder-only
+        status = (d.get("status") or {}).get("label")
+        if status != "approved":
+            problems.append(f"{item}: status is {status!r}, expected 'approved' (published)")  # builder-only
+        for key, value in self.names().items():
+            problems += label_differences(item, key, d.get(key), value)
+        flags = (
+            ("enableObjectEntryDraft", "the CMS 'New' menu offers a structure only with drafts"),
+            ("enableObjectEntryVersioning", "editors see the versions of its items"),
+            ("enableFriendlyURLCustomization", "items take URL titles"),
+        )
+        for key, why in flags:
+            if not d.get(key):
+                problems.append(f"{item}: {key} is {d.get(key)!r}, expected True ({why})")  # builder-only
+        settings = stored_settings(d)
         for key, value in self.space_settings.items():
             if str(settings.get(key)).lower() != value:
-                problems.append(f"the structure setting {key} is {settings.get(key)!r}, expected {value!r}")
+                problems.append(f"{item}: setting {key} is {settings.get(key)!r}, expected {value!r}")  # builder-only
+        stored_fields = {f["name"]: f for f in d.get("objectFields") or []}
+        for name, field in self.fields.items():
+            stored = stored_fields.get(name)
+            where = f"{item}: field '{name}'"
+            if stored is None:
+                problems.append(f"{where} does not exist")  # builder-only
+                continue
+            business_type = FIELD_TYPES[field["type"]][0]
+            if stored.get("businessType") != business_type:
+                problems.append(  # builder-only
+                    f"{where}: type is {stored.get('businessType')!r}, expected {business_type!r}"
+                )
+            if bool(stored.get("required")) != bool(field.get("required")):
+                problems.append(  # builder-only
+                    f"{where}: required is {bool(stored.get('required'))}, expected {bool(field.get('required'))}"
+                )
+            if (field["type"] == "boolean" or field.get("searchable")) and not stored.get("indexed"):
+                problems.append(f"{where}: indexed is {stored.get('indexed')!r}, expected True")  # builder-only
+            problems += label_differences(where, "label", stored.get("label"), label_map(field["label"], self.default))
+        if self.kind == "file":
+            stored = stored_fields.get(FILE_FIELD)
+            if stored is None or stored.get("businessType") != "Attachment" or not stored.get("system"):
+                problems.append(f"{item}: has no system Attachment field 'file', so it is no file type")  # builder-only
+            else:
+                held = {x["name"]: x.get("value") for x in stored.get("objectFieldSettings") or []}
+                wanted = next(
+                    x["value"]
+                    for x in self.file_field_body()["objectFieldSettings"]
+                    if x["name"] == "acceptedFileExtensions"
+                )
+                if held.get("acceptedFileExtensions") != wanted:
+                    problems.append(  # builder-only
+                        f"{item}: accepted file extensions are {held.get('acceptedFileExtensions')!r}, expected {wanted!r}"
+                    )
+        return problems
+
+    def item_differences(self, item, stored):
+        """What differs between a stored item and the file's item. Ids, dates, the creator, the workflow status and
+        file names (Liferay renames a file whose name is taken) are not compared; images and files by content."""
+        where = f"item '{item['erc']}'"
+        problems = []
+        if (
+            self.kind == "file"
+            and self.stored_content(stored.get(FILE_FIELD)) != (self.base_dir / item["file"]).read_bytes()
+        ):
+            problems.append(f"{where}: file does not hold the content of {item['file']}")  # builder-only
+        for name, value in item["values"].items():
+            field = self.fields[name]
+            kind = field["type"]
+            if kind == "image":
+                image = stored.get(name)
+                if not isinstance(image, dict):
+                    problems.append(f"{where}: {name} has no image, expected {value}")  # builder-only
+                    continue
+                content = self.stored_content(image)
+                if content and content != (self.base_dir / value).read_bytes():
+                    problems.append(f"{where}: {name} holds another image than {value}")  # builder-only
+            elif kind in TRANSLATABLE and field.get("translated"):
+                found = languages.by_language_id(stored.get(f"{name}_i18n"))
+                for language, text in self.i18n(value).items():
+                    if not same_value(kind, found.get(language), text):
+                        problems.append(  # builder-only
+                            f"{where}: {name} [{language}] is {found.get(language)!r}, expected {text!r}"
+                        )
+            elif not same_value(kind, stored.get(name), value):
+                problems.append(f"{where}: {name} is {stored.get(name)!r}, expected {value!r}")  # builder-only
+        if "urlTitle" in item:
+            found = languages.by_language_id(stored.get("friendlyUrlPath_i18n"))
+            for language, url_title in self.i18n(item["urlTitle"]).items():
+                if found.get(language) != url_title:
+                    problems.append(  # builder-only
+                        f"{where}: URL title [{language}] is {found.get(language)!r}, expected {url_title!r}"
+                    )
+        wanted = set(item.get("categories") or [])
+        held = {b.get("taxonomyCategoryExternalReferenceCode") for b in stored.get("taxonomyCategoryBriefs") or []}
+        if held != wanted:
+            problems.append(  # builder-only
+                f"{where}: categories are {sorted(held, key=str)}, expected {sorted(wanted)}"
+            )
+        # Liferay stores tags in lower case
+        wanted = {t.lower() for t in item.get("tags") or []}
+        held = {str(t).lower() for t in stored.get("keywords") or []}
+        if held != wanted:
+            problems.append(f"{where}: tags are {sorted(held)}, expected {sorted(wanted)}")  # builder-only
+        status, permissions = self.liferay.get(f"{self.rest}/{stored['id']}/permissions")
+        if status != 200:
+            problems.append(f"the permissions of item '{item['erc']}' cannot be read back")
+        elif guest.guest_actions(permissions):
+            problems.append(
+                f"item '{item['erc']}' carries its own Guest grant {sorted(guest.guest_actions(permissions))}"
+            )
+        return problems
+
+    def read_for_verify(self):
+        """--verify: reads the structure and the Space without changing anything. Returns what keeps the comparison
+        from running (empty when verify() can run)."""
+        erc, space = self.structure["erc"], self.data["space"]
+        status, definition = self.liferay.get(f"{OBJECTS}/by-external-reference-code/{quote(erc)}")
+        if status != 200 or not isinstance(definition, dict):
+            return [f"structure '{erc}' does not exist"]  # builder-only
+        self.definition, self.rest = definition, definition.get("restContextPath")
+        if self.read_space() is None:
+            return [f"space '{space}' does not exist"]  # builder-only
+        self.read_guest_rule()
+        return []
+
+    def verify(self):
+        """The read-back of a deploy run and --verify: what differs from the file. Writes nothing."""
+        problems = self.structure_differences()
         space = self.data["space"]
         item_ids = []
         for item in self.data.get("items") or []:
             status, stored = self.liferay.get(
                 f"{self.rest}/scopes/{quote(space)}/by-external-reference-code/{quote(item['erc'])}"
             )
-            if status != 200:
-                problems.append(f"item '{item['erc']}' cannot be read back")
+            if status != 200 or not isinstance(stored, dict):
+                problems.append(f"item '{item['erc']}' does not exist in space '{space}'")  # builder-only
                 continue
             item_ids.append((item["erc"], stored["id"]))
-            if (
-                self.kind == "file"
-                and self.stored_content(stored.get(FILE_FIELD)) != (self.base_dir / item["file"]).read_bytes()
-            ):
-                problems.append(f"item '{item['erc']}' does not hold the file {item['file']}")
-            for name, value in item["values"].items():
-                field = self.fields[name]
-                if field["type"] == "image":
-                    if not isinstance(stored.get(name), dict):
-                        problems.append(f"item '{item['erc']}' has no {name} image")
-                elif field["type"] in TRANSLATABLE and field.get("translated"):
-                    expected = self.i18n(value)
-                    got = languages.by_language_id(stored.get(f"{name}_i18n"))
-                    for language, text in expected.items():
-                        if field["type"] == "text" and got.get(language) != text:
-                            problems.append(f"item '{item['erc']}' {name} [{language}] is {got.get(language)!r}")
-                elif field["type"] in ("text", "boolean", "integer") and stored.get(name) != value:
-                    problems.append(f"item '{item['erc']}' {name} is {stored.get(name)!r}, expected {value!r}")
-            if "urlTitle" in item:
-                got = languages.by_language_id(stored.get("friendlyUrlPath_i18n"))
-                for language, url_title in self.i18n(item["urlTitle"]).items():
-                    if got.get(language) != url_title:
-                        problems.append(
-                            f"item '{item['erc']}' URL title [{language}] is {got.get(language)!r}, expected {url_title!r}"
-                        )
-            wanted = set(item.get("categories") or [])
-            held = {b.get("taxonomyCategoryExternalReferenceCode") for b in stored.get("taxonomyCategoryBriefs") or []}
-            if not wanted <= held:
-                problems.append(f"item '{item['erc']}' lacks categories {sorted(wanted - held)}")
-            if set(item.get("tags") or []) - set(stored.get("keywords") or []):
-                problems.append(
-                    f"item '{item['erc']}' lacks tags {sorted(set(item.get('tags') or []) - set(stored.get('keywords') or []))}"
-                )
-            status, permissions = self.liferay.get(f"{self.rest}/{stored['id']}/permissions")
-            if status != 200:
-                problems.append(f"the permissions of item '{item['erc']}' cannot be read back")
-            elif guest.guest_actions(permissions):
-                problems.append(
-                    f"item '{item['erc']}' carries its own Guest grant {sorted(guest.guest_actions(permissions))}"
-                )
+            problems += self.item_differences(item, stored)
         rest = self.rest
         if self.guest_view is not None:
             problems += self.rule.problems(
@@ -868,7 +1045,9 @@ class Deployer:
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", help="the content file (liferay/content/<structure-erc>/content.json)")
-    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode.add_argument("--verify", action="store_true", help="compare Liferay with the file and write nothing")
     args = parser.parse_args()
     path = Path(args.file)
     try:
@@ -895,20 +1074,29 @@ def main():
             "permission: guestView true would show this structure's items to all of them. Remove guestView, or open "
             "the Space in its site file."
         )
-    deployer.deploy_structure()
-    deployer.deploy_items()
-    deployer.deploy_guest_rule()
-    problems = deployer.verify()
+    items = len(data.get("items") or [])
+    if args.verify:
+        problems = deployer.read_for_verify() or deployer.verify()
+    else:
+        deployer.deploy_structure()
+        deployer.deploy_items()
+        deployer.deploy_guest_rule()
+        problems = deployer.verify()
     if problems:
-        print("Error: the content was sent but does not match the file:")
+        heading = "differs from the file" if args.verify else "was sent but does not match the file"
+        print(f"Error: structure '{erc}' with its items {heading} in {len(problems)} point(s):")
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
     checked = personas.report(data.get("checkAs"))
-    print(
-        f"Structure '{erc}' and {len(data.get('items') or [])} item(s) deployed and verified"
-        + (f" ({checked})." if checked else ".")
-    )
+    if args.verify:
+        print(
+            f"Structure '{erc}' and {items} item(s) in space '{data['space']}' match {args.file}"
+            + (f" ({checked})" if checked else "")
+            + ". Nothing was changed."
+        )
+        return
+    print(f"Structure '{erc}' and {items} item(s) deployed and verified" + (f" ({checked})." if checked else "."))
     print(
         f"Items open at: /web/<site>/{data['structure']['urlSeparator']}/<space friendly URL>/<item URL title> "
         "on sites connected to the Space that have a display page template for the structure."

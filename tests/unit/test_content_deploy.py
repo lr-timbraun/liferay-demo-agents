@@ -1,6 +1,7 @@
 """Unit tests for the liferay-content deploy script: URL titles per item (#118), `required` on existing fields
-(#26), the CMS "New" menu (#271) and file types (#164)."""
+(#26), the CMS "New" menu (#271), file types (#164) and the read-only --verify mode (#178)."""
 
+import base64
 import copy
 import importlib.util
 import json
@@ -306,3 +307,256 @@ def test_earlier_cms_api_structure_needs_no_domain():
     }
     assert deploy_content.definition_changes(definition, deploy_content.EARLIER_SPACE_SETTINGS) == {}
     assert deploy_content.definition_changes(definition) != {}
+
+
+# ---- read-only --verify (#178) -------------------------------------------------------------------------------------
+
+HERO = b"\xff\xd8 hero image"
+CLASS = "com.liferay.object.model.ObjectDefinition#A1B2"
+REST = "/o/c/acmenews"
+GUEST_ROLE = "/o/headless-admin-user/v1.0/roles/by-external-reference-code/L_GUEST"
+LIST_POLICY = "com.liferay.object.rest.internal.resource.v1_0.ObjectEntryResourceImpl#getScopeScopeKeyApprovedPage"
+
+
+def news(tmp_path, **extra):
+    """A content file with one field of each kind the comparison treats in its own way, and its image."""
+    (tmp_path / "hero.jpg").write_bytes(HERO)
+    data = {
+        "space": "ACME_SPACE",
+        "languages": ["en-US", "de-DE"],
+        "structure": {
+            "erc": "ACME_NEWS",
+            "name": {"en-US": "News", "de-DE": "Nachrichten"},
+            "urlSeparator": "news",
+            "titleField": "title",
+            "fields": [
+                {"name": "title", "label": "Title", "type": "text", "required": True, "translated": True},
+                {"name": "summary", "label": "Summary", "type": "longText"},
+                {"name": "body", "label": "Body", "type": "richText"},
+                {"name": "featured", "label": "Featured", "type": "boolean"},
+                {"name": "rating", "label": "Rating", "type": "decimal"},
+                {"name": "eventOn", "label": "Event date", "type": "date"},
+                {"name": "startsAt", "label": "Starts at", "type": "dateTime"},
+                {"name": "hero", "label": "Hero", "type": "image"},
+            ],
+        },
+        "items": [
+            {
+                "erc": "ACME_NEWS_PLANT",
+                "urlTitle": "plant-opens",
+                "values": {
+                    "title": {"en-US": "Plant opens", "de-DE": "Werk eroeffnet"},
+                    "summary": "Line one\nLine two",
+                    "body": "<p>Solar <strong>power</strong> now</p>",
+                    "featured": True,
+                    "rating": 4,
+                    "eventOn": "2027-03-15",
+                    "startsAt": "2027-03-15T09:00:00Z",
+                    "hero": "hero.jpg",
+                },
+                "categories": ["ACME_TOPIC_SOLAR"],
+                "tags": ["energy"],
+            }
+        ],
+        **extra,
+    }
+    assert deploy_content.validate(data, tmp_path) == []
+    return data
+
+
+def stored_definition():
+    """The structure as the object admin API answers it, with what Liferay fills in itself."""
+    fields = [("title", "Text", True), ("summary", "LongText", False), ("body", "RichText", False)]
+    fields += [("featured", "Boolean", False), ("rating", "Decimal", False), ("eventOn", "Date", False)]
+    fields += [("startsAt", "DateTime", False), ("hero", "Attachment", False)]
+    labels = {"summary": "Summary", "body": "Body", "featured": "Featured", "rating": "Rating"}
+    labels |= {"title": "Title", "eventOn": "Event date", "startsAt": "Starts at", "hero": "Hero"}
+    return {
+        "id": 1,
+        "externalReferenceCode": "ACME_NEWS",
+        "className": CLASS,
+        "restContextPath": REST,
+        "scope": "depot",
+        "friendlyURLSeparator": "news",
+        "objectFolderExternalReferenceCode": "L_CMS_CONTENT_STRUCTURES",
+        "status": {"code": 0, "label": "approved"},
+        "label": {"en_US": "News", "de_DE": "Nachrichten"},
+        "pluralLabel": {"en_US": "News", "de_DE": "Nachrichten"},
+        "enableObjectEntryDraft": True,
+        "enableObjectEntryVersioning": True,
+        "enableFriendlyURLCustomization": True,
+        "titleObjectFieldName": "title",
+        "dateCreated": "2026-12-01T10:00:00Z",
+        "objectDefinitionSettings": [
+            {"name": "visible", "value": "true"},
+            {"name": "domain", "value": "space"},
+            {"name": "acceptAllGroups", "value": "true"},
+        ],
+        "objectFields": [
+            {"id": 100 + i, "name": name, "businessType": kind, "required": required, "label": {"en_US": labels[name]}}
+            | ({"indexed": True} if kind == "Boolean" else {})
+            for i, (name, kind, required) in enumerate(fields)
+        ]
+        + [{"id": 1, "name": "id", "businessType": "LongInteger", "system": True, "label": {"en_US": "ID"}}],
+    }
+
+
+def stored_item():
+    """The item as the object entry API answers it: other forms of the same values, and Liferay's own fields."""
+    return {
+        "id": 42,
+        "externalReferenceCode": "ACME_NEWS_PLANT",
+        "dateCreated": "2026-12-01T10:00:00Z",
+        "creator": {"id": 20123},
+        "status": {"code": 0, "label": "approved"},
+        "title": "Plant opens",
+        "title_i18n": {"en_US": "Plant opens", "de_DE": "Werk eroeffnet"},
+        "summary": "Line one\r\nLine two",
+        "body": '<p>Solar <strong class="x">power</strong>&nbsp;now</p>',
+        "featured": True,
+        "rating": 4.0,
+        "eventOn": "2027-03-15",
+        "startsAt": "2027-03-15T09:00:00.000Z",
+        "hero": {"id": 900, "name": "hero (1).jpg", "link": {"href": "/documents/900"}},
+        "friendlyUrlPath": "plant-opens",
+        "friendlyUrlPath_i18n": {"en_US": "plant-opens"},
+        "taxonomyCategoryBriefs": [
+            {"taxonomyCategoryExternalReferenceCode": "ACME_TOPIC_SOLAR", "taxonomyCategoryId": 51}
+        ],
+        "keywords": ["energy"],
+    }
+
+
+class ReadOnlyContentLiferay:
+    """Answers the reads deploy_content.py makes and fails the test on any write: a REST call other than GET, or a
+    JSON-WS service other than the read of the Service Access Policies."""
+
+    def __init__(self, definition=None, item=None, image=HERO, guest_rule=(), policy=True, guest=False):
+        self.definition, self.item, self.image = definition, item, image
+        self.guest_rule, self.policy, self.guest = set(guest_rule), policy, guest
+        self.reads = []
+
+    def get(self, path, headers=None):
+        self.reads.append(path)
+        if path == f"{deploy_content.OBJECTS}/by-external-reference-code/ACME_NEWS" and self.definition:
+            return 200, self.definition
+        if path == f"{deploy_content.SPACES}/ACME_SPACE":
+            return 200, {"siteId": 77, "externalReferenceCode": "ACME_SPACE"}
+        if path == f"{REST}/scopes/ACME_SPACE/by-external-reference-code/ACME_NEWS_PLANT" and self.item:
+            return 200, self.item
+        if path == "/o/headless-delivery/v1.0/documents/900?nestedFields=contentValue" and not self.guest:
+            return 200, {"id": 900, "contentValue": base64.b64encode(self.image).decode()}
+        if path == f"{REST}/42/permissions" and not self.guest:
+            return 200, {"items": [{"roleName": "Owner", "actionIds": ["VIEW", "UPDATE"]}]}
+        if path == GUEST_ROLE and not self.guest:
+            permissions = [{"resourceName": "x", "scope": 1, "primaryKey": "10", "actionIds": ["VIEW"]}]
+            if self.guest_rule:
+                permissions.append(
+                    {"resourceName": CLASS, "scope": 2, "primaryKey": "77", "actionIds": sorted(self.guest_rule)}
+                )
+            return 200, {"id": 5, "name": "Guest", "roleType": "regular", "rolePermissions": permissions}
+        if self.guest and path.startswith(f"{REST}/scopes/ACME_SPACE/approved?"):
+            return 200, {"items": [{"id": 42}], "lastPage": 1}
+        if self.guest and path == f"{REST}/42":
+            return 200, self.item
+        return 404, {}
+
+    def request(self, method, path, body=None, **extra):
+        if method != "GET":
+            raise AssertionError(f"--verify wrote to Liferay: {method} {path}")
+        return self.get(path)
+
+    def jsonws(self, method, **params):
+        if method != "sap.sapentry/get-company-sap-entries":
+            raise AssertionError(f"--verify wrote to Liferay: {method}")
+        entry = {"name": "LDA_GUEST_CMS_LISTS", "enabled": True, "defaultSAPEntry": True}
+        return 200, [dict(entry, allowedServiceSignatures=LIST_POLICY)] if self.policy else []
+
+    def as_guest(self):
+        return ReadOnlyContentLiferay(self.definition, self.item, guest=True)
+
+
+def verified(tmp_path, liferay, **extra):
+    deployer = deploy_content.Deployer(liferay, news(tmp_path, **extra), tmp_path)
+    return deployer.read_for_verify() or deployer.verify()
+
+
+def test_verify_an_unchanged_structure_and_its_items_writes_nothing(tmp_path):
+    liferay = ReadOnlyContentLiferay(stored_definition(), stored_item())
+    assert verified(tmp_path, liferay) == []
+    assert f"{REST}/scopes/ACME_SPACE/by-external-reference-code/ACME_NEWS_PLANT" in liferay.reads
+
+
+def test_verify_names_each_changed_point_with_found_and_expected(tmp_path):
+    definition = stored_definition()
+    definition["label"]["de_DE"] = "Meldungen"
+    definition["objectFields"][1]["label"] = {"en_US": "Teaser"}
+    item = stored_item()
+    item["title_i18n"]["de_DE"] = "Neues Werk"
+    item["body"] = "<p>Wind power now</p>"
+    item["rating"] = 3.5
+    item["startsAt"] = "2027-03-15T10:00:00Z"
+    item["keywords"] = ["energy", "added later"]
+    item["taxonomyCategoryBriefs"] = []
+    problems = verified(tmp_path, ReadOnlyContentLiferay(definition, item, image=b"another image"))
+    assert problems == [
+        "structure 'ACME_NEWS': label [de_DE] is 'Meldungen', expected 'Nachrichten'",
+        "structure 'ACME_NEWS': field 'summary': label [en_US] is 'Teaser', expected 'Summary'",
+        "item 'ACME_NEWS_PLANT': title [de_DE] is 'Neues Werk', expected 'Werk eroeffnet'",
+        "item 'ACME_NEWS_PLANT': body is '<p>Wind power now</p>', expected '<p>Solar <strong>power</strong> now</p>'",
+        "item 'ACME_NEWS_PLANT': rating is 3.5, expected 4",
+        "item 'ACME_NEWS_PLANT': startsAt is '2027-03-15T10:00:00Z', expected '2027-03-15T09:00:00Z'",
+        "item 'ACME_NEWS_PLANT': hero holds another image than hero.jpg",
+        "item 'ACME_NEWS_PLANT': categories are [], expected ['ACME_TOPIC_SOLAR']",
+        "item 'ACME_NEWS_PLANT': tags are ['added later', 'energy'], expected ['energy']",
+    ]
+
+
+def test_verify_reports_a_missing_structure_or_item(tmp_path):
+    assert verified(tmp_path, ReadOnlyContentLiferay()) == ["structure 'ACME_NEWS' does not exist"]
+    problems = verified(tmp_path, ReadOnlyContentLiferay(stored_definition()))
+    assert problems == ["item 'ACME_NEWS_PLANT' does not exist in space 'ACME_SPACE'"]
+
+
+def test_verify_checks_guest_visibility_with_reads_only(tmp_path):
+    """guestView true: the Guest role and the Service Access Policy (a JSON-WS read) are read, a guest reads the items."""
+    liferay = ReadOnlyContentLiferay(stored_definition(), stored_item(), guest_rule={"VIEW"})
+    assert verified(tmp_path, liferay, guestView=True) == []
+    liferay = ReadOnlyContentLiferay(stored_definition(), stored_item(), policy=False)
+    assert verified(tmp_path, liferay, guestView=True) == [
+        "Guest lacks ['VIEW'] on the items of 'ACME_NEWS' in the Space",
+        "Service Access Policy 'LDA_GUEST_CMS_LISTS' does not exist",
+    ]
+
+
+def test_verify_command_prints_the_match_or_the_differences(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "content.json"
+    path.write_text(json.dumps(news(tmp_path)), encoding="utf-8")
+    item = stored_item()
+    monkeypatch.setattr(deploy_content, "Liferay", lambda: ReadOnlyContentLiferay(stored_definition(), item))
+    monkeypatch.setattr(sys, "argv", ["deploy_content.py", str(path), "--verify"])
+    deploy_content.main()
+    assert f"match {path}. Nothing was changed." in capsys.readouterr().out
+    item["title_i18n"]["en_US"] = "Renamed"
+    try:
+        deploy_content.main()
+    except SystemExit as stop:
+        assert stop.code == 1
+    else:
+        raise AssertionError("--verify passed a renamed item")
+    out = capsys.readouterr().out
+    assert "Error: structure 'ACME_NEWS' with its items differs from the file in 1 point(s):" in out
+    assert "  - item 'ACME_NEWS_PLANT': title [en_US] is 'Renamed', expected 'Plant opens'" in out
+
+
+def test_deploy_brings_changed_labels_in_line():
+    """The deploy sends what --verify compares: field labels and the structure's names, keeping other translations."""
+    held = stored("headline", label={"en_US": "Headline", "fr_FR": "Titre"}, field_id=4)
+    _, updates = plan({"name": "headline", "type": "text", "label": "Title"}, held)
+    assert updates == {4: ("headline", {"label": {"en_US": "Title", "fr_FR": "Titre"}})}
+    assert plan({"name": "headline", "type": "text", "label": "Headline"}, held) == ([], {})
+    definition = stored_definition()
+    labels = {"label": {"en_US": "News"}, "pluralLabel": {"en_US": "News items"}}
+    changes = deploy_content.definition_changes(definition, labels=labels)
+    assert changes["pluralLabel"] == {"en_US": "News items", "de_DE": "Nachrichten"} and "label" not in changes
+    assert len(changes["objectDefinitionSettings"]) == 3
