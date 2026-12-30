@@ -34,7 +34,7 @@ Roadmap field ids, for `gh project item-edit --project-id PVT_kwHOCU-E6M4Bui1R -
 | Field | Field id | Options |
 |---|---|---|
 | Status | `PVTSSF_lAHOCU-E6M4Bui1Rzhsm2hU` | Todo `f75ad846`, In Progress `47fc9ee4`, Blocked `8e54bd54`, Done `98236657`, Duplicate `81d07af7`, Won't Fix `405e682f`, Invalid `c1c3f7d4` |
-| Target version | `PVTSSF_lAHOCU-E6M4Bui1Rzhsm2ng` | one per planned release, named with a v (`v1.1`, `v1.x`); list them with `gh project field-list 2 --owner lr-timbraun --format json` |
+| Target version | `PVTSSF_lAHOCU-E6M4Bui1Rzhsm2ng` | one per planned release, named with a v (`v1.1.0`, `v1.x`); list them with `gh project field-list 2 --owner lr-timbraun --format json` |
 | Priority | `PVTSSF_lAHOCU-E6M4Bui1Rzhs8ta8` | P0 `d85d4516`, P1 `577b6dd2`, P2 `9f440271`, P3 `35e753fd` |
 | Area | `PVTSSF_lAHOCU-E6M4Bui1Rzhsm2pQ` | list them with `gh project field-list 2 --owner lr-timbraun` |
 
@@ -55,7 +55,7 @@ python scripts/check.py               # audit (strict), lint, format, unit tests
 - **No pull request that changes the implementation is merged without a live test.** Implementation is `skills/` (scripts, `SKILL.md`, references, templates), `lib/lda/`, `agents-src/`, `profiles/`, `templates/`, `scripts/`, `commands/`, `hooks/` and `index.js`; documentation, tests and CI are exempt. For a script, run it; for an agent or instruction change, run the agent in Claude Code. Fill in the *Live test* section of the pull request (box ticked, What I ran, Result, Liferay version); the `live-test` check fails without it. Keep the pull request a draft until then ([CONTRIBUTING.md, Live verification](CONTRIBUTING.md#live-verification)).
 - Testing in Claude Code is required; Gemini CLI is tested when available and never blocks: add each Gemini check you could not run as a checklist item to [#166](https://github.com/lr-timbraun/liferay-demo-agents/issues/166), and the issue closes on its Claude Code result.
 - A script bug fix comes with a unit test that fails without the fix, where that is possible without Liferay.
-- **Releases:** one feature per minor release. A milestone belongs to exactly one release and its title starts with the version (`v1.N: <feature>`). A minor or major release is always a release candidate (`vX.Y.Z-rc.N`, tagged on `release/X.Y.Z`) that passed both test suites on every supported version, on that candidate. `develop` is never frozen: a fix for a candidate's finding goes into `release/X.Y.Z` by pull request (`Refs #N`), then into `develop` (`Closes #N`). The maintainer runs `scripts/release.py` and `tests/release_suites.py` ([CONTRIBUTING.md, Versions, changelog and releases](CONTRIBUTING.md#versions-changelog-and-releases)).
+- **Releases:** one feature per minor release. A milestone belongs to exactly one release and its title starts with the version (`v1.N.0: <feature>`). A minor or major release is always a release candidate (`vX.Y.Z-rc.N`, tagged on `release/X.Y.Z`) that passed both test suites on every supported version, on that candidate. `develop` is never frozen: a fix for a candidate's finding goes into `release/X.Y.Z` by pull request (`Refs #N`), then into `develop` (`Closes #N`). The maintainer runs `scripts/release.py` and `tests/release_suites.py` ([CONTRIBUTING.md, Versions, changelog and releases](CONTRIBUTING.md#versions-changelog-and-releases)).
 
 ## Engineering rules
 
