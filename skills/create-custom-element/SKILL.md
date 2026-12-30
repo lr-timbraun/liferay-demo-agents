@@ -24,10 +24,12 @@ Run every command from the LDM project root.
 3. **Check:** `python <skill_dir>/scripts/deploy_custom_element.py <ERC> --check`. Fix every problem it lists. A warning that the element calls a microservice without a `Direct Call Reason` in its spec goes into your report: the spec, not the code, decides whether the call belongs in an object action.
 4. **Deploy:** the same command without `--check`. Done when it prints `Custom element '<ERC>' deployed and verified`.
 
+**Check without changing anything** (for example after a Liferay upgrade): `python <skill_dir>/scripts/deploy_custom_element.py <ERC> --verify`. It builds and deploys nothing. It fails when the sources changed after the last build, or when Liferay doesn't serve each file of that build with status 200, the right content type and exactly the built content. Otherwise it prints `Custom element '<ERC>' matches the project`.
+
 Never build or deploy by hand: no Gradle, npm or `ldm deploy` calls, and no copies into LDM's folders.
 
 ## Available Resources
-- Script: `scripts/deploy_custom_element.py` (`--new`, `--check`, `--dry-run`)
+- Script: `scripts/deploy_custom_element.py` (`--new`, `--check`, `--dry-run`, `--verify`)
 - Guide: `references/CUSTOM_ELEMENT_GUIDE.md`
 - Template: `templates/react-custom-element/`
 - Commerce module: `templates/commerce/commerce.js` ([references/COMMERCE_CART_RECIPE.md](references/COMMERCE_CART_RECIPE.md))

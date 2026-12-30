@@ -23,7 +23,7 @@ python <skill_dir>/scripts/deploy_global_css.py <name>
 
 1. **`--new <name>`** copies `templates/global-css/` to `liferay/client-extensions/<name>/`. `<name>` is the spec's ERC: lowercase words joined by `-`. The script sets the ERC and display name, and prefixes the template's classes with the name's initials (`acme-global-css` → `agc-`).
 2. **Write the spec's rules** in the project's `global.css` (folder `assets`), following the rules below.
-3. **`--check`** validates the descriptor and the CSS, builds the project and checks the zip. **`--dry-run`** validates without building. Warnings (`warn`) don't stop the run, but fix them unless the spec needs otherwise.
+3. **`--check`** validates the descriptor and the CSS, builds the project and checks the zip. **`--dry-run`** validates without building. **`--verify`** builds and deploys nothing: it checks that the last build is current with the sources and that Liferay serves each of its files with status 200, the right content type and exactly the built content (`verify_deployed` in `lda.client_extensions`), and exits 1 on any difference. Warnings (`warn`) don't stop the run, but fix them unless the spec needs otherwise.
 4. **Without a flag** it also deploys and verifies: Liferay starts the extension and the stylesheet answers 200 as `text/css`. Success ends with `Global CSS '<name>' deployed and verified`.
 5. **Attach it** to the whole site with page-creation: `"globalCSS": ["<name>"]` in the layout file of the site's master page, which every page of the site uses, then redeploy the master. With the default scope, the CSS loads nowhere until then.
 

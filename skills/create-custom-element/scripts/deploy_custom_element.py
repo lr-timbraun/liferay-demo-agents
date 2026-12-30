@@ -7,6 +7,7 @@ Creates, checks, builds, deploys and verifies one custom element client extensio
   python <skill_dir>/scripts/deploy_custom_element.py <project> --check                Validate and build; no deploy.
   python <skill_dir>/scripts/deploy_custom_element.py <project> --dry-run              Validate only; build nothing.
   python <skill_dir>/scripts/deploy_custom_element.py <project>                        Build, deploy and verify.
+  python <skill_dir>/scripts/deploy_custom_element.py <project> --verify               Compare with Liferay; write nothing.
 
 <project> is the folder name in liferay/client-extensions/ (or its path). The zip goes into LDM's hot deploy folder
 `deploy/`; Liferay serves the files itself, so no container is needed. The script waits until Liferay has started
@@ -65,6 +66,16 @@ def new_project(workspace, name, title, commerce=False):
     print("Next: implement the spec in src/, then run this script with --check, then without it to deploy.")
 
 
+def verify(project, name):
+    """--verify: Liferay must serve the current build of the project, file for file. Writes nothing."""
+    problems = cx.verify_deployed(project)
+    if problems:
+        fail(f"Custom element '{name}' differs from the project in {len(problems)} point(s):", problems)  # builder-only
+    print(
+        f"Custom element '{name}' matches the project: Liferay serves every file of its current build. Nothing was changed."
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n", 1)[0], formatter_class=argparse.RawDescriptionHelpFormatter
@@ -76,6 +87,9 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="validate and build, but don't deploy")
     mode.add_argument("--dry-run", action="store_true", help="validate the sources only; build and deploy nothing")
+    mode.add_argument(
+        "--verify", action="store_true", help="compare what Liferay serves with the last build; write nothing"
+    )
     args = parser.parse_args()
 
     workspace = Path.cwd()
@@ -97,6 +111,9 @@ def main():
         + ce.cms_scope_warnings(workspace, project)
     ):
         print(f"warn  {warning}")
+    if args.verify:
+        verify(project, name)
+        return
     if args.dry_run:
         built = project / "dist" / f"{name}.zip"
         newest = max((p.stat().st_mtime for p in (project / "src").rglob("*") if p.is_file()), default=0)
