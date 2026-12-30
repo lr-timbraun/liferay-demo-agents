@@ -6,6 +6,8 @@ Deploys one Liferay page (content page or master page) from a layout file.
   python <skill_dir>/scripts/page_assembly_api.py <layout.json> --dry-run   Resolve every reference against Liferay,
                                                                             print the request, send nothing.
   python <skill_dir>/scripts/page_assembly_api.py <layout.json> --check     Validate the file offline (no Liferay).
+  python <skill_dir>/scripts/page_assembly_api.py <layout.json> --verify    Compare the deployed page with the file,
+                                                                            write nothing.
 
 Run it from the workspace root: custom fragments are read from ./liferay/fragments/ and client
 extensions from ./liferay/client-extensions/. The layout file format is documented in
@@ -22,6 +24,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from html import unescape
 from pathlib import Path
 
 # Locate the extension's shared library (lib/lda) from wherever this script lives
@@ -2371,19 +2374,25 @@ def send_utility_page(liferay, path, layout, body):
     a PUT creates the page with this script's specification ERCs and marks it default. A page created elsewhere
     (the page editor, a POST without specifications) has generated specification ERCs, and a PUT with others is
     refused ('The published page specification's external reference code does not match'), so it reuses them."""
-    spec_erc = None
-    status, stored = liferay.request("GET", f"{path}/page-specifications")
-    if status == 200:
-        ercs = [s.get("externalReferenceCode", "") for s in stored.get("items") or []]
-        published = next((e for e in ercs if not e.endswith("-draft")), None)
-        if published and published != layout["page"]:
-            spec_erc = published
-            body = dict(body, pageSpecifications=rename_specifications(body["pageSpecifications"], published))
+    spec_erc = generated_specification(liferay, path, layout)
+    if spec_erc:
+        body = dict(body, pageSpecifications=rename_specifications(body["pageSpecifications"], spec_erc))
     status, data = liferay.request("PUT", path, body)
     if status in (200, 201) and layout.get("default") and not (data or {}).get("markedAsDefault"):
         # Liferay marks a page default only once it is published: a PATCH after the PUT covers a page that was not
         liferay.request("PATCH", path, {"markedAsDefault": True})
     return status, data, spec_erc
+
+
+def generated_specification(liferay, path, layout):
+    """The ERC of a utility page's published specification when Liferay generated it (a page created in the page
+    editor or by a POST without specifications), else None. A read: it changes nothing."""
+    status, stored = liferay.request("GET", f"{path}/page-specifications")
+    if status != 200:
+        return None
+    ercs = [s.get("externalReferenceCode", "") for s in stored.get("items") or []]
+    published = next((e for e in ercs if not e.endswith("-draft")), None)
+    return published if published and published != layout["page"] else None
 
 
 UNPUBLISHED_DRAFT = re.compile(r"^specification '[^']+' has status Draft, expected Approved$")
@@ -2479,6 +2488,195 @@ def widget_instances(elements):
     return found
 
 
+# Keys of a page element definition that element_differences() leaves to another check or doesn't compare
+NOT_COMPARED = {
+    # The copy of the fragment code stored on the page: fragment deploys update it on every page (propagateChanges)
+    "html",
+    "css",
+    "js",
+    "configuration",
+    "widgetConfig",  # compared in verify(): some widgets don't report the decoration they render
+    # A configured widget gets a fresh instance id on every deploy (LPD-117832, see widget()), so the id the file
+    # would send never matches the stored one; the configuration is compared in verify()
+    "widgetInstanceId",
+    "emptyCollectionConfig",  # empty_message_problems()
+}
+LOCALE_KEY = re.compile(r"^[a-z]{2,3}([_-][A-Za-z0-9]+)+$")
+
+
+def normal_key(key):
+    """A language key as a tag (en_US and en-US are one key): Liferay may answer either form."""
+    return language_code(key) if isinstance(key, str) and LOCALE_KEY.match(key) else key
+
+
+def normal_text(value):
+    """A scalar as text, compared without HTML entities and whitespace differences (Liferay may escape or re-indent
+    editable HTML), and with booleans and numbers as Liferay may return them as text."""
+    if isinstance(value, bool):
+        return str(value).lower()
+    return " ".join(unescape(str(value)).split())
+
+
+def keyed(items):
+    """A list of objects that each name themselves ('id' or 'name') as a map, else None."""
+    for key in ("id", "name"):
+        if items and all(isinstance(i, dict) and key in i for i in items):
+            return {str(i[key]): i for i in items}
+    return None
+
+
+def editable_text(value):
+    """An editable's value with its text in one place. Liferay answers a rich-text or HTML editable (sent as
+    htmlFragmentValue, type RichText or HTML) as fragmentLinkTextValue.textFragmentValue with type Text (2026.Q4.3),
+    so the text is compared wherever it sits and the type is not."""
+    text = value.get("htmlFragmentValue") or (value.get("fragmentLinkTextValue") or {}).get("textFragmentValue")
+    if text is None:
+        return value
+    rest = {k: v for k, v in value.items() if k not in ("htmlFragmentValue", "fragmentLinkTextValue", "type")}
+    link = {k: v for k, v in (value.get("fragmentLinkTextValue") or {}).items() if k != "textFragmentValue"}
+    return dict(rest, text=text, **({"link": link} if link else {}))
+
+
+def field_key(key):
+    """A mapping's field key without the class prefix Liferay answers it with (CPDefinition_name -> name)."""
+    prefix, sep, rest = key.partition("_")
+    return rest if sep and rest and re.fullmatch(r"[A-Z][A-Za-z]*", prefix) else key
+
+
+def value_differences(found, expected, field=""):
+    """[(field, found, expected)] where what Liferay stored does not hold what the file sets.
+
+    Only what the request sets is compared, and only where Liferay reports it: a key Liferay leaves out of its
+    answer is not compared, keys it adds are ignored. Items of a list that name themselves ('id', e.g. editables and
+    viewports) are matched by name and reported when missing; a list of plain values is compared as a set."""
+    if isinstance(expected, dict):
+        if isinstance(found, str):
+            try:
+                found = json.loads(found)
+            except ValueError:
+                return [(field, found, expected)]
+        if isinstance(found, list):
+            found = keyed(found)
+        if not isinstance(found, dict):
+            return [(field, found, expected)]
+        if (
+            "fragmentReferenceType" in expected
+            and found.get("fragmentReferenceType", expected["fragmentReferenceType"])
+            != expected["fragmentReferenceType"]
+        ):
+            return []  # Liferay may answer a built-in fragment by another kind of reference
+        if field.endswith("fragmentEditableElementValue"):
+            found, expected = editable_text(found), editable_text(expected)
+        stored = {normal_key(k): v for k, v in found.items()}
+        problems = []
+        for key, value in expected.items():
+            if key in NOT_COMPARED or normal_key(key) not in stored:
+                continue
+            problems += value_differences(stored[normal_key(key)], value, f"{field}.{key}" if field else key)
+        return problems
+    if isinstance(expected, list):
+        if not expected:
+            return []
+        if not isinstance(found, list):
+            return [(field, found, expected)]
+        named = keyed(expected) if all("id" in i for i in expected if isinstance(i, dict)) else None
+        if named is not None:
+            stored = keyed(found) or {}
+            problems = []
+            for name, item in named.items():
+                if name in stored:
+                    problems += value_differences(stored[name], item, f"{field}[{name}]")
+                else:
+                    problems.append((f"{field}[{name}]", None, item))
+            return problems
+        if all(not isinstance(i, (dict, list)) for i in expected):
+            if sorted(map(normal_text, found)) != sorted(map(normal_text, expected)):
+                return [(field, found, expected)]
+            return []
+        problems = []
+        for index, item in enumerate(expected):
+            if index < len(found):
+                problems += value_differences(found[index], item, f"{field}[{index}]")
+            else:
+                problems.append((f"{field}[{index}]", None, item))
+        return problems
+    if found in (None, "") and expected in (None, ""):
+        return []
+    if field.endswith("fieldKey") and isinstance(found, str) and isinstance(expected, str):
+        # Liferay answers a mapped field with the prefix of its class, e.g. ObjectField_<name>, ObjectEntry_displayPageURL,
+        # CPDefinition_name, and accepts the plain name (2026.Q4.3)
+        if field_key(found) == field_key(expected):
+            return []
+    if isinstance(found, (dict, list)) or normal_text(found) != normal_text(expected):
+        return [(field, found, expected)]
+    return []
+
+
+def shown(value):
+    """A value as one short line for a difference."""
+    if value is None:
+        return "missing"
+    text = json.dumps(value, ensure_ascii=False, sort_keys=True)
+    return text if len(text) <= 200 else text[:197] + "..."
+
+
+def tree(elements, parent=None):
+    """{element ERC: (parent ERC, position, element)} for every element of an element tree."""
+    found = {}
+    for index, element in enumerate(elements or []):
+        erc = element.get("externalReferenceCode")
+        found[erc] = (parent, element.get("position", index), element)
+        found.update(tree(element.get("pageElements"), erc))
+    return found
+
+
+def element_differences(where, page, stored_elements, sent_elements):
+    """What differs between the element tree sent (from the layout file) and the one Liferay stored: elements
+    missing or added, moved to another parent or position, and every value of an element's definition the file sets
+    (fragment, editables, configuration, style, links, mappings, widget, collection, form). Element ERCs are
+    '<page>-<id>', so a difference names the element by the id in the layout file."""
+
+    def name(erc):
+        return erc[len(page) + 1 :] if isinstance(erc, str) and erc.startswith(f"{page}-") else erc
+
+    stored, sent = tree(stored_elements), tree(sent_elements)
+    problems = []
+    for erc, (parent, position, element) in sent.items():
+        item = f"{where}: element '{name(erc)}'"
+        if erc not in stored:
+            problems.append(f"{item} is missing")  # builder-only
+            continue
+        found_parent, found_position, found = stored[erc]
+        if found_parent != parent:
+            problems.append(  # builder-only
+                f"{item} is in {f'element {name(found_parent)!r}' if found_parent else 'the page top level'}, "
+                f"expected in {f'element {name(parent)!r}' if parent else 'the page top level'}"
+            )
+        elif normal_text(found_position) != normal_text(position):
+            problems.append(f"{item} is at position {found_position}, expected {position}")  # builder-only
+        for field, value, wanted in value_differences(
+            found.get("pageElementDefinition") or {}, element.get("pageElementDefinition") or {}
+        ):
+            problems.append(f"{item}: {field} is {shown(value)}, expected {shown(wanted)}")  # builder-only
+    for erc in stored:
+        if erc not in sent:
+            problems.append(f"{where}: element '{name(erc)}' is not in the layout file")  # builder-only
+    return problems
+
+
+def page_differences(stored, body):
+    """What differs between the page's own fields (name, friendly URL, parent page, hidden from navigation, the
+    type a display page template shows) and those the request sets. The specifications, the default flag and the
+    position are compared in verify()."""
+    wanted = {k: v for k, v in body.items() if k not in ("pageSpecifications", "markedAsDefault", "type")}
+    if "pageSettings" in wanted:
+        wanted["pageSettings"] = {k: v for k, v in wanted["pageSettings"].items() if k != "priority"}
+    return [
+        f"the page's {field} is {shown(value)}, expected {shown(expected)}"  # builder-only
+        for field, value, expected in value_differences(stored, wanted)
+    ]
+
+
 def binding_problems(where, sent, stored):
     """Differences between the global CSS/JS bindings sent and those Liferay stored in a specification's settings."""
     problems = []
@@ -2514,11 +2712,20 @@ def verify(
     site_id=None,
     spec_erc=None,
     empty_messages=None,
+    body=None,
 ):
+    """The read-back of the deploy run and of --verify: what differs between the page Liferay stores and the layout
+    file (`body` is the request built from it), one line per difference; empty when they match. Reads only."""
     status, data = liferay.request("GET", f"{path}?nestedFields=pageSpecifications")
+    if status == 404:
+        return [f"the page does not exist in site '{layout.get('site')}'"]  # builder-only
     if status != 200:
         return [f"could not read the page back (HTTP {status})"]
-    problems = []
+    problems = page_differences(data, body) if body else []
+    sent_elements = []
+    if body:
+        experiences = body["pageSpecifications"][0].get("pageExperiences") or []
+        sent_elements = experiences[0].get("pageElements", []) if experiences else []
     if layout.get("type") == "UtilityPage":
         if data.get("type") != layout.get("utilityType"):
             problems.append(
@@ -2539,12 +2746,13 @@ def verify(
             problems.append(f"specification '{erc}' has status {spec.get('status')}, expected Approved")
         experiences = spec.get("pageExperiences") or []
         found = count_elements(experiences[0].get("pageElements", [])) if experiences else 0
-        if found != expected:
+        if found != expected and not body:  # with the request, element_differences() names the elements
             problems.append(f"specification '{erc}' has {found} elements, expected {expected}")
         stored = widget_instances(experiences[0].get("pageElements", [])) if experiences else {}
         for element_erc, (where, config) in widget_configs.items():
             if element_erc not in stored:
-                problems.append(f"specification '{erc}': widget {where} is missing")
+                if not body:  # with the request, element_differences() reports the element
+                    problems.append(f"specification '{erc}': widget {where} is missing")
                 continue
             kept = {k: str(v) for k, v in stored[element_erc].items()}
             # Some widgets do not report the decoration in the read-back although it renders (seen on 2026.Q4.1)
@@ -2558,11 +2766,28 @@ def verify(
             problems += empty_message_problems(
                 f"specification '{erc}'", experiences[0].get("pageElements", []), empty_messages
             )
+        if body:
+            problems += element_differences(
+                f"specification '{erc}'",
+                layout["page"],
+                experiences[0].get("pageElements", []) if experiences else [],
+                sent_elements,
+            )
         settings = spec.get("settings") or {}
-        if layout.get("styleBook") and not (settings.get("styleBookItemExternalReference") or {}).get(
-            "externalReferenceCode"
-        ):
+        style_book = (settings.get("styleBookItemExternalReference") or {}).get("externalReferenceCode")
+        wanted_book = (
+            ((body["pageSpecifications"][0].get("settings") or {}).get("styleBookItemExternalReference") or {}).get(
+                "externalReferenceCode"
+            )
+            if body
+            else None
+        )
+        if layout.get("styleBook") and not style_book:
             problems.append(f"specification '{erc}' has no style book, expected '{layout['styleBook']}'")
+        elif wanted_book and style_book != wanted_book:
+            problems.append(  # builder-only
+                f"specification '{erc}' uses style book '{style_book}', expected '{layout['styleBook']}' ({wanted_book})"
+            )
         if (
             layout.get("masterPage")
             and (settings.get("masterPageItemExternalReference") or {}).get("externalReferenceCode")
@@ -2715,6 +2940,32 @@ def save_image(liferay, space, erc, file_path, where):
     share_document(liferay, stored["id"], erc)
 
 
+def guests_see(permissions):
+    """Whether guests may see a document, from {role name: actions}."""
+    return {"VIEW", "DOWNLOAD"} <= permissions.get("Guest", set())
+
+
+def document_problems(liferay, assembler):
+    """--verify: the documents the page shows from local files hold those files, and guests may see them and the
+    existing documents the page shares. Reads only (the deploy run saves and shares them instead)."""
+    problems = []
+    documents = [(erc, space, where, file_path) for (erc, space), (where, file_path) in assembler.uploads.items()]
+    documents += [(erc, space, where, None) for (erc, space), where in assembler.shared_documents.items()]
+    for erc, space, where, file_path in documents:
+        path = f"{DOCUMENTS}/asset-libraries/{liferay.space(space)['id']}/documents/by-external-reference-code/{urllib.parse.quote(erc)}"
+        status, stored = liferay.request("GET", f"{path}?nestedFields=contentValue" if file_path else path)
+        if status != 200 or not isinstance(stored, dict):
+            problems.append(f"{where}: document '{erc}' does not exist in Space '{space}'")  # builder-only
+            continue
+        if file_path and base64.b64decode(stored.get("contentValue") or "") != file_path.read_bytes():
+            problems.append(f"{where}: document '{erc}' differs from the file {file_path}")  # builder-only
+        status, data = liferay.request("GET", f"{DOCUMENTS}/documents/{stored['id']}/permissions")
+        permissions = {p["roleName"]: set(p.get("actionIds") or []) for p in (data or {}).get("items", [])}
+        if status != 200 or not guests_see(permissions):
+            problems.append(f"{where}: guests may not see document '{erc}' (VIEW and DOWNLOAD)")  # builder-only
+    return problems
+
+
 def share_document(liferay, document_id, erc):
     """Pages are public, so their images must be too."""
     permissions_path = f"{DOCUMENTS}/documents/{document_id}/permissions"
@@ -2722,7 +2973,7 @@ def share_document(liferay, document_id, erc):
     if status != 200:
         sys.exit(f"Error: cannot read the permissions of document '{erc}' (HTTP {status}).")
     permissions = {p["roleName"]: set(p.get("actionIds") or []) for p in data.get("items", [])}
-    if not {"VIEW", "DOWNLOAD"} <= permissions.get("Guest", set()):
+    if not guests_see(permissions):
         permissions.setdefault("Guest", set()).update({"VIEW", "DOWNLOAD"})
         status, data = liferay.request(
             "PUT",
@@ -2782,6 +3033,11 @@ def main():
         help="Resolve references against Liferay and print the request without sending it",
     )
     mode.add_argument("--check", action="store_true", help="Validate the layout file offline")
+    mode.add_argument(
+        "--verify",
+        action="store_true",
+        help="Compare the deployed page with the layout file and write nothing",
+    )
     args = parser.parse_args()
 
     try:
@@ -2826,6 +3082,35 @@ def main():
         print(f"\nDry run: PUT {path} ({assembler.element_count} elements) was not sent.")
         return
 
+    def check(spec_erc=None):
+        return verify(
+            liferay,
+            path,
+            layout,
+            assembler.element_count,
+            assembler.widget_configs,
+            assembler.global_bindings,
+            assembler.site["id"],
+            spec_erc,
+            assembler.empty_messages,
+            body,
+        )
+
+    if args.verify:
+        # The deploy run's read-back without its writes: no page, document or permission is sent
+        spec_erc = generated_specification(liferay, path, layout) if page_type == "UtilityPage" else None
+        problems = check(spec_erc) + document_problems(liferay, assembler)
+        if problems:
+            print(f"Error: {kind} '{layout['page']}' differs from the file in {len(problems)} point(s):")
+            for problem in problems:
+                print(f"  - {problem}")
+            sys.exit(1)
+        print(
+            f"{kind} '{layout['page']}' in the site '{layout['site']}' ({assembler.element_count} elements) "
+            f"matches {args.layout}. Nothing was changed."
+        )
+        return
+
     for (erc, space), (where, file_path) in assembler.uploads.items():
         save_image(liferay, liferay.space(space), erc, file_path, where)
     for (erc, space), where in assembler.shared_documents.items():
@@ -2856,20 +3141,7 @@ def main():
             set_permissions(liferay, f"{path}/permissions", layout["permissions"], assembler.site["id"])
         return data
 
-    def check():
-        return verify(
-            liferay,
-            path,
-            layout,
-            assembler.element_count,
-            assembler.widget_configs,
-            assembler.global_bindings,
-            assembler.site["id"],
-            spec_erc,
-            assembler.empty_messages,
-        )
-
-    data, problems = send_and_verify(send, check)
+    data, problems = send_and_verify(send, lambda: check(spec_erc))
     if problems:
         print(f"Error: {kind} '{layout['page']}' was sent but does not match the layout:")
         for problem in problems:

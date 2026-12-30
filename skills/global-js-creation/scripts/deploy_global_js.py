@@ -6,6 +6,7 @@ Creates, checks, builds, deploys and verifies one global JS client extension.
   python <skill_dir>/scripts/deploy_global_js.py <project> --check                Validate and build; no deploy.
   python <skill_dir>/scripts/deploy_global_js.py <project> --dry-run              Validate only; build nothing.
   python <skill_dir>/scripts/deploy_global_js.py <project>                        Build, deploy and verify.
+  python <skill_dir>/scripts/deploy_global_js.py <project> --verify               Compare with Liferay; write nothing.
 
 <project> is the folder name in liferay/client-extensions/ (or its path). The zip goes into LDM's hot deploy folder
 `deploy/`; Liferay serves the file itself, so no container is needed. The script waits until Liferay has started the
@@ -47,6 +48,16 @@ def project_dir(workspace, value):
     return path.resolve()
 
 
+def verify(project, name):
+    """--verify: Liferay must serve the current build of the project, file for file. Writes nothing."""
+    problems = cx.verify_deployed(project)
+    if problems:
+        fail(f"Global JS '{name}' differs from the project in {len(problems)} point(s):", problems)  # builder-only
+    print(
+        f"Global JS '{name}' matches the project: Liferay serves every file of its current build. Nothing was changed."
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n", 1)[0], formatter_class=argparse.RawDescriptionHelpFormatter
@@ -57,6 +68,9 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="validate and build, but don't deploy")
     mode.add_argument("--dry-run", action="store_true", help="validate the sources only; build and deploy nothing")
+    mode.add_argument(
+        "--verify", action="store_true", help="compare what Liferay serves with the last build; write nothing"
+    )
     args = parser.parse_args()
 
     workspace = Path.cwd()
@@ -83,6 +97,9 @@ def main():
     if problems:
         fail(f"{name} has problems:", problems)
     print(f"ok    {name}: client-extension.yaml and the script pass the checks ({erc})")
+    if args.verify:
+        verify(project, name)
+        return
     if args.dry_run:
         print("[DRY RUN] Nothing built or deployed.")
         return

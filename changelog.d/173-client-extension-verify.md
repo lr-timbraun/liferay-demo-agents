@@ -1,0 +1,2 @@
+### Added
+- **Check client extensions without deploying** (`create-custom-element`, `global-css-creation`, `global-js-creation`): `--verify` on the deploy scripts builds and deploys nothing. It checks that the project's last build is current with its sources, and that Liferay serves every file of that build with the right content type and exactly the built content. It exits 1 and names each difference. Use it after a Liferay upgrade or restore.

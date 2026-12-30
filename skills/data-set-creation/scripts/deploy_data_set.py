@@ -5,10 +5,12 @@ set file, then verifies it.
 
   python <skill_dir>/scripts/deploy_data_set.py liferay/data-sets/<slug>/data-set.json           Deploy and verify.
   python <skill_dir>/scripts/deploy_data_set.py liferay/data-sets/<slug>/data-set.json --check   Validate offline.
+  python <skill_dir>/scripts/deploy_data_set.py liferay/data-sets/<slug>/data-set.json --verify  Compare, write nothing.
 
 Run it from the workspace root. The file format is documented in references/DATA_SET_FILE_REFERENCE.md.
 The data set and its columns, views, filters, sorts and actions are matched by external reference code;
-children the file no longer lists are deleted, so the result always matches the file.
+children the file no longer lists are deleted, so the result always matches the file. --verify reads the data set
+back and compares it with the file in the same way the deploy run checks its result, without writing to Liferay.
 """
 
 import argparse
@@ -62,6 +64,16 @@ RAW_SLOT_SYSTEM_FIELDS = {
     "creator": "Object",
 }
 CHILDREN = ["TableSections", "ListSections", "CardsSections", "SelectionFilters", "DateFilters", "Sorts", "Actions"]
+CHILD_NAMES = {
+    "TableSections": "column",
+    "ListSections": "list slot",
+    "CardsSections": "card slot",
+    "SelectionFilters": "selection filter",
+    "DateFilters": "date filter",
+    "Sorts": "sort",
+    "Actions": "action",
+}
+NESTED = "?nestedFields=" + ",".join(f"dataSetToDataSet{k}" for k in CHILDREN)
 
 
 def slug(value):
@@ -241,6 +253,63 @@ def slot_problems(data, definition):
     return problems
 
 
+def comparable(value):
+    """A value as the comparison sees it: Liferay returns an empty text as null, and drops empty translations."""
+    if value is None:
+        return ""
+    if isinstance(value, dict):
+        return {k: comparable(v) for k, v in value.items() if comparable(v) != ""}
+    return value
+
+
+def field_differences(expected, stored):
+    """(field, found, expected) for each field the file sets that Liferay holds differently.
+
+    Only the fields the deploy run sends are compared; ids, dates and other fields Liferay fills in are not. A field
+    Liferay does not return is skipped, except a translated label (<name>_i18n): then its plain <name>, which Liferay
+    returns in the default language, is compared with the file's en_US text.
+    """
+    result = []
+    for name, want in expected.items():
+        if name in stored:
+            found = stored[name]
+        elif name.endswith("_i18n") and name[:-5] in stored and isinstance(want, dict) and "en_US" in want:
+            name, want, found = name[:-5], want["en_US"], stored[name[:-5]]
+        else:
+            continue
+        if comparable(found) != comparable(want):
+            result.append((name, found, want))
+    return result
+
+
+def differences(body, stored):
+    """Every point where the data set Liferay holds (stored, read with NESTED) differs from body, the data set the
+    deploy run sends: the data set's own fields, then each view slot, column, filter, sort and action by ERC."""
+    erc = body["externalReferenceCode"]
+    own = {k: v for k, v in body.items() if not k.startswith("dataSetToDataSet")}
+    problems = [
+        f"data set '{erc}': {name} is {found!r}, expected {want!r}"
+        for name, found, want in field_differences(own, stored)
+    ]
+    for kind in CHILDREN:
+        what = CHILD_NAMES[kind]
+        held = {c.get("externalReferenceCode"): c for c in stored.get(f"dataSetToDataSet{kind}") or []}
+        wanted = body.get(f"dataSetToDataSet{kind}") or []
+        for child in wanted:
+            child_erc = child["externalReferenceCode"]
+            if child_erc not in held:
+                problems.append(f"{what} '{child_erc}' does not exist")  # builder-only
+                continue
+            fields = {k: v for k, v in child.items() if k != "externalReferenceCode"}
+            problems += [
+                f"{what} '{child_erc}': {name} is {found!r}, expected {want!r}"
+                for name, found, want in field_differences(fields, held[child_erc])
+            ]
+        for child_erc in sorted(set(held) - {c["externalReferenceCode"] for c in wanted}, key=str):
+            problems.append(f"{what} '{child_erc}' is in Liferay but not in the file")  # builder-only
+    return problems
+
+
 def cms_endpoint(source):
     """The list a data set over CMS content reads.
 
@@ -370,7 +439,11 @@ class Deployer:
                 result["Actions"].append(entry)
         return result
 
-    def deploy(self):
+    def path(self):
+        return f"{DATA_SETS}/by-external-reference-code/{quote(self.erc)}"
+
+    def prepare(self):
+        """The data set the file describes, as the deploy run sends it and the read-back expects it (reads only)."""
         d = self.data
         self.definition = None
         application, endpoint, schema = self.resolve_source()
@@ -381,27 +454,6 @@ class Deployer:
                 print(f"  - {problem}")
             sys.exit(1)
         children = self.children()
-        path = f"{DATA_SETS}/by-external-reference-code/{quote(self.erc)}"
-
-        # Children the file no longer lists are deleted first: a PUT that leaves one out fails, because
-        # the child's link to the data set is required.
-        status, existing = self.liferay.get(
-            f"{path}?nestedFields=" + ",".join(f"dataSetToDataSet{k}" for k in CHILDREN)
-        )
-        if status == 200:
-            for kind in CHILDREN:
-                wanted = {c["externalReferenceCode"] for c in children[kind]}
-                for child in existing.get(f"dataSetToDataSet{kind}") or []:
-                    if child.get("externalReferenceCode") not in wanted:
-                        status, data = self.liferay.request(
-                            "DELETE", f"{path}/dataSetToDataSet{kind}/{quote(child['externalReferenceCode'])}"
-                        )
-                        if status not in (200, 204):
-                            sys.exit(
-                                f"Error: removing {kind} '{child['externalReferenceCode']}' failed (HTTP {status}): {error_text(data)}"
-                            )
-                        print(f"Removed {kind} '{child['externalReferenceCode']}' (not in the file).")
-
         views = [v for v in VIEWS if (v == "table" and d.get("columns")) or (v != "table" and d.get(v))]
         options = d.get("itemsPerPageOptions") or [10, 20, 50]
         body = {
@@ -424,27 +476,48 @@ class Deployer:
         }
         for kind in CHILDREN:
             body[f"dataSetToDataSet{kind}"] = children[kind]
+        self.body = body
+        return body
+
+    def deploy(self):
+        body = self.prepare()
+        path = self.path()
+
+        # Children the file no longer lists are deleted first: a PUT that leaves one out fails, because
+        # the child's link to the data set is required.
+        status, existing = self.liferay.get(path + NESTED)
+        if status == 200:
+            for kind in CHILDREN:
+                wanted = {c["externalReferenceCode"] for c in body[f"dataSetToDataSet{kind}"]}
+                for child in existing.get(f"dataSetToDataSet{kind}") or []:
+                    if child.get("externalReferenceCode") not in wanted:
+                        status, data = self.liferay.request(
+                            "DELETE", f"{path}/dataSetToDataSet{kind}/{quote(child['externalReferenceCode'])}"
+                        )
+                        if status not in (200, 204):
+                            sys.exit(
+                                f"Error: removing {kind} '{child['externalReferenceCode']}' failed (HTTP {status}): {error_text(data)}"
+                            )
+                        print(f"Removed {kind} '{child['externalReferenceCode']}' (not in the file).")
+
         status, data = self.liferay.request("PUT", path, body)
         if status not in (200, 201):
             sys.exit(f"Error: Liferay rejected data set '{self.erc}' (HTTP {status}): {error_text(data)}")
+        counts = ", ".join(f"{len(body[f'dataSetToDataSet{k}'])} {k}" for k in CHILDREN if body[f"dataSetToDataSet{k}"])
         print(
-            f"Data set '{self.erc}' (id {data.get('id')}) saved: {application}{endpoint} ({', '.join(f'{len(v)} {k}' for k, v in children.items() if v)})."
+            f"Data set '{self.erc}' (id {data.get('id')}) saved: {body['restApplication']}{body['restEndpoint']} ({counts})."
         )
-        self.children_sent = children
 
     def verify(self):
-        problems = []
-        status, stored = self.liferay.get(
-            f"{DATA_SETS}/by-external-reference-code/{quote(self.erc)}?nestedFields="
-            + ",".join(f"dataSetToDataSet{k}" for k in CHILDREN)
-        )
+        """Reads the data set back and compares it with the file; writes nothing. After deploy() it checks what was
+        sent; on its own (--verify) it works out the same data set from the file first, with reads only."""
+        body = getattr(self, "body", None) or self.prepare()
+        status, stored = self.liferay.get(self.path() + NESTED)
+        if status == 404:
+            return [f"data set '{self.erc}' does not exist"]
         if status != 200:
-            return ["the data set cannot be read back"]
-        for kind in CHILDREN:
-            held = {c.get("externalReferenceCode") for c in stored.get(f"dataSetToDataSet{kind}") or []}
-            wanted = {c["externalReferenceCode"] for c in self.children_sent[kind]}
-            if held != wanted:
-                problems.append(f"{kind}: Liferay holds {sorted(held)}, expected {sorted(wanted)}")
+            return [f"data set '{self.erc}' cannot be read back (HTTP {status}): {error_text(stored)}"]
+        problems = differences(body, stored)
         url = "/o" + stored["restApplication"] + stored["restEndpoint"]
         status, rows = self.liferay.get(url + ("&" if "?" in url else "?") + "pageSize=1")
         if status != 200:
@@ -461,7 +534,9 @@ class Deployer:
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", help="the data set file (liferay/data-sets/<slug>/data-set.json)")
-    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode.add_argument("--verify", action="store_true", help="compare Liferay with the file and write nothing")
     args = parser.parse_args()
     try:
         data = json.loads(Path(args.file).read_text(encoding="utf-8"))
@@ -477,14 +552,22 @@ def main():
         print(f"OK: {args.file} is valid (data set '{data['erc']}'). Liferay was not contacted.")
         return
     deployer = Deployer(Liferay(), data)
-    deployer.deploy()
+    if not args.verify:
+        deployer.deploy()
     problems = deployer.verify()
     if problems:
-        print("Error: the data set was sent but does not match the file:")
+        heading = "differs from the file" if args.verify else "was sent but does not match the file"
+        print(f"Error: data set '{data['erc']}' {heading} in {len(problems)} point(s):")
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
     checked = personas.report(data.get("checkAs"))
+    if args.verify:
+        print(
+            f"Data set '{data['erc']}' with its views, columns, filters, sorts and actions matches {args.file}"
+            f"{' (' + checked + ')' if checked else ''}. Nothing was changed."
+        )
+        return
     print(
         f"Data set '{data['erc']}' deployed and verified{' (' + checked + ')' if checked else ''}. "
         f'Place it on a page with {{"dataSet": "{data["erc"]}"}} in a layout file.'

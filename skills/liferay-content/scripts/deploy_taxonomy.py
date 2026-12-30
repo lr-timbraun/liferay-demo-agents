@@ -5,6 +5,7 @@ made available to all Spaces or to the Spaces the file lists. Then verifies the 
 
   python <skill_dir>/scripts/deploy_taxonomy.py liferay/taxonomy/<slug>/taxonomy.json           Deploy and verify.
   python <skill_dir>/scripts/deploy_taxonomy.py liferay/taxonomy/<slug>/taxonomy.json --check   Validate offline.
+  python <skill_dir>/scripts/deploy_taxonomy.py liferay/taxonomy/<slug>/taxonomy.json --verify  Compare, write nothing.
 
 Run it from the workspace root. The file format is documented in references/TAXONOMY_FILE_REFERENCE.md.
 Everything is matched by external reference code, so running the file again updates in place.
@@ -30,6 +31,7 @@ from pathlib import Path
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
 from lda import names
 from lda.guest import viewers, with_view, without_view
+from lda.languages import language_code
 from lda.rest import Liferay, error_text, quote
 
 TAXONOMY = "/o/headless-admin-taxonomy/v1.0"
@@ -41,6 +43,8 @@ CMS = "L_CMS"  # ERC of the CMS group (group key CMS, friendly URL /cms)
 ALL_SPACES = -1  # how Liferay reads back a vocabulary or tag available in all Spaces
 EDITORS = "User"  # every signed-in user, editors included: Space roles do not reach items of the CMS group
 GUEST = "Guest"
+# Without it the taxonomy APIs return a name or description in one language only, without name_i18n.
+ALL_LANGUAGES = {"X-Accept-All-Languages": "true"}
 
 
 def text_map(value, where, problems, default, required=True):
@@ -225,6 +229,21 @@ def view_update(permissions, guest_view):
     return update
 
 
+def translation_differences(item, what, stored, plain, wanted, default):
+    """One line per translation of a name or description that differs from the file. stored is Liferay's
+    translation map (keys en-US or en_US); plain is the value in the default language, compared alone when Liferay
+    sends no map. Translations the file does not give are not compared."""
+    held = {language_code(k): v for k, v in stored.items()} if isinstance(stored, dict) and stored else None
+    problems = []
+    for language, text in wanted.items():
+        if held is None and language != default:
+            continue
+        found = plain if held is None else held.get(language)
+        if (found or "") != text:
+            problems.append(f"{item}: {what} [{language}] is {found!r}, expected {text!r}")  # builder-only
+    return problems
+
+
 def view_problems(path, permissions, guest_view):
     held = viewers(permissions)
     problems = []
@@ -314,7 +333,9 @@ class Deployer:
             "assetLibraries": libraries(self.spaces),
         }
 
-    def deploy_vocabulary(self, where):
+    def vocabulary_types(self):
+        """The vocabulary's content types as Liferay takes them (reads the structures or objects, changes nothing);
+        also sets the vocabulary's path and the types verify() expects."""
         v = self.data["vocabulary"]
         types = [self.content_type(t) for t in v.get("contentTypes") or []] or [
             {"type": "AllAssetTypes", "subtype": "AllAssetSubtypes", "typeId": 0, "required": False}
@@ -322,11 +343,16 @@ class Deployer:
         self.vocabulary_path = (
             f"{TAXONOMY}/sites/{CMS}/taxonomy-vocabularies/by-external-reference-code/{quote(v['erc'])}"
         )
+        self.expected_types = {t["type"] for t in types}
+        return types
+
+    def deploy_vocabulary(self, where):
+        v = self.data["vocabulary"]
+        types = self.vocabulary_types()
         vocabulary = self.call(
             "PUT", self.vocabulary_path, self.vocabulary_body(types), f"saving vocabulary '{v['erc']}'"
         )
         self.vocabulary_id = vocabulary["id"]
-        self.expected_types = {t["type"] for t in types}
         print(f"Vocabulary '{v['erc']}' (id {self.vocabulary_id}) saved in the CMS for {where}.")
 
         ids = {}
@@ -401,57 +427,125 @@ class Deployer:
         path = f"{TAXONOMY}/asset-libraries/{group}/taxonomy-categories?filter=" + quote(f"assetTypes in ({types})")
         return {c.get("externalReferenceCode") for c in self.all_pages(path)}
 
+    def read_for_verify(self):
+        """--verify: what the comparison needs, read without changing anything. Returns the Spaces of the file that do
+        not exist (the deploy stops on them)."""
+        problems = [
+            f"space '{space}' does not exist"  # builder-only
+            for space in self.spaces or []
+            if self.liferay.get(f"{SPACES}/{quote(space)}")[0] != 200
+        ]
+        if "vocabulary" in self.data:
+            self.vocabulary_types()
+        return problems
+
     def verify(self):
+        """The read-back of a deploy run and --verify: what differs from the file. Writes nothing. Ids, dates,
+        category counts and keys Liferay derives itself are not compared."""
         problems = []
         wanted = set(self.spaces) if self.spaces else None
         if "vocabulary" in self.data:
-            status, vocabulary = self.liferay.get(self.vocabulary_path)
-            if status != 200:
-                return ["the vocabulary cannot be read back"]
-            stored_types = {t.get("type") for t in vocabulary.get("assetTypes") or []}
-            # The editor's category lookup filters by these ids (assetTypes in ('0', '<typeId>')): Liferay stores
-            # the class name id of the structure, not the definition id (verified on 2026.Q4.3).
-            self.type_ids = [str(t["typeId"]) for t in vocabulary.get("assetTypes") or [] if t.get("typeId")]
-            if stored_types != self.expected_types:
-                problems.append(
-                    f"vocabulary content types are {sorted(stored_types)}, expected {sorted(self.expected_types)}"
-                )
-            if stored_spaces(vocabulary) != wanted:
-                problems.append(  # builder-only
-                    f"the vocabulary is available to {describe(stored_spaces(vocabulary))}, expected {describe(wanted)}"
-                )
-            for path in self.own_paths():
-                problems += view_problems(path, self.liferay.get(f"{path}/permissions")[1], self.guest_view)
-            for category in self.data.get("categories") or []:
-                status, stored = self.liferay.get(self.category_path(category["erc"]))
-                if status != 200:
-                    problems.append(f"category '{category['erc']}' cannot be read back")
-                    continue
-                parent = (stored.get("parentTaxonomyCategory") or {}).get("externalReferenceCode")
-                if parent != category.get("parent"):
-                    problems.append(
-                        f"category '{category['erc']}' is below {parent or 'the vocabulary'}, expected {category.get('parent') or 'the vocabulary'}"
-                    )
-            own = set(self.category_ids)
-            if own:
-                for space, group in sorted(self.space_groups().items()):
-                    found = self.offered(group) & own
-                    if (wanted is None or space in wanted) and found != own:
-                        problems.append(
-                            f"the CMS editor does not offer {sorted(own - found)} in space '{space}'"
-                        )  # builder-only
-                    elif wanted is not None and space not in wanted and found:
-                        problems.append(  # builder-only
-                            f"the CMS editor offers {sorted(found)} in space '{space}', which is not listed"
-                        )
+            problems += self.vocabulary_differences(wanted)
         for name in self.data.get("tags") or []:
             status, tag = self.liferay.get(self.tag_path(tag_erc(name)))
-            if status != 200:
-                problems.append(f"tag '{name}' cannot be read back")
-            elif stored_spaces(tag) != wanted:
+            item = f"tag '{name}'"
+            if status != 200 or not isinstance(tag, dict):
+                problems.append(f"{item} does not exist in the CMS")  # builder-only
+                continue
+            if tag.get("name") != name:
+                problems.append(f"{item}: name is {tag.get('name')!r}, expected {name!r}")  # builder-only
+            if stored_spaces(tag) != wanted:
                 problems.append(  # builder-only
-                    f"tag '{name}' is available to {describe(stored_spaces(tag))}, expected {describe(wanted)}"
+                    f"{item} is available to {describe(stored_spaces(tag))}, expected {describe(wanted)}"
                 )
+        return problems
+
+    def vocabulary_differences(self, wanted):
+        v = self.data["vocabulary"]
+        item = f"vocabulary '{v['erc']}'"
+        status, vocabulary = self.liferay.get(self.vocabulary_path, headers=ALL_LANGUAGES)
+        if status != 200 or not isinstance(vocabulary, dict):
+            return [f"{item} does not exist in the CMS"]  # builder-only
+        self.vocabulary_id = vocabulary["id"]
+        problems = translation_differences(
+            item,
+            "name",
+            vocabulary.get("name_i18n"),
+            vocabulary.get("name"),
+            i18n(v["name"], self.default),
+            self.default,
+        )
+        problems += translation_differences(
+            item,
+            "description",
+            vocabulary.get("description_i18n"),
+            vocabulary.get("description"),
+            i18n(v.get("description"), self.default),
+            self.default,
+        )
+        visibility = v.get("visibility", "public").upper()
+        if vocabulary.get("visibilityType") != visibility:
+            problems.append(  # builder-only
+                f"{item}: visibility is {vocabulary.get('visibilityType')!r}, expected {visibility!r}"
+            )
+        if vocabulary.get("multiValued") != v.get("multiValued", True):
+            problems.append(  # builder-only
+                f"{item}: multiValued is {vocabulary.get('multiValued')!r}, expected {v.get('multiValued', True)!r}"
+            )
+        stored_types = {t.get("type") for t in vocabulary.get("assetTypes") or []}
+        # The editor's category lookup filters by these ids (assetTypes in ('0', '<typeId>')): Liferay stores
+        # the class name id of the structure, not the definition id (verified on 2026.Q4.3).
+        self.type_ids = [str(t["typeId"]) for t in vocabulary.get("assetTypes") or [] if t.get("typeId")]
+        if stored_types != self.expected_types:
+            problems.append(  # builder-only
+                f"{item}: content types are {sorted(stored_types, key=str)}, expected {sorted(self.expected_types)}"
+            )
+        if stored_spaces(vocabulary) != wanted:
+            problems.append(  # builder-only
+                f"{item} is available to {describe(stored_spaces(vocabulary))}, expected {describe(wanted)}"
+            )
+        for path in self.own_paths():
+            problems += view_problems(path, self.liferay.get(f"{path}/permissions")[1], self.guest_view)
+        own = set()
+        for category in self.data.get("categories") or []:
+            where = f"category '{category['erc']}'"
+            status, stored = self.liferay.get(self.category_path(category["erc"]), headers=ALL_LANGUAGES)
+            if status != 200 or not isinstance(stored, dict):
+                problems.append(f"{where} does not exist in {item}")  # builder-only
+                continue
+            own.add(category["erc"])
+            problems += translation_differences(
+                where,
+                "name",
+                stored.get("name_i18n"),
+                stored.get("name"),
+                i18n(category["name"], self.default),
+                self.default,
+            )
+            problems += translation_differences(
+                where,
+                "description",
+                stored.get("description_i18n"),
+                stored.get("description"),
+                i18n(category.get("description"), self.default),
+                self.default,
+            )
+            parent = (stored.get("parentTaxonomyCategory") or {}).get("externalReferenceCode")
+            if parent != category.get("parent"):
+                problems.append(  # builder-only
+                    f"{where}: parent is {parent or 'the vocabulary'}, expected {category.get('parent') or 'the vocabulary'}"
+                )
+        if own:
+            for space, group in sorted(self.space_groups().items()):
+                found = self.offered(group) & own
+                if (wanted is None or space in wanted) and found != own:
+                    problems.append(
+                        f"the CMS editor does not offer {sorted(own - found)} in space '{space}'"
+                    )  # builder-only
+                elif wanted is not None and space not in wanted and found:
+                    problems.append(  # builder-only
+                        f"the CMS editor offers {sorted(found)} in space '{space}', which is not listed"
+                    )
         return problems
 
 
@@ -462,7 +556,9 @@ def describe(spaces):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", help="the taxonomy file (liferay/taxonomy/<slug>/taxonomy.json)")
-    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode.add_argument("--verify", action="store_true", help="compare Liferay with the file and write nothing")
     args = parser.parse_args()
     try:
         data = json.loads(Path(args.file).read_text(encoding="utf-8"))
@@ -479,13 +575,24 @@ def main():
         print(f"OK: {args.file} is valid ({summary}). Liferay was not contacted.")
         return
     deployer = Deployer(Liferay(), data)
-    deployer.deploy()
-    problems = deployer.verify()
+    if args.verify:
+        problems = deployer.read_for_verify() or deployer.verify()
+    else:
+        deployer.deploy()
+        problems = deployer.verify()
+    what = " and ".join(
+        ([f"vocabulary '{data['vocabulary']['erc']}'"] if data.get("vocabulary") else [])
+        + ([f"{len(data['tags'])} tag(s)"] if data.get("tags") else [])
+    )
     if problems:
-        print("Error: the taxonomy was sent but does not match the file:")
+        heading = "differs from the file" if args.verify else "was sent but does not match the file"
+        print(f"Error: the taxonomy ({what}) {heading} in {len(problems)} point(s):")
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
+    if args.verify:
+        print(f"Taxonomy ({what}; {summary}) matches {args.file}. Nothing was changed.")
+        return
     facet = f" Category Facet reference: {CMS}&&{data['vocabulary']['erc']}" if data.get("vocabulary") else ""
     print(f"Taxonomy deployed and verified ({summary}).{facet}")
 

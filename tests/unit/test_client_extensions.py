@@ -286,3 +286,77 @@ def test_build_does_not_retry_other_failures(tmp_path, monkeypatch):
         cx.build(tmp_path, [project], log=lambda m: None)
     assert len(calls) == 1
     assert not (liferay / cx.BUILD_LOCK).exists()
+
+
+# ---- read-only --verify (#173, #174, #175) ------------------------------------------------------------------------
+
+
+def deployed_project(tmp_path, monkeypatch, served):
+    """A built project whose zip holds static/global.abc123.css = 'x'; `served` maps URL paths to (status, type, body)."""
+    import os
+
+    from lda import ldm
+
+    project = tmp_path / "acme-global-css"
+    (project / "assets").mkdir(parents=True)
+    (project / "assets" / "global.css").write_text("x")
+    (project / "dist").mkdir()
+    built = make_zip(project / "dist" / "acme-global-css.zip", ["static/global.abc123.css"])
+    old = built.stat().st_mtime - 60
+    os.utime(project / "assets" / "global.css", (old, old))
+    monkeypatch.setattr(ldm, "read_meta", lambda: {})
+    monkeypatch.setattr(ldm, "get_host", lambda meta: "https://h")
+    monkeypatch.setattr(cx, "url_status", lambda url, timeout=20: served.get(url[len("https://h") :], (404,))[0])
+    monkeypatch.setattr(cx, "fetch_asset", lambda url, timeout=20: served.get(url[len("https://h") :], (404, "", "")))
+
+    def write(*args, **kwargs):
+        raise AssertionError("--verify built or deployed")
+
+    for name in ("build", "hot_deploy", "remove_stale_copies", "deploy_and_verify"):
+        monkeypatch.setattr(cx, name, write)
+    return project
+
+
+CSS = "/o/acme-global-css/global.abc123.css"
+
+
+def test_verify_deployed_matches_without_writing(tmp_path, monkeypatch):
+    project = deployed_project(tmp_path, monkeypatch, {CSS: (200, "text/css", "x")})
+    assert cx.verify_deployed(project, timeout=0) == []
+
+
+def test_verify_deployed_names_another_build(tmp_path, monkeypatch):
+    project = deployed_project(tmp_path, monkeypatch, {CSS: (200, "text/css", "y2")})
+    [problem] = cx.verify_deployed(project, timeout=0)
+    assert problem.startswith(f"https://h{CSS} is not the built file static/global.abc123.css")
+
+
+def test_verify_deployed_names_a_file_liferay_does_not_serve(tmp_path, monkeypatch):
+    project = deployed_project(tmp_path, monkeypatch, {})
+    assert cx.verify_deployed(project, timeout=0) == [
+        f"https://h{CSS} answers 404: Liferay runs another build of it, or none; deploy it"
+    ]
+
+
+def test_verify_deployed_names_a_wrong_content_type(tmp_path, monkeypatch):
+    project = deployed_project(tmp_path, monkeypatch, {CSS: (200, "text/html", "x")})
+    assert cx.verify_deployed(project, timeout=0) == [f"https://h{CSS} is served as 'text/html', expected css"]
+
+
+def test_verify_deployed_names_sources_newer_than_the_build(tmp_path, monkeypatch):
+    project = deployed_project(tmp_path, monkeypatch, {CSS: (200, "text/css", "x")})
+    (project / "assets" / "global.css").write_text("changed")
+    import os
+
+    new = (project / "dist" / "acme-global-css.zip").stat().st_mtime + 60
+    os.utime(project / "assets" / "global.css", (new, new))
+    [problem] = cx.verify_deployed(project, timeout=0)
+    assert problem.startswith("sources changed after the last build (assets/global.css)")
+
+
+def test_verify_deployed_without_a_build(tmp_path, monkeypatch):
+    project = deployed_project(tmp_path, monkeypatch, {})
+    (project / "dist" / "acme-global-css.zip").unlink()
+    assert cx.verify_deployed(project, timeout=0) == [
+        "dist/acme-global-css.zip does not exist: the project was never built; deploy it"
+    ]

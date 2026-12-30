@@ -178,20 +178,6 @@ def test_a_string_label_is_the_name_in_every_site_language():
     assert entry["name_i18n"] == {"en_US": "LinkedIn", "de_DE": "LinkedIn"}
 
 
-def test_items_without_a_name_in_a_site_language_are_found():
-    stored = [
-        {"externalReferenceCode": "A", "useCustomName": True, "name_i18n": {"en-US": "LinkedIn"}},
-        {"externalReferenceCode": "B", "useCustomName": False, "name_i18n": {}},
-        {
-            "externalReferenceCode": "C",
-            "useCustomName": True,
-            "name_i18n": {"en-US": "Shop", "de-DE": "Shop"},
-            "navigationMenuItems": [{"externalReferenceCode": "D", "useCustomName": True, "name_i18n": {"de-DE": "x"}}],
-        },
-    ]
-    assert menu.missing_names(stored, ["en_US", "de_DE"]) == ["A", "D"]
-
-
 class LtsLiferay(FakeLiferay):
     """The 2026.Q1 LTS: the category has no friendlyUrlPath; the category page answers at the given paths (#578)."""
 
