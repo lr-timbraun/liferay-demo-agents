@@ -4,6 +4,7 @@ Creates or updates one role and makes its permissions match a role file exactly,
 
   python <skill_dir>/scripts/deploy_role.py liferay/roles/<slug>/role.json           Deploy and verify.
   python <skill_dir>/scripts/deploy_role.py liferay/roles/<slug>/role.json --check   Validate the file offline.
+  python <skill_dir>/scripts/deploy_role.py liferay/roles/<slug>/role.json --verify  Compare with Liferay, write nothing.
   python <skill_dir>/scripts/deploy_role.py liferay/roles/<slug>/role.json --remove-item-grants
       Deploy, and remove the role's grants on single documents and object or CMS entries.
 
@@ -40,6 +41,8 @@ SCOPE_COMPANY, SCOPE_GROUP, SCOPE_GROUP_TEMPLATE, SCOPE_INDIVIDUAL = 1, 2, 3, 4
 # The scopes a role file describes. Individual scope (4) holds permissions on single items, such as a page's VIEW
 # permission set by the page script; the role file never manages those, so they are not compared or removed.
 MANAGED_SCOPES = {SCOPE_COMPANY, SCOPE_GROUP, SCOPE_GROUP_TEMPLATE}
+# Without this header the roles API leaves the title and description translation maps (name_i18n, description_i18n) out.
+ALL_LANGUAGES = {"X-Accept-All-Languages": "true"}
 OBJECT_ADD_ACTION = "ADD_OBJECT_ENTRY"
 # Grants on single items that --remove-item-grants removes: documents, and entries of custom objects and CMS
 # structures. A role's access to these comes from Space-, site- or company-scoped rows (#319). Everything else, such
@@ -271,17 +274,8 @@ def remove_item_grants(liferay, role, company_id):
     return problems
 
 
-def deploy(liferay, data, remove_items=False):
-    erc = data["erc"]
-    role_type = ROLE_TYPES[data["type"]]
-    status, existing = liferay.get(f"{ROLES}/by-external-reference-code/{quote(erc)}")
-    exists = status == 200
-    if exists and existing.get("roleType") != role_type:
-        sys.exit(
-            f"Error: [user-permission-management.role-type-fixed] role '{erc}' already exists with type {existing.get('roleType')}; a role's type cannot change."
-        )
-
-    # The company id is the primary key of company-scoped permissions.
+def company_id_of(liferay):
+    """The instance's company id, the primary key of company-scoped permissions. Both JSON-WS services only read."""
     status, company = liferay.jsonws(
         "company/get-company-by-virtual-host", virtualHost=liferay.host.split("://", 1)[1].split("/")[0].split(":")[0]
     )
@@ -291,7 +285,12 @@ def deploy(liferay, data, remove_items=False):
         if status != 200 or not company:
             sys.exit("Error: cannot determine the instance's company id.")
         company_id = company[0]["companyId"]
+    return company_id
 
+
+def wanted_permissions(liferay, data, company_id):
+    """The rows the deploy sends and the permissions the role must then hold, as (resource, scope, key, action), plus
+    the picklist note (message, whether it is a warning) or None. Reads only."""
     resolver = Resolver(liferay, company_id)
     wanted = set()
     request_permissions = []
@@ -308,9 +307,76 @@ def deploy(liferay, data, remove_items=False):
     if row:
         request_permissions.append(row)
         wanted.add((row["resourceName"], row["scope"], row["primaryKey"], "VIEW"))
-        print(message)
-    elif message:
-        print(f"Warning: {message}")
+    note = (message, row is None) if message else None
+    return request_permissions, wanted, note
+
+
+def read_role(liferay, erc):
+    """The stored role by ERC with its object resources under the names the script uses, or None. Asks for every
+    language, or Liferay leaves the title and description maps out."""
+    status, role = liferay.get(f"{ROLES}/by-external-reference-code/{quote(erc)}", headers=ALL_LANGUAGES)
+    if status != 200 or not isinstance(role, dict):
+        return None
+    return roles.normalize(liferay, role)
+
+
+def translations(value):
+    """A translation map without empty values: Liferay may return {} or "" entries for a description never set."""
+    return {k: v for k, v in value.items() if v} if isinstance(value, dict) else {}
+
+
+SCOPE_NAMES = {SCOPE_COMPANY: "company", SCOPE_GROUP: "site or Space", SCOPE_GROUP_TEMPLATE: "own"}
+
+
+def differences(data, role, wanted):
+    """What differs between the file and the stored role, one line per difference (empty: they match).
+
+    The deploy run's read-back and --verify both use it: the role's name, type, title and description, and the exact
+    permissions in the scopes the file manages. The id, dates and grants on single items are not compared."""
+    item = f"role '{data['erc']}'"
+    problems = []
+    fields = (
+        ("name", role.get("name"), data["name"]),
+        ("type", role.get("roleType"), ROLE_TYPES[data["type"]]),
+        ("title", translations(role.get("name_i18n")), translations(data["title"])),
+        ("description", translations(role.get("description_i18n")), translations(data.get("description"))),
+    )
+    for field, found, expected in fields:
+        if found != expected:
+            problems.append(f"{item}: {field} is {found!r}, expected {expected!r}")  # builder-only
+    stored = stored_permissions(role)
+    for resource, scope, key, action in sorted(wanted - stored):
+        problems.append(  # builder-only
+            f"{item}: {action} on {resource} ({SCOPE_NAMES.get(scope, scope)} scope, key {key}) is not held, "
+            "expected held"
+        )
+    for resource, scope, key, action in sorted(stored - wanted):
+        problems.append(  # builder-only
+            f"{item}: {action} on {resource} ({SCOPE_NAMES.get(scope, scope)} scope, key {key}) is held, "
+            "expected not held (the file does not list it)"
+        )
+    return problems
+
+
+def print_note(note):
+    if note:
+        message, warning = note
+        print(f"Warning: {message}" if warning else message)
+
+
+def deploy(liferay, data, remove_items=False):
+    erc = data["erc"]
+    role_type = ROLE_TYPES[data["type"]]
+    status, existing = liferay.get(f"{ROLES}/by-external-reference-code/{quote(erc)}")
+    exists = status == 200
+    if exists and existing.get("roleType") != role_type:
+        sys.exit(
+            f"Error: [user-permission-management.role-type-fixed] role '{erc}' already exists with type {existing.get('roleType')}; a role's type cannot change."
+        )
+
+    company_id = company_id_of(liferay)
+    request_permissions, wanted, note = wanted_permissions(liferay, data, company_id)
+    print_note(note)
 
     body = {
         "externalReferenceCode": erc,
@@ -356,20 +422,15 @@ def deploy(liferay, data, remove_items=False):
             )
         print(f"Removed {action_id} on {resource_name} (not in the file).")
 
-    status, role = liferay.get(f"{ROLES}/by-external-reference-code/{quote(erc)}")
-
-    role = roles.normalize(liferay, role) if status in (200, 201) else role
-    if status != 200:
-        return ["the role cannot be read back"]
-    stored = stored_permissions(role)
-    problems = [f"missing {a} on {r} (scope {s}, key {k})" for r, s, k, a in sorted(wanted - stored)]
-    problems += [f"unexpected {a} on {r} (scope {s}, key {k})" for r, s, k, a in sorted(stored - wanted)]
+    role = read_role(liferay, erc)
+    if role is None:
+        return [f"role '{erc}' cannot be read back"]  # builder-only
+    problems = differences(data, role, wanted)
 
     if remove_items and any(removable_item_resource(name) for name in item_grants(role)):
         problems += remove_item_grants(liferay, role, company_id)
-        status, role = liferay.get(f"{ROLES}/by-external-reference-code/{quote(erc)}")
-        role = roles.normalize(liferay, role) if status in (200, 201) else role
-        if status != 200:
+        role = read_role(liferay, erc)
+        if role is None:
             return problems + ["the role cannot be read back after removing per-item grants"]
         left = [name for name in item_grants(role) if removable_item_resource(name)]
         problems += [f"per-item grants on {name} are still there after removing them" for name in left]
@@ -378,16 +439,33 @@ def deploy(liferay, data, remove_items=False):
     return problems
 
 
+def verify(liferay, data):
+    """--verify: the deploy run's read-back without its writes. Returns the differences."""
+    role = read_role(liferay, data["erc"])
+    if role is None:
+        return [f"role '{data['erc']}' does not exist"]  # builder-only
+    _, wanted, note = wanted_permissions(liferay, data, company_id_of(liferay))
+    print_note(note)
+    problems = differences(data, role, wanted)
+    for line in item_grant_report(item_grants(role)):
+        print(line)
+    return problems
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", help="the role file (liferay/roles/<slug>/role.json)")
-    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode.add_argument("--verify", action="store_true", help="compare Liferay with the file and write nothing")
     parser.add_argument(
         "--remove-item-grants",
         action="store_true",
         help="also remove the role's grants on single documents and object or CMS entries (never page permissions)",
     )
     args = parser.parse_args()
+    if args.verify and args.remove_item_grants:
+        parser.error("--remove-item-grants writes to Liferay; it cannot be combined with --verify")
     try:
         data = json.loads(Path(args.file).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
@@ -403,12 +481,22 @@ def main():
             f"OK: {args.file} is valid (role '{data['erc']}', {len(data.get('permissions') or [])} permission row(s)). Liferay was not contacted."
         )
         return
-    problems = deploy(Liferay(), data, remove_items=args.remove_item_grants)
+    if args.verify:
+        problems = verify(Liferay(), data)
+    else:
+        problems = deploy(Liferay(), data, remove_items=args.remove_item_grants)
     if problems:
-        print(f"Error: role '{data['erc']}' was sent but its permissions do not match the file:")
+        heading = "differs from the file" if args.verify else "was sent but does not match the file"
+        print(f"Error: role '{data['erc']}' {heading} in {len(problems)} point(s):")
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
+    if args.verify:
+        print(
+            f"Role '{data['erc']}' ({len(data.get('permissions') or [])} permission row(s)) matches {args.file}. "
+            "Nothing was changed."
+        )
+        return
     print(f"Role '{data['erc']}' deployed and verified.")
 
 
