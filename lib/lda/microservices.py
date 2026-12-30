@@ -1003,27 +1003,21 @@ def repair_dxp_routes(routes_dir):
     built before LDA #558 then allows only https://<host>:443 as a browser origin). Returns the names of the files it
     changed.
     """
-    changed = []
-    for name in dxp_route_ports(routes_dir):
-        path = Path(routes_dir) / name
-        path.write_text(_APPENDED_PORT.sub("", path.read_text(encoding="utf-8")), encoding="utf-8")
-        changed.append(name)
-    return changed
-
-
-def dxp_route_ports(routes_dir):
-    """Read-only: the names of the domain files in routes/default/dxp that carry a port Liferay appended, which
-    repair_dxp_routes strips (empty unless the protocol is https)."""
     routes_dir = Path(routes_dir)
     protocol = routes_dir / "com.liferay.lxc.dxp.server.protocol"
     if not protocol.is_file() or protocol.read_text(encoding="utf-8").strip() != "https":
         return []
-    found = []
+    changed = []
     for name in DXP_DOMAIN_FILES:
         path = routes_dir / name
-        if path.is_file() and _APPENDED_PORT.search(path.read_text(encoding="utf-8")):
-            found.append(name)
-    return found
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        fixed = _APPENDED_PORT.sub("", text)
+        if fixed != text:
+            path.write_text(fixed, encoding="utf-8")
+            changed.append(name)
+    return changed
 
 
 #: First line of the docker-compose.override.yml that LDA wrote for LDM before 2.27.4 (#159): lowercase image names for

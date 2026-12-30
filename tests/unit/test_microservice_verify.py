@@ -234,16 +234,7 @@ class NoWrites:
 
 
 def run_read_only(
-    script,
-    monkeypatch,
-    workspace,
-    *,
-    stale=(),
-    missing=(),
-    port=False,
-    started_early=False,
-    payment_gaps=(),
-    reachable=True,
+    script, monkeypatch, workspace, *, stale=(), missing=(), container=(), payment_gaps=(), reachable=True
 ):
     """Runs verify() with the stack faked; every repair, redeploy and restart fails the test. Returns the files'
     contents before and after, which must be the same."""
@@ -254,7 +245,7 @@ def run_read_only(
     dxp = workspace / "routes" / "default" / "dxp"
     dxp.mkdir(parents=True)
     (dxp / "com.liferay.lxc.dxp.server.protocol").write_text("https", encoding="utf-8")
-    (dxp / "com.liferay.lxc.dxp.mainDomain").write_text("acme.demo:8080" if port else "acme.demo", encoding="utf-8")
+    (dxp / "com.liferay.lxc.dxp.mainDomain").write_text("acme.demo:8080", encoding="utf-8")
     (workspace / "routes" / "default" / NAME).mkdir(parents=True)
 
     def forbidden(what):
@@ -280,7 +271,7 @@ def run_read_only(
         "grant_report",
         lambda meta, project, notices=True: {"problems": list(missing), "notices": [], "repairable": True},
     )
-    monkeypatch.setattr(script, "started_before", lambda container, folders: started_early)
+    monkeypatch.setattr(script, "container_problems", lambda *args: list(container))
     monkeypatch.setattr(script, "payment_integration_keys", lambda workspace, project: {"acme-pay"})
     monkeypatch.setattr(script, "Liferay", NoWrites)
     monkeypatch.setattr(
@@ -309,8 +300,10 @@ def test_verify_reports_every_difference_with_its_fix(script, monkeypatch, tmp_p
             tmp_path,
             stale=["the container runs an older build"],
             missing=["'x-oaua': scope c_claim.everything lacks PATCH"],
-            port=True,
-            started_early=True,
+            container=[
+                "container demo-acmeclaims started before Liferay rewrote its OAuth routes",
+                "LCP.json env FOO changed since LDM's last `ldm run`, which alone gives it to the container",
+            ],
             payment_gaps=[gap],
             reachable=False,
         )
@@ -318,20 +311,7 @@ def test_verify_reports_every_difference_with_its_fix(script, monkeypatch, tmp_p
     assert "Error: microservice 'acme-claims' differs from the project in 6 point(s):" in output
     assert "the container runs an older build: deploy the current code (this script without --verify)" in output
     assert "missing OAuth scope grant: 'x-oaua': scope c_claim.everything lacks PATCH (--repair redeploys" in output
-    assert "routes/default/dxp/com.liferay.lxc.dxp.mainDomain carries the port Liferay appends" in output
-    assert "container demo-acmeclaims started before Liferay last wrote its routes" in output
+    assert "started before Liferay rewrote its OAuth routes (--repair restarts it)" in output
+    assert "which alone gives it to the container\n" in output  # LDM's fix, not --repair
     assert "payment method 'acme-pay' is missing on channel 'ACME_CHANNEL'" in output
     assert "Liferay cannot reach demo-acmeclaims:8000/ready: refused" in output
-
-
-def test_dxp_route_ports_reads_without_writing(tmp_path):
-    from lda import microservices
-
-    (tmp_path / "com.liferay.lxc.dxp.server.protocol").write_text("https", encoding="utf-8")
-    domain = tmp_path / "com.liferay.lxc.dxp.mainDomain"
-    domain.write_text("acme.demo:443", encoding="utf-8")
-    assert microservices.dxp_route_ports(tmp_path) == ["com.liferay.lxc.dxp.mainDomain"]
-    assert domain.read_text(encoding="utf-8") == "acme.demo:443"
-    assert microservices.repair_dxp_routes(tmp_path) == ["com.liferay.lxc.dxp.mainDomain"]
-    assert domain.read_text(encoding="utf-8") == "acme.demo"
-    assert microservices.dxp_route_ports(tmp_path) == []

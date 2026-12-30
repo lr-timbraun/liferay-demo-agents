@@ -62,8 +62,8 @@ from lda.microservices import (
     address_problems,
     code_problems,
     consistency_problems,
+    container_problems,
     container_source_hash,
-    dxp_route_ports,
     env_drift,
     home_page_problems,
     internal_applications,
@@ -482,8 +482,8 @@ def repair(project, lcp):
 def verify(project, lcp):
     """
     --verify: read-only. The checks of --repair (the build is the project's current source, every OAuth scope is
-    granted, a payment integration's home page URL, the routes, the container started after its routes were written,
-    the payment methods are on their channels, Liferay reaches the service), without its redeploys, route edits,
+    granted, a payment integration's home page URL, the container as the preflight checks it, the payment methods are
+    on their channels, Liferay reaches the service), without its redeploys, route edits,
     restarts and restored payment methods. Each difference names whether --repair or a plain deploy fixes it.
     """
     workspace = Path.cwd()
@@ -507,19 +507,12 @@ def verify(project, lcp):
     public_host = public_host_of(meta, lcp) if internal_applications(config) else ""
     wrong_zip, wrong_home = payment_address_problems(workspace, name, config, public_host, address)
     differences += [f"{p} (--repair rewires and redeploys it)" for p in wrong_zip + wrong_home]  # builder-only
-    routes = workspace / "routes" / "default"
+    # The preflight's container check: only what breaks this service (a port its code doesn't ignore, a Spring Boot
+    # service that started before its OAuth routes changed), not every route Liferay rewrote
     differences += [  # builder-only
-        f"routes/default/dxp/{file} carries the port Liferay appends (Liferay defect, LDA #158, #558; --repair "
-        "strips it)"
-        for file in dxp_route_ports(routes / "dxp")
+        p if "--repair" in p or "ldm" in p else f"{p} (--repair restarts it)"
+        for p in container_problems(workspace, ldm_project, project)
     ]
-    if docker("ps", "-aq", "--filter", f"name=^{service}$") and started_before(
-        service, [routes / "dxp", routes / name]
-    ):
-        differences.append(  # builder-only
-            f"container {service} started before Liferay last wrote its routes, so it may hold old ones (--repair "
-            "restarts it)"
-        )
     keys = payment_integration_keys(workspace, project)
     if keys:
         try:
