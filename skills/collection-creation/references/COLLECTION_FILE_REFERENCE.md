@@ -1,6 +1,6 @@
 # Collection File Reference
 
-A collection file describes one Collection: a saved list of CMS content items or site-scoped object entries that a Collection Display on a page shows. `scripts/deploy_collection.py` validates it (`--check`), creates or updates the Collection by its ERC, reads back the items it lists in its order, and fails when they do not match the file. Write it to `liferay/collections/<slug>/collection.json`. Examples: `templates/collection.json` (dynamic) and `templates/manual-collection.json` (manual). Verified on 2026.Q4.3.
+A collection file describes one Collection: a saved list of CMS content items or site-scoped object entries that a Collection Display on a page shows. `scripts/deploy_collection.py` validates it (`--check`), compares Liferay with it without writing (`--verify`), creates or updates the Collection by its ERC, reads back the items it lists in its order, and fails when they do not match the file. Write it to `liferay/collections/<slug>/collection.json`. Examples: `templates/collection.json` (dynamic) and `templates/manual-collection.json` (manual). Verified on 2026.Q4.3.
 
 Collections use the filter and sort model of Liferay 2026.Q4 ([Collection filter and ordering reference](https://learn.liferay.com/w/dxp/sites/displaying-content/collections-and-collection-pages/creating-collections/collection-filter-and-ordering-reference)). Liferay has no REST API that creates Collections, so the script uses the JSON-WS service `assetlist.assetlistentry`.
 
@@ -69,6 +69,7 @@ To list items by a date the demo controls (an event date, a "published on" date)
 - Offline (`--check`): the file's shape, the rules and sort levels on common fields, values per operator.
 - Against Liferay, before writing anything: the site or Space, the structure or object (site-scoped), each Space is connected to the site, every field exists, may filter or sort and is searchable, operators fit the field's type, picklist keys and categories exist, the title is free, every hand-picked item exists.
 - After saving: the Collection's type and item type, its title, and the items it lists in its order (read as the admin): a manual Collection must list exactly `items`, a dynamic one `expect` when given. A dynamic Collection that lists nothing is reported as a warning.
+- Read only (`--verify`): the same read-back as after saving, without saving first; nothing is written. Each difference is printed with what Liferay has and what the file expects, and the script exits 1. Liferay serves no API that reads a Collection's filters, sort or Spaces, so a dynamic Collection's rules are checked only by the items they select (`expect`); without `expect` the script says so.
 - A manual Collection whose items differ from the file gets all of its items replaced in the file's order (Liferay removes hand-picked items only by position).
 
 Visitors see only the items they may view: for public pages the content structure or object needs guest view (content or definition file).

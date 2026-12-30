@@ -1,8 +1,9 @@
-"""Unit tests for skills/collection-creation/scripts/deploy_collection.py (#235)."""
+"""Unit tests for skills/collection-creation/scripts/deploy_collection.py (#235) and its read-only --verify (#571)."""
 
 import importlib.util
 import json
 import pathlib
+import sys
 
 import pytest
 
@@ -383,3 +384,101 @@ def test_2026q4_and_an_unknown_release_keep_the_filters_line(release):
     settings = dict(line.split("=", 1) for line in resolved_on(release, data).type_settings().splitlines())
     assert json.loads(settings["filters"])[0]["propertyName"] == "featured"
     assert not any(k.startswith("query") for k in settings)
+
+
+# ---- read-only --verify (#571) -------------------------------------------------------------------------------------
+
+# The JSON-WS methods --verify may call: each is a POST, as every JSON-WS call is, but each only reads
+READS = {
+    "/classname/fetch-class-name",
+    "/assetentry/get-entry",
+    "/assetlist.assetlistentry/get-asset-list-entries",
+    "/assetlist.assetlistentry/fetch-asset-list-entry-by-external-reference-code",
+}
+
+
+class ReadOnly(FakeLiferay):
+    """The fake Liferay above, failing the test on any write: a REST call other than GET or a JSON-WS method that is
+    not one of the reads above."""
+
+    def get(self, path):
+        if path.endswith("?fields=externalReferenceCode"):
+            return 200, {"externalReferenceCode": f"ACME_NEWS_{path.split('?')[0].rsplit('/', 1)[1]}"}
+        return super().get(path)
+
+    def request(self, method, path, **_):
+        if method != "GET":
+            raise AssertionError(f"--verify wrote to Liferay: {method} {path}")
+        return self.get(path)
+
+    def jsonws(self, method, **params):
+        if method not in READS:
+            raise AssertionError(f"--verify wrote to Liferay: JSON-WS {method}")
+        return super().jsonws(method, **params)
+
+
+STORED_MANUAL = {
+    "assetListEntryId": 5,
+    "externalReferenceCode": "ACME_PICKED",
+    "title": "Picked news",
+    "type": 1,
+    "assetEntryType": CLASS_NAME,
+}
+STORED_DYNAMIC = dict(STORED_MANUAL, assetListEntryId=6, externalReferenceCode="ACME_NEWS", title="Latest news", type=0)
+PICKED = manual(items=[{"space": "S", "item": "ACME_NEWS_2"}, {"space": "S", "item": "ACME_NEWS_1"}])
+
+
+def verify(monkeypatch, tmp_path, data, **fake):
+    """Runs the script with --verify against a read-only fake Liferay; returns the exit code."""
+    path = tmp_path / "collection.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    liferay = ReadOnly(**fake)
+    monkeypatch.setattr(dc, "Liferay", lambda: liferay)
+    monkeypatch.setattr(dc.liferay_version, "workspace_version", lambda: (Q4, "test"))
+    monkeypatch.setattr(sys, "argv", ["deploy_collection.py", str(path), "--verify"])
+    try:
+        dc.main()
+    except SystemExit as stop:
+        return stop.code
+    return 0
+
+
+def test_verify_an_unchanged_manual_collection_matches_without_writing(monkeypatch, tmp_path, capsys):
+    assert verify(monkeypatch, tmp_path, PICKED, collections=[STORED_MANUAL], items={5: [2, 1]}) == 0
+    out = capsys.readouterr().out
+    assert "Collection 'ACME_PICKED' and the items it lists match " in out and "Nothing was changed." in out
+
+
+def test_verify_an_unchanged_dynamic_collection_matches_without_writing(monkeypatch, tmp_path, capsys):
+    data = dynamic(expect=["ACME_NEWS_3", "ACME_NEWS_4"])
+    assert verify(monkeypatch, tmp_path, data, collections=[STORED_DYNAMIC], items={6: [3, 4]}) == 0
+    assert "Nothing was changed." in capsys.readouterr().out
+
+
+def test_verify_names_reordered_items_with_found_and_expected(monkeypatch, tmp_path, capsys):
+    assert verify(monkeypatch, tmp_path, PICKED, collections=[STORED_MANUAL], items={5: [1, 2]}) == 1
+    out = capsys.readouterr().out
+    assert "Error: Collection 'ACME_PICKED' differs from the file in 1 point(s):" in out
+    assert "  - Collection 'ACME_PICKED' items: found ['ACME_NEWS_1', 'ACME_NEWS_2'], expected " in out
+
+
+def test_verify_names_a_changed_title_and_type(monkeypatch, tmp_path, capsys):
+    changed = dict(STORED_MANUAL, title="Picks", type=0)
+    assert verify(monkeypatch, tmp_path, PICKED, collections=[changed], items={5: [2, 1]}) == 1
+    out = capsys.readouterr().out
+    assert "in 2 point(s):" in out
+    assert "  - Collection 'ACME_PICKED' type: found dynamic, expected manual" in out
+    assert "  - Collection 'ACME_PICKED' title: found 'Picks', expected 'Picked news'" in out
+
+
+def test_verify_names_items_a_dynamic_collection_no_longer_selects(monkeypatch, tmp_path, capsys):
+    data = dynamic(expect={"count": 3})
+    assert verify(monkeypatch, tmp_path, data, collections=[STORED_DYNAMIC], items={6: [3, 4]}) == 1
+    assert "number of items ('expect'): found 2, expected 3" in capsys.readouterr().out
+
+
+def test_verify_reports_a_missing_collection(monkeypatch, tmp_path, capsys):
+    assert verify(monkeypatch, tmp_path, PICKED) == 1
+    out = capsys.readouterr().out
+    assert "differs from the file in 1 point(s):" in out
+    assert "  - Collection 'ACME_PICKED': not found in site 'ACME_SITE'" in out

@@ -5,11 +5,13 @@ Displays on pages show) from a collection file, then verifies it.
 
   python <skill_dir>/scripts/deploy_collection.py liferay/collections/<slug>/collection.json           Deploy and verify.
   python <skill_dir>/scripts/deploy_collection.py liferay/collections/<slug>/collection.json --check   Validate offline.
+  python <skill_dir>/scripts/deploy_collection.py liferay/collections/<slug>/collection.json --verify  Compare, write nothing.
 
 Run it from the workspace root. The file format is documented in references/COLLECTION_FILE_REFERENCE.md.
 The Collection is matched by external reference code in its site or Space, so running the file again updates it
 in place. After saving, the script reads back the items the Collection lists, in its order, and fails when they
-do not match the file ('items' of a manual Collection, 'expect' of a dynamic one).
+do not match the file ('items' of a manual Collection, 'expect' of a dynamic one). --verify runs the same read-back
+on its own and writes nothing: it reports each difference and exits 1, or 0 when the Collection matches the file.
 
 Liferay has no REST API that creates or changes Collections (headless-delivery only reads them, verified on
 2026.Q4.3), so the script uses the JSON-WS service assetlist.assetlistentry for that, and REST for everything else.
@@ -748,34 +750,46 @@ class Deployer:
         return self._item_pks
 
     def verify(self):
+        """Reads the Collection back and lists how it differs from the file (an empty list when it matches). The deploy
+        run and --verify both call it, and it only reads. Liferay has no API that reads a Collection's rules (its
+        filters, sort and scope live in AssetListEntrySegmentsEntryRel, which neither JSON-WS nor REST serves,
+        checked on 2026.Q1.7), so a dynamic Collection's rules are checked by the items they select: 'expect'."""
         d, problems = self.data, []
         stored = self.find()
         if stored is None:
-            return [f"Collection '{self.erc}' cannot be read back from {self.where}"]
-        if int(stored["type"]) != TYPES[d["type"]]:
-            problems.append(
-                f"it is stored as {'manual' if int(stored['type']) else 'dynamic'}, expected {d['type']}"
-            )  # builder-only
+            return [f"Collection '{self.erc}': not found in {self.where}"]
+        name = f"Collection '{self.erc}'"
+        found_type = "manual" if int(stored["type"]) else "dynamic"
+        if found_type != d["type"]:
+            problems.append(f"{name} type: found {found_type}, expected {d['type']}")  # builder-only
         if stored.get("assetEntryType") != self.definition["className"]:
             problems.append(  # builder-only
-                f"it lists items of type {stored.get('assetEntryType')}, expected '{self.definition['externalReferenceCode']}' ({self.definition['className']})"
+                f"{name} item type: found {stored.get('assetEntryType')}, expected "
+                f"'{self.definition['externalReferenceCode']}' ({self.definition['className']})"
             )
         if stored.get("title") != d["title"]:
-            problems.append(f"its title is '{stored.get('title')}', expected '{d['title']}'")  # builder-only
+            problems.append(f"{name} title: found '{stored.get('title')}', expected '{d['title']}'")  # builder-only
         items = self.read_items(stored["assetListEntryId"])
         ercs = [self.item_erc(e["id"]) for e in items]
-        print(f"Collection '{self.erc}' lists {len(ercs)} item(s): {', '.join(ercs) if ercs else '(none)'}.")
+        print(f"{name} lists {len(ercs)} item(s): {', '.join(ercs) if ercs else '(none)'}.")
         if d["type"] == "manual":
             wanted = [i["item"] for i in d["items"]]
             if ercs != wanted:
-                problems.append(f"it lists {ercs}, expected {wanted}")  # builder-only
+                problems.append(f"{name} items: found {ercs}, expected {wanted}")  # builder-only
         else:
             expect = d.get("expect")
             if isinstance(expect, list) and ercs != expect:
-                problems.append(f"it lists {ercs}, expected {expect} ('expect')")  # builder-only
+                problems.append(f"{name} items ('expect'): found {ercs}, expected {expect}")  # builder-only
             elif isinstance(expect, dict) and len(ercs) != expect["count"]:
-                problems.append(f"it lists {len(ercs)} item(s), expected {expect['count']} ('expect')")  # builder-only
-            elif not ercs:
+                problems.append(  # builder-only
+                    f"{name} number of items ('expect'): found {len(ercs)}, expected {expect['count']}"
+                )
+            elif expect is None:
+                print(
+                    "Note: the file has no 'expect', so the Collection's filters, sort and Spaces are not checked "
+                    "(Liferay has no API that reads them back); add 'expect' to check the items they select."
+                )
+            if not ercs and not problems:
                 print(
                     "Warning: the Collection lists no items: check its filters, the Spaces and that the items are approved."
                 )
@@ -785,7 +799,9 @@ class Deployer:
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", help="the collection file (liferay/collections/<slug>/collection.json)")
-    parser.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate the file offline, without Liferay")
+    mode.add_argument("--verify", action="store_true", help="compare Liferay with the file and write nothing")
     args = parser.parse_args()
     try:
         data = json.loads(Path(args.file).read_text(encoding="utf-8"))
@@ -803,13 +819,18 @@ def main():
     release, _ = liferay_version.workspace_version()
     deployer = Deployer(Liferay(), data, release)
     deployer.resolve()
-    deployer.deploy()
+    if not args.verify:
+        deployer.deploy()
     problems = deployer.verify()
     if problems:
-        print(f"Error: Collection '{data['erc']}' was saved but does not match the file:")
+        heading = "differs from the file" if args.verify else "was saved but does not match the file"
+        print(f"Error: Collection '{data['erc']}' {heading} in {len(problems)} point(s):")
         for problem in problems:
             print(f"  - {problem}")
         sys.exit(1)
+    if args.verify:
+        print(f"Collection '{data['erc']}' and the items it lists match {args.file}. Nothing was changed.")
+        return
     where = {"collection": data["erc"]} | ({"space": data["space"]} if "space" in data else {})
     print(
         f"Collection '{data['erc']}' deployed and verified. Show it on a page with a CollectionDisplay whose "
