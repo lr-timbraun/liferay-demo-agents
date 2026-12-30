@@ -1,6 +1,6 @@
 # Data Set File Reference
 
-A data set file describes one Liferay Data Set: an interactive table, list or card view over a REST collection, with its columns, filters, sorts and actions. `scripts/deploy_data_set.py` creates or updates it by external reference code (columns, views, filters, sorts and actions included; children the file no longer lists are deleted) and checks that its data source answers. Write the file to `liferay/data-sets/<slug>/data-set.json`; the example is `templates/data-set.json`. A page shows the data set with a `{"dataSet": "<ERC>"}` element (page-creation skill).
+A data set file describes one Liferay Data Set: an interactive table, list or card view over a REST collection, with its columns, filters, sorts and actions. `scripts/deploy_data_set.py` creates or updates it by external reference code (columns, views, filters, sorts and actions included; children the file no longer lists are deleted) and checks that its data source answers; `--check` validates the file offline and `--verify` compares Liferay with the file without writing. Write the file to `liferay/data-sets/<slug>/data-set.json`; the example is `templates/data-set.json`. A page shows the data set with a `{"dataSet": "<ERC>"}` element (page-creation skill).
 
 Child labels are a plain string in the default language or a map per language: `{"en-US": "Title", "de-DE": "Titel"}`. Every filter, sort and action needs a label: without one, Liferay hides the filter or breaks the whole data set.
 

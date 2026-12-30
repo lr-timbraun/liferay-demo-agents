@@ -126,7 +126,6 @@
     "source: {\"object\": \"<ERC>\", \"site\": \"<site ERC, for a site-scoped object>\"}, {\"structure\": \"<CMS structure ERC>\", \"space\": \"<Space ERC>\", \"drafts\": false}, or {\"restApplication\", \"restEndpoint\", \"restSchema\"}",
     "the data source {} answers HTTP {}",
     "{}.key: lowercase letters, digits and '-'",
-    "{}: Liferay holds {}, expected {}",
     "{}: a selection filter needs 'picklist' (picklist ERC) or 'object' ({\"erc\": ..., \"labelField\": ...})",
     "{}: must map slots {} to field names",
     "{}: needs 'field' and 'direction' (asc or desc)",
