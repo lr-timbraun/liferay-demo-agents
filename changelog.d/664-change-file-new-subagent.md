@@ -1,0 +1,2 @@
+### Fixed
+- **Change files no longer lose their result** (orchestrator, Claude Code): every change file now goes to a new sub-agent, and the orchestrator no longer messages a sub-agent that has already reported. Claude Code delivers a sub-agent's report once, so a sub-agent resumed right after its report did the work, but its second report was refused, and the orchestrator had to reconstruct the state.

@@ -35,8 +35,8 @@ _PLANNING_STATE_RE = re.compile(r"^## Planning State[ \t]*\n(?P<body>.*?)(?=^## 
 ALWAYS = """Always keep:
 - every decision, correction and preference of the User, in their words where they matter (names, wording, brand,
   personas, what to avoid), and every question the User settled;
-- every sub-agent that is still running or that you may still resume: its agent ID, its task number, its spec id and
-  what it was asked to do;
+- every sub-agent that has not reported yet (still running, or stopped on a usage limit): its agent ID, its task
+  number, its spec id and what it was asked to do; a sub-agent that has reported is never resumed;
 - open problems the User has not decided yet, and what you promised the User to do next.
 Always drop: tool output that is already written to a file (read the file again instead), your own reasoning about
 options you did not choose, and the text of files you can read again (specs, plan, storyboard, skill files)."""
