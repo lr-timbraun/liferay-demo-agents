@@ -29,6 +29,7 @@ from lda.rest import Liferay, error_text, quote
 
 SITES = "/o/headless-admin-site/v1.0/sites"
 SPACES = "/o/headless-asset-library/v1.0/asset-libraries"
+PORTAL_INSTANCES = "/o/headless-portal-instances/v1.0/portal-instances"
 ERC = re.compile(r"^[A-Z0-9][A-Z0-9_]*$")
 LANGUAGE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
 FRIENDLY_URL = re.compile(r"^/[a-z0-9][a-z0-9-]*$")
@@ -347,6 +348,34 @@ def space_friendly_url(liferay, stored, earlier):
     return group.get("friendlyURL") if status == 200 and isinstance(group, dict) else None
 
 
+def instance_hosts(liferay):
+    """The hostnames the instances themselves hold (the headless portal instances API reports them), or None when
+    the API does not answer: JSON-WS company/get-company-by-virtual-host does not find them (verified on 2026.Q4)."""
+    status, data = liferay.get(f"{PORTAL_INSTANCES}?pageSize=-1")
+    if status != 200 or not isinstance(data, dict):
+        return None
+    return {item["virtualHost"] for item in data.get("items") or [] if item.get("virtualHost")}
+
+
+def refuse_instance_host(liferay, host):
+    """Stops before anything is written when the site's virtual host is a hostname an instance holds: Liferay
+    would create the site and then reject the hostname (HTTP 500 with an empty body)."""
+    if host and host in (instance_hosts(liferay) or set()):
+        sys.exit(
+            f"Error: [space-site-management.virtual-host] '{host}' is the instance's own hostname and cannot also "
+            "belong to a site. Leave 'virtualHost' out and open the site at '/' with 'homeUrl' in the instance file "
+            "(liferay/instance.json, INSTANCE_FILE_REFERENCE.md). Give a site a virtual host only for a second "
+            "hostname that resolves to Liferay."
+        )
+
+
+def host_holder(liferay, host):
+    """Who holds a hostname Liferay rejected, as far as Liferay tells: the instance itself, or None. Liferay has no
+    remote read of a site's virtual hosts (group/get-group-display-url answers with the request's host), so another
+    site that holds it can't be named."""
+    return "the instance itself" if host in (instance_hosts(liferay) or set()) else None
+
+
 def set_virtual_host(liferay, site, host):
     """Gives the site's public pages their own hostname ("" removes it). The Site API has no field for it, so this
     uses the JSON-WS method layoutset/update-virtual-hosts, which replaces the site's public hostnames."""
@@ -358,9 +387,14 @@ def set_virtual_host(liferay, site, host):
         virtualHostnames=json.dumps(hostnames),
     )
     if status != 200:
+        holder = host_holder(liferay, host) if host else None
         sys.exit(
             f"Error: [space-site-management.virtual-host] Liferay rejected virtual host '{host}' (HTTP {status}): {error_text(data)}; "
-            f"a hostname can belong to only one site or instance"
+            + (
+                f"{holder} holds it"
+                if holder
+                else "a hostname can belong to only one site or instance, so another site probably holds it"
+            )
         )
     print(
         f"Site '{site['externalReferenceCode']}' "
@@ -846,6 +880,7 @@ def deploy(liferay, site_body, spaces):
     if earlier:
         print(f"Note: {cms.EARLIER_NOTE}; Spaces get their names, languages and friendly URLs through JSON-WS.")
     host = site_body.get("virtualHost")
+    refuse_instance_host(liferay, host)
     body = {key: value for key, value in site_body.items() if key != "virtualHost"}
     saved = upsert(liferay, SITES, body["externalReferenceCode"], body, "site")
     if host is not None:
@@ -890,6 +925,7 @@ def deploy(liferay, site_body, spaces):
 
 def verify(liferay, site_body, spaces):
     """--verify: the deploy run's read-back without its writes. Returns the differences."""
+    refuse_instance_host(liferay, site_body.get("virtualHost"))
     spaces, earlier = prepare(liferay, spaces)
     guest_spaces, user_spaces = access_spaces(spaces)
     definitions = cms_structures(liferay) if guest_spaces or user_spaces else []

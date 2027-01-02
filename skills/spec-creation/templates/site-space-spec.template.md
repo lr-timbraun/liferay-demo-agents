@@ -18,7 +18,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Friendly URL:** [/acme] (pages open at `/web/[acme]/[page]`)
 *   **Description:** [en-US: ...; de-DE: ...]
 *   **Membership Type:** [private | restricted | open]
-*   **Virtual Host:** [acme.demo | None]
+*   **Virtual Host:** [None | a second domain such as acme-partners.demo, never the instance's own hostname]
 
 ## 2. Languages
 *   **Default Language:** [en-US]
@@ -50,8 +50,11 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 *   **Connected Sites:** [ACME_SITE]
 
 ## 5. Instance Settings
-*   **Landing Page:** [/web/acme/dashboard | None]
-*   **Logout Page:** [/web/acme | None]
+[Main site spec only; `None` in every other site spec.]
+*   **Instance Name:** [Acme Industries]
+*   **Home URL:** [/web/acme/home]
+*   **Landing Page:** [/web/acme/dashboard]
+*   **Logout Page:** [/web/acme/home]
 
 ## Demo Requirements
 *   [Concrete, verifiable outcome the demo depends on, e.g. "`/web/acme/home` opens for a visitor who is not signed in", or `None`]
