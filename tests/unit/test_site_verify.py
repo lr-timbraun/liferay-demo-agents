@@ -27,6 +27,14 @@ site_script = load("deploy_site")
 menu_script = load("deploy_navigation_menu")
 instance_script = load("deploy_instance_settings")
 
+
+@pytest.fixture(autouse=True)
+def no_guest_page(monkeypatch):
+    """The instance's languages come from a guest request to the Guest site (#662): none in these tests."""
+    monkeypatch.setattr(site_script.instance_locale, "read", lambda liferay: None)
+    monkeypatch.setattr(instance_script.instance_locale, "read", lambda liferay: None)
+
+
 # JSON-WS services that only read: the site's display URL (virtual host) and a Space's group (earlier CMS API)
 JSONWS_READS = {"group/get-group-display-url", "group/get-group"}
 

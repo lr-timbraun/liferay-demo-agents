@@ -12,7 +12,7 @@ Name the file after the site: `liferay/specs/sites/<site-slug>-spec.md`.
 
 ### Build Target
 *   **Output:** `liferay/sites/<site-slug>/`, where the administration-agent writes the site file (`site.json`) it deploys.
-*   **Depends on:** Spaces this site connects to but does not create (by ERC). `None` otherwise.
+*   **Depends on:** Spaces this site connects to but does not create (by ERC), and, in every site spec but the main one, the main site spec: its instance settings set the instance's languages before any other site is created. `None` in the main site spec when it connects to no other Space.
 
 ### 1. Site Identity
 *   **Site Name:** per language the demo uses, e.g. `Acme Industries`.
@@ -56,12 +56,14 @@ Write this section on every Liferay release. On one without design libraries (th
 
 ### 5. Instance Settings
 The demo's main site spec always has them, so that the instance's own URL behaves like the main site: `/` opens its home page, signing in lands on its pages and signing out returns to it. Every other site spec writes `None`. They apply to the whole instance. <!-- covers space-site-management.one-instance-file --> <!-- covers space-site-management.instance-routes-main-site -->
+*   **Default Language:** the instance's default language: the main site's default language, e.g. `de-DE`. Liferay takes a site's key from its name in this language.
+*   **Languages:** every language a site or Space of the demo uses, e.g. `de-DE, nl-NL, pl-PL`. A site created before the instance offers one of its languages never shows it. <!-- covers space-site-management.instance-languages -->
 *   **Instance Name:** the name Liferay shows at the end of page titles and in e-mails, e.g. `Acme Group`. It must differ from the name of every site and Space of the demo, in the default language: Liferay refuses an instance name that a site or Space has, so when the main site is called `Acme Industries`, name the instance `Acme Group` or `Acme`. <!-- covers space-site-management.instance-name-unique -->
 *   **Home URL:** where `/` goes, normally the main site's home page, e.g. `/web/acme/home`.
 *   **Landing Page:** where users land after signing in, e.g. `/web/acme/dashboard`.
 *   **Logout Page:** where users land after signing out, e.g. `/web/acme/home`.
 
-The administration-agent writes them to `liferay/instance.json` and deploys it with the site; the pages are built later, so a page that doesn't exist yet is only a warning. Setting the Home URL overwrites the instance's name with the Instance Name and clears its legal details (legal name, ID, type and the like), which a demo instance doesn't use. The site logo and "show site name" can't be set through Liferay's APIs, so leave them out: the logo goes into the header fragment on the master page, SVG or PNG. The site's Style Book and global CSS/JS go on its master page (Page Assembly spec). <!-- covers space-site-management.no-site-logo --> <!-- covers space-site-management.style-book-on-master-page -->
+The administration-agent writes them to `liferay/instance.json` and deploys it before the main site; the pages are built later, so a page that doesn't exist yet is only a warning. Setting the Home URL overwrites the instance's name with the Instance Name and clears its legal details (legal name, ID, type and the like), which a demo instance doesn't use. The site logo and "show site name" can't be set through Liferay's APIs, so leave them out: the logo goes into the header fragment on the master page, SVG or PNG. The site's Style Book and global CSS/JS go on its master page (Page Assembly spec). <!-- covers space-site-management.no-site-logo --> <!-- covers space-site-management.style-book-on-master-page -->
 
 ### Demo Requirements
 Concrete outcomes the demo relies on, e.g. "`/web/acme/home` opens for a visitor who is not signed in", "the site shows its pages in English and German", "`anna.berger@acme.com` can create News Article items in the Acme Newsroom Space".
