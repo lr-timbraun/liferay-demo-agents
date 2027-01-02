@@ -1,1 +1,1 @@
-{"name": "Acme Group", "homeUrl": "/web/acme/home", "landingPage": "/web/acme/dashboard", "logoutPage": "/web/acme/home"}
+{"defaultLanguage": "de-DE", "languages": ["de-DE", "en-US"], "name": "Acme Group", "homeUrl": "/web/acme/home", "landingPage": "/web/acme/dashboard", "logoutPage": "/web/acme/home"}

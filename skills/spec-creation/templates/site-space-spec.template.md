@@ -10,7 +10,7 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## Build Target
 *   **Output:** `liferay/sites/[site-slug]/`
-*   **Depends on:** [Spaces connected but not created here (ERC), or `None`]
+*   **Depends on:** [Spaces connected but not created here (ERC); in every site spec but the main one also the main site spec; or `None`]
 
 ## 1. Site Identity
 *   **Site Name:** [en-US: Acme Industries; de-DE: ...]
@@ -51,7 +51,9 @@ last_updated: YYYY-MM-DDTHH:MM:SSZ
 
 ## 5. Instance Settings
 [Main site spec only; `None` in every other site spec.]
-*   **Instance Name:** [Acme Industries]
+*   **Default Language:** [de-DE]
+*   **Languages:** [de-DE, nl-NL, pl-PL]
+*   **Instance Name:** [Acme Group]
 *   **Home URL:** [/web/acme/home]
 *   **Landing Page:** [/web/acme/dashboard]
 *   **Logout Page:** [/web/acme/home]

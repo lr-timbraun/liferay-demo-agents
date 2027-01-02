@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Sets the instance-wide home URL, instance name, landing and logout pages from the instance file, then checks them.
+Sets the instance's default language, available languages, home URL, name, landing and logout pages from the
+instance file, then checks them.
 
   python <skill_dir>/scripts/deploy_instance_settings.py liferay/instance.json           Deploy and check.
   python <skill_dir>/scripts/deploy_instance_settings.py liferay/instance.json --check   Validate the file offline.
@@ -8,7 +9,11 @@ Sets the instance-wide home URL, instance name, landing and logout pages from th
 
 Run it from the workspace root. The file format is documented in references/INSTANCE_FILE_REFERENCE.md.
 
-Liferay has no headless API for these settings, so the script uses JSON-WS. The landing and logout pages go
+Liferay has no headless API for these settings, so the script uses JSON-WS. The languages come first, before any
+site exists: the script adds the file's languages to the instance's available ones (the `locales` preference,
+through company/update-preferences) and never removes one, then sets the default language with
+company/update-display, sending back the time zone it reads first. It reads them from a guest's view of the Guest
+site (lda.instance_locale), since Liferay reports them nowhere else. The landing and logout pages go
 through company/update-preferences, which changes only the keys it sends and keeps every other instance setting.
 The home URL goes through company/update-company, Liferay's only remote call for it: that call also writes the
 instance name and the legal details, which Liferay does not report (JSON-WS returns them as null, verified on
@@ -29,7 +34,8 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import tls
+from lda import instance_locale, tls
+from lda.languages import language_code, language_id
 from lda.rest import Liferay, error_text
 
 PATH = re.compile(r"^/[A-Za-z0-9/_~.-]*$")
@@ -37,6 +43,8 @@ SETTINGS = {
     "landingPage": "default.landing.page.path",  # where users land after signing in
     "logoutPage": "default.logout.page.path",  # where users land after signing out
 }
+LOCALE = ("defaultLanguage", "languages")
+LANGUAGE = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})+$")
 # Written together by company/update-company, never one without the other: Liferay can't report either.
 COMPANY = ("homeUrl", "name")
 PORTAL_INSTANCES = "/o/headless-portal-instances/v1.0/portal-instances"
@@ -49,9 +57,9 @@ def validate(data):
     problems = []
     if not isinstance(data, dict):
         return {}, ["file: must be a JSON object"]
-    allowed = sorted([*SETTINGS, *COMPANY])
+    allowed = sorted([*SETTINGS, *COMPANY, *LOCALE])
     for key in data:
-        if key not in SETTINGS and key not in COMPANY:
+        if key not in SETTINGS and key not in COMPANY and key not in LOCALE:
             problems.append(f"file: unknown property '{key}' (allowed: {allowed})")
     values = {}
     for key, preference in SETTINGS.items():
@@ -66,6 +74,9 @@ def validate(data):
             )
         else:
             values[preference] = value
+    locale = locale_values(data, problems)
+    if locale:
+        values["locale"] = locale
     if ("homeUrl" in data) != ("name" in data):
         problems.append(  # builder-only
             "homeUrl, name: set both or neither; Liferay writes the home URL and the instance name in one call"
@@ -86,6 +97,90 @@ def validate(data):
     if not values and not problems:
         problems.append(f"file: sets nothing; use one of {allowed}")
     return values, problems
+
+
+def locale_values(data, problems):
+    """The languages the file sets, as {"default": language ID or None, "languages": [language IDs]}, or None."""
+    if not any(key in data for key in LOCALE):
+        return None
+    codes = []
+    default = data.get("defaultLanguage")
+    if "defaultLanguage" in data:
+        if isinstance(default, str) and LANGUAGE.match(default) and instance_locale.known(default):
+            codes.append(default)
+        else:
+            problems.append(
+                "defaultLanguage: [space-site-management.bcp47-languages] must be a language code Liferay knows, "
+                "such as 'de-DE'"
+            )
+            default = None
+    languages = data.get("languages", [])
+    if not isinstance(languages, list) or not all(
+        isinstance(code, str) and LANGUAGE.match(code) and instance_locale.known(code) for code in languages
+    ):
+        problems.append(
+            "languages: [space-site-management.bcp47-languages] must be a list of language codes Liferay knows, "
+            "such as ['de-DE', 'nl-NL']"
+        )
+        languages = []
+    for code in languages:
+        if language_id(code) not in [language_id(c) for c in codes]:
+            codes.append(code)
+    return {"default": language_id(default) if default else None, "languages": [language_id(c) for c in codes]}
+
+
+def read_locale(liferay):
+    state = instance_locale.read(liferay)
+    if not state:
+        sys.exit(  # builder-only
+            f"Error: cannot read the instance's languages: the Guest site ({instance_locale.GUEST_SITE}) does not "
+            "show a guest its default language. Is the instance running, and does the Guest site have a public page?"
+        )
+    return state
+
+
+def update_locale(liferay, company_id, wanted):
+    """Adds the file's languages to the instance's available ones (never removes one: Liferay's own items and the
+    users may use them) and sets the default language. JSON-WS: no headless API covers these settings."""
+    default, available, time_zone = read_locale(liferay)
+    missing = [lang for lang in wanted["languages"] if lang not in available]
+    if missing:
+        status, data = liferay.jsonws(
+            "company/update-preferences",
+            companyId=company_id,
+            unicodeProperties=json.dumps({"locales": ",".join(available + missing)}),
+        )
+        if status != 200:
+            sys.exit(
+                f"Error: Liferay rejected the available languages (HTTP {status}): {error_text(data)}"
+            )  # builder-only
+        print(f"Instance languages added: {', '.join(language_code(lang) for lang in missing)}.")
+    if wanted["default"] and wanted["default"] != default:
+        status, data = liferay.jsonws(
+            "company/update-display", companyId=company_id, languageId=wanted["default"], timeZoneId=time_zone or "UTC"
+        )
+        if status != 200:
+            sys.exit(
+                f"Error: Liferay rejected the default language (HTTP {status}): {error_text(data)}"
+            )  # builder-only
+        print(f"Instance default language: {language_code(default)} -> {language_code(wanted['default'])}.")
+
+
+def locale_problems(liferay, values):
+    """The file's languages compared with what the Guest site shows a guest; both modes use it."""
+    wanted = values.get("locale")
+    if not wanted:
+        return []
+    default, available, _ = read_locale(liferay)
+    problems = []
+    if wanted["default"] and default != wanted["default"]:
+        problems.append(  # builder-only
+            f"defaultLanguage is {language_code(default)!r}, expected {language_code(wanted['default'])!r}"
+        )
+    lacking = [language_code(lang) for lang in wanted["languages"] if lang not in available]
+    if lacking:
+        problems.append(f"languages: the instance does not offer {', '.join(lacking)}")  # builder-only
+    return problems
 
 
 def page_status(liferay, path):
@@ -221,7 +316,9 @@ def deploy(liferay, values):
     if status != 200 or not isinstance(user, dict):
         sys.exit(f"Error: cannot read the current user (HTTP {status}): {error_text(user)}")
     company = user["companyId"]
-    preferences = {k: v for k, v in values.items() if k != "company"}
+    if values.get("locale"):
+        update_locale(liferay, company, values["locale"])
+    preferences = {k: v for k, v in values.items() if k not in ("company", "locale")}
     changed = {k: v for k, v in preferences.items() if v}
     reset = [k for k, v in preferences.items() if not v]
     if changed:
@@ -245,7 +342,7 @@ def deploy(liferay, values):
         elif code >= 400:
             warnings.append(f"{key} '{path}' answers with HTTP {code}")
     problems, home_warnings = home_problems(liferay, values)
-    return company, warnings + home_warnings, problems
+    return company, warnings + home_warnings, locale_problems(liferay, values) + problems
 
 
 def verify(liferay, data, values, file):
@@ -259,7 +356,7 @@ def verify(liferay, data, values, file):
             # A private page answers 403 or sends guests to sign in: it exists
             print(f"Warning: {key} '{path}' answers with HTTP {code}")
     home, home_warnings = home_problems(liferay, values)
-    problems += home
+    problems += locale_problems(liferay, values) + home
     for warning in home_warnings:
         print(f"Warning: {warning}")
     if problems:
@@ -269,12 +366,14 @@ def verify(liferay, data, values, file):
         sys.exit(1)
     print(
         f"The instance settings match {file} ({shown_settings(data)}). Nothing was changed. Liferay does not report "
-        "the stored values, so the pages and what a guest sees at '/' were checked."
+        "the stored values, so what a guest sees was checked."
     )
 
 
 def shown_settings(data):
-    return ", ".join(f"{key} {data[key] or '(Liferay default)'}" for key in [*COMPANY, *SETTINGS] if key in data)
+    return ", ".join(
+        f"{key} {data[key] or '(Liferay default)'}" for key in [*LOCALE, *COMPANY, *SETTINGS] if key in data
+    )
 
 
 def main():

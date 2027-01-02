@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "lib" for p in Path(__file__).resolve().parents if (p / "lib" / "lda").is_dir())))
-from lda import cms, design_libraries
+from lda import cms, design_libraries, instance_locale
 from lda import roles as lda_roles
 from lda.languages import by_language_id, language_code, language_id
 from lda.rest import Liferay, error_text, quote
@@ -374,6 +374,50 @@ def host_holder(liferay, host):
     remote read of a site's virtual hosts (group/get-group-display-url answers with the request's host), so another
     site that holds it can't be named."""
     return "the instance itself" if host in (instance_hosts(liferay) or set()) else None
+
+
+def file_languages(site_body, spaces):
+    """Every language the site and the Spaces it creates use, as language IDs."""
+    found = list(site_body.get("locales") or [])
+    for space in spaces:
+        settings = (space.get("body") or {}).get("settings") or {} if space.get("create") else {}
+        found += settings.get("availableLanguageIds") or []
+    return list(dict.fromkeys(language_id(lang) for lang in found))
+
+
+def refuse_unoffered_languages(state, site_body, spaces):
+    """Stops before anything is written when the site or a Space uses a language the instance does not offer: a
+    site created before the instance offers a language never shows it (its pages answer 404 in that language), while
+    the Site API still lists it; a Space refuses it (LocaleException, HTTP 500). Verified on 2026.Q1.16 LTS."""
+    if not state:
+        return
+    lacking = [language_code(lang) for lang in file_languages(site_body, spaces) if lang not in state[1]]
+    if lacking:
+        sys.exit(
+            f"Error: [space-site-management.instance-languages] the instance does not offer {', '.join(lacking)}; "
+            "add them to 'languages' in the instance file (liferay/instance.json, INSTANCE_FILE_REFERENCE.md) and "
+            "deploy it before this site."
+        )
+
+
+def with_instance_name(state, body):
+    """The site body with a name in the instance's default language too, when the file has none: Liferay derives
+    the site key from that name and refuses to create the site without it ("Site key is invalid", HTTP 400, verified
+    on 2026.Q1.16 LTS). The extra name is the site's default-language name; it does not become a site language.
+    Setting the instance's default language to the demo's (defaultLanguage in the instance file) avoids this."""
+    names = dict(body.get("name_i18n") or {})
+    if not state or not names:
+        return body
+    default = state[0]
+    if default in by_language_id(names):
+        return body
+    names[language_code(default)] = body.get("name") or next(iter(names.values()))
+    print(
+        f"Note: the site has no name in the instance's default language {language_code(default)}; its "
+        f"{language_code(body['defaultLanguageId'])} name is sent for it, so Liferay can derive the site key. Set "
+        "defaultLanguage in the instance file to the demo's default language to avoid this."
+    )
+    return {**body, "name_i18n": names}
 
 
 def set_virtual_host(liferay, site, host):
@@ -881,7 +925,9 @@ def deploy(liferay, site_body, spaces):
         print(f"Note: {cms.EARLIER_NOTE}; Spaces get their names, languages and friendly URLs through JSON-WS.")
     host = site_body.get("virtualHost")
     refuse_instance_host(liferay, host)
-    body = {key: value for key, value in site_body.items() if key != "virtualHost"}
+    state = instance_locale.read(liferay)
+    refuse_unoffered_languages(state, site_body, spaces)
+    body = with_instance_name(state, {key: value for key, value in site_body.items() if key != "virtualHost"})
     saved = upsert(liferay, SITES, body["externalReferenceCode"], body, "site")
     if host is not None:
         set_virtual_host(liferay, saved, host)
@@ -926,6 +972,7 @@ def deploy(liferay, site_body, spaces):
 def verify(liferay, site_body, spaces):
     """--verify: the deploy run's read-back without its writes. Returns the differences."""
     refuse_instance_host(liferay, site_body.get("virtualHost"))
+    refuse_unoffered_languages(instance_locale.read(liferay), site_body, spaces)
     spaces, earlier = prepare(liferay, spaces)
     guest_spaces, user_spaces = access_spaces(spaces)
     definitions = cms_structures(liferay) if guest_spaces or user_spaces else []
