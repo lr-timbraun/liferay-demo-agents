@@ -156,7 +156,7 @@ A scope grants an API's methods to the application; the user's own permissions s
 - **JSON web services** (`/api/jsonws/...`): `liferay-json-web-services.everything.read` and `liferay-json-web-services.everything.write`, or `liferay-json-web-services.everything` for both. Use them only for a call that has no headless API (for example adding a user group to a site), and say so in a comment next to the call. <!-- skill-rule api-usage.jsonws-only-without-headless -->
 - An unknown scope name is silently left out. Ask only for what the service calls.
 
-What Liferay stores for each scope family, which the deploy script, `--verify` and the preflight compare (checked on Liferay 2026.Q4.3):
+What Liferay stores for each scope family, which the deploy script, `--verify`, `--repair` and the preflight compare (checked on Liferay 2026.Q4.3):
 
 | Family | Scope | Grants stored |
 |---|---|---|
@@ -189,5 +189,5 @@ Read them on each call or watch them: Liferay rewrites them when the extension i
 When Liferay starts, it registers every OAuth application again. If that happens before an object's or a REST application's API is up, the application keeps only some of its methods, for example GET without PATCH.
 
 - **Symptom:** every call that writes the object fails with 403 while Liferay reports healthy. A custom element's reads may still work.
-- **Check and repair:** `deploy_microservice.py <project> --verify` in the liferay-microservices skill compares the stored grants with what each scope's family grants (the table above). When object or REST grants are missing, it redeploys the extension and waits until they are back. Grants of another family can't go missing this way, so it doesn't redeploy for them; it tells you to check the scope names. When a redeploy doesn't bring the grants back, it says so: the start order is then not the cause. Run it after every Liferay start.
+- **Check and repair:** `deploy_microservice.py <project> --repair` in the liferay-microservices skill compares the stored grants with what each scope's family grants (the table above). When object or REST grants are missing, it redeploys the extension and waits until they are back. Grants of another family can't go missing this way, so it doesn't redeploy for them; it tells you to check the scope names. When a redeploy doesn't bring the grants back, it says so: the start order is then not the cause. Run it after every Liferay start.
 - **Never treat a 403 as "no permission, skip".** Let the call fail and log the method, path and status, so the missing grant shows.

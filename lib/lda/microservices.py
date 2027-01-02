@@ -907,7 +907,7 @@ def container_problems(workspace, ldm_project, project):
     unhealthy; Liferay's container port in routes/default/dxp while the service's code doesn't ignore it (#158, #558);
     a Spring Boot service that started before its OAuth routes changed (it reads them once at startup; the Python
     template reads them on every call).
-    Empty for a project LDM doesn't run yet. `deploy_microservice.py --verify` repairs each of these.
+    Empty for a project LDM doesn't run yet. `deploy_microservice.py --repair` repairs each of these.
     """
     workspace, project = Path(workspace), Path(project)
     copy = workspace / "client-extensions" / project.name / "LCP.json"
@@ -954,7 +954,7 @@ def container_problems(workspace, ldm_project, project):
         # builder-only: Liferay's state and the template version, not a spec choice
         problems.append(
             "Liferay's routes carry its container port :8080 and this service's code, built from an older template, "
-            "doesn't ignore it (LDA #158, #558): --verify repairs the routes for now; for good, copy liferay.py "
+            "doesn't ignore it (LDA #158, #558): --repair repairs the routes for now; for good, copy liferay.py "
             "(Python) or InternalPortFix.java (Spring Boot) from the skill's template and deploy"
         )
     # Only the service's own OAuth routes: Liferay writes a new client id there when it registers the application

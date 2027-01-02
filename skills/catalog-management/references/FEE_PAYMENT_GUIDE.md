@@ -64,7 +64,7 @@ Build it with the create-custom-element skill (`deploy_custom_element.py --new <
 
 The catalog's site and account (with an address) first, then the microservice, then the catalog (fee product and payment method), the custom element, and the page that places it.
 
-**Liferay deletes the provider from the channel's payment methods** on every shutdown and every redeploy of the microservice (#393). The microservice's deploy script and its `--verify`, which runs after every Liferay start, put it back from the catalog file (`restored payment method ...`).
+**Liferay deletes the provider from the channel's payment methods** on every shutdown and every redeploy of the microservice (#393). The microservice's deploy script and its `--repair`, which runs after every Liferay start, put it back from the catalog file (`restored payment method ...`).
 
 ## Checking it
 

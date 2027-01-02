@@ -277,7 +277,7 @@ def setup(runner, version, manifest, args):
         deploy = suite.REPO / "skills" / "liferay-microservices" / "scripts" / "deploy_microservice.py"
         for project in sorted(runner.workspace.glob("liferay/client-extensions/*/LCP.json")):
             folder = project.parent.relative_to(runner.workspace).as_posix()
-            steps.append((f"repair-{project.parent.name}", [python, deploy, folder, "--verify"], 900))
+            steps.append((f"repair-{project.parent.name}", [python, deploy, folder, "--repair"], 900))
     steps.append(("preflight", [python, suite.REPO / "scripts" / "preflight.py"], 600))
     results = []
     for name, argv, timeout in steps:

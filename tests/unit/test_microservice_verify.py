@@ -1,5 +1,6 @@
 """
-Unit tests for deploy_microservice.py --verify (#217): a redeploy for missing scope grants makes Liferay write the
+Unit tests for deploy_microservice.py --repair (#217; named --verify before #179) and its read-only --verify (#179).
+--repair (#217): a redeploy for missing scope grants makes Liferay write the
 extension's routes again, so routes are repaired and the container restarted after it, before "verified". The
 redeploy also deletes a payment integration's channel payment methods (#393), so they are restored after it too.
 #298: grants a redeploy can't repair are not redeployed for, and a redeploy that didn't help says so. #300: a deployed
@@ -56,9 +57,9 @@ def liferay_registers(workspace):
     home_page.write_text(f"{app['.serviceScheme']}://{app['.serviceAddress']}", encoding="utf-8")
 
 
-def run_verify(script, monkeypatch, workspace, grants, repairable=True, stale=(), scheme=None, registers=True):
+def run_repair(script, monkeypatch, workspace, grants, repairable=True, stale=(), scheme=None, registers=True):
     """
-    Runs verify() with the stack faked; `grants` are the successive results of the grant check. With `scheme`, the
+    Runs repair() with the stack faked; `grants` are the successive results of the grant check. With `scheme`, the
     deployed zip (and the home page Liferay holds) is a payment integration's with that scheme; `registers` says
     whether Liferay publishes the redeployed zip's home page.
     """
@@ -102,12 +103,12 @@ def run_verify(script, monkeypatch, workspace, grants, repairable=True, stale=()
     )
     monkeypatch.setattr(script.ldm, "get_host", lambda meta: "https://demo.demo")
     monkeypatch.setattr(script.time, "sleep", lambda seconds: registers and scheme and liferay_registers(workspace))
-    script.verify(project, LCP)
+    script.repair(project, LCP)
     return events
 
 
 def test_routes_are_repaired_after_the_redeploy_for_missing_grants(script, monkeypatch, tmp_path, capsys):
-    events = run_verify(script, monkeypatch, tmp_path, [["'x-oaua': scope c_claim.everything lacks PATCH"], []])
+    events = run_repair(script, monkeypatch, tmp_path, [["'x-oaua': scope c_claim.everything lacks PATCH"], []])
     assert events == [
         "grants",
         "grants",
@@ -123,7 +124,7 @@ def test_routes_are_repaired_after_the_redeploy_for_missing_grants(script, monke
 
 
 def test_complete_grants_need_no_redeploy(script, monkeypatch, tmp_path, capsys):
-    events = run_verify(script, monkeypatch, tmp_path, [[]])
+    events = run_repair(script, monkeypatch, tmp_path, [[]])
     assert events == ["grants", "repair_routes", "restart_if_stale", "restore ['acme-pay']", "reachable"]
     output = capsys.readouterr().out
     assert "Redeployed" not in output and "verified" in output
@@ -132,7 +133,7 @@ def test_complete_grants_need_no_redeploy(script, monkeypatch, tmp_path, capsys)
 def test_grants_a_redeploy_cannot_repair_are_not_redeployed_for(script, monkeypatch, tmp_path, capsys):
     missing = ["'x-oaua': scope liferay-json-web-services.everything.read lacks everything.read (granted: x)"]
     with pytest.raises(SystemExit):
-        run_verify(script, monkeypatch, tmp_path, [missing], repairable=False)
+        run_repair(script, monkeypatch, tmp_path, [missing], repairable=False)
     output = capsys.readouterr().out
     assert "Redeployed" not in output
     assert "Likely cause" not in output
@@ -143,26 +144,26 @@ def test_a_redeploy_that_did_not_help_says_so(script, monkeypatch, tmp_path, cap
     missing = ["'x-oaua': scope c_claim.everything lacks PATCH (granted: GET)"]
     monkeypatch.setattr(script.time, "time", iter(range(0, 10_000, 100)).__next__)
     with pytest.raises(SystemExit):
-        run_verify(script, monkeypatch, tmp_path, [missing] * 50)
+        run_repair(script, monkeypatch, tmp_path, [missing] * 50)
     output = capsys.readouterr().out
     assert "Redeployed" in output
     assert "The redeploy didn't help" in output
 
 
-def test_a_build_older_than_the_source_fails_verify(script, monkeypatch, tmp_path, capsys):
+def test_a_build_older_than_the_source_fails_repair(script, monkeypatch, tmp_path, capsys):
     with pytest.raises(SystemExit):
-        run_verify(
+        run_repair(
             script, monkeypatch, tmp_path, [[]], stale=["the running container holds code older than the source"]
         )
     output = capsys.readouterr().out
     assert "FAIL  the running container holds code older" in output
-    assert "--verify builds nothing; run this script without --verify" in output
+    assert "--repair builds nothing; run this script without --repair" in output
     assert "verified:" not in output
 
 
 def test_a_payment_zip_with_https_is_rewired_and_redeployed(script, monkeypatch, tmp_path, capsys):
     # A zip built before #394: Liferay calls https://<container>, and every payment fails with an SSLException.
-    events = run_verify(script, monkeypatch, tmp_path, [[]], scheme="https")
+    events = run_repair(script, monkeypatch, tmp_path, [[]], scheme="https")
     output = capsys.readouterr().out
     assert "FAIL  OAuth application acme-claims-oaua uses https; its container answers http" in output
     assert "FAIL  Liferay calls the payment integration of OAuth application acme-claims-oaua at https://" in output
@@ -175,21 +176,21 @@ def test_a_payment_zip_with_https_is_rewired_and_redeployed(script, monkeypatch,
 
 
 def test_a_payment_zip_with_http_needs_no_redeploy(script, monkeypatch, tmp_path, capsys):
-    run_verify(script, monkeypatch, tmp_path, [[]], scheme="http")
+    run_repair(script, monkeypatch, tmp_path, [[]], scheme="http")
     output = capsys.readouterr().out
     assert "Redeployed" not in output
     assert f"ok    Liferay calls the payment integration at http://{ADDRESS}" in output
     assert "verified" in output
 
 
-def test_a_home_page_the_redeploy_does_not_repair_fails_verify(script, monkeypatch, tmp_path, capsys):
+def test_a_home_page_the_redeploy_does_not_repair_fails_repair(script, monkeypatch, tmp_path, capsys):
     # A real start time: zipfile stamps the test's zip with it
     monkeypatch.setattr(script.time, "time", iter(range(1_700_000_000, 1_700_010_000, 100)).__next__)
     with pytest.raises(SystemExit):
-        run_verify(script, monkeypatch, tmp_path, [[]], scheme="https", registers=False)
+        run_repair(script, monkeypatch, tmp_path, [[]], scheme="https", registers=False)
     output = capsys.readouterr().out
     assert "Redeployed" in output
-    assert "run this script without --verify to rebuild and deploy it" in output
+    assert "run this script without --repair to rebuild and deploy it" in output
     assert "verified:" not in output
 
 
@@ -217,3 +218,100 @@ def test_a_payment_method_no_catalog_lists_is_reported_not_claimed(script, monke
     output = capsys.readouterr().out
     assert "no catalog file under liferay/commerce lists payment method 'acme-pay'" in output
     assert "on their channels" not in output
+
+
+# ---------------------------------------------------------------- read-only --verify (#179)
+
+
+class NoWrites:
+    """A Liferay client that allows only reads."""
+
+    def get(self, path):
+        raise AssertionError(f"unexpected REST read {path}")
+
+    def request(self, method, path, *args, **kwargs):
+        raise AssertionError(f"--verify must not call {method} {path}")
+
+
+def run_read_only(
+    script, monkeypatch, workspace, *, stale=(), missing=(), container=(), payment_gaps=(), reachable=True
+):
+    """Runs verify() with the stack faked; every repair, redeploy and restart fails the test. Returns the files'
+    contents before and after, which must be the same."""
+    project = workspace / "liferay" / "client-extensions" / NAME
+    project.mkdir(parents=True)
+    (workspace / "osgi" / "client-extensions").mkdir(parents=True)
+    (workspace / "osgi" / "client-extensions" / f"{NAME}.zip").write_bytes(b"zip")
+    dxp = workspace / "routes" / "default" / "dxp"
+    dxp.mkdir(parents=True)
+    (dxp / "com.liferay.lxc.dxp.server.protocol").write_text("https", encoding="utf-8")
+    (dxp / "com.liferay.lxc.dxp.mainDomain").write_text("acme.demo:8080", encoding="utf-8")
+    (workspace / "routes" / "default" / NAME).mkdir(parents=True)
+
+    def forbidden(what):
+        return lambda *args, **kwargs: pytest.fail(f"--verify must not {what}")
+
+    def docker(*args):
+        if args[0] != "ps":
+            pytest.fail(f"--verify must not run docker {args[0]}")
+        return "abc123"
+
+    monkeypatch.chdir(workspace)
+    monkeypatch.setattr(script.ldm, "read_meta", lambda: {"project_name": "demo", "container_name": "demo-liferay"})
+    monkeypatch.setattr(script, "drop_old_image_override", forbidden("delete the old override file"))
+    monkeypatch.setattr(script, "repair_routes", forbidden("repair the routes"))
+    monkeypatch.setattr(script, "restart_if_stale", forbidden("restart the container"))
+    monkeypatch.setattr(script, "restore_payment_methods", forbidden("restore payment methods"))
+    monkeypatch.setattr(script.shutil, "copyfile", forbidden("redeploy the zip"))
+    monkeypatch.setattr(script.client_extensions, "rewrite_config", forbidden("rewire the zip"))
+    monkeypatch.setattr(script, "docker", docker)
+    monkeypatch.setattr(script, "code_problems", lambda *args: (list(stale), []))
+    monkeypatch.setattr(
+        script,
+        "grant_report",
+        lambda meta, project, notices=True: {"problems": list(missing), "notices": [], "repairable": True},
+    )
+    monkeypatch.setattr(script, "container_problems", lambda *args: list(container))
+    monkeypatch.setattr(script, "payment_integration_keys", lambda workspace, project: {"acme-pay"})
+    monkeypatch.setattr(script, "Liferay", NoWrites)
+    monkeypatch.setattr(
+        script.commerce, "missing_payment_methods", lambda liferay, workspace, keys: (list(payment_gaps), [])
+    )
+    monkeypatch.setattr(script, "reachable_from_liferay", lambda *args: (reachable, "" if reachable else "refused"))
+    before = {f: f.read_bytes() for f in workspace.rglob("*") if f.is_file()}
+    try:
+        script.verify(project, LCP)
+    finally:
+        after = {f: f.read_bytes() for f in workspace.rglob("*") if f.is_file()}
+        assert after == before, "--verify changed files"
+
+
+def test_verify_matches_and_changes_nothing(script, monkeypatch, tmp_path, capsys):
+    run_read_only(script, monkeypatch, tmp_path)
+    assert "Microservice 'acme-claims' matches the project" in capsys.readouterr().out
+
+
+def test_verify_reports_every_difference_with_its_fix(script, monkeypatch, tmp_path, capsys):
+    gap = ("ACME_CHANNEL", 1, "en-US", [{"engine": "acme-pay"}])
+    with pytest.raises(SystemExit):
+        run_read_only(
+            script,
+            monkeypatch,
+            tmp_path,
+            stale=["the container runs an older build"],
+            missing=["'x-oaua': scope c_claim.everything lacks PATCH"],
+            container=[
+                "container demo-acmeclaims started before Liferay rewrote its OAuth routes",
+                "LCP.json env FOO changed since LDM's last `ldm run`, which alone gives it to the container",
+            ],
+            payment_gaps=[gap],
+            reachable=False,
+        )
+    output = capsys.readouterr().out
+    assert "Error: microservice 'acme-claims' differs from the project in 6 point(s):" in output
+    assert "the container runs an older build: deploy the current code (this script without --verify)" in output
+    assert "missing OAuth scope grant: 'x-oaua': scope c_claim.everything lacks PATCH (--repair redeploys" in output
+    assert "started before Liferay rewrote its OAuth routes (--repair restarts it)" in output
+    assert "which alone gives it to the container\n" in output  # LDM's fix, not --repair
+    assert "payment method 'acme-pay' is missing on channel 'ACME_CHANNEL'" in output
+    assert "Liferay cannot reach demo-acmeclaims:8000/ready: refused" in output

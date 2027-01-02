@@ -102,11 +102,11 @@ def catalog_payment_methods(workspace, keys):
     return found
 
 
-def restore_payment_methods(liferay, workspace, keys):
-    """Puts back the payment methods with these keys on every channel whose catalog file lists them, when Liferay has
-    deleted them (see the module docstring). A channel that does not exist yet is skipped: deploying its catalog adds
-    the methods. Returns (restored, skipped), one line each; raises CommerceError."""
-    restored, skipped = [], []
+def missing_payment_methods(liferay, workspace, keys):
+    """Read-only: ([(channel ERC, group id, default language, missing methods)], skipped) for the channels whose
+    catalog file lists payment methods with these keys that Liferay deleted; skipped names, one line each, the
+    channels that are not deployed yet. Raises CommerceError."""
+    gaps, skipped = [], []
     for path, channel_erc, language, methods in catalog_payment_methods(workspace, keys):
         status, channel = liferay.get(f"{CHANNEL}/channels/by-externalReferenceCode/{quote(channel_erc)}")
         if status == 404:
@@ -118,8 +118,18 @@ def restore_payment_methods(liferay, workspace, keys):
             )  # builder-only
         group_id = channel_group_id(liferay, channel["id"])
         missing = [m for m in methods if m["engine"] not in payment_methods(liferay, group_id)]
-        if not missing:
-            continue
+        if missing:
+            gaps.append((channel_erc, group_id, language, missing))
+    return gaps, skipped
+
+
+def restore_payment_methods(liferay, workspace, keys):
+    """Puts back the payment methods with these keys on every channel whose catalog file lists them, when Liferay has
+    deleted them (see the module docstring). A channel that does not exist yet is skipped: deploying its catalog adds
+    the methods. Returns (restored, skipped), one line each; raises CommerceError."""
+    restored = []
+    gaps, skipped = missing_payment_methods(liferay, workspace, keys)
+    for channel_erc, group_id, language, missing in gaps:
         save_payment_methods(liferay, group_id, missing, language)
         present = payment_methods(liferay, group_id)
         for method in missing:
